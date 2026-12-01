@@ -1,0 +1,118 @@
+<div class="builds">
+  <section class="card painel">
+    <h3 class="titulo">{{ 'build.imp.title' | t }}</h3>
+    <textarea
+      rows="3"
+      [ngModel]="entrada()"
+      (ngModelChange)="entrada.set($event)"
+      [placeholder]="'build.imp.placeholder' | t"
+      [attr.aria-label]="'build.imp.placeholder' | t"
+    ></textarea>
+    <div class="acoes-import">
+      <button class="btn primary small" [disabled]="b.ocupado() !== null || !entrada().trim()" (click)="importar()">
+        {{ 'build.imp.button' | t }}
+      </button>
+      @if (b.ocupado(); as o) {
+        <span class="nota ocupado">{{ o | t }}</span>
+      }
+    </div>
+    @if (b.erro(); as e) {
+      <p class="erro">{{ b.mensagemDeErro(e) }}</p>
+    }
+  </section>
+
+  <section class="card painel">
+    <h3 class="titulo">{{ 'build.list.title' | t }}</h3>
+    @if (b.lista().length === 0) {
+      <p class="nota">{{ 'build.list.empty' | t }}</p>
+    }
+    <ul class="lista">
+      @for (x of b.lista(); track x.id) {
+        <li [class.aberta]="x.id === b.aberta()?.id" [class.seguindo]="x.id === b.seguidaId()">
+          @if (renomeando()?.id === x.id) {
+            <form class="renomear" (submit)="$event.preventDefault(); salvarNome()">
+              <input
+                [ngModel]="renomeando()!.nome"
+                (ngModelChange)="renomeando.set({ id: x.id, nome: $event })"
+                name="nome"
+                [attr.aria-label]="'build.list.newName' | t"
+              />
+              <button class="btn small primary" type="submit" [disabled]="!renomeando()!.nome.trim()">{{ 'build.list.save' | t }}</button>
+              <button class="btn small ghost" type="button" (click)="renomeando.set(null)">{{ 'build.list.cancel' | t }}</button>
+            </form>
+          } @else {
+            <button class="nome" [disabled]="b.ocupado() !== null" (click)="abrir(x.id)">
+              <strong>{{ x.nome }}</strong>
+              <span class="nota">{{ 'build.list.importedAt' | t: { d: formatarData(x.importadaEm) } }}</span>
+            </button>
+            <div class="acoes">
+              @if (removendo() === x.id) {
+                <span class="nota">{{ 'build.list.removeAsk' | t }}</span>
+                <button class="btn small danger" (click)="remover(x.id)">{{ 'build.list.remove' | t }}</button>
+                <button class="btn small ghost" (click)="removendo.set(null)">{{ 'build.list.cancel' | t }}</button>
+              } @else {
+                @if (x.id === b.seguidaId()) {
+                  <span class="chip seguindo-chip">{{ 'build.list.following' | t }}</span>
+                  <button class="btn small ghost" (click)="b.seguir(null)">{{ 'build.list.unfollow' | t }}</button>
+                } @else {
+                  <button class="btn small primary" (click)="b.seguir(x.id)">{{ 'build.list.follow' | t }}</button>
+                }
+                @if (x.link) {
+                  <button class="btn small ghost" [disabled]="b.ocupado() !== null" (click)="reimportar(x.id)">{{ 'build.list.update' | t }}</button>
+                }
+                <button class="btn small ghost" (click)="renomeando.set({ id: x.id, nome: x.nome })">{{ 'build.list.rename' | t }}</button>
+                <button class="btn small ghost danger" (click)="removendo.set(x.id)">{{ 'build.list.remove' | t }}</button>
+              }
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+</div>
+
+@if (b.aberta(); as a) {
+  <section class="card aberta-topo">
+    <div class="aberta-nome">
+      <h3>{{ a.nome }}</h3>
+      <p>{{ a.resumo.ascendencia ?? a.resumo.classe }}</p>
+    </div>
+    @if (conjunto(); as c) {
+      <div class="aberta-controles">
+        @if (a.conjuntos.length > 1) {
+          <select [attr.aria-label]="'build.stage.title' | t" (change)="escolherConjunto(+$any($event.target).value)">
+            @for (x of a.conjuntos; track $index) {
+              <option [value]="$index" [selected]="$index === selecionado()">{{ x.titulo ?? ('build.open.set' | t: { n: $index + 1 }) }} · {{ b.nomeDaFase(x.fase) }}</option>
+            }
+          </select>
+        }
+        <label class="fase-da-etapa">
+          {{ 'build.open.from' | t }}
+          <select [ngModel]="c.fase" (ngModelChange)="b.mudarFase(selecionado(), $event)">
+            @for (f of fases; track f.id) {
+              <option [value]="f.id">{{ b.nomeDaFase(f.id) }}</option>
+            }
+          </select>
+        </label>
+        @if (a.id !== b.seguidaId()) {
+          <button class="btn small primary" (click)="b.seguir(a.id)">{{ 'build.list.follow' | t }}</button>
+        } @else {
+          <span class="chip seguindo-chip">{{ 'build.list.following' | t }}</span>
+        }
+      </div>
+    }
+  </section>
+
+  @if (conjunto(); as c) {
+    @if (c.itensDe) {
+      <p class="nota itens-herdados">{{ 'build.gear.inherited' | t: { etapa: c.itensDe } }}</p>
+    }
+    <app-build-equipamento class="aberta-equip" [equipamento]="equipamento()" [escolhido]="slot()" (escolher)="slot.set($event)" />
+    <app-build-visao [conjunto]="c" [build]="a" />
+  }
+} @else {
+  <section class="card painel vazio-aberta">
+    <h3 class="titulo">{{ 'build.open.none' | t }}</h3>
+    <p class="nota">{{ 'build.open.howTo' | t }}</p>
+  </section>
+}

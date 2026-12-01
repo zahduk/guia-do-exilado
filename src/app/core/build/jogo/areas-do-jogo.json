@@ -1,0 +1,3426 @@
+{
+ "CharacterSelect": {
+  "nome": "Character Select",
+  "ato": 1,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "PersonalHideout": {
+  "nome": "Your Hideout",
+  "ato": 1,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "GuildHideout__": {
+  "nome": "Your Guild Hideout",
+  "ato": 1,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "CurrentTown": {
+  "nome": "Current Town",
+  "ato": 1,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "HideoutCave": {
+  "nome": "Submerged Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutShipgraveyard": {
+  "nome": "Shipwreck Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutSpace": {
+  "nome": "Celestial Nebula Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaGraveyardTrio": {
+  "nome": "Entombed Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutPillarsOfArun": {
+  "nome": "Towering Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutAtziriArena": {
+  "nome": "Corrupted Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutInnocenceArena": {
+  "nome": "Innocent Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutShaperArena": {
+  "nome": "Shaped Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutKaomArena": {
+  "nome": "Furious Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutDaressoArena": {
+  "nome": "Champion's Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutDominusArena": {
+  "nome": "Indomitable Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutPietyArena": {
+  "nome": "Morbid Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutLunarisSolarisArena": {
+  "nome": "Eclipsed Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutKitavaArenaAct10": {
+  "nome": "Ravenous Hideout",
+  "ato": 1,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutDoomguard": {
+  "nome": "Doomguard Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutSunspire": {
+  "nome": "Sunspire Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutDarkwood": {
+  "nome": "Darkwood Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaElder": {
+  "nome": "Void Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutChiyouSpring": {
+  "nome": "Chiyou Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankAbyss": {
+  "nome": "Infinite Abyss Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankCity": {
+  "nome": "Urban Sprawl Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankClouds": {
+  "nome": "Boundless Skies Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankDesert": {
+  "nome": "Endless Sands Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankDirt": {
+  "nome": "Eternal Wasteland Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankGrass": {
+  "nome": "Vast Plains Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankSea": {
+  "nome": "All at Sea Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankSnow": {
+  "nome": "Glacial Expanse Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutThaumaturgy": {
+  "nome": "Thaumaturgical Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutYaochi": {
+  "nome": "Yaochi Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutHumanoidPet": {
+  "nome": "Humanoid Pet Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutRitualLeague": {
+  "nome": "Ritualist's Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaMaven": {
+  "nome": "Crucible Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutHasina": {
+  "nome": "Tavern Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutAzuriteCave": {
+  "nome": "Azurite Cavern Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutSynthesisHub": {
+  "nome": "Synthesis Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutVeritaniaArena": {
+  "nome": "Redeemer's Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankBlack": {
+  "nome": "Black Void Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutTencentApocalypse": {
+  "nome": "Cataclysmic Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutOlrothArena": {
+  "nome": "Ancestral Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutLight": {
+  "nome": "Timekeeper's Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutDark": {
+  "nome": "Ghost-lit Graveyard Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaBlackStar_": {
+  "nome": "Polaric Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaInfiniteHunger": {
+  "nome": "Seething Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutCosmicAtlas": {
+  "nome": "Atlas Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaEaterOfWorlds": {
+  "nome": "Tangled Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaSearingExarch": {
+  "nome": "Searing Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBeaconOfSalvation": {
+  "nome": "Beacon of Salvation Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutCanopy": {
+  "nome": "Canopy Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutDreadnought": {
+  "nome": "The Dreadnought Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutFelled": {
+  "nome": "Felled Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutShrine": {
+  "nome": "Shrine Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutLimestone": {
+  "nome": "Limestone Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutCanal": {
+  "nome": "Canal Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutMonolith": {
+  "nome": "Monolith Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutTwisted": {
+  "nome": "Twisted Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutTranscendent": {
+  "nome": "Transcendent Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutHourglass": {
+  "nome": "Hourglass Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutChaos": {
+  "nome": "Chaos Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutSummit": {
+  "nome": "Plateau of the Gods Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutRacetrack": {
+  "nome": "Vastiri Racecourse Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutShipwreck": {
+  "nome": "Kraken's Cove Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutFarmlands": {
+  "nome": "Farmlands Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutPrison": {
+  "nome": "Prison Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutShoreline": {
+  "nome": "Shoreline Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaKulemak": {
+  "nome": "Black Cathedral Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutGrinding": {
+  "nome": "Grinding Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArcaneIsle": {
+  "nome": "Arcane Isle Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutSacrifice": {
+  "nome": "Sacrificial Apex Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutVerdant": {
+  "nome": "Overgrown Apex Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankUrban": {
+  "nome": "Civic Square Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankMountain": {
+  "nome": "Alpine Plateau Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankDesert2": {
+  "nome": "Vastiri Plains Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankCrypt": {
+  "nome": "Mausoleum Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutArenaIncursion": {
+  "nome": "Red Queen's Chambers Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutSunkenPalace": {
+  "nome": "Sunken Palace Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutColossalTitan": {
+  "nome": "Titan Apex Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankJungle": {
+  "nome": "Jungle Clearing Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutBlankVolcanicCave": {
+  "nome": "Volcanic Cave Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "HideoutVampireManor": {
+  "nome": "Bloodreaver Manor Hideout",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": true,
+  "pinnacle": false
+ },
+ "MapHideoutFarmlands_Claimable": {
+  "nome": "Farmlands Hideout",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHideoutPrison_Claimable": {
+  "nome": "Prison Hideout",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHideoutShoreline_Claimable": {
+  "nome": "Shoreline Hideout",
+  "ato": 4,
+  "nivel": 46,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHideoutFelled_Claimable": {
+  "nome": "Felled Hideout",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHideoutLimestone_Claimable": {
+  "nome": "Limestone Hideout",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHideoutShrine_Claimable": {
+  "nome": "Shrine Hideout",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHideoutCanal_Claimable": {
+  "nome": "Canal Hideout",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "KaruiShowcase": {
+  "nome": "Heart of the Tribe",
+  "ato": 4,
+  "nivel": 30,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G_login": {
+  "nome": "Login Scene",
+  "ato": 1,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_WorldMap": {
+  "nome": "Act 1",
+  "ato": 1,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_WorldMap": {
+  "nome": "Act 2",
+  "ato": 2,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_WorldMap": {
+  "nome": "Act 3",
+  "ato": 3,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_WorldMap": {
+  "nome": "Act 4",
+  "ato": 4,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G6_WorldMap": {
+  "nome": "Interlude",
+  "ato": 6,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "TN_WorldMap": {
+  "nome": "Atlas",
+  "ato": 10,
+  "nivel": 0,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_town": {
+  "nome": "Clearfell Encampment",
+  "ato": 1,
+  "nivel": 15,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_1": {
+  "nome": "The Riverbank",
+  "ato": 1,
+  "nivel": 1,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_2": {
+  "nome": "Clearfell",
+  "ato": 1,
+  "nivel": 2,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_3": {
+  "nome": "Mud Burrow",
+  "ato": 1,
+  "nivel": 3,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_4": {
+  "nome": "The Grelwood",
+  "ato": 1,
+  "nivel": 4,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_5": {
+  "nome": "The Red Vale",
+  "ato": 1,
+  "nivel": 5,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_6": {
+  "nome": "The Grim Tangle",
+  "ato": 1,
+  "nivel": 6,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_7": {
+  "nome": "Cemetery of the Eternals",
+  "ato": 1,
+  "nivel": 7,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_8": {
+  "nome": "Mausoleum of the Praetor",
+  "ato": 1,
+  "nivel": 8,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_9": {
+  "nome": "Tomb of the Consort",
+  "ato": 1,
+  "nivel": 8,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_10": {
+  "nome": "Root Hollow",
+  "ato": 1,
+  "nivel": 15,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_11": {
+  "nome": "Hunting Grounds",
+  "ato": 1,
+  "nivel": 10,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_12": {
+  "nome": "Freythorn",
+  "ato": 1,
+  "nivel": 11,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_13_1": {
+  "nome": "Ogham Farmlands",
+  "ato": 1,
+  "nivel": 12,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_13_2": {
+  "nome": "Ogham Village",
+  "ato": 1,
+  "nivel": 13,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_14": {
+  "nome": "The Manor Ramparts",
+  "ato": 1,
+  "nivel": 14,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G1_15": {
+  "nome": "Ogham Manor",
+  "ato": 1,
+  "nivel": 15,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_town": {
+  "nome": "The Ardura Caravan",
+  "ato": 2,
+  "nivel": 32,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_1": {
+  "nome": "Vastiri Outskirts",
+  "ato": 2,
+  "nivel": 16,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_2": {
+  "nome": "Traitor's Passage",
+  "ato": 2,
+  "nivel": 19,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_3": {
+  "nome": "The Halani Gates",
+  "ato": 2,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_3a": {
+  "nome": "The Halani Gates",
+  "ato": 2,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_3s": {
+  "nome": "The Halani Gates",
+  "ato": 2,
+  "nivel": 20,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_4_1": {
+  "nome": "Keth",
+  "ato": 2,
+  "nivel": 21,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_4_2": {
+  "nome": "The Lost City",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_4_3": {
+  "nome": "Buried Shrines",
+  "ato": 2,
+  "nivel": 23,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_5_1": {
+  "nome": "Mastodon Badlands",
+  "ato": 2,
+  "nivel": 21,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_5_2": {
+  "nome": "The Bone Pits",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_6": {
+  "nome": "Valley of the Titans",
+  "ato": 2,
+  "nivel": 21,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_7": {
+  "nome": "The Titan Grotto",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_8": {
+  "nome": "Deshar",
+  "ato": 2,
+  "nivel": 28,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_8a": {
+  "nome": "Deshar",
+  "ato": 2,
+  "nivel": 28,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_9_1": {
+  "nome": "Path of Mourning",
+  "ato": 2,
+  "nivel": 29,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_9_2": {
+  "nome": "The Spires of Deshar",
+  "ato": 2,
+  "nivel": 30,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_10_1": {
+  "nome": "Mawdun Quarry",
+  "ato": 2,
+  "nivel": 17,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_10_2": {
+  "nome": "Mawdun Mine",
+  "ato": 2,
+  "nivel": 18,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_11": {
+  "nome": "The Dreadnought's Wake",
+  "ato": 2,
+  "nivel": 30,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_12": {
+  "nome": "Dreadnought",
+  "ato": 2,
+  "nivel": 31,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G2_13": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_1": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_1_Foyer_1": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_1_Foyer_2": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_1_Foyer_3": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_2": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_2_Foyer_1": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_2_Foyer_2": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_2_Foyer_3": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_3": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_3_Foyer_1": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_3_Foyer_2": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_3_Foyer_3": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_4": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_4_Foyer_1": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_4_Foyer_2": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Sanctum_4_Foyer_3": {
+  "nome": "Trial of the Sekhemas",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_town": {
+  "nome": "Ziggurat Encampment",
+  "ato": 3,
+  "nivel": 44,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_1": {
+  "nome": "Sandswept Marsh",
+  "ato": 3,
+  "nivel": 33,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_2_1": {
+  "nome": "Infested Barrens",
+  "ato": 3,
+  "nivel": 35,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_2_2": {
+  "nome": "The Matlan Waterways",
+  "ato": 3,
+  "nivel": 39,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_3": {
+  "nome": "Jungle Ruins",
+  "ato": 3,
+  "nivel": 34,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_4": {
+  "nome": "The Venom Crypts",
+  "ato": 3,
+  "nivel": 35,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_5": {
+  "nome": "Chimeral Wetlands",
+  "ato": 3,
+  "nivel": 36,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_6_1": {
+  "nome": "Jiquani's Machinarium",
+  "ato": 3,
+  "nivel": 37,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_6_2": {
+  "nome": "Jiquani's Sanctum",
+  "ato": 3,
+  "nivel": 38,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_7": {
+  "nome": "The Azak Bog",
+  "ato": 3,
+  "nivel": 40,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_8": {
+  "nome": "The Drowned City",
+  "ato": 3,
+  "nivel": 40,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_9": {
+  "nome": "The Molten Vault",
+  "ato": 3,
+  "nivel": 41,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_10": {
+  "nome": "The Trial of Chaos",
+  "ato": 3,
+  "nivel": 38,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_10_Airlock": {
+  "nome": "The Temple of Chaos",
+  "ato": 3,
+  "nivel": 38,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_11": {
+  "nome": "Apex of Filth",
+  "ato": 3,
+  "nivel": 41,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_12": {
+  "nome": "Temple of Kopec",
+  "ato": 3,
+  "nivel": 42,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_14": {
+  "nome": "Utzaal",
+  "ato": 3,
+  "nivel": 43,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_15": {
+  "nome": "Library of Kamasa",
+  "ato": 3,
+  "nivel": 43,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_16": {
+  "nome": "Aggorat",
+  "ato": 3,
+  "nivel": 44,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G3_17": {
+  "nome": "The Black Chambers",
+  "ato": 3,
+  "nivel": 45,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_town": {
+  "nome": "Kingsmarch",
+  "ato": 4,
+  "nivel": 53,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_1_1": {
+  "nome": "Isle of Kin",
+  "ato": 4,
+  "nivel": 46,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_1_2": {
+  "nome": "Volcanic Warrens",
+  "ato": 4,
+  "nivel": 47,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_2_1": {
+  "nome": "Kedge Bay",
+  "ato": 4,
+  "nivel": 46,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_2_2": {
+  "nome": "Journey's End",
+  "ato": 4,
+  "nivel": 47,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_3_1": {
+  "nome": "Whakapanu Island",
+  "ato": 4,
+  "nivel": 46,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_3_2": {
+  "nome": "Singing Caverns",
+  "ato": 4,
+  "nivel": 47,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_4_1": {
+  "nome": "Eye of Hinekora",
+  "ato": 4,
+  "nivel": 46,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_4_2": {
+  "nome": "Halls of the Dead",
+  "ato": 4,
+  "nivel": 47,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_4_3": {
+  "nome": "Trial of the Ancestors",
+  "ato": 4,
+  "nivel": 51,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_5_1": {
+  "nome": "Abandoned Prison",
+  "ato": 4,
+  "nivel": 46,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_5_2": {
+  "nome": "Solitary Confinement",
+  "ato": 4,
+  "nivel": 47,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_7": {
+  "nome": "Shrike Island",
+  "ato": 4,
+  "nivel": 46,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_8a": {
+  "nome": "Arastas",
+  "ato": 4,
+  "nivel": 52,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_8b": {
+  "nome": "Arastas",
+  "ato": 4,
+  "nivel": 52,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_9_": {
+  "nome": "Isle of Decay",
+  "ato": 4,
+  "nivel": 53,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_10": {
+  "nome": "The Excavation",
+  "ato": 4,
+  "nivel": 52,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_11_1a": {
+  "nome": "Ngakanu",
+  "ato": 4,
+  "nivel": 53,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_11_1b": {
+  "nome": "Ngakanu",
+  "ato": 4,
+  "nivel": 53,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_11_2": {
+  "nome": "Heart of the Tribe",
+  "ato": 4,
+  "nivel": 53,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_13": {
+  "nome": "Plunder's Point",
+  "ato": 4,
+  "nivel": 53,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "G4_14": {
+  "nome": "Brinerot Cove",
+  "ato": 4,
+  "nivel": 53,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P1_Town": {
+  "nome": "The Refuge",
+  "ato": 6,
+  "nivel": 64,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P1_1": {
+  "nome": "Scorched Farmlands",
+  "ato": 6,
+  "nivel": 54,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P1_2": {
+  "nome": "Stones of Serle",
+  "ato": 6,
+  "nivel": 54,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P1_3": {
+  "nome": "The Blackwood",
+  "ato": 6,
+  "nivel": 55,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P1_4": {
+  "nome": "Holten",
+  "ato": 6,
+  "nivel": 55,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P1_5": {
+  "nome": "Wolvenhold",
+  "ato": 6,
+  "nivel": 56,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P1_6": {
+  "nome": "Holten Estate",
+  "ato": 6,
+  "nivel": 56,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P2_Town": {
+  "nome": "The Khari Bazaar",
+  "ato": 6,
+  "nivel": 64,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P2_1": {
+  "nome": "The Khari Crossing",
+  "ato": 6,
+  "nivel": 54,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P2_2": {
+  "nome": "Pools of Khatal",
+  "ato": 6,
+  "nivel": 55,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P2_3": {
+  "nome": "Sel Khari Sanctuary",
+  "ato": 6,
+  "nivel": 55,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P2_5": {
+  "nome": "The Galai Gates",
+  "ato": 6,
+  "nivel": 56,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P2_6": {
+  "nome": "Qimah",
+  "ato": 6,
+  "nivel": 56,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P2_7": {
+  "nome": "Qimah Reservoir",
+  "ato": 6,
+  "nivel": 56,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P3_Town": {
+  "nome": "The Glade",
+  "ato": 6,
+  "nivel": 64,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P3_1": {
+  "nome": "Ashen Forest",
+  "ato": 6,
+  "nivel": 54,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P3_2": {
+  "nome": "Kriar Village",
+  "ato": 6,
+  "nivel": 54,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P3_3": {
+  "nome": "Glacial Tarn",
+  "ato": 6,
+  "nivel": 55,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P3_4": {
+  "nome": "Howling Caves",
+  "ato": 6,
+  "nivel": 55,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P3_5": {
+  "nome": "Kriar Peaks",
+  "ato": 6,
+  "nivel": 56,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P3_6": {
+  "nome": "Etched Ravine",
+  "ato": 6,
+  "nivel": 56,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "P3_7": {
+  "nome": "The Cuachic Vault",
+  "ato": 6,
+  "nivel": 56,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapLeaguePortal": {
+  "nome": "The Realmgate",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapVoidReliquary": {
+  "nome": "The Reliquary Vault",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapRustbowl": {
+  "nome": "Rustbowl",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapBackwash": {
+  "nome": "Backwash",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapBurialBog": {
+  "nome": "Burial Bog",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapInferno": {
+  "nome": "Inferno",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapWetlands": {
+  "nome": "Wetlands",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapBloomingField": {
+  "nome": "Blooming Field",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapCrimsonShores": {
+  "nome": "Crimson Shores",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapCenotes": {
+  "nome": "Cenotes",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSavanna": {
+  "nome": "Savannah",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapFortress": {
+  "nome": "Fortress",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPenitentiary": {
+  "nome": "Penitentiary",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapBloodwood": {
+  "nome": "Bloodwood",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSandspit": {
+  "nome": "Sandspit",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapForge": {
+  "nome": "Forge",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSulphuricCaverns": {
+  "nome": "Sulphuric Caverns",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMire": {
+  "nome": "Mire",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapAugury": {
+  "nome": "Augury",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapWoodland": {
+  "nome": "Woodland",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSump": {
+  "nome": "Sump",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapWillow": {
+  "nome": "Willow",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHive": {
+  "nome": "Hive",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHeadland": {
+  "nome": "Headland",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapLoftySummit": {
+  "nome": "Lofty Summit",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapNecropolis": {
+  "nome": "Necropolis",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapCrypt": {
+  "nome": "Crypt",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapHiddenGrotto": {
+  "nome": "Hidden Grotto",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSteamingSprings": {
+  "nome": "Steaming Springs",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSeepage": {
+  "nome": "Seepage",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapRiverside": {
+  "nome": "Riverside",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapRavine": {
+  "nome": "Ravine",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSpiderWoods": {
+  "nome": "Spider Woods",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMarrow": {
+  "nome": "Marrow",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapGrimhaven": {
+  "nome": "Grimhaven",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapVaalVillage": {
+  "nome": "Vaal Village",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSlick": {
+  "nome": "Slick",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapVaalCity": {
+  "nome": "Vaal City",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSteppe": {
+  "nome": "Steppe",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapRockpools": {
+  "nome": "Rockpools",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapCreek": {
+  "nome": "Creek",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapBazaar": {
+  "nome": "Bazaar",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapDerelictMansion": {
+  "nome": "Derelict Mansion",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapOutlands": {
+  "nome": "Outlands",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapBastille": {
+  "nome": "Bastille",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapDecay": {
+  "nome": "Decay",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMineshaft": {
+  "nome": "Mineshaft",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapDeserted": {
+  "nome": "Deserted",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapOasis": {
+  "nome": "Oasis",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSunTemple": {
+  "nome": "Sun Temple",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapChannel": {
+  "nome": "Channel",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapVaalFoundry": {
+  "nome": "Molten Vault",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapVaalFactory": {
+  "nome": "The Assembly",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPrecursorTower": {
+  "nome": "Precursor Tower",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPrecursorTowerDesert": {
+  "nome": "Precursor Tower",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPrecursorTowerForest": {
+  "nome": "Precursor Tower",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPrecursorTowerGrass": {
+  "nome": "Precursor Tower",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPrecursorTowerMountain": {
+  "nome": "Precursor Tower",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPrecursorTowerSwamp": {
+  "nome": "Precursor Tower",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapLostTowers": {
+  "nome": "Lost Towers",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSwampTower": {
+  "nome": "Sinking Spire",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapAlpineRidge": {
+  "nome": "Alpine Ridge",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMesa": {
+  "nome": "Mesa",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapBluff": {
+  "nome": "Bluff",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapKarst": {
+  "nome": "Karst",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapTerrace": {
+  "nome": "Terrace",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPlantation": {
+  "nome": "Plantation",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapAzmerianRanges": {
+  "nome": "Azmerian Ranges",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapDeforestation": {
+  "nome": "Deforestation",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapEpitaph": {
+  "nome": "Epitaph",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapAridPlains": {
+  "nome": "Arid Plains",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSinterRift": {
+  "nome": "Sinter Rift",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPit": {
+  "nome": "Pit",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapReservoir": {
+  "nome": "Reservoir",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapGeode": {
+  "nome": "Geode",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapRupture": {
+  "nome": "Rupture",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapOvergrown": {
+  "nome": "Overgrown",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapCaldera": {
+  "nome": "Caldera",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapChasm": {
+  "nome": "Chasm",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSpring_": {
+  "nome": "Spring",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSevenWaters": {
+  "nome": "Confluence",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapCavernCity": {
+  "nome": "Sacred Reservoir",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapTrenches": {
+  "nome": "Trenches",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapFrozenFalls": {
+  "nome": "Frozen Falls",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSwarm": {
+  "nome": "Swarm",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapWaywardIsle": {
+  "nome": "Wayward Isle",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapStronghold": {
+  "nome": "Stronghold",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPort": {
+  "nome": "Port",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapCliffside": {
+  "nome": "Cliffside",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSinkhole": {
+  "nome": "Sinkhole",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapFlotsam": {
+  "nome": "Flotsam",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMortuary": {
+  "nome": "Mortuary",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapOrbalasCrossing": {
+  "nome": "Orbala's Crossing",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMonument": {
+  "nome": "The Monument",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapGreenhouse": {
+  "nome": "Greenhouse",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSlash": {
+  "nome": "Slash",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSanctuary": {
+  "nome": "Sanctuary",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapPrecipice": {
+  "nome": "Precipice",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapArroyo": {
+  "nome": "Arroyo",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapCanyon": {
+  "nome": "Canyon",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapOrnateChambers": {
+  "nome": "Ornate Chambers",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapIceCave": {
+  "nome": "Ice Cave",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapRugosa": {
+  "nome": "Rugosa",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapRiverhold": {
+  "nome": "Riverhold",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapRazedFields": {
+  "nome": "Razed Fields",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMezzanine": {
+  "nome": "Mezzanine",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapVaalVault": {
+  "nome": "Sealed Vault",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapSnowfall": {
+  "nome": "Snowfall",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapExcavation": {
+  "nome": "Digsite",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueUntaintedParadise": {
+  "nome": "Untainted Paradise",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueVault": {
+  "nome": "Vaults of Kamasa",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueCastaway": {
+  "nome": "Castaway",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMegalith": {
+  "nome": "The Ezomyte Megaliths",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueLake": {
+  "nome": "The Fractured Lake",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueSelenite": {
+  "nome": "The Silent Cave",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant01_Chimeral": {
+  "nome": "Merchant's Campsite",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant01_Oasis": {
+  "nome": "Jado's Campsite",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant01_Sandswept": {
+  "nome": "Merchant's Campsite",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant02_Crimson": {
+  "nome": "Merchant's Campsite",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant02_Farmland": {
+  "nome": "Merchant's Campsite",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Map_HildaCampsite": {
+  "nome": "Hilda's Campsite",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant03_Beach": {
+  "nome": "Moment of Zen",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant03_Tropical": {
+  "nome": "Moment of Zen",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant03_Raft": {
+  "nome": "Moment of Zen",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueMerchant04_PirateShip": {
+  "nome": "The Voyage",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueWildwood": {
+  "nome": "The Viridian Wildwood",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueFreight_": {
+  "nome": "Freight",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUberBoss_IronCitadel": {
+  "nome": "The Iron Citadel",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUberBoss_CopperCitadel": {
+  "nome": "The Copper Citadel",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUberBoss_StoneCitadel": {
+  "nome": "The Stone Citadel",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUberBoss_JadeCitadel": {
+  "nome": "The Jade Isles",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUberBoss_Monolith": {
+  "nome": "The Burning Monolith",
+  "ato": 10,
+  "nivel": 74,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": true
+ },
+ "MapUberBoss_FallenStar": {
+  "nome": "Ruins of Kingsmarch",
+  "ato": 10,
+  "nivel": 79,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": true
+ },
+ "MapUberBoss_Delirium": {
+  "nome": "The Withered Willow",
+  "ato": 10,
+  "nivel": 79,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": true
+ },
+ "MapUberBoss_Ritual": {
+  "nome": "Caer Tarth",
+  "ato": 10,
+  "nivel": 79,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": true
+ },
+ "MapUberBoss_Divinity": {
+  "nome": "The Origin Tower",
+  "ato": 10,
+  "nivel": 79,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": true
+ },
+ "MapUberBoss_IronCitadel_Quest": {
+  "nome": "Western Enigma Chamber",
+  "ato": 10,
+  "nivel": 75,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUberBoss_CopperCitadel_Quest": {
+  "nome": "The Copper Citadel",
+  "ato": 10,
+  "nivel": 75,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUberBoss_StoneCitadel_Quest": {
+  "nome": "Eastern Enigma Chamber",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Peninsula": {
+  "nome": "Craggy Peninsula",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Tropical": {
+  "nome": "Lush Isle",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Tundra": {
+  "nome": "Frigid Bluffs",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Atoll": {
+  "nome": "Barren Atoll",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Digsite": {
+  "nome": "Exhumed Ruins",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Reef": {
+  "nome": "Bleached Shoals",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Wastes": {
+  "nome": "Scorched Cay",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Heath": {
+  "nome": "Moor of Fallen Skies",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Basin": {
+  "nome": "Stagnant Basin",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Gully": {
+  "nome": "Sloughed Gully",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLogBook_Prairie": {
+  "nome": "Grazed Prairie",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Cavern": {
+  "nome": "Smuggler's Den",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Kalguur": {
+  "nome": "Runic Catacombs",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Kalguur_Act1": {
+  "nome": "Lost Catacombs",
+  "ato": 1,
+  "nivel": 12,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Kalguur_Act2": {
+  "nome": "Skull of the Titan",
+  "ato": 2,
+  "nivel": 28,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Kalguur_Act3": {
+  "nome": "Mystic Refuge",
+  "ato": 3,
+  "nivel": 35,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Kalguur_Act4": {
+  "nome": "Deserted Post",
+  "ato": 4,
+  "nivel": 53,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_OlrothBoss": {
+  "nome": "Obscure Island",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_UhtredBoss": {
+  "nome": "Secluded Temple",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_VoranaBoss": {
+  "nome": "Mournful Cliffside",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_MedvedBoss": {
+  "nome": "Sprawling Jungle",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_BlackKnightBoss": {
+  "nome": "Tomb of the Fallen Knight",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Precursor": {
+  "nome": "Ancient Cache",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Lair": {
+  "nome": "Rancid Nest",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Siren": {
+  "nome": "Hidden Aquifer",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Volcano": {
+  "nome": "Sulphur Mines",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Vein": {
+  "nome": "Gilded Deposit",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Laboratory": {
+  "nome": "Decayed Laboratory",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Sanctuary": {
+  "nome": "Tranquil Chamber",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Fissure": {
+  "nome": "Stale Crevice",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Catacomb": {
+  "nome": "Derelict Catacombs",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionSubArea_Pond": {
+  "nome": "Famed Pond",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ExpeditionLeagueBoss": {
+  "nome": "Kalguuran Tomb",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Delirium_Act1Town_Quest": {
+  "nome": "Simulacrum of Delusion",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Delirium_Act1Town": {
+  "nome": "Simulacrum of Delusion",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Delirium_Act2Reveal": {
+  "nome": "Garukhan's Tomb",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Delirium_Act3Town": {
+  "nome": "Sunken Pyramid",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Delirium_HungerBoss": {
+  "nome": "Loathsome Mire",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "BreachDomain_01": {
+  "nome": "Twisted Domain",
+  "ato": 10,
+  "nivel": 79,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": true
+ },
+ "ChayulaLeague": {
+  "nome": "Monastery of the Keepers",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ChayulaLeague_Tower": {
+  "nome": "Hive Fortress",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "ChayulaLeague_TowerBoss": {
+  "nome": "Hive Colony",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "RitualLeagueBoss": {
+  "nome": "Crux of Nothingness",
+  "ato": 10,
+  "nivel": 80,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Abyss_Intro": {
+  "nome": "Lightless Passage",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Abyss_Hub": {
+  "nome": "The Well of Souls",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Abyss_Depths1": {
+  "nome": "Abyssal Depths",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Abyss_Depths2": {
+  "nome": "Abyssal Depths",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Abyss_Depths3": {
+  "nome": "Abyssal Depths",
+  "ato": 2,
+  "nivel": 22,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Abyss_Boss1": {
+  "nome": "Lightless Void",
+  "ato": 10,
+  "nivel": 79,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Abyss_Boss2": {
+  "nome": "Dark Domain",
+  "ato": 10,
+  "nivel": 79,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "Abyss_Pinnacle": {
+  "nome": "The Well of Souls",
+  "ato": 10,
+  "nivel": 79,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": true
+ },
+ "KaruiBossShowcase": {
+  "nome": "Karui Boss Showcase",
+  "ato": 4,
+  "nivel": 30,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "BossRush_Area1": {
+  "nome": "Boss Rush Area 1",
+  "ato": 10,
+  "nivel": 35,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "BossRush_Area2": {
+  "nome": "Boss Rush Area 2",
+  "ato": 10,
+  "nivel": 35,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "BossRush_Area3": {
+  "nome": "Boss Rush Area 3",
+  "ato": 10,
+  "nivel": 35,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "IncursionTemplePresent": {
+  "nome": "Lost Temple",
+  "ato": 1,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "IncursionTemple": {
+  "nome": "Atziri's Temple",
+  "ato": 3,
+  "nivel": 46,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "IncursionHub": {
+  "nome": "Vaal Ruins",
+  "ato": 3,
+  "nivel": 2,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "IncursionHubEndgame": {
+  "nome": "Vaal Ruins",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "DruidTrailer": {
+  "nome": "Druid Trailer",
+  "ato": 1,
+  "nivel": 30,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMothersoul_Male": {
+  "nome": "The Patriarch Halls",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMothersoul_Female": {
+  "nome": "The Matriarch Halls",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMothersoul_Male_Quest": {
+  "nome": "The Patriarch Halls",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapMothersoul_Female_Quest": {
+  "nome": "The Matriarch Halls",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueReactor_01": {
+  "nome": "Western Gateway",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueReactor_02": {
+  "nome": "Ancient Gateway",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueReactor_03": {
+  "nome": "Eastern Gateway",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueReactor_04": {
+  "nome": "Site of the Chosen",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "PrecursorVault": {
+  "nome": "Precursor Vault",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "EndgameDoodad_MeteorCrater": {
+  "nome": "The Fallen Star",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "EndgameDoodad_BeastGroundZero": {
+  "nome": "The Chained Beast",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": false,
+  "esconderijo": false,
+  "pinnacle": false
+ },
+ "MapUniqueInitialTower": {
+  "nome": "Precursor Tower",
+  "ato": 10,
+  "nivel": 65,
+  "mapa": true,
+  "esconderijo": false,
+  "pinnacle": false
+ }
+}

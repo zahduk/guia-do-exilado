@@ -1,0 +1,40 @@
+/* Peças comuns às telas da aba Build. Usa só os tokens do app (cobre, Cinzel/EB Garamond, --fs-*). */
+:host {
+  display: block;
+  --el-fogo: #f0805a;
+  --el-frio: #8fc6f2;
+  --el-raio: #f2d36b;
+  --el-caos: #c99be8;
+}
+
+.painel {
+  padding: 20px 24px;
+}
+
+.titulo {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--title);
+  &.bem {
+    color: var(--ok);
+  }
+  &.fraco {
+    color: var(--danger);
+  }
+  &.grande {
+    font-size: var(--fs-xl);
+  }
+}
+
+.nota {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.set-group {
+  margin: 22px 0 10px;
+}

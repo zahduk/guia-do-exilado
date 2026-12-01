@@ -1,0 +1,114 @@
+@if (semItensDaBuild()) {
+  <p class="aviso-etapa">{{ 'build.gear.noneInStage' | t }}</p>
+}
+@if (espacos().length === 0) {
+  @if (!semItensDaBuild()) {
+    <section class="card painel"><p class="nota">{{ 'build.gear.empty' | t }}</p></section>
+  }
+} @else {
+  <div class="equip">
+    <section class="card painel boneco-painel">
+      <div class="boneco">
+        @for (x of espacos(); track x.e.slot) {
+          <button
+            type="button"
+            class="espaco"
+            [class]="x.estado"
+            [class.on]="x === atual()"
+            [style.grid-area]="x.lugar"
+            [attr.aria-pressed]="x === atual()"
+            [attr.aria-label]="x.total ? ('build.gear.slotCount' | t: { slot: b.nomeDoSlot(x.e.slot), tem: x.tem, total: x.total }) : b.nomeDoSlot(x.e.slot)"
+            [title]="b.nomeDoSlot(x.e.slot)"
+            (click)="escolher.emit(x.e.slot)"
+          >
+            @if (x.arte) {
+              <span class="arte"><app-arte [src]="x.arte" [nome]="x.nome" /></span>
+            }
+            @if (x.estado === 'completo') {
+              <span class="selo"><app-marca [tem]="true" [tamanho]="18" /></span>
+            } @else if (x.estado === 'incompleto') {
+              <span class="selo conta">{{ x.e.unico ? ('build.gear.missingShort' | t) : x.tem + '/' + x.total }}</span>
+            }
+          </button>
+        }
+      </div>
+      @if (comparar()) {
+        <p class="legenda">
+          <span><i class="amostra completo"></i>{{ 'build.gear.complete' | t }}</span>
+          <span><i class="amostra incompleto"></i>{{ 'build.gear.missing' | t }}</span>
+        </p>
+      } @else {
+        <p class="legenda">{{ 'build.gear.clickHint' | t }}</p>
+      }
+    </section>
+
+    @if (detalhe(); as d) {
+      <section class="card painel detalhe">
+        <div class="topo-item">
+          <app-icone-item [item]="d.item" [tamanho]="72" />
+          <div>
+            <span class="eyebrow">{{ b.nomeDoSlot(atual()!.e.slot) }}</span>
+            <h3 class="nome-item" [class]="'r-' + d.raridade">
+              {{ d.titulo }}
+              @if (d.tituloPt) {
+                <span class="nome-pt">· {{ d.tituloPt }}</span>
+              }
+            </h3>
+            @if (d.base) {
+              <p class="nota">{{ d.base }}{{ d.basePt ? ' · ' + d.basePt : '' }}</p>
+            }
+            @if (!d.daBuild) {
+              <p class="nota">{{ 'build.gear.notUsed' | t }}</p>
+            }
+          </div>
+        </div>
+
+        @if (!comparar()) {
+          @for (bl of d.blocos; track bl.chave) {
+            <p class="set-group">{{ bl.chave | t }}</p>
+            <ul class="mods-build">
+              @for (m of bl.linhas; track $index) {
+                <li [title]="m.texto">{{ b.mod(m.texto) }}</li>
+              }
+            </ul>
+          }
+          @if (d.blocos.length === 0) {
+            <p class="nota mods-vazio">{{ 'build.gear.noModsPlain' | t }}</p>
+          }
+        } @else if (d.daBuild) {
+          <p class="set-group">{{ 'build.gear.buildMods' | t }}</p>
+          <ul class="checklist">
+            @if (d.unico; as u) {
+              <li [class.falta]="!u.tem">
+                <app-marca [tem]="u.tem" />
+                <span class="txt">{{ 'build.gear.unique' | t: { nome: u.nome } }}</span>
+                <span class="seu">{{ (u.tem ? 'build.gear.youHave' : 'build.gear.missingShort') | t }}</span>
+              </li>
+            }
+            @for (m of d.mods; track $index) {
+              <li [class.falta]="!m.tem">
+                <app-marca [tem]="m.tem" />
+                <span class="txt" [title]="m.texto">{{ b.mod(m.texto) }}</span>
+                <span class="seu">{{ m.valor !== null ? ('build.gear.yours' | t: { v: m.valor }) : ('build.gear.missingShort' | t) }}</span>
+              </li>
+            }
+            @if (!d.unico && d.mods.length === 0) {
+              <li class="neutro"><span class="txt nota">{{ 'build.gear.noMods' | t }}</span></li>
+            }
+          </ul>
+        }
+
+        @if (comparar()) {
+          <div class="seu-item">
+            @if (d.seu) {
+              <app-icone-item [item]="d.seu" [tamanho]="48" />
+              <span>{{ 'build.gear.yourItem' | t: { nome: d.seuTitulo!, raridade: ('build.rarity.' + d.seuRaridade | t) } }}</span>
+            } @else {
+              <span>{{ 'build.gear.noItem' | t }}</span>
+            }
+          </div>
+        }
+      </section>
+    }
+  </div>
+}

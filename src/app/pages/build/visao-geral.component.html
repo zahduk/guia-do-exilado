@@ -1,0 +1,132 @@
+<div class="visao">
+  <div class="leitura">
+    @if (conjunto().gemas.grupos.length) {
+      <section class="bloco">
+        <h3 class="bloco-titulo">{{ 'build.ov.skills' | t }}</h3>
+        <div class="links-da-etapa">
+          @for (g of conjunto().gemas.grupos; track $index) {
+            <app-link-de-gemas [grupo]="g" [suas]="suas()" />
+          }
+        </div>
+        <p class="nota">{{ 'build.gems.hover' | t }}</p>
+      </section>
+    }
+
+    @if (notas().length) {
+      <section class="bloco">
+        <details class="notas">
+          <summary class="bloco-titulo">{{ 'build.ov.notes' | t }}</summary>
+          <div class="notas-do-autor">
+            @for (linha of notas(); track $index) {
+              <p>
+                @for (t of linha; track $index) {
+                  <span [style.color]="t.cor">{{ t.texto }}</span>
+                }
+              </p>
+            }
+          </div>
+        </details>
+      </section>
+    }
+  </div>
+
+  <aside class="perfil">
+    <h3 class="bloco-titulo">{{ 'build.ov.profile' | t }}</h3>
+
+    <div class="perfil-item">
+      <h4>{{ (conjunto().danoDeLacaios ? 'build.ov.dmgMinions' : 'build.ov.dmgYou') | t }}</h4>
+      @if (tipos().length) {
+        <div class="barra-tipos" role="img" [attr.aria-label]="'build.ov.dmgTypes' | t">
+          @for (x of tipos(); track x.tipo) {
+            <i [class]="'t-' + x.tipo" [style.flex-grow]="x.parte"></i>
+          }
+        </div>
+        <ul class="legenda-tipos">
+          @for (x of tipos(); track x.tipo) {
+            <li><span [class]="'ponto t-' + x.tipo"></span>{{ 'build.dmg.' + x.tipo | t }} <b>{{ x.parte }}%</b></li>
+          }
+        </ul>
+      }
+      @for (f of detalhesDoDano(); track $index) {
+        <p class="perfil-nota">{{ f }}</p>
+      }
+    </div>
+
+    <div class="perfil-item">
+      <h4 [title]="('build.ov.poolExp.' + conjunto().defesa.reserva | t) + ' ' + ('build.ov.mitExp.' + conjunto().defesa.mitigacao | t)">
+        {{ 'build.ov.poolTitle.' + conjunto().defesa.reserva | t }}
+        @if (conjunto().defesa.mitigacao !== 'nenhuma') {
+          + {{ 'build.ov.mitTitle.' + conjunto().defesa.mitigacao | t }}
+        }
+      </h4>
+    </div>
+
+    <div class="perfil-item">
+      <dl class="atributos">
+        @for (d of atributos(); track d.chave) {
+          <dt>{{ d.chave | t }}</dt>
+          <dd>{{ formatar(d.valor) }}</dd>
+        }
+        <dt>{{ 'build.num.res' | t }}</dt>
+        <dd class="res">
+          <span class="el-fogo">{{ resistencias().fogo }}%</span>
+          <span class="el-frio">{{ resistencias().frio }}%</span>
+          <span class="el-raio">{{ resistencias().raio }}%</span>
+          <span class="el-caos">{{ resistencias().caos }}%</span>
+        </dd>
+      </dl>
+      <p class="perfil-nota pequena">{{ 'build.ov.numbersAt' | t: { n: conjunto().nivel, fase: b.nomeDaFase(conjunto().fase) } }}</p>
+    </div>
+
+    @if (progresso(); as pr) {
+      <div class="perfil-item">
+        <h4>{{ 'build.ov.progress' | t }}</h4>
+        <ul class="falta-lista">
+          @for (l of pr.linhas; track l.tela) {
+            <li>
+              @if (l.tela === 'passivas') {
+                <button (click)="ir.emit('passivas')">
+                  <span>{{ l.chave | t }}</span>
+                  <b [class.ok]="l.tem === l.total">{{ 'build.ov.ofTotal' | t: { tem: l.tem, total: l.total } }}</b>
+                </button>
+              } @else {
+                <span class="linha">
+                  <span>{{ l.chave | t }}</span>
+                  <b [class.ok]="l.tem === l.total">{{ 'build.ov.ofTotal' | t: { tem: l.tem, total: l.total } }}</b>
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+
+      <div class="perfil-item">
+        <h4 [class.bem]="pr.defesas.bem" [class.fraco]="!pr.defesas.bem">
+          {{ (pr.defesas.bem ? 'build.def.good' : 'build.def.weak') | t: { fase: pr.defesas.fase } }}
+        </h4>
+        @if (pr.defesas.abaixo.length) {
+          <dl class="atributos">
+            @for (d of pr.defesas.abaixo; track d.nome) {
+              <dt>{{ d.nome }}</dt>
+              <dd class="abaixo">{{ 'build.def.youOfMin' | t: { voce: d.voce, meta: d.meta } }}</dd>
+            }
+          </dl>
+        }
+      </div>
+
+      @if (pr.passos.length) {
+        <div class="perfil-item">
+          <h4>{{ 'build.steps.title' | t }}</h4>
+          <ol class="passos-curtos">
+            @for (p of pr.passos; track $index) {
+              <li>{{ p }}</li>
+            }
+          </ol>
+          @if (pr.mais) {
+            <p class="perfil-nota pequena">{{ 'build.steps.more' | t: { n: pr.mais } }}</p>
+          }
+        </div>
+      }
+    }
+  </aside>
+</div>

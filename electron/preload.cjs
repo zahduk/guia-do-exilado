@@ -11,6 +11,23 @@ function on(channel) {
 
 contextBridge.exposeInMainWorld('exilado', {
   isElectron: true,
+  // Aba Build (electron-src/build.ts).
+  build: {
+    listar: () => ipcRenderer.invoke('build:listar'),
+    importar: (entrada) => ipcRenderer.invoke('build:importar', entrada),
+    abrir: (id) => ipcRenderer.invoke('build:abrir', id),
+    reimportar: (id) => ipcRenderer.invoke('build:reimportar', id),
+    renomear: (id, nome) => ipcRenderer.invoke('build:renomear', id, nome),
+    remover: (id) => ipcRenderer.invoke('build:remover', id),
+    mudarFase: (id, titulo, fase) => ipcRenderer.invoke('build:mudar-fase', id, titulo, fase),
+    versaoDoPob: () => ipcRenderer.invoke('build:versao-do-pob'),
+    estado: () => ipcRenderer.invoke('build:estado'),
+    seguir: (id) => ipcRenderer.invoke('build:seguir', id),
+    escolherEtapa: (titulo) => ipcRenderer.invoke('build:escolher-etapa', titulo),
+    escolherPersonagem: (caminho) => ipcRenderer.invoke('build:escolher-personagem', caminho),
+    escolherPastaDoPob: () => ipcRenderer.invoke('build:escolher-pasta-do-pob'),
+    onEstado: on('build:acompanhamento'),
+  },
   config: {
     get: () => ipcRenderer.invoke('config:get'),
     set: (cfg) => ipcRenderer.invoke('config:set', cfg),

@@ -26,6 +26,15 @@ const { Updater } = require('./updater.cjs');
 const { ChannelWatcher } = require('./channel.cjs');
 const { ObsServer } = require('./obs-server.cjs');
 const { TradeClient } = require('./trade.cjs');
+// Aba Build (motor do Path of Building, builds importadas, comparação com o personagem). Gerado de electron-src/
+// por `npm run preparar-build`; sem ele, o app abre normalmente e a aba avisa que o motor não está pronto.
+let buildModule = null;
+try {
+  buildModule = require('./build.cjs');
+} catch (err) {
+  console.warn('[build] electron/build.cjs não encontrado:', err.message);
+}
+let buildApi = null;
 
 const DEV_URL = process.env.ELECTRON_DEV_URL || '';
 /**
@@ -182,7 +191,10 @@ try {
 }
 /* Serviço de rede dentro do processo principal: um processo a menos (~55 MB). O app só faz poucas consultas leves (preço, versão, live). */
 app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
-protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  ...(buildModule ? [buildModule.ESQUEMA_PRIVILEGIADO] : []),
+]);
 const RENDERER_DIR = path.join(__dirname, '..', 'dist', 'guia-do-exilado', 'browser');
 
 function registerOverlayProtocol() {
@@ -253,12 +265,16 @@ function startWatcher() {
   watcher.setCharacter(config?.log?.character || '');
   const file = resolveLogFile();
   watcher.start(file);
+  buildApi?.clientTxtMudou();
   if (autoDetectTimer) clearInterval(autoDetectTimer);
   if (!config?.log?.file) {
     // Modo automático: se o jogo criar um log mais recente (ex.: LatestClient.txt), troca.
     autoDetectTimer = setInterval(() => {
       const found = findClientLogs();
-      if (found.length && found[0].file !== watcher.file) watcher.start(found[0].file);
+      if (found.length && found[0].file !== watcher.file) {
+        watcher.start(found[0].file);
+        buildApi?.clientTxtMudou();
+      }
     }, 15000);
   }
 }
@@ -2114,6 +2130,22 @@ app.whenReady().then(() => {
 
   registerIpc();
   registerOverlayProtocol();
+  if (buildModule) {
+    try {
+      buildApi = buildModule.iniciarBuild({
+        app,
+        ipcMain,
+        dialog,
+        net,
+        raiz: path.join(__dirname, '..'),
+        clientTxtDoApp: () => watcher?.file || null,
+        enviar: (canal, dados) => send(mainWin, canal, dados),
+        tr,
+      });
+    } catch (err) {
+      dlog('build:falha-ao-iniciar', { erro: String(err?.message || err) });
+    }
+  }
   createMainWindow();
   createTray();
   createHudWindow();
@@ -2124,8 +2156,9 @@ app.whenReady().then(() => {
 
   // Atualizador: confere a última Release do GitHub ao abrir e a cada 6 horas.
   updater = new Updater((st) => send(mainWin, 'update:status', st), dlog);
+  // Fork pessoal: o atualizador baixa a versão oficial (sem a aba Build), então só confere se o jogador ligar.
   const autoCheck = () => {
-    if (config?.updates?.autoCheck !== false) void updater.check();
+    if (config?.updates?.autoCheck === true) void updater.check();
   };
   setTimeout(autoCheck, 8000);
   updateTimer = setInterval(autoCheck, 6 * 60 * 60 * 1000);

@@ -11,6 +11,23 @@ Projeto open source (MIT), inspirado no [Exile-UI](https://github.com/Lailloken/
 
 > No primeiro download o Windows pode avisar "aplicativo não reconhecido" (SmartScreen). Clique em **Mais informações → Executar assim mesmo**. O código-fonte completo está aqui.
 
+## Seguir build
+
+Cole o link da build (pobb.in, poe.ninja, Maxroll, Mobalytics) ou o código do Path of Building e acompanhe a build em português, etapa por etapa (Ato 1, Ato 3, Endgame...):
+
+- **Visão geral:** os itens da build no boneco, igual ao jogo, com os mods em português; as skills com os suportes; as notas do autor e um perfil curto da etapa.
+- **Comparação com o seu personagem:** marca o item, a gema e a passiva que faltam, as defesas abaixo do mínimo da fase e os próximos passos. O personagem vem da build que você salva no Path of Building (importar o personagem e Ctrl+S), sem ler a memória do jogo nem capturar a tela.
+- **Passivas:** a árvore da build com a ordem dos próximos pontos.
+- **Como usar:** o passo a passo dentro da própria aba.
+
+| Visão geral | Skills e perfil da etapa |
+| --- | --- |
+| ![Visão geral](docs/prints/seguir-build/1-visao-geral.jpg) | ![Skills e perfil](docs/prints/seguir-build/2-skills-perfil.jpg) |
+| **Passivas** | **Minhas builds** |
+| ![Passivas](docs/prints/seguir-build/3-passivas.jpg) | ![Minhas builds](docs/prints/seguir-build/4-minhas-builds.jpg) |
+| **Como usar** | |
+| ![Como usar](docs/prints/seguir-build/5-como-usar.jpg) | |
+
 ## FAQ:
 
 É pesado? Vai lagar o PC ou o jogo?

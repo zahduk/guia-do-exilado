@@ -1,0 +1,143 @@
+<div class="page">
+  <nav class="side">
+    <div class="quem">
+      <strong>{{ cartao().nome ?? (cartao().temPersonagem ? ('build.char.yours' | t) : ('build.char.none' | t)) }}</strong>
+      @if (cartao().nivel !== null) {
+        <span class="nivel">{{ 'build.char.level' | t: { n: cartao().nivel! } }}</span>
+      }
+      <span class="onde">
+        @if (!cartao().temLog) {
+          {{ 'build.char.noLog' | t }}
+        } @else if (cartao().fase) {
+          {{ cartao().fase }}@if (cartao().area) {<span> · {{ cartao().area }}</span>}
+        } @else {
+          {{ 'build.char.enterArea' | t }}
+        }
+      </span>
+    </div>
+
+    @for (g of grupos; track g.titulo) {
+      <p class="grupo">{{ g.titulo | t }}</p>
+      @for (t of g.abas; track t.id) {
+        <button class="side-item" [class.on]="aba() === t.id" (click)="irPara(t.id)">
+          <app-icon [name]="t.icon" [size]="18" />
+          <span>{{ t.title | t }}</span>
+          @if (contagens()[t.id]; as c) {
+            @if (c.total > 0) {
+              <span class="conta" [class.ok]="c.tem === c.total">{{ c.tem }}/{{ c.total }}</span>
+            }
+          }
+        </button>
+      }
+    }
+  </nav>
+
+  <div class="body">
+    @if (!b.disponivel()) {
+      <p class="aviso">{{ 'build.unavailable' | t }}</p>
+    }
+
+    @if (daBuild()) {
+      @let s = b.seguida();
+      @let c = b.conjuntoSeguido();
+      @if (s && c) {
+        <header class="hero card">
+          <div class="controles">
+            @if (etapas().length > 1) {
+              <label class="etapa-campo">
+                <select [attr.aria-label]="'build.stage.title' | t" (change)="escolherPorIndice(+$any($event.target).value)">
+                  @for (x of etapas(); track x.indice) {
+                    <option [value]="x.indice" [selected]="x.on">
+                      {{ x.titulo }} · {{ x.fase }}{{ x.doSeuAto ? ' · ' + ('build.stage.yourAct' | t) : '' }}
+                    </option>
+                  }
+                </select>
+              </label>
+              @if (b.etapa()?.manual) {
+                <p class="etapa-nota">
+                  {{ 'build.stage.fixed' | t }}
+                  <button class="link-btn" (click)="b.escolherEtapa(null)">{{ 'build.stage.backToAct' | t }}</button>
+                </p>
+              }
+            }
+            @if (b.personagem()) {
+              <label class="switch falta">
+                <input type="checkbox" [checked]="b.mostrarFalta()" (change)="b.mudarMostrarFalta($any($event.target).checked)" />
+                {{ 'build.hero.showMissing' | t }}
+              </label>
+            }
+          </div>
+        </header>
+
+        @if (aba() !== 'visao') {
+          <div class="secao-head">
+            <h3>{{ 'build.tab.' + chave() | t }}</h3>
+            <p>{{ (comparar() ? 'build.subCompare.' : 'build.sub.') + chave() | t }}</p>
+          </div>
+        }
+        @if (comparar() && b.guia()?.atualizarPob) {
+          <p class="aviso">{{ 'build.warn.updatePob' | t }}</p>
+        }
+        @if (semEquipamento()) {
+          <p class="aviso">{{ 'build.warn.noGear' | t }}</p>
+        }
+
+        @switch (aba()) {
+          @case ('visao') {
+            @if (c.itensDe) {
+              <p class="nota itens-herdados">{{ 'build.gear.inherited' | t: { etapa: c.itensDe } }}</p>
+            }
+            <app-build-equipamento class="visao-equip" [equipamento]="equipamento()" [comparar]="comparar()" [escolhido]="slot()" (escolher)="slot.set($event)" />
+            <app-build-visao [conjunto]="c" [build]="s" [suas]="suasGemas()" (ir)="irPara($event)" />
+          }
+          @case ('passivas') {
+            @if (passivas(); as p) {
+              <app-build-passivas
+                [passivas]="p"
+                [comparar]="comparar()"
+                [nosDaBuild]="nosDaBuild()"
+                [seusNos]="seusNos()"
+                [ascendencia]="s.resumo.ascendencia ?? null"
+                [atributosDaBuild]="atributosDaBuild()"
+                [seusAtributos]="seusAtributos()"
+              />
+            }
+          }
+        }
+      } @else {
+        <div class="set-head">
+          <h2>{{ 'build.tab.' + chave() | t }}</h2>
+        </div>
+        <section class="card vazio">
+          @let e = b.estado();
+          @if (e?.referencia?.tipo === 'calculando') {
+            <p>{{ 'build.follow.calculating' | t }}</p>
+          } @else if (e?.referencia?.tipo === 'erro') {
+            @if (e!.referencia.tipo === 'erro') {
+              <p class="erro">{{ b.mensagemDeErro(e!.referencia.erro) }}</p>
+            }
+          } @else {
+            <h3>{{ 'build.follow.none' | t }}</h3>
+            <p>{{ 'build.follow.howTo' | t }}</p>
+            <div class="acoes-vazio">
+              <button class="btn primary small" (click)="irPara('builds')">{{ 'build.follow.goToBuilds' | t }}</button>
+              <button class="link-btn" (click)="irPara('ajuda')">{{ 'build.help.see' | t }}</button>
+            </div>
+          }
+        </section>
+      }
+    } @else {
+      <div class="set-head">
+        <h2>{{ 'build.tab.' + chave() | t }}</h2>
+        <p>{{ 'build.sub.' + chave() | t }}</p>
+      </div>
+      @if (aba() === 'builds') {
+        <app-build-minhas />
+      } @else if (aba() === 'ajuda') {
+        <app-build-como-usar (ir)="irPara($event)" />
+      } @else {
+        <app-build-fontes />
+      }
+    }
+  </div>
+</div>

@@ -1,0 +1,152 @@
+/* Gema no encaixe + cartão no mesmo visual do cartão de item (painel escuro, fio de cobre, nome em Cinzel). */
+:host {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.encaixe {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 40%, rgba(95, 208, 196, 0.08), transparent 70%), #100e0c;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.7);
+  cursor: default;
+  transition: border-color 0.15s;
+  &.suporte {
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.04), transparent 70%), #100e0c;
+  }
+  &.principal {
+    border-color: var(--copper);
+  }
+  &.falta {
+    border-style: dashed;
+    border-color: rgba(236, 106, 90, 0.55);
+    app-icone-gema {
+      opacity: 0.45;
+      filter: grayscale(0.7);
+    }
+  }
+  &:hover,
+  &:focus-visible {
+    border-color: var(--copper-2);
+  }
+}
+
+.marca {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  pointer-events: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.cartao {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  width: 340px;
+  background: linear-gradient(180deg, rgba(24, 20, 16, 0.98), rgba(10, 8, 7, 0.99));
+  border: 1px solid #5a4733;
+  border-radius: 10px;
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 220, 180, 0.06);
+  color: #e9e1d5;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition:
+    opacity 0.12s ease-out,
+    transform 0.16s ease-out,
+    visibility 0s 0.16s;
+}
+:host(.dir) .cartao {
+  left: calc(100% + 10px);
+}
+:host(.esq) .cartao {
+  right: calc(100% + 10px);
+}
+:host(.acima) .cartao {
+  top: auto;
+  bottom: 0;
+}
+:host(:hover) .cartao,
+:host(:focus-within) .cartao {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cartao {
+    transition: none;
+    transform: none;
+  }
+}
+
+header {
+  padding: 10px 14px 9px;
+  border-bottom: 1px solid #2f261e;
+  text-align: center;
+  .nome {
+    font-family: var(--font-title);
+    font-weight: 700;
+    font-size: var(--fs-md);
+    letter-spacing: 0.02em;
+    color: #6fd3c6;
+  }
+  .ingles {
+    color: #9fb8b3;
+    font-size: var(--fs-xs);
+  }
+  .papel {
+    margin-top: 3px;
+    color: #b3a593;
+    font-size: var(--fs-xs);
+  }
+}
+
+.texto {
+  margin: 0;
+  padding: 8px 14px;
+  em {
+    display: block;
+    margin-bottom: 2px;
+    color: #b3a593;
+    font-size: var(--fs-xs);
+  }
+  & + .texto {
+    padding-top: 0;
+  }
+  b {
+    color: var(--copper-2);
+    font-weight: 600;
+  }
+}
+
+.estado {
+  margin: 0;
+  padding: 6px 14px 8px;
+  border-top: 1px solid #2f261e;
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  &.ok {
+    color: var(--ok);
+  }
+}

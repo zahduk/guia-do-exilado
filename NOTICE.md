@@ -73,6 +73,8 @@ IMPLIED.
 `public/data/names-pt.json` (classes, bases, itens únicos e áreas) foi gerado por
 `scripts/import-poe2db-names.mjs` a partir das páginas em português do
 [poe2db](https://poe2db.tw/pt/), que reproduzem os nomes do cliente oficial em pt-BR.
+`public/data/passivas-pt.json` (nome e texto das passivas notáveis e keystones) foi gerado por
+`scripts/import-poe2db-passivas.mjs` a partir das listas `/pt/Notable` e `/pt/Keystone` do mesmo site.
 
 ## Ícones do jogo
 

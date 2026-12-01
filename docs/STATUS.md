@@ -5,6 +5,8 @@
 Este arquivo é o ponto de partida para retomar o trabalho (inclusive num chat novo). **Mantenha-o curto (até ~70 linhas)**: o que
 não for "estado atual" tem lugar próprio, listado em "Onde está cada coisa".
 
+> Fork (leonardoneri): aba **Seguir build** (`/build`, `pages/build/`, `core/build/`). Importa uma build (link ou código PoB), mostra itens, skills e passivas por etapa em português e compara com o personagem salvo no Path of Building (pasta de builds). O cálculo usa o motor do PoB sem interface (`vendor/motor-pob`). Diferente da aba **Builds** (biblioteca), que leva ao conteúdo do autor.
+
 ## Para retomar rápido
 
 1. **A última Release é a v0.6.0** (portátil + instalador; tag `v0.6.0` no commit da versão). Código e docs estão em `main`. Próxima versão:

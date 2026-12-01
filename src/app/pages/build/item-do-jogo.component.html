@@ -1,0 +1,53 @@
+<button type="button" class="icone" [style.width.px]="tamanho()" [style.height.px]="tamanho()" (mouseenter)="posicionar($event)" (focus)="posicionar($event)">
+  <app-arte [src]="arte()" [nome]="item().nome" />
+  <span class="sr-only">{{ titulo() }}</span>
+</button>
+
+<div class="cartao-item" role="tooltip">
+  <header>
+    <div class="nome">
+      {{ titulo() }}
+      @if (tituloPt(); as pt) {
+        <span class="pt">· {{ pt }}</span>
+      }
+    </div>
+    @if (duplo()) {
+      <div class="base">
+        {{ item().base }}
+        @if (basePt(); as pt) {
+          <span class="pt">· {{ pt }}</span>
+        }
+      </div>
+    }
+    @if (item().qualidade || item().nivelDoItem) {
+      <div class="meta">
+        @if (item().qualidade) {
+          <span>{{ 'build.item.quality' | t }}: <b>+{{ item().qualidade }}%</b></span>
+        }
+        @if (item().nivelDoItem) {
+          <span>{{ 'build.item.level' | t }}: <b>{{ item().nivelDoItem }}</b></span>
+        }
+      </div>
+    }
+  </header>
+  @for (bloco of blocos(); track bloco.tipo) {
+    <ul class="mods" [class]="bloco.tipo">
+      @for (l of bloco.linhas; track $index) {
+        <li [class]="'m-' + l.tipo">{{ b.mod(l.texto) }}</li>
+      }
+    </ul>
+  }
+  @if (item().corrompido) {
+    <p class="corrompido">{{ 'build.item.corrupted' | t }}</p>
+  }
+  @if (runas().length || vazios()) {
+    <div class="encaixes">
+      @for (r of runas(); track $index) {
+        <span class="encaixe" [title]="r"><app-arte [src]="arteDaRuna(r)" [nome]="r" /></span>
+      }
+      @if (vazios()) {
+        <span class="vazios">{{ 'build.item.emptySockets' | t: { n: vazios() } }}</span>
+      }
+    </div>
+  }
+</div>

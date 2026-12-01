@@ -1,0 +1,83 @@
+/* Um link de gemas: a skill à esquerda e os suportes ao lado, como no painel de gemas do jogo. */
+:host {
+  display: grid;
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+  gap: 12px 24px;
+  align-items: center;
+  padding: 16px 0;
+}
+:host(.compacto) {
+  grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
+  gap: 10px 18px;
+  padding: 12px 0;
+}
+@media (max-width: 900px) {
+  :host,
+  :host(.compacto) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.skill {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.nomes {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+  .nome {
+    color: var(--title);
+    font-weight: 600;
+  }
+  .ingles {
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+}
+.skill .nome {
+  font-size: var(--fs-md);
+}
+:host(.principal) .skill .nome {
+  color: var(--copper-2);
+}
+.papel {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  &.principal {
+    color: var(--copper);
+  }
+}
+
+/* Suportes: com nome na aba Gemas; só o ícone na Visão geral */
+.suportes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 13.5rem;
+    min-width: 0;
+  }
+  .nome {
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--text);
+  }
+}
+:host(.compacto) .suportes {
+  gap: 8px;
+  li {
+    width: auto;
+  }
+}

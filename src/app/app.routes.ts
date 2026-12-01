@@ -26,6 +26,7 @@ export const routes: Routes = [
       { path: 'craft', redirectTo: () => inject(Router).parseUrl('/ferramentas?tab=craft') },
       { path: 'macros-chat', redirectTo: () => inject(Router).parseUrl('/ferramentas?tab=macros') },
       { path: 'ferramentas', loadComponent: () => import('./pages/tools/tools.component').then((m) => m.ToolsComponent) },
+      { path: 'build', loadComponent: () => import('./pages/build/build.component').then((m) => m.BuildComponent) },
       { path: 'regex', loadComponent: () => import('./pages/regex/regex.component').then((m) => m.RegexComponent) },
       { path: 'configuracoes', loadComponent: () => import('./pages/settings/settings.component').then((m) => m.SettingsComponent) },
     ],

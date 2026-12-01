@@ -9,12 +9,15 @@
     "craft:data": "node scripts/import-poe2db-craft.mjs",
     "icons": "node scripts/import-icons.mjs",
     "electron": "electron .",
-    "app": "ng build && electron .",
-    "dev": "concurrently -k -n ng,electron \"ng serve --port 4300\" \"wait-on http-get://localhost:4300 && node scripts/dev-electron.mjs\"",
-    "dist": "ng build && electron-builder --win",
-    "dist:dir": "ng build && electron-builder --win --dir",
-    "dist:teste": "ng build && electron-builder --win --config.directories.output=release-teste",
-    "icon": "electron scripts/make-icon.cjs"
+    "app": "npm run preparar-build && ng build && electron .",
+    "dev": "npm run preparar-build && concurrently -k -n ng,electron \"ng serve --port 4300\" \"wait-on http-get://localhost:4300 && node scripts/dev-electron.mjs\"",
+    "dist": "npm run preparar-build && ng build && electron-builder --win",
+    "dist:dir": "npm run preparar-build && ng build && electron-builder --win --dir",
+    "dist:teste": "npm run preparar-build && ng build && electron-builder --win --config.directories.output=release-teste",
+    "icon": "electron scripts/make-icon.cjs",
+    "preparar-build": "node scripts/preparar-motor-pob.mjs && node scripts/gerar-arvore.mjs && node scripts/build-electron-src.mjs",
+    "test": "vitest run",
+    "gravar-calculos": "node scripts/gravar-calculos.mjs"
   },
   "private": true,
   "packageManager": "npm@11.20.0",
@@ -36,11 +39,13 @@
     "concurrently": "^10.0.7",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
+    "fast-xml-parser": "^5.12.1",
     "prettier": "^3.8.1",
     "rrweb": "^2.2.2",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "typescript": "~6.0.2",
+    "vitest": "^5.1.2",
     "wait-on": "^9.5.1"
   },
   "allowScripts": {
@@ -68,11 +73,14 @@
       "dist/guia-do-exilado/browser/**",
       "package.json",
       "LICENSE",
-      "NOTICE.md"
+      "NOTICE.md",
+      "vendor/motor-pob/**"
     ],
     "asarUnpack": [
       "node_modules/koffi/**",
-      "node_modules/@koromix/**"
+      "node_modules/@koromix/**",
+      "vendor/motor-pob/**",
+      "electron/motor-pob/**"
     ],
     "win": {
       "target": [

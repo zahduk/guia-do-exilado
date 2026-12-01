@@ -1,0 +1,235 @@
+/* Equipamento: boneco do inventário e os mods do item escolhido. */
+/* ===== Equipamento ===== */
+.equip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .equip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.boneco-painel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Grade do inventário do jogo: 8 colunas, 8 linhas de 2.7rem */
+.boneco {
+  --cel: 2.75rem;
+  display: grid;
+  grid-template-columns: repeat(8, var(--cel));
+  grid-template-rows: repeat(8, var(--cel));
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(194, 122, 67, 0.08), transparent 65%),
+    #0f0d0b;
+  border: 1px solid var(--line);
+}
+
+.espaco {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #1a1612, #121010);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+  .arte {
+    position: absolute;
+    inset: 8%;
+  }
+  &:hover {
+    border-color: var(--copper-dim);
+  }
+  &.completo {
+    border-color: rgba(127, 209, 139, 0.55);
+  }
+  &.incompleto {
+    border-color: rgba(236, 106, 90, 0.6);
+  }
+  &.on {
+    outline: 2px solid var(--copper-2);
+    outline-offset: 2px;
+    box-shadow: 0 0 18px rgba(227, 154, 91, 0.25);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--copper-2);
+    outline-offset: 2px;
+  }
+}
+
+.selo {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #0f0d0b;
+  &.conta {
+    min-width: 22px;
+    padding: 1px 6px;
+    background: var(--danger);
+    color: #1a0d0a;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.legenda {
+  display: flex;
+  gap: 18px;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .amostra {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    border: 1px solid;
+    &.completo {
+      border-color: var(--ok);
+    }
+    &.incompleto {
+      border-color: var(--danger);
+    }
+  }
+}
+
+.topo-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  .eyebrow {
+    display: block;
+    margin-bottom: 2px;
+  }
+}
+
+.nome-item {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: #e6e6e6;
+  &.r-magic {
+    color: #9d9dff;
+  }
+  &.r-rare {
+    color: #ffef7a;
+  }
+  &.r-unique {
+    color: #f08a3e;
+  }
+}
+
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  li {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    & + li {
+      margin-top: 4px;
+    }
+    &.falta {
+      border-color: rgba(236, 106, 90, 0.25);
+      background: rgba(236, 106, 90, 0.05);
+    }
+    &.neutro {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .txt {
+    color: var(--text);
+    line-height: 1.35;
+  }
+  .seu {
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  li.falta .seu {
+    color: var(--danger);
+  }
+}
+
+.seu-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+/* ===== Equipamento sem comparar: os mods do item da build ===== */
+.mods-build {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  li {
+    padding: 6px 12px;
+    border-radius: 6px;
+    color: #a9c0ee;
+    line-height: 1.35;
+    &:nth-child(odd) {
+      background: rgba(255, 255, 255, 0.02);
+    }
+  }
+}
+
+.mods-vazio {
+  margin-top: 14px;
+}
+
+.aviso-etapa {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-2);
+
+  border-radius: 8px;
+  background: rgba(194, 122, 67, 0.05);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+/* Nome em português ao lado do inglês, no título do item */
+.nome-pt {
+  font-family: var(--font-body);
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.8;
+}

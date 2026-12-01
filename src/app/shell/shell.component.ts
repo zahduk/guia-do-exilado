@@ -54,6 +54,7 @@ export class ShellComponent {
 
   protected readonly nav = [
     { path: '/campanha', icon: 'map', label: 'nav.campaign' },
+    { path: '/build', icon: 'target', label: 'nav.build' },
     { path: '/regex', icon: 'search', label: 'nav.regex' },
     { path: '/mapas', icon: 'compass', label: 'nav.maps' },
     { path: '/guias', icon: 'book', label: 'nav.guides' },

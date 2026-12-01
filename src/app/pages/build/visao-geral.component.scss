@@ -1,0 +1,281 @@
+/* Visão geral: leitura à esquerda, perfil da etapa à direita. */
+.el-fogo {
+  color: var(--el-fogo);
+}
+
+.el-frio {
+  color: var(--el-frio);
+}
+
+.el-raio {
+  color: var(--el-raio);
+}
+
+.el-caos {
+  color: var(--el-caos);
+}
+
+/* ===== Visão geral: leitura à esquerda, perfil da etapa à direita (sem cartões dentro de cartões) ===== */
+.visao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  gap: 40px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .visao {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.leitura {
+  min-width: 0;
+}
+
+.bloco {
+  padding: 4px 0 30px;
+  & + .bloco {
+    padding-top: 28px;
+    border-top: 1px solid var(--line);
+  }
+  > .link-btn {
+    margin-top: 16px;
+  }
+  > .nota {
+    margin-top: 12px;
+  }
+}
+
+.bloco-titulo {
+  margin: 0 0 18px;
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--title);
+}
+
+/* Perfil da etapa: uma coluna estreita, itens separados por fios */
+.perfil {
+  position: sticky;
+  top: 0;
+  padding: 4px 0 0 28px;
+  border-left: 1px solid var(--line);
+}
+
+@media (max-width: 1100px) {
+  .perfil {
+    position: static;
+    padding: 28px 0 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.perfil-item {
+  padding: 16px 0;
+  & + .perfil-item {
+    border-top: 1px solid var(--line);
+  }
+  &:first-of-type {
+    padding-top: 0;
+  }
+  h4 {
+    margin: 0 0 10px;
+    font-family: var(--font-title);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--title);
+  }
+  > .link-btn {
+    margin-top: 10px;
+  }
+}
+
+.perfil-nota {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  &.pequena {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+}
+
+.barra-tipos {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  i {
+    min-width: 4px;
+  }
+}
+
+.t-fisico {
+  background: #c9b89e;
+}
+
+.t-fogo {
+  background: var(--el-fogo);
+}
+
+.t-frio {
+  background: var(--el-frio);
+}
+
+.t-raio {
+  background: var(--el-raio);
+}
+
+.t-caos {
+  background: var(--el-caos);
+}
+
+.legenda-tipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 10px 0 4px;
+  padding: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  b {
+    color: var(--muted);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  .ponto {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+}
+
+.atributos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px 12px;
+  margin: 0;
+  dt {
+    color: var(--muted);
+    font-size: var(--fs-sm);
+  }
+  dd {
+    margin: 0;
+    color: var(--text);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .res {
+    display: flex;
+    gap: 10px;
+  }
+}
+
+.falta-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  button {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 0;
+    border: none;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+    &:hover span {
+      color: var(--copper-2);
+    }
+  }
+  b {
+    color: var(--warn);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    &.ok {
+      color: var(--ok);
+    }
+  }
+}
+
+/* Notas do autor: o texto do PoB, com as cores dele; começam fechadas */
+.notas summary {
+  margin: 0;
+  cursor: pointer;
+  list-style: none;
+  &::-webkit-details-marker {
+    display: none;
+  }
+  &::after {
+    content: ' +';
+    color: var(--copper);
+  }
+}
+
+.notas[open] summary::after {
+  content: ' −';
+}
+
+.notas-do-autor {
+  max-width: 76ch;
+  color: var(--text-2);
+  line-height: 1.55;
+  p {
+    min-height: 0.8em;
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Visão geral: os links da etapa (compactos) e os itens que a build usa, só ícone e nome */
+.links-da-etapa app-link-de-gemas + app-link-de-gemas {
+  border-top: 1px solid var(--line);
+}
+
+.falta-lista .linha {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+/* Perfil: defesas abaixo do mínimo da fase e os próximos passos, em letra pequena */
+.perfil-item h4 {
+  &.bem {
+    color: var(--ok);
+  }
+  &.fraco {
+    color: var(--danger);
+  }
+}
+
+.atributos dd.abaixo {
+  color: var(--danger);
+}
+
+.passos-curtos {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  li + li {
+    margin-top: 6px;
+  }
+}

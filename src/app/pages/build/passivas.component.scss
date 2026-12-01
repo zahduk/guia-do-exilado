@@ -1,0 +1,196 @@
+/* Passivas: pontos, legenda, listas de próximos pontos. */
+.notaveis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 6px 18px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 0;
+    color: var(--text-2);
+    &.falta {
+      color: var(--text);
+    }
+  }
+}
+
+.losango {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  margin: 0 5px;
+  transform: rotate(45deg);
+  border: 1px solid var(--copper);
+  background: rgba(194, 122, 67, 0.2);
+  &.keystone {
+    width: 11px;
+    height: 11px;
+    background: var(--copper);
+  }
+}
+
+/* ===== Árvore de passivas ===== */
+.arvore-card {
+  padding: 18px 18px 14px;
+}
+
+.arvore-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-bottom: 14px;
+}
+
+.arvore-pontos {
+  display: flex;
+  gap: 22px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  b {
+    margin-left: 6px;
+    color: var(--title);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    &.abaixo {
+      color: var(--warn);
+    }
+  }
+}
+
+.legenda-arvore {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  b {
+    color: var(--title);
+    font-variant-numeric: tabular-nums;
+  }
+  i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid;
+    &.tem {
+      border-color: #e9c27a;
+      background: rgba(233, 194, 122, 0.5);
+    }
+    &.falta {
+      border-color: #c27a43;
+      border-style: dashed;
+    }
+    &.fora {
+      border-color: #ec6a5a;
+      background: rgba(236, 106, 90, 0.45);
+    }
+  }
+}
+
+.arvore-ajuda {
+  margin: 10px 2px 0;
+  font-size: var(--fs-xs);
+}
+
+.arvore-listas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .arvore-listas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.passivas-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0 10px;
+  padding: 0;
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px 5px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+    &:hover {
+      border-color: var(--copper);
+    }
+  }
+  &.fora .losango {
+    border-color: var(--danger);
+    background: rgba(236, 106, 90, 0.25);
+    &.keystone {
+      background: var(--danger);
+    }
+  }
+}
+
+.proximos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 4px 0 12px;
+  padding: 0;
+  li {
+    display: grid;
+    grid-template-columns: 3.2rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .faixa {
+    color: var(--copper-2);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: start;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    &:hover {
+      color: var(--copper-2);
+    }
+  }
+  small {
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+  li:first-child .faixa {
+    color: var(--title);
+  }
+}

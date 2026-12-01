@@ -1,3 +1,5 @@
+import type { EstadoDoAcompanhamento } from './build/acompanhamento/estado';
+import type { ItemDaLista, ResultadoBuildSalva } from './build/build/builds-salvas';
 import type { AppConfig, EnvInfo, HudSnapshot, LogEvent, PersistedState, WidgetCommand, WidgetKind, WidgetSnapshot } from './models';
 
 type Unsub = () => void;
@@ -33,6 +35,25 @@ export interface QuickRegexPayload {
 
 export interface HudCommand {
   type: 'prev' | 'next' | 'openRoute' | 'pause' | 'close';
+}
+
+/** Aba Build (electron-src/build.ts): builds importadas e o acompanhamento do personagem. */
+export interface ExiladoBuildApi {
+  listar(): Promise<ItemDaLista[]>;
+  importar(entrada: string): Promise<ResultadoBuildSalva>;
+  abrir(id: string): Promise<ResultadoBuildSalva>;
+  reimportar(id: string): Promise<ResultadoBuildSalva>;
+  renomear(id: string, nome: string): Promise<void>;
+  remover(id: string): Promise<void>;
+  mudarFase(id: string, titulo: string | null, fase: string): Promise<void>;
+  versaoDoPob(): Promise<string | null>;
+  estado(): Promise<EstadoDoAcompanhamento | null>;
+  seguir(id: string | null): Promise<void>;
+  /** Fixa a etapa (título do conjunto) da build seguida; null = seguir a fase do jogo. */
+  escolherEtapa(titulo: string | null): Promise<void>;
+  escolherPersonagem(caminho: string): Promise<void>;
+  escolherPastaDoPob(): Promise<void>;
+  onEstado(cb: (estado: EstadoDoAcompanhamento) => void): Unsub;
 }
 
 /** Resposta dos pedidos de preço (o processo principal nunca lança: devolve ok/erro). */
@@ -121,6 +142,7 @@ export interface ExiladoBridge {
     craftOfExile(text: string): void;
   };
   price: ExiladoPriceApi;
+  build: ExiladoBuildApi;
   widgets: {
     sendState(s: WidgetSnapshot): void;
     onState(cb: (s: WidgetSnapshot) => void): Unsub;
@@ -204,6 +226,22 @@ function browserFallback(): ExiladoBridge {
       fetch: async () => ({ ok: false, error: 'Disponível só no aplicativo.' }),
       exchange: async () => ({ ok: false, error: 'Disponível só no aplicativo.' }),
       ninja: async () => ({ ok: false, error: 'Disponível só no aplicativo.' }),
+    },
+    build: {
+      listar: async () => [],
+      importar: async () => ({ ok: false, erro: { tipo: 'falha-do-motor', detalhe: 'Disponível só no aplicativo.' } }),
+      abrir: async () => ({ ok: false, erro: { tipo: 'build-nao-encontrada' } }),
+      reimportar: async () => ({ ok: false, erro: { tipo: 'build-nao-encontrada' } }),
+      renomear: async () => {},
+      remover: async () => {},
+      mudarFase: async () => {},
+      versaoDoPob: async () => null,
+      estado: async () => null,
+      seguir: async () => {},
+      escolherEtapa: async () => {},
+      escolherPersonagem: async () => {},
+      escolherPastaDoPob: async () => {},
+      onEstado: noop,
     },
     widgets: {
       sendState: () => {},

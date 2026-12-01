@@ -1,0 +1,156 @@
+{
+  "_comentario": "Fases do jogo do PoE 2, na ordem da progressão. 'ato' liga números de ato no nome do conjunto; 'nivelInicial' é o nível aproximado em que o jogador chega à fase; 'palavras' são pistas no nome do conjunto (minúsculas). Conjunto sem pista vai para 'faseDoEndgame'. Atualizar quando a GGG mudar a campanha. Para o Client.txt: 'ato' e 'atoDaArea' ligam o ato da área do jogo (dados do PoB; os interlúdios são o ato 6); 'nivelDeArea' é o nível mínimo da área de mapa para a fase; 'areaPinnacle' marca a fase das áreas de chefe pinnacle. 'penalidadeDeResistencia' é a penalidade de resistência elemental da fase, nos valores do PoB (Ato 1 0%, Ato 2 -10%, Ato 3 -20%, Ato 4 -30%, ato 6 dos dados de área = interlúdios -50%, endgame -60%). 'meta' é a meta da fase: o mínimo de vida + escudo de energia, resistência elemental (já com a penalidade da fase), resistência a caos (null = não cobra). A meta de dano não fica aqui: sai da vida dos monstros no nível do personagem ou da build seguida (acompanhamento/dano-esperado.ts). Valores aproximados; ajustar com dados de jogadores.",
+  "fases": [
+    {
+      "id": "ato-1",
+      "nome": "Ato 1",
+      "ato": 1,
+      "nivelInicial": 1,
+      "palavras": [
+        "campaign",
+        "campanha",
+        "leveling",
+        "levelling",
+        "league start"
+      ],
+      "penalidadeDeResistencia": 0,
+      "meta": {
+        "vidaMaisEscudo": 250,
+        "resistenciaElemental": 0,
+        "resistenciaCaos": null
+      }
+    },
+    {
+      "id": "ato-2",
+      "nome": "Ato 2",
+      "ato": 2,
+      "nivelInicial": 16,
+      "palavras": [],
+      "penalidadeDeResistencia": -10,
+      "meta": {
+        "vidaMaisEscudo": 500,
+        "resistenciaElemental": 20,
+        "resistenciaCaos": null
+      }
+    },
+    {
+      "id": "ato-3",
+      "nome": "Ato 3",
+      "ato": 3,
+      "nivelInicial": 29,
+      "palavras": [],
+      "penalidadeDeResistencia": -20,
+      "meta": {
+        "vidaMaisEscudo": 900,
+        "resistenciaElemental": 40,
+        "resistenciaCaos": null
+      }
+    },
+    {
+      "id": "ato-4",
+      "nome": "Ato 4",
+      "ato": 4,
+      "nivelInicial": 41,
+      "palavras": [],
+      "penalidadeDeResistencia": -30,
+      "meta": {
+        "vidaMaisEscudo": 1400,
+        "resistenciaElemental": 60,
+        "resistenciaCaos": null
+      }
+    },
+    {
+      "id": "interludios",
+      "nome": "Interlúdios",
+      "nivelInicial": 53,
+      "palavras": [
+        "interlude",
+        "interlúdio",
+        "interludio"
+      ],
+      "atoDaArea": 6,
+      "penalidadeDeResistencia": -50,
+      "meta": {
+        "vidaMaisEscudo": 1900,
+        "resistenciaElemental": 75,
+        "resistenciaCaos": null
+      }
+    },
+    {
+      "id": "mapas-iniciais",
+      "nome": "Início do endgame (mapas tier 1 a 5)",
+      "nivelInicial": 65,
+      "palavras": [
+        "early endgame",
+        "early maps",
+        "early mapping",
+        "white maps"
+      ],
+      "nivelDeArea": 65,
+      "penalidadeDeResistencia": -60,
+      "meta": {
+        "vidaMaisEscudo": 2500,
+        "resistenciaElemental": 75,
+        "resistenciaCaos": null
+      }
+    },
+    {
+      "id": "mapas-intermediarios",
+      "nome": "Meio do endgame (mapas tier 6 a 10)",
+      "nivelInicial": 75,
+      "palavras": [
+        "mid endgame",
+        "mid-endgame",
+        "mid maps",
+        "mid mapping",
+        "yellow maps"
+      ],
+      "nivelDeArea": 70,
+      "penalidadeDeResistencia": -60,
+      "meta": {
+        "vidaMaisEscudo": 3200,
+        "resistenciaElemental": 75,
+        "resistenciaCaos": 0
+      }
+    },
+    {
+      "id": "mapas-avancados",
+      "nome": "Fim do endgame (mapas tier 11 a 16)",
+      "nivelInicial": 85,
+      "palavras": [
+        "late endgame",
+        "late maps",
+        "late mapping",
+        "red maps",
+        "t16",
+        "tier 16"
+      ],
+      "nivelDeArea": 75,
+      "penalidadeDeResistencia": -60,
+      "meta": {
+        "vidaMaisEscudo": 4000,
+        "resistenciaElemental": 75,
+        "resistenciaCaos": 20
+      }
+    },
+    {
+      "id": "pinnacle",
+      "nome": "Chefes pinnacle",
+      "nivelInicial": 90,
+      "palavras": [
+        "uber",
+        "pinnacle",
+        "bossing",
+        "boss"
+      ],
+      "areaPinnacle": true,
+      "penalidadeDeResistencia": -60,
+      "meta": {
+        "vidaMaisEscudo": 5000,
+        "resistenciaElemental": 75,
+        "resistenciaCaos": 40
+      }
+    }
+  ],
+  "faseDoEndgame": "mapas-iniciais"
+}

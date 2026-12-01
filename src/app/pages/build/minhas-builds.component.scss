@@ -1,0 +1,194 @@
+/* Minhas builds: importar, a lista e a build aberta. */
+.erro {
+  margin: 12px 0 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+/* ===== Minhas builds ===== */
+.builds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 26px;
+}
+
+@media (max-width: 1000px) {
+  .builds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+textarea,
+.renomear input {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #110e0c;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  resize: vertical;
+  &:focus {
+    outline: none;
+    border-color: var(--copper);
+  }
+}
+
+.acoes-import {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  .ocupado {
+    animation: pulso 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes pulso {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acoes-import .ocupado {
+    animation: none;
+  }
+}
+
+.lista {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  li {
+    padding: 12px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    & + li {
+      margin-top: 6px;
+    }
+    &.aberta {
+      border-color: var(--line-2);
+      background: rgba(255, 255, 255, 0.02);
+    }
+    &.seguindo {
+      border-color: rgba(194, 122, 67, 0.5);
+      background: linear-gradient(90deg, rgba(194, 122, 67, 0.12), rgba(194, 122, 67, 0.02));
+    }
+  }
+  .nome {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    strong {
+      font-family: var(--font-title);
+      font-weight: 600;
+      color: var(--title);
+    }
+    &:hover strong {
+      color: var(--copper-2);
+    }
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
+  .acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .seguindo-chip {
+    border-color: var(--copper);
+    color: var(--copper-2);
+  }
+}
+
+.renomear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  input {
+    margin: 0;
+    flex: 1 1 12rem;
+  }
+}
+
+/* A build aberta: faixa com nome, etapa e fase; embaixo, as mesmas peças da Visão geral */
+.aberta-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 22px;
+  padding: 16px 20px;
+}
+
+.aberta-nome {
+  min-width: 0;
+  h3 {
+    margin: 0;
+    font-family: var(--font-title);
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    color: var(--title);
+  }
+  p {
+    margin: 2px 0 0;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+  }
+}
+
+.aberta-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  select {
+    max-width: 100%;
+  }
+  .seguindo-chip {
+    border-color: var(--copper);
+    color: var(--copper-2);
+  }
+}
+
+.fase-da-etapa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.aberta-equip {
+  display: block;
+  margin-bottom: 34px;
+}
+
+.vazio-aberta {
+  min-height: 10rem;
+}
+
+/* Etapa sem itens no PoB: aviso de que os itens são os da etapa anterior */
+.itens-herdados {
+  margin: 0 0 10px;
+}

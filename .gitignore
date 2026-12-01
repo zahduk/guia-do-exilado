@@ -51,3 +51,10 @@ Thumbs.db
 /scripts/.privacy-patterns.txt
 /.claude/
 scripts/.cache-poe2db/
+
+# Aba Build: motor do PoB baixado e o bundle gerado de electron-src/
+/vendor
+/electron/build.cjs
+
+# Árvore de passivas gerada do PoB (scripts/gerar-arvore.mjs)
+/public/data/arvore.json

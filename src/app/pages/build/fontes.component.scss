@@ -1,0 +1,17 @@
+/* De onde lê: Client.txt e pasta de builds do Path of Building. */
+/* ===== De onde lê ===== */
+.ajustes {
+  max-width: 56rem;
+  .set-group:first-child {
+    margin-top: 0;
+  }
+}
+
+.caminho {
+  word-break: break-all;
+}
+
+.creditos {
+  margin-top: 18px;
+  font-size: var(--fs-xs);
+}
