@@ -12,8 +12,9 @@ O Guia do Exilado funciona como um programa/navegador aberto ao lado do jogo.
 ## O que o app lê
 
 - O log do jogo (`Client.txt`), para a campanha avançar sozinha.
-- O item que você copia com o PoE2 em foco.
+- O item que você copia com o PoE2 em foco (incluindo avaliação local em memória no sidecar PoB2 via `Shift+C` ou botão **Buscar Upgrade**, sem alterar a build `.xml` salva em disco).
 - Qual janela está na frente, para os atalhos só funcionarem com o PoE2 em foco.
+- Caso você opte por informar o cookie `POESESSID` para ampliar o limite de filtros na busca de upgrades do PoB2, o token é criptografado localmente com `safeStorage` do sistema operacional e usado apenas em chamadas ao site oficial do Trade.
 
 ## Atualizações
 

@@ -88,6 +88,7 @@ const OBS_OVERLAYS = [
   ['alarm', () => shared.widgetWins.alarm, 3, 'widget/alarm'],
   ['note', () => shared.widgetWins.note, 3, 'widget/note'],
   ['item', () => shared.itemWin, 4, 'item'],
+  ['compare', () => shared.compareWin, 4, 'compare'],
   ['macros', () => shared.macroWin, 5, 'macros'],
   ['regex', () => shared.regexWin, 6, 'regex-quick'],
   ['main', () => shared.mainWin, 2, 'app'],

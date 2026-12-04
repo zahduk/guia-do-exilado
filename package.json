@@ -5,6 +5,7 @@
     "ng": "ng",
     "content": "node dataParser/build-content.mjs",
     "build": "npm run content && ng build",
+    "build:sidecar": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-pob-sidecar.ps1",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:ipc": "node scripts/check-ipc.mjs",
     "test:craft": "node --no-warnings scripts/test-craft-engine.mjs",
@@ -17,9 +18,9 @@
     "electron": "electron .",
     "app": "npm run build && electron .",
     "dev": "npm run content && concurrently -k -n ng,electron \"ng serve --port 4300\" \"wait-on http-get://localhost:4300 && node scripts/dev-electron.mjs\"",
-    "dist": "npm run build && electron-builder --win",
-    "dist:dir": "npm run build && electron-builder --win --dir",
-    "dist:teste": "npm run build && electron-builder --win --config.directories.output=release-teste",
+    "dist": "npm run build:sidecar && npm run build && electron-builder --win",
+    "dist:dir": "npm run build:sidecar && npm run build && electron-builder --win --dir",
+    "dist:teste": "npm run build:sidecar && npm run build && electron-builder --win --config.directories.output=release-teste",
     "icon": "electron scripts/make-icon.cjs"
   },
   "private": true,
@@ -76,6 +77,15 @@
       "package.json",
       "LICENSE",
       "NOTICE.md"
+    ],
+    "extraResources": [
+      {
+        "from": "main/pob-sidecar/dist/pob-sidecar",
+        "to": "pob-sidecar",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "asarUnpack": [
       "node_modules/koffi/**",

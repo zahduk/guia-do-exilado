@@ -38,7 +38,7 @@ function rendererUrl(hash) {
 }
 
 /** Whatever the overlay windows receive also goes to OBS (each overlay is redrawn there, live, with the same data). */
-const OBS_CHANNELS = new Set(['hud:state', 'widgets:state', 'macros:show', 'regex:show', 'regex:key', 'item:show']);
+const OBS_CHANNELS = new Set(['hud:state', 'widgets:state', 'macros:show', 'regex:show', 'regex:key', 'item:show', 'compare:state']);
 
 function send(win, channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -55,7 +55,7 @@ function broadcastConfig(except) {
 
 /** The one list of the app's windows, as [name, window]; closed ones are left out. Add a new window here. */
 function namedWindows() {
-  const all = [['main', shared.mainWin], ['hud', shared.hudWin], ['item', shared.itemWin], ['macros', shared.macroWin], ['regex', shared.regexWin], ['price', shared.priceWin], ['price-tip', shared.priceTipWin]];
+  const all = [['main', shared.mainWin], ['hud', shared.hudWin], ['item', shared.itemWin], ['compare', shared.compareWin], ['macros', shared.macroWin], ['regex', shared.regexWin], ['price', shared.priceWin], ['price-tip', shared.priceTipWin]];
   for (const [kind, w] of Object.entries(shared.widgetWins)) all.push(['widget-' + kind, w]);
   return all.filter(([, w]) => w && !w.isDestroyed());
 }

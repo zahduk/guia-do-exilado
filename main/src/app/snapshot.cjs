@@ -7,6 +7,7 @@ const path = require('node:path');
 const { app } = require('electron');
 const shared = require('./shared.cjs');
 const { regexWidth, applyZoom } = require('../windowing/zoom.cjs');
+const compareWindow = require('../windowing/compare-window.cjs');
 const itemWindow = require('../windowing/item-window.cjs');
 const macroMenu = require('../windowing/macro-menu.cjs');
 const overlays = require('../windowing/overlays.cjs');
@@ -22,6 +23,10 @@ function runSnapshot() {
     if (process.env.GDE_SNAPSHOT_ITEM) {
       itemWindow.showItem(fs.readFileSync(process.env.GDE_SNAPSHOT_ITEM, 'utf8'));
       await new Promise((r) => setTimeout(r, 2500));
+    }
+    if (process.env.GDE_SNAPSHOT_COMPARE) {
+      await compareWindow.showCompare(fs.readFileSync(process.env.GDE_SNAPSHOT_COMPARE, 'utf8'));
+      await new Promise((r) => setTimeout(r, Number(process.env.GDE_SNAPSHOT_COMPARE_WAIT || 5000)));
     }
     if (process.env.GDE_SNAPSHOT_PRICE) {
       priceWindow.showPrice(fs.readFileSync(process.env.GDE_SNAPSHOT_PRICE, 'utf8'), true);

@@ -7,6 +7,7 @@ const { clipboardSequence, foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { looksLikeItem } = require('../app/item-text.cjs');
+const compareWindow = require('../windowing/compare-window.cjs');
 const itemWindow = require('../windowing/item-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const priceWindow = require('../windowing/price-window.cjs');
@@ -65,7 +66,8 @@ async function clipboardTickInner() {
   const mayRead = () => {
     const fg = foregroundInfo();
     const priceWanted = priceWindow.priceRequested();
-    return fg.poeFocused || priceWanted || Date.now() < shared.forceShowUntil || !!process.env.GDE_SNAPSHOT_DIR;
+    const compareWanted = compareWindow.compareRequested();
+    return fg.poeFocused || priceWanted || compareWanted || Date.now() < shared.forceShowUntil || !!process.env.GDE_SNAPSHOT_DIR;
   };
   if (seq !== null) {
     if (seq !== lastSeq) {
@@ -82,20 +84,29 @@ async function clipboardTickInner() {
   if (changed) {
     lastClip = text;
     const isItem = looksLikeItem(text);
-    // The game did not copy an item (cursor on an empty spot): do not let the price request pick up some later copy.
-    if (!isItem) priceWindow.takePendingPrice();
+    // The game did not copy an item (cursor on an empty spot): do not let the price/compare request pick up some later copy.
+    if (!isItem) {
+      priceWindow.takePendingPrice();
+      compareWindow.takePendingCompare();
+    }
     if (isItem) {
       // Focus measured now (not the last second's): the player has just copied in the game.
       const fg = foregroundInfo();
       shared.lastFg = fg;
       const priceWanted = priceWindow.priceRequested();
-      const ok = fg.poeFocused || priceWanted || Date.now() < shared.forceShowUntil || !!process.env.GDE_SNAPSHOT_DIR;
+      const compareWanted = compareWindow.compareRequested();
+      const ok = fg.poeFocused || priceWanted || compareWanted || Date.now() < shared.forceShowUntil || !!process.env.GDE_SNAPSHOT_DIR;
       dlog('item copiado', { ok, poeFocused: fg.poeFocused, cls: fg.className, firstLine: text.split(/\r?\n/)[0] });
       if (ok && fg.poeFocused) detectGameLanguage(text);
       if (ok) {
         const pend = priceWindow.takePendingPrice();
         if (pend && Date.now() < pend.until) {
           priceWindow.showPrice(text, pend.locked);
+          return;
+        }
+        const compPend = compareWindow.takePendingCompare();
+        if (compPend && Date.now() < compPend.until) {
+          void compareWindow.showCompare(text);
           return;
         }
         if (shared.config?.itemInfo?.enabled !== false) {
@@ -113,7 +124,7 @@ function stopClipboardWatch() {
 }
 
 function startClipboardWatch() {
-  const enabled = shared.config?.itemInfo?.enabled !== false || shared.config?.price?.enabled !== false;
+  const enabled = shared.config?.itemInfo?.enabled !== false || shared.config?.price?.enabled !== false || shared.config?.pob?.enabled !== false;
   if (enabled && !clipTimer) {
     // Does not read the clipboard content when starting (GGG policy: only on a player action in the game). The Windows
     // sequence number is enough to ignore what had been copied before.

@@ -75,6 +75,15 @@
   <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().price.defaultAll" (change)="state.patchBool('price', 'defaultAll', $event)" /></div>
 </label>
 
+<h3 class="set-group gap">{{ 'set.price.auth' | t }}</h3>
+<div class="set-row stack">
+  <div class="set-label">
+    <span class="t">{{ 'set.price.authTitle' | t }}</span>
+    <span class="d">{{ 'set.price.auth.d' | t }}</span>
+  </div>
+  <app-trade-auth-panel [compact]="true" />
+</div>
+
 <h3 class="set-group gap">{{ 'set.price.keys' | t }}</h3>
 <div class="set-row">
   <div class="set-label">

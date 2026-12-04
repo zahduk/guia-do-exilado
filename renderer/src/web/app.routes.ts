@@ -7,6 +7,7 @@ export const routes: Routes = [
   { path: 'price', loadComponent: () => import('./price-check/price-check.component').then((m) => m.PriceCheckComponent) },
   { path: 'price-tip', loadComponent: () => import('./price-check/trade/price-tip.component').then((m) => m.PriceTipComponent) },
   { path: 'item', loadComponent: () => import('./item-check/item-info.component').then((m) => m.ItemInfoComponent) },
+  { path: 'compare', loadComponent: () => import('./compare/compare-overlay.component').then((m) => m.CompareOverlayComponent) },
   { path: 'widget/alarm', loadComponent: () => import('./alarms/widget-alarm.component').then((m) => m.WidgetAlarmComponent) },
   { path: 'widget/note', loadComponent: () => import('./notes/widget-note.component').then((m) => m.WidgetNoteComponent) },
   { path: 'hud', loadComponent: () => import('./leveling/hud.component').then((m) => m.HudComponent) },

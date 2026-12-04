@@ -1,11 +1,11 @@
-/* Item shortcuts: 4 large buttons */
+/* Item shortcuts: responsive grid (4 buttons or 5 when Find Upgrade is enabled) */
 .tiles-card {
   padding: 8px;
 }
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: 6px;
 }
 

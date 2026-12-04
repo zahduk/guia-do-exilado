@@ -2,7 +2,7 @@
 /**
  * Price check messages that talk to the trade site, poe.ninja or the seller.
  */
-const { ipcMain } = require('electron');
+const { ipcMain, shell } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const chat = require('../shortcuts/chat.cjs');
@@ -32,6 +32,18 @@ function registerTradeIpc() {
   ipcMain.handle('price:fetch', priceCall((ids, queryId) => shared.trade.fetchListings(ids, String(queryId))));
   ipcMain.handle('price:exchange', priceCall((league, query) => shared.trade.exchange(String(league), query)));
   ipcMain.handle('price:ninja', priceCall((league, type, force) => shared.trade.ninja(String(league), String(type), force === true)));
+
+  ipcMain.handle('trade:auth-status', priceCall(() => shared.trade.initAuth()));
+  ipcMain.handle('trade:auth-set', priceCall((token) => shared.trade.saveSession(String(token || ''))));
+  ipcMain.handle('trade:auth-clear', priceCall(() => shared.trade.clearSession()));
+  ipcMain.handle('trade:auth-characters', priceCall(async () => {
+    await shared.trade.initAuth();
+    return shared.trade.getCharacters();
+  }));
+  ipcMain.handle('trade:open-login', () => {
+    shell.openExternal('https://www.pathofexile.com/login');
+    return true;
+  });
 }
 
 Object.assign(exports, { registerTradeIpc });

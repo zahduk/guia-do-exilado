@@ -1,0 +1,260 @@
+<header class="head">
+  <div>
+    <h1><app-icon name="swords" [size]="22" /> {{ 'pob.title' | t }}</h1>
+    <p class="muted">{{ 'pob.sub' | t }}</p>
+  </div>
+  @if (pob.busy()) {
+    <span class="busy-pill"><span class="spin"></span> {{ 'compare.loading' | t }}</span>
+  }
+</header>
+
+<div class="sub-tabs">
+  <button type="button" class="sub-tab" [class.on]="subTab() === 'builds'" (click)="subTab.set('builds')">
+    <app-icon name="shield" [size]="15" /> {{ 'pob.subtab.builds' | t }}
+  </button>
+  <button type="button" class="sub-tab" [class.on]="subTab() === 'upgrade'" (click)="subTab.set('upgrade')">
+    <app-icon name="search" [size]="15" /> {{ 'pob.subtab.upgrade' | t }}
+  </button>
+</div>
+
+@if (pob.error()) {
+  <div class="err-banner">
+    <span>{{ pob.error() }}</span>
+    <button class="x-btn" (click)="pob.clearError()">×</button>
+  </div>
+}
+
+@if (subTab() === 'upgrade') {
+  <app-pob-trade-upgrade (testInComparator)="onTestItemFromTrade($event)" />
+} @else {
+<div class="grid">
+  <!-- Coluna esquerda: instalação PoB2 + perfis separados -->
+  <div class="col">
+    <section class="card">
+      <h2><app-icon name="folder" [size]="18" /> {{ 'pob.install.title' | t }}</h2>
+
+      <div class="install-status">
+        @if (pob.pobConfig().pobPath) {
+          <span class="badge" [class.ok]="pob.validation()?.valid !== false" [class.bad]="pob.validation()?.valid === false">
+            @if (pob.validation()?.valid === false) {
+              {{ 'pob.install.invalid' | t }}
+            } @else if (pob.validation()?.version && pob.validation()?.version !== 'unknown') {
+              {{ 'pob.install.ok' | t: { v: pob.validation()?.version ?? '' } }}
+            } @else {
+              {{ 'pob.install.okNoVer' | t }}
+            }
+          </span>
+          <code class="path" [title]="pob.pobConfig().pobPath">{{ shortPath(pob.pobConfig().pobPath) }}</code>
+        } @else {
+          <span class="muted">{{ 'pob.install.missing' | t }}</span>
+        }
+      </div>
+
+      @if (candidateOptions().length > 1) {
+        <app-select [options]="candidateOptions()" [value]="pob.pobConfig().pobPath" (valueChange)="pob.setPobPath($any($event))" />
+      }
+
+      <div class="actions">
+        <button class="btn small" [disabled]="pob.busy()" (click)="pob.discover(true)">
+          <app-icon name="search" [size]="16" /> {{ 'pob.install.detect' | t }}
+        </button>
+        <button class="btn small" [disabled]="pob.busy()" (click)="pob.pickPobFolder()">
+          <app-icon name="folder" [size]="16" /> {{ 'pob.install.pick' | t }}
+        </button>
+      </div>
+
+      <div class="preset-row">
+        <span class="lbl">{{ 'set.ov.comparePos' | t }}</span>
+        <app-select
+          [options]="comparePosOptions()"
+          [value]="pob.pobConfig().overlayPosition"
+          (valueChange)="setOverlayPosition($any($event))"
+          [sort]="false"
+        />
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="l-head">
+        <h2><app-icon name="shield" [size]="18" /> {{ 'pob.profiles.title' | t }}</h2>
+        <button class="btn small primary" [disabled]="pob.busy()" (click)="pob.addProfileFromXml()">
+          <app-icon name="plus" [size]="15" /> {{ 'pob.profiles.addXml' | t }}
+        </button>
+      </div>
+      <p class="muted">{{ 'pob.profiles.sub' | t }}</p>
+
+      <div class="prof-list">
+        @for (prof of pob.profiles(); track prof.id) {
+          <div class="prof-row" [class.on]="pob.activeProfile()?.id === prof.id">
+            @if (editingId() === prof.id) {
+              <input class="rename-inp" [ngModel]="editingName()" (ngModelChange)="editingName.set($event)" (keydown.enter)="saveRename(prof.id)" />
+              <button class="icon-btn" (click)="saveRename(prof.id)"><app-icon name="check" [size]="15" /></button>
+            } @else {
+              <button class="prof-main" (click)="pob.selectProfile(prof.id)">
+                <span class="pname">{{ prof.name }}</span>
+                <span class="pmeta">
+                  <span class="tag">{{ 'pob.profiles.source.' + prof.sourceKind | t }}</span>
+                  @if (prof.meta?.ascendClassName || prof.meta?.className) {
+                    <span>{{ prof.meta?.ascendClassName && prof.meta?.ascendClassName !== 'None' ? prof.meta?.ascendClassName : prof.meta?.className }}</span>
+                  }
+                  @if (prof.meta?.level) {
+                    <span>{{ 'level.char' | t }} {{ prof.meta?.level }}</span>
+                  }
+                  <code [title]="prof.xmlPath">{{ shortPath(prof.xmlPath) }}</code>
+                </span>
+              </button>
+              <div class="row-acts">
+                <button class="icon-btn" [title]="'pob.profiles.rename' | t" (click)="startRename(prof.id, prof.name)">
+                  <app-icon name="edit" [size]="15" />
+                </button>
+                <button class="icon-btn" [title]="'pob.profiles.delete' | t" (click)="pob.deleteProfile(prof.id)">
+                  <app-icon name="trash" [size]="15" />
+                </button>
+              </div>
+            }
+          </div>
+        } @empty {
+          <p class="muted pad">{{ 'pob.profiles.empty' | t }}</p>
+        }
+      </div>
+
+      <div class="import-box">
+        <h3>{{ 'pob.profiles.importTitle' | t }}</h3>
+        <input [ngModel]="importName()" (ngModelChange)="importName.set($event)" [placeholder]="'pob.profiles.importNamePh' | t" />
+        <textarea rows="3" [ngModel]="importCode()" (ngModelChange)="importCode.set($event)" [placeholder]="'pob.profiles.importCodePh' | t"></textarea>
+        <div class="actions end">
+          <button class="btn small primary" [disabled]="pob.busy() || !importCode().trim()" (click)="submitCode()">
+            <app-icon name="download" [size]="15" /> {{ 'pob.profiles.importBtn' | t }}
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Coluna direita: presets ativos, resumo da build e teste rápido -->
+  <div class="col">
+    @if (pob.activeProfile(); as active) {
+      <section class="card">
+        <div class="l-head">
+          <h2><app-icon name="sliders" [size]="18" /> {{ 'pob.presets.title' | t }}</h2>
+          <button class="btn small" [disabled]="pob.busy()" (click)="pob.loadActiveProfile()">
+            <app-icon name="reset" [size]="15" /> {{ 'pob.profiles.reload' | t }}
+          </button>
+        </div>
+
+        <div class="preset-row">
+          <span class="lbl">{{ 'pob.presets.context' | t }}</span>
+          <div class="seg">
+            <button [class.on]="active.context === 'MAP'" [disabled]="pob.busy()" (click)="setContext('MAP')">{{ 'pob.presets.map' | t }}</button>
+            <button [class.on]="active.context === 'BOSS'" [disabled]="pob.busy()" (click)="setContext('BOSS')">{{ 'pob.presets.boss' | t }}</button>
+          </div>
+        </div>
+
+        @if (itemSetOptions().length > 1) {
+          <div class="preset-row">
+            <span class="lbl">{{ 'pob.presets.itemSet' | t }}</span>
+            <app-select
+              [options]="itemSetOptions()"
+              [value]="active.itemSetId || pob.presets()?.item_sets?.active_id || itemSetOptions()[0].value"
+              (valueChange)="pob.updatePreset({ itemSetId: $any($event) })"
+              [sort]="false"
+            />
+          </div>
+        }
+
+        @if (treeSetOptions().length > 1) {
+          <div class="preset-row">
+            <span class="lbl">{{ 'pob.presets.treeSet' | t }}</span>
+            <app-select
+              [options]="treeSetOptions()"
+              [value]="active.treeSetId || '' + (pob.presets()?.tree_sets?.active_id ?? treeSetOptions()[0].value)"
+              (valueChange)="pob.updatePreset({ treeSetId: $any($event) })"
+              [sort]="false"
+            />
+          </div>
+        }
+
+        @if (loadoutOptions().length > 1) {
+          <div class="preset-row">
+            <span class="lbl">{{ 'pob.presets.loadout' | t }}</span>
+            <app-select
+              [options]="loadoutOptions()"
+              [value]="active.loadoutId || pob.presets()?.loadouts?.active || loadoutOptions()[0].value"
+              (valueChange)="pob.updatePreset({ loadoutId: $any($event) })"
+              [sort]="false"
+            />
+          </div>
+        }
+      </section>
+
+      @if (pob.loadedBuild(); as lb) {
+        <section class="card">
+          <h2><app-icon name="spark" [size]="18" /> {{ 'pob.summary.title' | t }}</h2>
+          <div class="build-meta">
+            <strong>{{ lb.build.build_name || lb.build.name || active.name }}</strong>
+            @if (lb.build.main_skill) {
+              <span class="muted">· {{ lb.build.main_skill }}</span>
+            }
+          </div>
+          <div class="stats-grid">
+            <div class="stat">
+              <span>{{ 'pob.summary.dps' | t }}</span>
+              <b>{{ buildStats().dps }}</b>
+            </div>
+            <div class="stat">
+              <span>{{ 'pob.summary.ehp' | t }}</span>
+              <b>{{ buildStats().ehp }}</b>
+            </div>
+            <div class="stat">
+              <span>{{ 'pob.summary.life' | t }}</span>
+              <b>{{ buildStats().life }}</b>
+            </div>
+            <div class="stat">
+              <span>{{ 'pob.summary.es' | t }}</span>
+              <b>{{ buildStats().es }}</b>
+            </div>
+            <div class="stat wide">
+              <span>{{ 'pob.summary.res' | t }}</span>
+              <b>{{ buildStats().res }}</b>
+            </div>
+          </div>
+        </section>
+      }
+    }
+
+    <section class="card">
+      <h2><app-icon name="bolt" [size]="18" /> {{ 'pob.test.title' | t }}</h2>
+      <p class="muted">{{ 'pob.langNote' | t }}</p>
+      <textarea rows="4" [ngModel]="testRaw()" (ngModelChange)="testRaw.set($event)" [placeholder]="'pob.test.ph' | t"></textarea>
+      <div class="actions end">
+        <button class="btn small" [disabled]="pob.busy() || !pob.activeProfile() || !testRaw().trim()" (click)="runTest()">
+          <app-icon name="play" [size]="15" /> {{ 'pob.test.run' | t }}
+        </button>
+      </div>
+
+      @if (testActiveSlot(); as slotRes) {
+        <div class="test-out">
+          <div class="test-verdict">{{ verdictLabel(slotRes.presentation.verdict, slotRes.presentation.verdict_label) }}</div>
+          @if (testResult()!.slots.length > 1) {
+            <div class="test-slots">
+              @for (s of testResult()!.slots; track s.pob_slot) {
+                <button class="slot-pill" [class.on]="slotRes.pob_slot === s.pob_slot" (click)="testSlot.set(s.pob_slot)">
+                  @if (s.is_recommended) { ★ } {{ s.label }}
+                </button>
+              }
+            </div>
+          }
+          <div class="test-rows">
+            @for (r of slotRes.presentation.rows; track r.key) {
+              <div class="trow" [class.pos]="r.direction === 'positive'" [class.neg]="r.direction === 'negative'">
+                <span>{{ r.label }}</span>
+                <b>{{ r.delta_text }}</b>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </section>
+  </div>
+</div>
+}

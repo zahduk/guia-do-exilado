@@ -31,7 +31,7 @@ export class SettingsState {
     return this.cfg.config();
   }
 
-  patchBool(section: 'updates' | 'window' | 'hud' | 'itemInfo' | 'mapInfo' | 'price', key: string, ev: Event): void {
+  patchBool(section: 'updates' | 'window' | 'hud' | 'itemInfo' | 'mapInfo' | 'price' | 'pob', key: string, ev: Event): void {
     this.cfg.patch(section, { [key]: (ev.target as HTMLInputElement).checked } as never);
   }
 

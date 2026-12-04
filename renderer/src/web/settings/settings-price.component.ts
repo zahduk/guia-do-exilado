@@ -6,12 +6,13 @@ import { ConfigService } from '../background/config.service';
 import type { AppConfig } from '../background/models';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
 import { HotkeyFieldComponent } from '../ui/hotkey-field.component';
+import { TradeAuthPanelComponent } from '../ui/trade-auth-panel.component';
 import { I18n, TPipe } from '../i18n/i18n';
 import { SettingsState } from './settings.state';
 
 @Component({
   selector: 'app-settings-price',
-  imports: [TPipe, FormsModule, SelectComponent, HotkeyFieldComponent],
+  imports: [TPipe, FormsModule, SelectComponent, HotkeyFieldComponent, TradeAuthPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display: contents' },
   templateUrl: './settings-price.component.html',

@@ -63,13 +63,22 @@ function priceWidth() {
   return Math.round((441 / PRICE_FONT_BOOST) * priceZoom());
 }
 
+/** PoB2 comparison overlay zoom and width. */
+function compareZoom() {
+  return overlayZoom() * 0.9;
+}
+
+function compareWidth() {
+  return Math.round(440 * compareZoom());
+}
+
 /** Text size of the main window (Settings → Language and text). */
 function appZoom() {
   return Math.max(0.8, Math.min(1.6, Number(shared.config?.ui?.appScale) || 1.1));
 }
 
 function applyZoom(win) {
-  if (win && !win.isDestroyed()) win.webContents.setZoomFactor(win === shared.itemWin ? itemZoom() : win === shared.priceWin || win === shared.priceTipWin ? priceZoom() : win === shared.regexWin || win === shared.macroWin ? regexZoom() : overlayZoom());
+  if (win && !win.isDestroyed()) win.webContents.setZoomFactor(win === shared.itemWin ? itemZoom() : win === shared.compareWin ? compareZoom() : win === shared.priceWin || win === shared.priceTipWin ? priceZoom() : win === shared.regexWin || win === shared.macroWin ? regexZoom() : overlayZoom());
 }
 
-Object.assign(exports, { appZoom, hudSize, applyZoom, overlayZoom, itemWidth, priceWidth, priceZoom, macroWidth, regexWidth, itemZoom });
+Object.assign(exports, { appZoom, hudSize, applyZoom, overlayZoom, itemWidth, priceWidth, priceZoom, compareZoom, compareWidth, macroWidth, regexWidth, itemZoom });

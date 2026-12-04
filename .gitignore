@@ -56,6 +56,21 @@ Thumbs.db
 /.claude/
 dataParser/.cache-poe2db/
 
+# PoB2 / ExileLens sidecar build artifacts and virtualenv
+/main/pob-sidecar/dist/
+/main/pob-sidecar/build/
+/main/pob-sidecar/.venv/
+/main/pob-sidecar/__pycache__/
+*.py[cod]
+
+# Local Trade session / auth secrets and diagnostic scripts
+*trade-session*.json
+*trade-auth*.json
+*.enc
+.env*
+debug.log
+test_*.cjs
+
 # Internal documentation: only the public GGG rules, security and privacy pages stay on GitHub
 docs/*
 !docs/POLITICAS_GGG.md

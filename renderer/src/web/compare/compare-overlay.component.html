@@ -1,0 +1,183 @@
+@if (state(); as st) {
+  <div class="card" [class.pinned]="st.pinned">
+    <!-- Topo fixo com ações de Fixar e Fechar -->
+    <div class="top-bar">
+      <div class="meta-pill">
+        <app-icon name="swords" [size]="15" />
+        <span>PoB2</span>
+        @if (st.profileName) {
+          <span class="dot">·</span>
+          <span class="prof">{{ st.profileName }}</span>
+        }
+        @if (st.context) {
+          <span class="ctx">{{ st.context }}</span>
+        }
+      </div>
+      <div class="top-actions">
+        <button class="act" [class.on]="st.pinned" (click)="togglePin()" [title]="(st.pinned ? 'compare.unpin' : 'compare.pin') | t">
+          <app-icon name="pin" [size]="15" />
+        </button>
+        <button class="act close" (click)="close()" [title]="'compare.close' | t">×</button>
+      </div>
+    </div>
+
+    @switch (st.status) {
+      @case ('loading') {
+        <div class="state-box">
+          <div class="spinner"></div>
+          <p class="st-title">{{ 'compare.loading' | t }}</p>
+        </div>
+      }
+
+      @case ('no-build') {
+        <div class="state-box warn">
+          <p class="st-title">{{ 'compare.noBuild.title' | t }}</p>
+          <p class="st-body">{{ 'compare.noBuild.body' | t }}</p>
+        </div>
+      }
+
+      @case ('error') {
+        @if (isPortugueseError()) {
+          <div class="state-box warn">
+            <p class="st-title">{{ 'compare.langPt.title' | t }}</p>
+            <p class="st-body">{{ 'compare.langPt.body' | t }}</p>
+          </div>
+        } @else {
+          <div class="state-box bad">
+            <p class="st-title">{{ st.error }}</p>
+            @if (st.code) {
+              <p class="st-code">{{ st.code }}</p>
+            }
+          </div>
+        }
+      }
+
+      @case ('ready') {
+        @if (pres(); as p) {
+          <header class="item-head" [class]="rarityClass()">
+            <div class="name">{{ p.item_name }}</div>
+            @if (p.base_type) {
+              <div class="base">{{ p.base_type }}</div>
+            }
+          </header>
+
+          <!-- Abas de slots compatíveis (Anel 1 / Anel 2, Set 1 / Set 2, Jewel sockets) -->
+          @if (slots().length > 1) {
+            <div class="slot-tabs">
+              @for (s of slots(); track s.pob_slot) {
+                <button class="slot-tab" [class.on]="activeSlot()?.pob_slot === s.pob_slot" (click)="selectSlot(s.pob_slot)">
+                  @if (s.is_recommended) {
+                    <span class="rec-star" [title]="'compare.bestSlot' | t">★</span>
+                  }
+                  <span>{{ s.label }}</span>
+                </button>
+              }
+            </div>
+          }
+
+          <!-- Veredito -->
+          <div class="verdict-band" [class]="'v-' + verdictTone()">
+            <div class="v-badge">{{ verdictTitle() }}</div>
+            @if (p.verdict_explanation) {
+              <div class="v-sub">{{ p.verdict_explanation }}</div>
+            }
+            @if (replacingText()) {
+              <div class="replacing">
+                <span>{{ 'compare.replacing' | t }}:</span>
+                <b>{{ replacingText() }}</b>
+              </div>
+            }
+          </div>
+
+          <!-- Impacto na build -->
+          @if (p.rows.length || p.compact_notes?.length) {
+            <div class="sec-head">{{ 'compare.sec.impact' | t }}</div>
+            <div class="metrics">
+              @for (row of p.rows; track row.key) {
+                <div class="mrow" [class]="'t-' + rowTone(row.direction, row.cap_state)">
+                  <span class="mlabel">
+                    {{ row.label }}
+                    @if (row.cap_state === 'CAP_LOST') {
+                      <span class="cap-tag">{{ 'compare.capLost' | t }}</span>
+                    } @else if (row.cap_label && expanded()) {
+                      <span class="cap-note">{{ row.cap_label }}</span>
+                    }
+                  </span>
+                  <span class="mval">{{ row.delta_text }}</span>
+                </div>
+                @if (expanded() && row.range_text) {
+                  <div class="mrange">{{ row.range_text }}</div>
+                }
+              }
+              @for (note of p.compact_notes ?? []; track $index) {
+                <div class="note-line">{{ note }}</div>
+              }
+            </div>
+          }
+
+          <!-- Alertas críticos -->
+          @if (p.warnings?.length) {
+            <div class="warnings">
+              @for (w of p.warnings ?? []; track $index) {
+                <div class="warn-line" [class.crit]="w.severity === 'critical'">
+                  <span>⚠</span>
+                  <span>{{ w.text || w.detail }}</span>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- Expandir detalhes -->
+          @if (p.why_reasons?.length || p.tradeoff_lines?.length || p.why_not_upgrade?.length || p.build_fixes?.length || p.confidence_reasons?.length) {
+            <button class="more-btn" (click)="expanded.set(!expanded())">
+              <span>{{ (expanded() ? 'compare.collapse' : 'compare.expand') | t }}</span>
+              <span class="chev" [class.up]="expanded()">⌄</span>
+            </button>
+          }
+
+          @if (expanded()) {
+            <div class="details">
+              @if (p.why_reasons?.length) {
+                <div class="sec-head">{{ 'compare.sec.why' | t }}</div>
+                <ul class="dlist">
+                  @for (r of p.why_reasons ?? []; track $index) {
+                    <li>{{ r.explanation }}</li>
+                  }
+                </ul>
+              }
+
+              @if (p.tradeoff_lines?.length || p.why_not_upgrade?.length) {
+                <div class="sec-head">{{ 'compare.sec.tradeoffs' | t }}</div>
+                <ul class="dlist neg">
+                  @for (tline of p.tradeoff_lines ?? []; track $index) {
+                    <li>{{ tline.text || tline.detail || tline.explanation }}</li>
+                  }
+                  @for (wn of p.why_not_upgrade ?? []; track $index) {
+                    <li>{{ wn.explanation }}</li>
+                  }
+                </ul>
+              }
+
+              @if (p.build_fixes?.length) {
+                <div class="sec-head">{{ 'compare.sec.fixes' | t }}</div>
+                <ul class="dlist fix">
+                  @for (fx of p.build_fixes ?? []; track $index) {
+                    <li>{{ fx }}</li>
+                  }
+                </ul>
+              }
+
+              @if (p.confidence_reasons?.length) {
+                <div class="conf-notes">
+                  @for (cr of p.confidence_reasons ?? []; track $index) {
+                    <p>{{ cr }}</p>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+      }
+    }
+  </div>
+}

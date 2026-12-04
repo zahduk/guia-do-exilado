@@ -13,6 +13,7 @@ Ferramenta gratuita para quem joga **Path of Exile 2**, em português e inglês.
 - **Regex:** buscas prontas para colar no vendedor e no baú (itens, waystones, tablets, relics, bases) F6 abre um menu rápido.
 - **Mapas:** marca as waystones perigosas ou boas para farm.
 - **Craft:** simulador para testar currencys, essences e omens sem gastar nada (BETA).
+- **Comparador PoB2 & Trade:** compare itens no jogo (`Shift+C`) com sua build do Path of Building 2 e busque upgrades no Trade diretamente pelo app ou pelo botão **Buscar Upgrade** na Omnikey (`CapsLock`).
 - **Guias e Builds:** guias curtos e builds, num lugar só.
 - **Economia e Ferramentas:** preços do poe.ninja, alarmes, notas e macros de chat.
 

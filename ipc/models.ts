@@ -27,6 +27,40 @@ export interface ChatMacro {
   icon?: string;
 }
 
+export type PobContext = 'MAP' | 'BOSS';
+export type PobSourceKind = 'xml' | 'code' | 'pobbin';
+
+export interface PobBuildMeta {
+  className?: string;
+  ascendClassName?: string;
+  level?: string;
+  mainSocketGroup?: string;
+  targetVersion?: string;
+  suggestedName?: string;
+}
+
+export interface PobBuildProfile {
+  id: string;
+  name: string;
+  sourceKind: PobSourceKind;
+  xmlPath: string;
+  sourceRef?: string;
+  context: PobContext;
+  itemSetId?: string;
+  treeSetId?: string;
+  loadoutId?: string;
+  meta?: PobBuildMeta;
+  updatedAt?: number;
+}
+
+export interface PobConfig {
+  enabled: boolean;
+  pobPath: string;
+  activeProfileId: string;
+  profiles: PobBuildProfile[];
+  overlayPosition: 'cursor' | 'side';
+}
+
 export interface AppConfig {
   version?: number;
   log: { file: string | null; character: string };
@@ -50,9 +84,11 @@ export interface AppConfig {
     scale: number;
     position?: { x: number; y: number };
   };
-  hotkeys: { prev: string; next: string; pause: string; toggleHud: string; omnikey: string; hideout: string; macroMenu: string; regexMenu: string; priceCheck: string; priceLocked: string };
+  hotkeys: { prev: string; next: string; pause: string; toggleHud: string; omnikey: string; hideout: string; macroMenu: string; regexMenu: string; priceCheck: string; priceLocked: string; pobCompare: string };
   /** Price check (Exiled Exchange 2 model). */
   price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; defaultAll: boolean };
+  /** PoB2 item comparison (ExileLens engine, profiles separate from Maps). */
+  pob: PobConfig;
   macros: { items: ChatMacro[] };
   updates: { autoCheck: boolean };
   ui: { lang: UiLang; gameNames: GameNamesMode; /** The player chose the game language by hand: automatic detection no longer changes it. */ gameNamesManual?: boolean; /** Text size of the main app (1 = original; default 1.1). */ appScale?: number; };

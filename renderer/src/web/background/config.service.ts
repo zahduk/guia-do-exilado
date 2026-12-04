@@ -11,7 +11,7 @@ export const SEED_STRINGS: SavedString[] = [
 ];
 
 /** Config format version; goes up when a default changes and needs migration. */
-export const CONFIG_VERSION = 8;
+export const CONFIG_VERSION = 9;
 
 export const DEFAULT_CONFIG: AppConfig = {
   version: CONFIG_VERSION,
@@ -19,8 +19,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   guide: { leagueStart: true, showOptionals: true, autoAdvance: true },
   timer: { enabled: true, autoStart: true, pauseOnFocusLoss: true, pauseAfk: true, afkSeconds: 10, pauseInHideout: true },
   hud: { enabled: true, locked: true, onlyWithGame: true, opacity: 0.94, showTimers: true, hideOutsideCampaign: true, scale: 1 },
-  hotkeys: { prev: '', next: '', pause: '', toggleHud: '', omnikey: 'Capslock', hideout: 'F5', macroMenu: 'F3', regexMenu: 'F6', priceCheck: 'Ctrl+D', priceLocked: 'Ctrl+Alt+D' },
+  hotkeys: { prev: '', next: '', pause: '', toggleHud: '', omnikey: 'Capslock', hideout: 'F5', macroMenu: 'F3', regexMenu: 'F6', priceCheck: 'Ctrl+D', priceLocked: 'Ctrl+Alt+D', pobCompare: 'Shift+C' },
   price: { enabled: true, league: '', statRange: 10, exact: true, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', defaultAll: false },
+  pob: { enabled: true, pobPath: '', activeProfileId: '', profiles: [], overlayPosition: 'cursor' },
   macros: {
     items: [
       { id: 'm-hideout', label: 'Hideout', command: '/hideout' },
@@ -123,6 +124,22 @@ export class ConfigService {
       const old = cfg.hud?.scale ?? 1;
       const scale = Math.max(0.6, Math.min(1.6, Math.round((old / 0.8) * 20) / 20));
       cfg = { ...cfg, version: 8, hud: { ...cfg.hud, scale } };
+      await bridge.config.set(cfg);
+    }
+    if ((cfg.version ?? 1) < 9) {
+      // v9: PoB2 comparison hotkey without conflicting with any key already bound by the player.
+      const used = new Set(
+        Object.entries(cfg.hotkeys)
+          .filter(([k]) => k !== 'pobCompare')
+          .map(([, v]) => String(v || '').trim().toLowerCase())
+          .filter(Boolean),
+      );
+      const current = String(cfg.hotkeys.pobCompare || '').trim();
+      let pobCompare = current && !used.has(current.toLowerCase()) ? current : '';
+      if (!pobCompare) {
+        pobCompare = ['Shift+C', 'Ctrl+Shift+C', ''].find((cand) => !cand || !used.has(cand.toLowerCase())) ?? '';
+      }
+      cfg = { ...cfg, version: 9, hotkeys: { ...cfg.hotkeys, pobCompare } };
       await bridge.config.set(cfg);
     }
     if (!cfg.regex.seeded) {

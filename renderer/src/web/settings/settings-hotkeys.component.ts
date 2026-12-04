@@ -20,7 +20,7 @@ export class SettingsHotkeysComponent {
 
   protected readonly hotkeyGroups: { id: string; keys: HotkeyName[] }[] = [
     { id: 'campaign', keys: ['next', 'prev', 'pause', 'toggleHud'] },
-    { id: 'game', keys: ['omnikey', 'priceLocked', 'priceCheck', 'regexMenu', 'macroMenu', 'hideout'] },
+    { id: 'game', keys: ['omnikey', 'pobCompare', 'priceLocked', 'priceCheck', 'regexMenu', 'macroMenu', 'hideout'] },
   ];
 
   /** Hotkeys Windows refused (another program uses the combination). */

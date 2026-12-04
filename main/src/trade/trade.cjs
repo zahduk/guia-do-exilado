@@ -6,7 +6,7 @@
  * rate limits read from the `X-Rate-Limit-*` headers (if the wait exceeds 1.5 s it does not queue: it warns),
  * 5 minute cache for searches and a closed list of hosts. Nothing from the game is sent, only the item search query.
  */
-const { app, net } = require('electron');
+const { app, net, session, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -112,6 +112,129 @@ class TradeClient {
     /** Leagues, kept for the whole session. */
     this.leagueList = null;
     this.dataDir = path.join(app.getPath('userData'), 'price-data');
+    this.sessionFile = path.join(app.getPath('userData'), 'trade-session.bin');
+    this.authPartition = 'poe-trade-api';
+    this.sessionToken = '';
+    this.authState = {
+      hasSession: false,
+      authenticated: false,
+      expired: false,
+      characters: [],
+      lastError: '',
+    };
+    this._sessionReady = false;
+  }
+
+  _getSession() {
+    return session.fromPartition(this.authPartition);
+  }
+
+  async _applyCookie(token) {
+    const ses = this._getSession();
+    try {
+      await ses.cookies.remove(GGG, 'POESESSID');
+    } catch {
+      /* ignore */
+    }
+    if (!token) return;
+    await ses.cookies.set({
+      url: GGG,
+      name: 'POESESSID',
+      value: token,
+      domain: '.pathofexile.com',
+      path: '/',
+      secure: true,
+      httpOnly: true,
+    });
+  }
+
+  async initAuth() {
+    if (this._sessionReady) return this.getAuthStatus();
+    this._sessionReady = true;
+    try {
+      if (fs.existsSync(this.sessionFile)) {
+        const buf = fs.readFileSync(this.sessionFile);
+        if (safeStorage.isEncryptionAvailable()) {
+          const dec = safeStorage.decryptString(buf).trim();
+          if (dec && !/\s/.test(dec)) {
+            this.sessionToken = dec;
+            this.authState.hasSession = true;
+            await this._applyCookie(dec);
+          }
+        }
+      }
+    } catch {
+      this.sessionToken = '';
+      this.authState.hasSession = false;
+    }
+    if (this.sessionToken) {
+      await this.getCharacters().catch(() => null);
+    }
+    return this.getAuthStatus();
+  }
+
+  getAuthStatus() {
+    return {
+      hasSession: this.authState.hasSession,
+      authenticated: this.authState.authenticated,
+      expired: this.authState.expired,
+      characters: this.authState.characters,
+      lastError: this.authState.lastError,
+      encryptionAvailable: safeStorage.isEncryptionAvailable(),
+    };
+  }
+
+  async saveSession(rawToken) {
+    const token = String(rawToken || '').trim();
+    if (!token || /[\s\r\n;]/.test(token) || token.length < 8 || token.length > 256) {
+      throw new TradeError(tr('POESESSID inválido. Cole apenas o valor do cookie sem espaços.', 'Invalid POESESSID. Paste only the cookie value with no spaces.'));
+    }
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new TradeError(tr('Criptografia local indisponível neste sistema.', 'Local encryption is unavailable on this system.'));
+    }
+    const enc = safeStorage.encryptString(token);
+    fs.mkdirSync(path.dirname(this.sessionFile), { recursive: true });
+    fs.writeFileSync(this.sessionFile, enc);
+    this.sessionToken = token;
+    this.authState = {
+      hasSession: true,
+      authenticated: false,
+      expired: false,
+      characters: [],
+      lastError: '',
+    };
+    this._sessionReady = true;
+    await this._applyCookie(token);
+    this.clearSearchCache();
+    await this.getCharacters();
+    return this.getAuthStatus();
+  }
+
+  async clearSession() {
+    try {
+      if (fs.existsSync(this.sessionFile)) fs.unlinkSync(this.sessionFile);
+    } catch {
+      /* ignore */
+    }
+    this.sessionToken = '';
+    this.authState = {
+      hasSession: false,
+      authenticated: false,
+      expired: false,
+      characters: [],
+      lastError: '',
+    };
+    await this._applyCookie('');
+    this.clearSearchCache();
+    return this.getAuthStatus();
+  }
+
+  clearSearchCache() {
+    for (const k of [...this.cache.keys()]) {
+      if (k.startsWith('search:') || k.startsWith('fetch:') || k.startsWith('exchange:')) {
+        this.cache.delete(k);
+      }
+    }
   }
 
   userAgent() {
@@ -130,7 +253,7 @@ class TradeClient {
     return value;
   }
 
-  async http(url, { method = 'GET', body, gate, fresh } = {}) {
+  async http(url, { method = 'GET', body, gate, fresh, maxWaitMs = MAX_WAIT_MS, forceAnonymous = false } = {}) {
     const host = new URL(url).host;
     if (!ALLOWED_HOSTS.has(host)) throw new TradeError(tr('Host não permitido', 'Host not allowed'));
     const g = gate ? this.gates[gate] : null;
@@ -139,7 +262,7 @@ class TradeClient {
       let waited = 0;
       for (let wait = g.waitMs(); wait > 0; wait = g.waitMs()) {
         // Like Exiled Exchange 2: does not queue when the wait is long; warns the player.
-        if (waited + wait > MAX_WAIT_MS) throw new TradeError(tr(`Aguarde ${Math.ceil(wait / 1000)} s para pesquisar de novo.`, `Wait ${Math.ceil(wait / 1000)} s before searching again.`), { retry: Math.ceil(wait / 1000) });
+        if (waited + wait > maxWaitMs) throw new TradeError(tr(`Aguarde ${Math.ceil(wait / 1000)} s para pesquisar de novo.`, `Wait ${Math.ceil(wait / 1000)} s before searching again.`), { retry: Math.ceil(wait / 1000) });
         await new Promise((r) => setTimeout(r, wait));
         waited += wait;
       }
@@ -147,11 +270,14 @@ class TradeClient {
     }
     let res;
     const t0 = Date.now();
+    const useAuthSession = !forceAnonymous && host === 'www.pathofexile.com' && !!this.sessionToken;
     try {
-      res = await net.fetch(url, {
+      const fetchFn = useAuthSession ? (u, opt) => this._getSession().fetch(u, opt) : (u, opt) => net.fetch(u, opt);
+      res = await fetchFn(url, {
         method,
         headers: { Accept: 'application/json', 'User-Agent': this.userAgent(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
+        ...(useAuthSession ? { credentials: 'include' } : {}),
         // `fresh`: do not accept a copy still kept by the browser engine.
         ...(fresh ? { cache: 'no-cache' } : {}),
         // A stalled answer must not leave the price window waiting forever (covers reading the body too).
@@ -263,25 +389,362 @@ class TradeClient {
     return this.remember('data-pt', data);
   }
 
-  async search(league, query) {
-    const key = 'search:' + league + JSON.stringify(query);
-    const hit = this.cached(key, CACHE_TTL_MS);
-    if (hit) return hit;
-    const j = await this.http(`${GGG}/api/trade2/search/poe2/${encodeURIComponent(league)}`, { method: 'POST', body: query, gate: 'search' });
+  async search(league, query, opts = {}) {
+    const key = 'search:' + (opts.forceAnonymous ? 'anon:' : (this.sessionToken ? 'auth:' : 'anon:')) + league + JSON.stringify(query);
+    if (!opts.bypassCache) {
+      const hit = this.cached(key, CACHE_TTL_MS);
+      if (hit) return hit;
+    }
+    const j = await this.http(`${GGG}/api/trade2/search/poe2/${encodeURIComponent(league)}`, {
+      method: 'POST',
+      body: query,
+      gate: 'search',
+      maxWaitMs: opts.maxWaitMs ?? MAX_WAIT_MS,
+      forceAnonymous: !!opts.forceAnonymous,
+    });
     return this.remember(key, { id: j.id, result: j.result || [], total: j.total || 0, inexact: !!j.inexact });
   }
 
-  async fetchListings(ids, queryId) {
+  async fetchListings(ids, queryId, opts = {}) {
     if (!ids.length || ids.length > 10) throw new TradeError(tr('Lote inválido', 'Invalid batch'));
     if (!/^[A-Za-z0-9_-]+$/.test(queryId) || ids.some((i) => !/^[a-f0-9]+$/i.test(i))) throw new TradeError(tr('Consulta inválida', 'Invalid query'));
     const key = 'fetch:' + ids.join(',');
-    const hit = this.cached(key, CACHE_TTL_MS);
-    if (hit) return hit;
-    const j = await this.http(`${GGG}/api/trade2/fetch/${ids.join(',')}?query=${queryId}&realm=poe2`, { gate: 'fetch' });
+    if (!opts.bypassCache) {
+      const hit = this.cached(key, CACHE_TTL_MS);
+      if (hit) return hit;
+    }
+    const j = await this.http(`${GGG}/api/trade2/fetch/${ids.join(',')}?query=${queryId}&realm=poe2`, {
+      gate: 'fetch',
+      maxWaitMs: opts.maxWaitMs ?? MAX_WAIT_MS,
+      forceAnonymous: !!opts.forceAnonymous,
+    });
     // Diagnostics (no personal data): how many listings came with a ready whisper, online or with instant buyout.
     const rs = (j.result || []).filter(Boolean);
     this.log('preço: anúncios', { n: rs.length, sussurro: rs.filter((r) => r.listing && r.listing.whisper).length, token: rs.filter((r) => r.listing && r.listing.whisper_token).length, online: rs.filter((r) => r.listing && r.listing.account && r.listing.account.online).length, imediata: rs.filter((r) => r.listing && r.listing.fee != null).length });
     return this.remember(key, (j.result || []).filter(Boolean));
+  }
+
+  async getCharacters() {
+    if (!this.sessionToken) {
+      this.authState = { hasSession: false, authenticated: false, expired: false, characters: [], lastError: '' };
+      return this.getAuthStatus();
+    }
+    try {
+      const data = await this.http(`${GGG}/character-window/get-characters?realm=poe2`);
+      if (!Array.isArray(data)) {
+        this.authState.authenticated = false;
+        this.authState.expired = true;
+        this.authState.characters = [];
+        this.authState.lastError = tr('Sessão POESESSID inválida ou expirada.', 'POESESSID session invalid or expired.');
+        return this.getAuthStatus();
+      }
+      this.authState.hasSession = true;
+      this.authState.authenticated = true;
+      this.authState.expired = false;
+      this.authState.lastError = '';
+      this.authState.characters = data.map((c) => ({
+        name: String(c?.name || ''),
+        class: String(c?.class || ''),
+        league: String(c?.league || ''),
+        level: Number(c?.level) || 0,
+        current: !!c?.current,
+      }));
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        this.authState.authenticated = false;
+        this.authState.expired = true;
+        this.authState.characters = [];
+        this.authState.lastError = tr('Cookie POESESSID expirado ou inválido.', 'POESESSID cookie expired or invalid.');
+      } else {
+        this.authState.lastError = String(err?.message || err);
+      }
+    }
+    return this.getAuthStatus();
+  }
+
+  _extractEntryWeight(entry) {
+    const pm = entry?.item?.pseudoMods?.[0];
+    const line = typeof pm === 'string' ? pm : pm?.description || '';
+    const m = /Sum:\s*([+-]?\d+(?:\.\d+)?)/.exec(String(line));
+    return m ? Number(m[1]) : 0;
+  }
+
+  _isComplexityError(err) {
+    if (!err || err.status !== 400) return false;
+    const msg = String(err.message || '');
+    return /too complex|complexity|exceeds|too many/i.test(msg);
+  }
+
+  _isUnknownSortKeyError(err) {
+    if (!err || err.status !== 400) return false;
+    return /unknown sort key/i.test(String(err.message || ''));
+  }
+
+  _isAuthOrComplexityError(err) {
+    if (!err) return false;
+    if (err.status === 401 || err.status === 403 || this._isComplexityError(err)) return true;
+    const msg = String(err.message || '');
+    return /logging in|log in|logged in|too complex|complexity|exceeds|too many/i.test(msg);
+  }
+
+  _pickCountSort(filters) {
+    const list = Array.isArray(filters) ? filters : [];
+    const exp = list.find((f) => typeof f?.id === 'string' && f.id.startsWith('explicit.'));
+    const topId = exp?.id || (typeof list[0]?.id === 'string' ? list[0].id : '');
+    return topId ? { [`stat.${topId}`]: 'desc' } : { price: 'asc' };
+  }
+
+  _reduceStatQueryFilters(body, minFilters = 6) {
+    const next = structuredClone(body);
+    const stats = next?.query?.stats;
+    if (!Array.isArray(stats) || !stats[0]) return null;
+    const g0 = stats[0];
+    if ((g0.type !== 'weight' && g0.type !== 'count') || !Array.isArray(g0.filters)) return null;
+    const prevCount = g0.filters.length;
+    if (prevCount <= minFilters) return null;
+
+    const nextCount = Math.max(minFilters, Math.floor(prevCount / 2));
+    g0.filters = g0.filters.slice(0, nextCount);
+    if (g0.type === 'weight' && Number(g0.value?.min) > 0) {
+      g0.value = { ...g0.value, min: Number(g0.value.min) * (nextCount / prevCount) };
+    } else if (g0.type === 'count' && Number(g0.value?.min) > nextCount) {
+      g0.value = { ...g0.value, min: nextCount };
+    }
+
+    next.query.stats = [
+      g0,
+      ...stats.slice(1).filter((grp) => grp && Array.isArray(grp.filters) && grp.filters.length > 0),
+    ];
+
+    if (next.sort && typeof next.sort === 'object') {
+      const keptIds = new Set(g0.filters.map((f) => String(f?.id || '')));
+      for (const key of Object.keys(next.sort)) {
+        if (key.startsWith('stat.') && !keptIds.has(key.slice(5))) {
+          next.sort = this._pickCountSort(g0.filters);
+          break;
+        }
+      }
+    }
+    return next;
+  }
+
+  _convertWeightToAnonymousCount(body, maxFilters = 12) {
+    const next = structuredClone(body);
+    const stats = next?.query?.stats;
+    if (!Array.isArray(stats) || stats[0]?.type !== 'weight' || !Array.isArray(stats[0].filters)) return null;
+
+    const valid = stats[0].filters
+      .filter((f) => f?.id && Math.abs(Number(f?.value?.weight) || 0) > 1e-4)
+      .sort((a, b) => Math.abs(Number(b?.value?.weight) || 0) - Math.abs(Number(a?.value?.weight) || 0));
+
+    const seen = new Set();
+    const top = [];
+    for (const f of valid) {
+      if (top.length >= maxFilters) break;
+      if (seen.has(f.id)) continue;
+      seen.add(f.id);
+      top.push({ id: f.id });
+    }
+    if (!top.length) return null;
+
+    const minMatch = Math.max(1, Math.min(3, top.length));
+    next.query.stats = [
+      { type: 'count', value: { min: minMatch }, filters: top },
+      ...stats.slice(1).filter((grp) => grp && Array.isArray(grp.filters) && grp.filters.length > 0),
+    ];
+    next.sort = this._pickCountSort(top);
+    return next;
+  }
+
+  async _fetchBatches(ids, queryId, maxFetch, opts, onProgress) {
+    const slice = ids.slice(0, maxFetch);
+    const totalPages = Math.max(1, Math.ceil(slice.length / 10));
+    const items = [];
+    for (let i = 0; i < slice.length; i += 10) {
+      const batch = slice.slice(i, i + 10);
+      if (typeof onProgress === 'function') {
+        onProgress({ stage: 'fetching', page: Math.floor(i / 10) + 1, pages: totalPages, fetched: items.length, total: slice.length });
+      }
+      const block = await this.fetchListings(batch, queryId, { ...opts, maxWaitMs: 15000 });
+      items.push(...block);
+    }
+    return items;
+  }
+
+  async searchUpgradesPaginated({ league, postBody, anonymousPostBody, isWeapon = false, fetchPages = 10, adjustWeight = true, onProgress } = {}) {
+    await this.initAuth();
+    const pages = Math.max(1, Math.min(10, Number(fetchPages) || 10));
+    const maxFetch = pages * 10;
+
+    let useAuth = !!(this.sessionToken && !this.authState.expired && postBody);
+    let usedAnonymousFallback = false;
+    let sessionExpired = !!(this.sessionToken && this.authState.expired);
+    let activeBody = structuredClone(useAuth ? postBody : (anonymousPostBody || postBody));
+
+    const runSearch = async (body, anon) => {
+      let curBody = structuredClone(body);
+      let convertedAnonWeight = false;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        try {
+          const r = await this.search(league, curBody, { maxWaitMs: 15000, forceAnonymous: anon });
+          return { res: r, body: curBody };
+        } catch (err) {
+          // Weapon anonymous sort fallback: try dps if total.dps is rejected by API
+          if (anon && isWeapon && curBody?.sort?.['total.dps']) {
+            curBody = structuredClone(curBody);
+            curBody.sort = { dps: 'desc' };
+            continue;
+          }
+          // Unknown stat.* sort key fallback -> sort by price ascending
+          if (this._isUnknownSortKeyError(err) && curBody?.sort && Object.keys(curBody.sort).some((k) => k.startsWith('stat.'))) {
+            curBody = structuredClone(curBody);
+            curBody.sort = { price: 'asc' };
+            continue;
+          }
+          // Complexity error fallback: convert anonymous weight to count (12) or halve filters down to 6
+          if (this._isComplexityError(err)) {
+            if (anon && !convertedAnonWeight && curBody?.query?.stats?.[0]?.type === 'weight') {
+              const converted = this._convertWeightToAnonymousCount(curBody, 12);
+              if (converted) {
+                convertedAnonWeight = true;
+                this.log('pob-trader: anon weight->count', { filters: converted.query.stats[0].filters.length });
+                curBody = converted;
+                continue;
+              }
+            }
+            const reduced = this._reduceStatQueryFilters(curBody, 6);
+            if (reduced) {
+              this.log('pob-trader: complexity retry', {
+                prev: curBody?.query?.stats?.[0]?.filters?.length || 0,
+                next: reduced?.query?.stats?.[0]?.filters?.length || 0,
+                anon,
+              });
+              curBody = reduced;
+              continue;
+            }
+          }
+          throw err;
+        }
+      }
+      throw new TradeError(tr('Consulta muito complexa para a API de Trade.', 'Query is too complex for the Trade API.'), { status: 400 });
+    };
+
+    let res;
+    try {
+      const out = await runSearch(activeBody, !useAuth);
+      res = out.res;
+      activeBody = out.body;
+    } catch (err) {
+      if (useAuth && this._isAuthOrComplexityError(err) && anonymousPostBody) {
+        if (err.status === 401 || err.status === 403 || /logging in|log in|logged in/i.test(String(err.message || ''))) {
+          this.authState.authenticated = false;
+          this.authState.expired = true;
+          sessionExpired = true;
+        }
+        useAuth = false;
+        usedAnonymousFallback = true;
+        activeBody = structuredClone(anonymousPostBody);
+        const out = await runSearch(activeBody, true);
+        res = out.res;
+        activeBody = out.body;
+      } else {
+        throw err;
+      }
+    }
+
+    if (!useAuth && !usedAnonymousFallback && postBody && anonymousPostBody) {
+      usedAnonymousFallback = true;
+    }
+
+    // Port of PoB2 TradeQueryRequests.lua:SearchWithQueryWeightAdjusted
+    const statType0 = activeBody?.query?.stats?.[0]?.type;
+    const hasWeight = statType0 === 'weight';
+    const hasCount = statType0 === 'count';
+    let prevSearchId = null;
+    let prevItemIds = null;
+    let prevItems = null;
+    const maxRecursion = 5;
+
+    if (adjustWeight && hasWeight) {
+      for (let step = 1; step < maxRecursion; step++) {
+        const total = Number(res.total) || 0;
+        const curMin = Number(activeBody.query.stats[0].value?.min) || 0;
+
+        if (total > maxFetch && total < 10000) {
+          break;
+        }
+        if (total === 0 || total < maxFetch) {
+          if (curMin <= 0.5) break;
+          activeBody.query.stats[0].value = { min: curMin / 2 };
+          const out = await runSearch(activeBody, !useAuth);
+          res = out.res;
+          activeBody = out.body;
+          if ((res.total || 0) >= maxFetch) break;
+        } else if (total >= 10000 && Array.isArray(res.result) && res.result.length > 0) {
+          prevSearchId = res.id;
+          prevItemIds = res.result;
+          const firstBatch = await this.fetchListings(res.result.slice(0, 10), res.id, { maxWaitMs: 15000, forceAnonymous: !useAuth });
+          prevItems = firstBatch;
+          const highestWeight = this._extractEntryWeight(firstBatch[0]);
+          if (!(highestWeight > curMin)) break;
+          activeBody.query.stats[0].value = { min: (highestWeight + curMin) / 2 };
+          const out = await runSearch(activeBody, !useAuth);
+          res = out.res;
+          activeBody = out.body;
+        } else {
+          break;
+        }
+      }
+    } else if (adjustWeight && hasCount) {
+      const targetMinTotal = Math.min(20, maxFetch);
+      for (let step = 0; step < 3; step++) {
+        const total = Number(res.total) || 0;
+        const curMin = Number(activeBody.query.stats[0].value?.min) || 1;
+        if (total >= targetMinTotal || curMin <= 1) break;
+        activeBody.query.stats[0].value = { min: curMin - 1 };
+        const out = await runSearch(activeBody, !useAuth);
+        res = out.res;
+        activeBody = out.body;
+      }
+    }
+
+    const resultIds = Array.isArray(res.result) ? res.result : [];
+    let items = [];
+    if (resultIds.length > 0) {
+      items = await this._fetchBatches(resultIds, res.id, maxFetch, { forceAnonymous: !useAuth }, onProgress);
+    }
+
+    // Backfill from previous broader search if weight adjustment overshot below maxFetch
+    if (prevItems && items.length < maxFetch && Array.isArray(prevItemIds)) {
+      const seen = new Set(items.map((x) => x.id));
+      for (const it of prevItems) {
+        if (items.length >= maxFetch) break;
+        if (it?.id && !seen.has(it.id)) {
+          seen.add(it.id);
+          items.push(it);
+        }
+      }
+      const need = maxFetch - items.length;
+      if (need > 0 && prevSearchId) {
+        const remainingIds = prevItemIds.filter((id) => !seen.has(id)).slice(0, need);
+        if (remainingIds.length > 0) {
+          const extra = await this._fetchBatches(remainingIds, prevSearchId, need, { forceAnonymous: !useAuth }, onProgress);
+          items.push(...extra);
+        }
+      }
+    }
+
+    return {
+      queryId: res.id,
+      total: Number(res.total) || items.length,
+      fetchedCount: items.length,
+      items,
+      finalQuery: activeBody,
+      usedAnonymousFallback,
+      sessionExpired,
+      authenticated: useAuth,
+      league,
+    };
   }
 
   async exchange(league, query) {

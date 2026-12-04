@@ -32,7 +32,9 @@ const obsMirror = require('./server/obs-mirror.cjs');
 const clipboardWatch = require('./shortcuts/clipboard-watch.cjs');
 const gameFocus = require('./shortcuts/game-focus.cjs');
 const hotkeys = require('./shortcuts/hotkeys.cjs');
+const pobIpc = require('./pob/pob-ipc.cjs');
 const tradeIpc = require('./trade/trade-ipc.cjs');
+const compareWindow = require('./windowing/compare-window.cjs');
 const hudWindow = require('./windowing/hud-window.cjs');
 const itemWindow = require('./windowing/item-window.cjs');
 const macroMenu = require('./windowing/macro-menu.cjs');
@@ -78,8 +80,10 @@ function registerIpc() {
   appIpc.registerAppIpc();
   logSession.registerLogIpc();
   itemWindow.registerItemIpc();
+  compareWindow.registerCompareIpc();
   priceWindow.registerPriceIpc();
   priceTipWindow.registerPriceTipIpc();
+  pobIpc.registerPobIpc();
   tradeIpc.registerTradeIpc();
   macroMenu.registerMacroIpc();
   regexMenu.registerRegexIpc();
@@ -92,6 +96,7 @@ app.on('second-instance', () => mainWindow.showMain());
 
 app.on('before-quit', () => {
   shared.quitting = true;
+  void pobIpc.shutdownPobWorker();
 });
 
 /** Errors thrown by a recurring timer are logged once per message instead of breaking every tick. */
@@ -133,7 +138,9 @@ app.whenReady().then(() => {
   mainWindow.createMainWindow();
   trayMenu.createTray();
   hudWindow.createHudWindow();
+  pobIpc.initPobWorker();
   shared.trade = new TradeClient(dlog);
+  void shared.trade.initAuth().catch(() => null);
   // Warms the cache (site data and league) so the first check is fast.
   if (shared.config?.price?.enabled !== false) setTimeout(() => shared.trade.warmUp(shared.config?.price?.league || '', shared.config?.ui?.gameNames === 'pt').catch((err) => dlog('preço: aquecimento falhou', { msg: err.message })), 4000);
   hotkeys.registerHotkeys();

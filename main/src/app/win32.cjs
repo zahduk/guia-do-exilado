@@ -332,6 +332,41 @@ function copyItemForPrice(accelerator, keep) {
   return true;
 }
 
+let compareCopyBusy = false;
+/**
+ * Copy item for PoB2 comparison (e.g. from Shift+C):
+ * releases the shortcut keys and sends a single Ctrl+Alt+C with safe modifier release.
+ * @param {string} accelerator
+ */
+function copyItemForCompare(accelerator) {
+  const a = load();
+  if (!a || compareCopyBusy) return false;
+  compareCopyBusy = true;
+  const KEYUP = 0x0002;
+  const VK_CONTROL = 0x11;
+  const VK_MENU = 0x12;
+  const VK_C = 0x43;
+  const tokens = String(accelerator || '').split('+').map((x) => x.trim()).filter(Boolean);
+  for (const t of [...tokens].reverse()) {
+    const vk = vkOf(t);
+    if (vk) kb(a, vk, KEYUP);
+  }
+  kb(a, VK_CONTROL, 0);
+  setTimeout(() => kb(a, VK_MENU, 0), 8);
+  setTimeout(() => kb(a, VK_C, 0), 16);
+  setTimeout(() => kb(a, VK_C, KEYUP), 28);
+  setTimeout(() => kb(a, VK_MENU, KEYUP), 44);
+  setTimeout(() => kb(a, VK_CONTROL, KEYUP), 54);
+  setTimeout(() => {
+    if (!isKeyDown(VK_MENU)) kb(a, VK_MENU, KEYUP);
+    if (!isKeyDown(VK_CONTROL)) kb(a, VK_CONTROL, KEYUP);
+  }, 95);
+  setTimeout(() => {
+    compareCopyBusy = false;
+  }, 240);
+  return true;
+}
+
 /** Remembers the foreground window (to give focus back to it later). */
 function foregroundHandle() {
   const a = load();
@@ -432,4 +467,4 @@ function sendCtrlTap(vk) {
   return true;
 }
 
-module.exports = { setExtraTitle, foregroundHandle, restoreForeground, copyItemForPrice, modifiersOf, foregroundInfo, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, sendKeyTap, sendCtrlTap };
+module.exports = { setExtraTitle, foregroundHandle, restoreForeground, copyItemForPrice, copyItemForCompare, modifiersOf, foregroundInfo, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, sendKeyTap, sendCtrlTap };

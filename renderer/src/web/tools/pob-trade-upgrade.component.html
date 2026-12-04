@@ -1,0 +1,656 @@
+<app-trade-auth-panel />
+
+@if (!pob.activeProfile()?.xmlPath) {
+  <div class="callout warn">
+    <app-icon name="info" [size]="18" />
+    <div class="c-body">
+      <span>{{ itemNotice() || ('pob.trade.noBuild' | t) }}</span>
+    </div>
+    @if (itemNotice()) {
+      <button type="button" class="btn small" (click)="itemNotice.set('')">×</button>
+    }
+  </div>
+} @else {
+  @if (error()) {
+    <div class="err-banner">
+      <span>{{ error() }}</span>
+      <button type="button" class="x-btn" (click)="error.set('')">×</button>
+    </div>
+  }
+
+  @if (itemNotice()) {
+    <div class="callout warn">
+      <app-icon name="info" [size]="18" />
+      <div class="c-body">
+        <span>{{ itemNotice() }}</span>
+      </div>
+      <button type="button" class="btn small" (click)="itemNotice.set('')">×</button>
+    </div>
+  }
+
+  @if (autoDetectedSlotNotice() && !itemNotice()) {
+    <div class="callout info">
+      <app-icon name="bolt" [size]="18" />
+      <div class="c-body">
+        <span>{{ autoDetectedSlotNotice() }}</span>
+      </div>
+      <button type="button" class="btn small" (click)="autoDetectedSlotNotice.set('')">×</button>
+    </div>
+  }
+
+  @if (tempBaselineRaw()) {
+    <div class="callout info">
+      <app-icon name="shield" [size]="18" />
+      <div class="c-body">
+        <strong>{{ 'pob.trade.tempBaseline.label' | t: { item: tempBaselineLabel() } }}</strong>
+        <div class="muted">{{ 'pob.trade.tempBaseline.hint' | t }}</div>
+      </div>
+      <button type="button" class="btn small" (click)="clearTempBaseline()">
+        {{ 'pob.trade.tempBaseline.clear' | t }}
+      </button>
+    </div>
+  }
+
+  @if (searchResult(); as sr) {
+    @if (sr.sessionExpired) {
+      <div class="callout warn">
+        <app-icon name="info" [size]="18" />
+        <div class="c-body">
+          <span>{{ 'pob.trade.warn.expired' | t }}</span>
+        </div>
+        @if (sr.fullTradeUrl) {
+          <button type="button" class="btn small" (click)="openFullTrade()">
+            {{ 'pob.trade.openFull' | t }}
+          </button>
+        }
+      </div>
+    } @else if (sr.usedAnonymousFallback) {
+      <div class="callout info">
+        <app-icon name="info" [size]="18" />
+        <div class="c-body">
+          <span>{{ (sr.isWeapon ? 'pob.trade.warn.anonWeapon' : 'pob.trade.warn.anonOther') | t }}</span>
+        </div>
+        @if (sr.fullTradeUrl) {
+          <button type="button" class="btn small" (click)="openFullTrade()">
+            {{ 'pob.trade.openFull' | t }}
+          </button>
+        }
+      </div>
+    }
+  }
+
+  <!-- Controles principais visíveis -->
+  <section class="card controls-card">
+    <div class="ctrl-grid">
+      <div class="field wide-2">
+        <label>{{ 'pob.trade.slot' | t }}</label>
+        <app-select
+          [options]="slotOptions()"
+          [value]="selectedSlotValue()"
+          (valueChange)="onSlotChange($any($event))"
+          [sort]="false"
+        />
+      </div>
+
+      <div class="field">
+        <label>{{ 'pob.trade.league' | t }}</label>
+        <app-select
+          [options]="leagueOptions()"
+          [value]="selectedLeague()"
+          (valueChange)="onLeagueChange($any($event))"
+          [sort]="false"
+        />
+      </div>
+
+      <div class="field">
+        <label>{{ 'pob.trade.listingType' | t }}</label>
+        <app-select
+          [options]="tradeTypeOptions()"
+          [value]="tradeType()"
+          (valueChange)="tradeType.set($any($event))"
+          [sort]="false"
+        />
+      </div>
+
+      <div class="field narrow">
+        <label [title]="'pob.trade.fetchPagesHint' | t">{{ 'pob.trade.fetchPages' | t }}</label>
+        <input
+          type="number"
+          min="1"
+          max="10"
+          [ngModel]="fetchPages()"
+          (ngModelChange)="fetchPages.set(+$event || 10)"
+        />
+      </div>
+
+      <div class="field">
+        <label>{{ 'pob.trade.sortBy' | t }}</label>
+        <app-select
+          [options]="sortOptions()"
+          [value]="sortMode()"
+          (valueChange)="sortMode.set($any($event))"
+          [sort]="false"
+        />
+      </div>
+
+      <div class="field price-pair">
+        <label>{{ 'pob.trade.maxPrice' | t }}</label>
+        <div class="pair-row">
+          <input
+            type="number"
+            min="0"
+            step="any"
+            [ngModel]="maxPrice()"
+            (ngModelChange)="maxPrice.set($event === '' || $event === null ? null : +$event)"
+            [placeholder]="'pob.trade.maxPricePh' | t"
+          />
+          <app-select
+            [options]="currencyOptions()"
+            [value]="maxPriceType()"
+            (valueChange)="maxPriceType.set($any($event))"
+            [sort]="false"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <div class="left-acts">
+        <button type="button" class="btn small" (click)="toggleAdvanced()">
+          <app-icon name="sliders" [size]="15" />
+          {{ 'pob.trade.adv.toggle' | t }}
+          <span class="chev" [class.up]="advancedOpen()">⌄</span>
+        </button>
+
+        @if (tempBaselineRaw()) {
+          <span class="equipped-chip">
+            <span class="muted">{{ 'pob.trade.equipped' | t }} (temp):</span>
+            <b>{{ tempBaselineLabel() }}</b>
+          </span>
+        } @else if (activeSlotInfo()?.equipped; as eq) {
+          <span class="equipped-chip">
+            <span class="muted">{{ 'pob.trade.equipped' | t }}:</span>
+            <b>{{ eq.name || eq.base_name }}</b>
+          </span>
+        }
+      </div>
+
+      <div class="right-acts">
+        @if (searchResult()?.fullTradeUrl) {
+          <button type="button" class="btn small" (click)="openFullTrade()">
+            <app-icon name="arrowRight" [size]="15" /> {{ 'pob.trade.openFull' | t }}
+          </button>
+        }
+        <button
+          type="button"
+          class="btn primary"
+          [disabled]="searching() || loadingMeta() || !activeSlotInfo()"
+          (click)="runSearch()"
+        >
+          @if (searching()) {
+            <span class="spin"></span> {{ progressText() }}
+          } @else {
+            <app-icon name="search" [size]="16" /> {{ 'pob.trade.searchBtn' | t }}
+          }
+        </button>
+      </div>
+    </div>
+
+    <!-- Filtros avançados recolhíveis -->
+    @if (advancedOpen()) {
+      <div class="adv-panel">
+        <div class="adv-grid">
+          <!-- Pesos de stats (powerStatList) -->
+          <div class="adv-box">
+            <div class="box-head">
+              <h3>{{ 'pob.trade.adv.weightsTitle' | t }}</h3>
+              <button type="button" class="link-btn" (click)="resetStatWeights()">
+                <app-icon name="reset" [size]="14" /> {{ 'set.reset' | t }}
+              </button>
+            </div>
+            <div class="weight-list">
+              @for (sw of statWeights(); track sw.stat) {
+                <div class="w-row">
+                  <span class="w-lbl">{{ sw.label }}</span>
+                  <input
+                    type="range"
+                    min="0.05"
+                    max="1"
+                    step="0.05"
+                    [value]="sw.weightMult"
+                    (input)="updateStatWeight(sw.stat, +$any($event.target).value)"
+                  />
+                  <input
+                    class="w-num"
+                    type="number"
+                    min="0"
+                    max="5"
+                    step="0.05"
+                    [ngModel]="sw.weightMult"
+                    (ngModelChange)="updateStatWeight(sw.stat, +$event)"
+                  />
+                  @if (statWeights().length > 1) {
+                    <button type="button" class="icon-btn" (click)="removeStatWeight(sw.stat)">×</button>
+                  }
+                </div>
+              }
+            </div>
+            @if (availablePowerStatOptions().length) {
+              <div class="add-stat">
+                <app-select
+                  [options]="availablePowerStatOptions()"
+                  [value]="addStatKey()"
+                  (valueChange)="addStatKey.set($any($event))"
+                  [placeholder]="'pob.trade.adv.addStatPh' | t"
+                />
+                <button type="button" class="btn small" [disabled]="!addStatKey()" (click)="addPowerStat()">
+                  <app-icon name="plus" [size]="14" /> {{ 'pob.trade.adv.addBtn' | t }}
+                </button>
+              </div>
+            }
+          </div>
+
+          <!-- Opções do item & limites -->
+          <div class="adv-box">
+            <h3>{{ 'pob.trade.adv.optionsTitle' | t }}</h3>
+            <div class="mini-grid">
+              <div class="field">
+                <label>{{ 'pob.trade.adv.minWeight' | t }}</label>
+                <input
+                  type="number"
+                  step="any"
+                  [ngModel]="minWeight()"
+                  (ngModelChange)="minWeight.set($event === '' || $event === null ? null : +$event)"
+                  [placeholder]="'pob.trade.adv.auto' | t"
+                />
+              </div>
+
+              <div class="field">
+                <label>{{ 'pob.trade.adv.maxLevel' | t }}</label>
+                <div class="pair-row">
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    [ngModel]="maxLevel()"
+                    (ngModelChange)="maxLevel.set($event === '' || $event === null ? null : +$event)"
+                    [placeholder]="'pob.trade.adv.any' | t"
+                  />
+                  <button type="button" class="btn small" (click)="fillBuildLevel()">
+                    {{ 'pob.trade.adv.useBuildLvl' | t }}
+                  </button>
+                </div>
+              </div>
+
+              @if (!activeSlotInfo()?.is_jewel) {
+                <div class="field">
+                  <label>{{ 'pob.trade.adv.sockets' | t }}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="6"
+                    [ngModel]="minSockets()"
+                    (ngModelChange)="minSockets.set($event === '' || $event === null ? null : +$event)"
+                    [placeholder]="'pob.trade.adv.any' | t"
+                  />
+                </div>
+              }
+
+              @if (activeSlotInfo()?.is_jewel) {
+                <div class="field">
+                  <label>{{ 'pob.trade.adv.jewelType' | t }}</label>
+                  <app-select
+                    [options]="jewelTypeOptions()"
+                    [value]="jewelType()"
+                    (valueChange)="onJewelTypeChange($any($event))"
+                    [sort]="false"
+                  />
+                </div>
+              }
+
+              @if (activeSlotInfo()?.is_augmentable) {
+                <div class="field">
+                  <label>{{ 'pob.trade.adv.runes' | t }}</label>
+                  <app-select
+                    [options]="augmentOptions()"
+                    [value]="augmentBehaviour()"
+                    (valueChange)="augmentBehaviour.set($any($event))"
+                    [sort]="false"
+                  />
+                </div>
+              }
+
+              @if (activeSlotInfo()?.is_amulet) {
+                <div class="field">
+                  <label>{{ 'pob.trade.adv.anoint' | t }}</label>
+                  <app-select
+                    [options]="augmentOptions()"
+                    [value]="anointBehaviour()"
+                    (valueChange)="anointBehaviour.set($any($event))"
+                    [sort]="false"
+                  />
+                </div>
+              }
+            </div>
+
+            <div class="checks">
+              <label class="chk">
+                <input type="checkbox" [ngModel]="includeCorrupted()" (ngModelChange)="includeCorrupted.set($event)" />
+                <span>{{ 'pob.trade.adv.corrupted' | t }}</span>
+              </label>
+              <label class="chk">
+                <input type="checkbox" [ngModel]="includeMirrored()" (ngModelChange)="includeMirrored.set($event)" />
+                <span>{{ 'pob.trade.adv.mirrored' | t }}</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mods obrigatórios (AND) / bloqueados (NOT) & URL manual -->
+        <div class="adv-grid">
+          <div class="adv-box">
+            <h3>{{ 'pob.trade.adv.modFilters' | t }}</h3>
+            <div class="mod-picker">
+              <input
+                type="text"
+                [ngModel]="modFilterQuery()"
+                (ngModelChange)="modFilterQuery.set($event)"
+                [placeholder]="'pob.trade.adv.modSearchPh' | t"
+              />
+              <div class="mod-add-row">
+                <app-select
+                  [options]="filteredModOptions()"
+                  [value]="selectedModCandidate()"
+                  (valueChange)="selectedModCandidate.set($any($event))"
+                  [placeholder]="'pob.trade.adv.modPickPh' | t"
+                  [sort]="false"
+                />
+                <input
+                  class="min-inp"
+                  type="number"
+                  step="any"
+                  [ngModel]="selectedModMin()"
+                  (ngModelChange)="selectedModMin.set($event === '' || $event === null ? null : +$event)"
+                  placeholder="Min"
+                />
+                <button type="button" class="btn small" [disabled]="!selectedModCandidate() || requiredMods().length >= 5" (click)="addConstraint('required')">
+                  + AND
+                </button>
+                <button type="button" class="btn small" [disabled]="!selectedModCandidate() || blockedMods().length >= 5" (click)="addConstraint('blocked')">
+                  + NOT
+                </button>
+              </div>
+            </div>
+
+            @if (requiredMods().length || blockedMods().length) {
+              <div class="chips">
+                @for (m of requiredMods(); track m.id) {
+                  <span class="chip req">
+                    <b>AND</b> {{ m.text }}@if (m.min !== null && m.min !== undefined) { ≥ {{ m.min }} }
+                    <button type="button" (click)="removeConstraint('required', m.id)">×</button>
+                  </span>
+                }
+                @for (m of blockedMods(); track m.id) {
+                  <span class="chip blk">
+                    <b>NOT</b> {{ m.text }}@if (m.min !== null && m.min !== undefined) { ≥ {{ m.min }} }
+                    <button type="button" (click)="removeConstraint('blocked', m.id)">×</button>
+                  </span>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="adv-box">
+            <h3>{{ 'pob.trade.adv.pasteUrlTitle' | t }}</h3>
+            <p class="muted">{{ 'pob.trade.adv.pasteUrlSub' | t }}</p>
+            <div class="pair-row">
+              <input
+                type="text"
+                [ngModel]="pasteUrl()"
+                (ngModelChange)="pasteUrl.set($event)"
+                placeholder="https://www.pathofexile.com/trade2/search/..."
+              />
+              <button
+                type="button"
+                class="btn small primary"
+                [disabled]="searching() || !pasteUrl().trim()"
+                (click)="runUrlSearch()"
+              >
+                {{ 'pob.trade.adv.evalUrlBtn' | t }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </section>
+
+  <!-- Resultados -->
+  @if (searchResult(); as sr) {
+    <section class="card results-card">
+      <div class="res-head">
+        <div>
+          <h2><app-icon name="diamond" [size]="18" /> {{ 'pob.trade.res.title' | t }}</h2>
+          <p class="muted">
+            {{ 'pob.trade.res.summary' | t: { total: sr.total, league: sr.league, eval: sr.evaluatedCount } }}
+          </p>
+        </div>
+
+        <div class="res-acts">
+          @if (copiedNotice()) {
+            <span class="toast">{{ copiedNotice() }}</span>
+          }
+          @if (sr.modWeights.length) {
+            <button type="button" class="btn small" (click)="weightsPreviewOpen.set(!weightsPreviewOpen())">
+              {{ 'pob.trade.res.weightsBtn' | t: { n: sr.modWeights.length } }}
+            </button>
+          }
+          @if (sr.fullTradeUrl) {
+            <button type="button" class="btn small" (click)="copyTradeLink()">
+              <app-icon name="copy" [size]="14" /> {{ 'pob.trade.copyLink' | t }}
+            </button>
+            <button type="button" class="btn small" (click)="openFullTrade()">
+              <app-icon name="arrowRight" [size]="14" /> {{ 'pob.trade.openFull' | t }}
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (weightsPreviewOpen() && sr.modWeights.length) {
+        <div class="weights-drawer">
+          @for (mw of sr.modWeights; track mw.id) {
+            <div class="mw-item" [class.used]="mw.included_in_full">
+              <span class="mw-txt">{{ mw.text }}</span>
+              <span class="mw-val">{{ mw.weight.toFixed(2) }}</span>
+            </div>
+          }
+        </div>
+      }
+
+      @if (sortedItems().length === 0) {
+        <p class="muted pad">{{ 'pob.trade.res.empty' | t }}</p>
+      } @else {
+        <div class="res-split">
+          <!-- Coluna 1: Lista de candidatos -->
+          <div class="cand-list">
+            @for (it of sortedItems(); track it.id) {
+              <button
+                type="button"
+                class="cand-row"
+                [class.on]="activeItem()?.id === it.id"
+                [class.neg-score]="it.score_percent < 0"
+                (mouseenter)="hoveredResultId.set(it.id)"
+                (mouseleave)="hoveredResultId.set('')"
+                (click)="selectedResultId.set(it.id)"
+              >
+                <div class="cand-title" [class]="'r-' + it.rarity">
+                  {{ it.name }}@if (it.base_name && it.name !== it.base_name) {, {{ it.base_name }}}
+                  @if (it.price_label) {
+                    <span class="price-txt">({{ it.price_label }})</span>
+                  }
+                </div>
+                <div class="cand-badges">
+                  <span class="b-pill" [class.pos]="it.score_percent > 0" [class.neg]="it.score_percent < 0">
+                    SV {{ fmtSv(it.stat_value) }} ({{ fmtPct(it.score_percent) }})
+                  </span>
+                  <span class="b-pill" [class.pos]="it.dps_pct > 0.05" [class.neg]="it.dps_pct < -0.05">
+                    DPS {{ fmtPct(it.dps_pct) }}
+                  </span>
+                  @if (it.ehp_pct > 0.05 || it.ehp_pct < -0.05) {
+                    <span class="b-pill" [class.pos]="it.ehp_pct > 0.05" [class.neg]="it.ehp_pct < -0.05">
+                      EHP {{ fmtPct(it.ehp_pct) }}
+                    </span>
+                  }
+                </div>
+              </button>
+            }
+          </div>
+
+          <!-- Coluna 2: Card completo do item + botões de ação -->
+          @if (activeItem(); as item) {
+            <div class="item-card-col">
+              <div class="item-card" [class]="'r-' + item.rarity">
+                <div class="ic-head">
+                  @if (item.card.icon) {
+                    <img class="ic-icon" [src]="item.card.icon" alt="" />
+                  }
+                  <div class="ic-titles">
+                    <div class="ic-name">{{ item.card.name }}</div>
+                    @if (item.card.base_name && item.card.base_name !== item.card.name) {
+                      <div class="ic-base">{{ item.card.base_name }}</div>
+                    }
+                  </div>
+                </div>
+
+                @if (item.card.properties.length || item.card.ilvl || item.card.sockets) {
+                  <div class="ic-sec props">
+                    @if (item.card.type) {
+                      <div class="ic-line muted">{{ item.card.type }}</div>
+                    }
+                    @for (p of item.card.properties; track p.label) {
+                      <div class="ic-line">
+                        <span class="muted">{{ p.label }}:</span>
+                        <b [class.hl]="p.highlight">{{ p.value }}</b>
+                      </div>
+                    }
+                    @if (item.card.sockets) {
+                      <div class="ic-line"><span class="muted">Sockets:</span> <b>{{ item.card.sockets }}</b></div>
+                    }
+                    @if (item.card.ilvl) {
+                      <div class="ic-line"><span class="muted">Item Level:</span> <b>{{ item.card.ilvl }}</b></div>
+                    }
+                  </div>
+                }
+
+                @if (item.card.requirements) {
+                  <div class="ic-sec reqs">Requires {{ item.card.requirements }}</div>
+                }
+
+                @if (item.card.enchant_mods.length || item.card.rune_mods.length || item.card.implicit_mods.length) {
+                  <div class="ic-sec mods">
+                    @for (m of item.card.enchant_mods; track $index) {
+                      <div class="mod enchant">{{ m.text }}</div>
+                    }
+                    @for (m of item.card.rune_mods; track $index) {
+                      <div class="mod rune">{{ m.text }}</div>
+                    }
+                    @for (m of item.card.implicit_mods; track $index) {
+                      <div class="mod implicit">{{ m.text }}</div>
+                    }
+                  </div>
+                }
+
+                @if (item.card.explicit_mods.length) {
+                  <div class="ic-sec mods">
+                    @for (m of item.card.explicit_mods; track $index) {
+                      <div
+                        class="mod explicit"
+                        [class.fractured]="m.fractured"
+                        [class.desecrated]="m.desecrated"
+                        [class.crafted]="m.crafted"
+                      >
+                        {{ m.text }}
+                      </div>
+                    }
+                  </div>
+                }
+
+                @if (item.card.corrupted || item.card.mirrored || item.card.sanctified) {
+                  <div class="ic-sec states">
+                    @if (item.card.corrupted) { <span class="st-bad">Corrupted</span> }
+                    @if (item.card.mirrored) { <span class="st-mir">Mirrored</span> }
+                    @if (item.card.sanctified) { <span class="st-bad">Sanctified</span> }
+                  </div>
+                }
+              </div>
+
+              <div class="item-acts">
+                <button type="button" class="btn primary wide" (click)="openSearchUrl(item)">
+                  <app-icon name="search" [size]="15" />
+                  @if (item.price_label) {
+                    {{ 'pob.trade.buyFor' | t: { price: item.price_label } }}
+                  } @else {
+                    {{ 'pob.trade.openItem' | t }}
+                  }
+                </button>
+
+                <div class="sub-acts">
+                  @if (item.whisper && item.price_type !== '~b/o') {
+                    <button type="button" class="btn small" (click)="copyWhisper(item)">
+                      <app-icon name="chat" [size]="14" /> {{ 'pob.trade.copyWhisper' | t }}
+                    </button>
+                  }
+                  <button type="button" class="btn small" (click)="testInComparator.emit(item.item_raw)">
+                    <app-icon name="bolt" [size]="14" /> {{ 'pob.trade.testComp' | t }}
+                  </button>
+                  <button type="button" class="btn small" (click)="copyItemRaw(item)">
+                    <app-icon name="copy" [size]="14" /> {{ 'pob.trade.copyItem' | t }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Coluna 3: Comparação verde/vermelha do PoB2 -->
+            <div class="cmp-col">
+              <div class="cmp-head">
+                <div class="cmp-slot">{{ 'pob.trade.cmp.equipping' | t: { slot: activeSlotInfo()?.label || '' } }}</div>
+                @if (sr.equippedLabel) {
+                  <div class="cmp-rep">{{ 'pob.trade.cmp.replacing' | t: { item: sr.equippedLabel } }}</div>
+                }
+              </div>
+
+              <div class="cmp-lines">
+                @for (ln of item.compare_lines; track $index) {
+                  <div class="cmp-ln" [class]="'t-' + ln.tone">{{ ln.text }}</div>
+                } @empty {
+                  <div class="muted">{{ 'pob.trade.cmp.noChange' | t }}</div>
+                }
+              </div>
+
+              @if (item.stat_details.length) {
+                <div class="cmp-break">
+                  <div class="bk-title">{{ 'pob.trade.cmp.scoreTitle' | t }}</div>
+                  @for (d of item.stat_details; track d.stat) {
+                    <div class="bk-row">
+                      <span>{{ d.label }}</span>
+                      <b [class.pos]="d.percent_change > 0" [class.neg]="d.percent_change < 0">
+                        {{ fmtPct(d.percent_change) }}
+                      </b>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if (item.price_label) {
+                <div class="cmp-price">
+                  <span class="muted">{{ 'pob.trade.cmp.listedPrice' | t }}:</span>
+                  <b>{{ item.price_label }}</b>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+    </section>
+  }
+}

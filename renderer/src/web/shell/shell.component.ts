@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { bridge } from '../background/bridge';
 import { HelpService } from '../background/help.service';
+import { PobService } from '../background/pob.service';
 import { HudSyncService } from '../leveling/hud-sync.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { LevelService } from '../leveling/level.service';
@@ -31,7 +32,9 @@ export class ShellComponent {
   protected updates = inject(UpdateService);
   protected i18n = inject(I18n);
   protected help = inject(HelpService);
+  private pob = inject(PobService);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
 
   /** Text key of the red warning (!) next to help; empty = no problem (the button disappears). */
   protected readonly problem = computed(() => {
@@ -63,6 +66,12 @@ export class ShellComponent {
 
   constructor() {
     inject(HudSyncService).init(() => void this.router.navigateByUrl('/campanha'));
+    const unsubTrade = bridge.pobTrader.onOpenFromItem((payload) => {
+      if (!payload?.raw) return;
+      this.pob.requestTradeUpgradeFromItem(payload.raw, payload.at);
+      void this.router.navigateByUrl('/ferramentas?tab=pob&sub=upgrade');
+    });
+    this.destroyRef.onDestroy(() => unsubTrade());
   }
 
   protected openRelease(url?: string): void {
