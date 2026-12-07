@@ -76,9 +76,11 @@ function endPriceDrag() {
 let priceBooting = false;
 let pendingPrice = null;
 
-function showPrice(text, locked) {
-  if (shared.priceWin && shared.priceWin.__ready) return doShowPrice(text, locked);
-  pendingPrice = { text, locked };
+// `edit`: a trade watch opened for editing (its filters and max price), from a click in the app, not in the game.
+function showPrice(text, locked, edit = null) {
+  if (edit) priceState.gameHwnd = null;
+  if (shared.priceWin && shared.priceWin.__ready) return doShowPrice(text, locked, edit);
+  pendingPrice = { text, locked, edit };
   if (priceBooting) return;
   priceBooting = true;
   void (async () => {
@@ -86,7 +88,7 @@ function showPrice(text, locked) {
       if (!shared.priceWin) createPriceWindow();
       const ready = await overlays.whenOverlayReady(shared.priceWin, 'app-price-check');
       if (!ready) dlog('preço: janela não ficou pronta a tempo');
-      else if (pendingPrice) doShowPrice(pendingPrice.text, pendingPrice.locked);
+      else if (pendingPrice) doShowPrice(pendingPrice.text, pendingPrice.locked, pendingPrice.edit);
     } catch (err) {
       dlog('erro ao abrir a checagem de preço', String(err?.message || err));
     } finally {
@@ -96,7 +98,7 @@ function showPrice(text, locked) {
   })();
 }
 
-function doShowPrice(text, locked) {
+function doShowPrice(text, locked, edit) {
   if (!shared.priceWin) return;
   if (!shared.priceTipWin) priceTipWindow.createPriceTipWindow();
   itemWindow.hideItem();
@@ -111,7 +113,7 @@ function doShowPrice(text, locked) {
   endPriceDrag();
   priceState.holdMods = modifiersOf(locked ? shared.config?.hotkeys?.priceLocked : shared.config?.hotkeys?.priceCheck);
   startPriceWatch();
-  overlays.send(shared.priceWin, 'price:show', { text, locked: !!locked });
+  overlays.send(shared.priceWin, 'price:show', { text, locked: !!locked, edit: edit || null });
   placePriceWindow();
   shared.priceWin.showInactive();
 }

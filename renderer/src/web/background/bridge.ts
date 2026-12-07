@@ -1,6 +1,7 @@
 // Access to window.exilado, with a fallback for running in a plain browser. Types: ipc/types.ts.
 import type { ExiladoBridge } from '../../../../ipc/types';
 import type { AppConfig } from './models';
+import { tradeWatchDemo } from '../trade-watch/trade-watch-demo';
 
 export type * from '../../../../ipc/types';
 
@@ -213,6 +214,26 @@ function browserFallback(): ExiladoBridge {
       onProgress: noop,
       openFromItem: () => {},
       onOpenFromItem: noop,
+    },
+    // Browser preview: #/ferramentas?tab=watch&demo=1 or #/watch-card?demo=1 shows sample data.
+    tradeWatch: {
+      state: async () => ({ ok: true, data: location.hash.includes('demo=1') ? tradeWatchDemo() : { watches: [], found: [] } }),
+      add: async () => ({ ok: false, error: appOnly() }),
+      addQuery: async () => ({ ok: false, error: appOnly() }),
+      edit: async () => ({ ok: false, error: appOnly() }),
+      remove: async () => ({ ok: false, error: appOnly() }),
+      renew: async () => ({ ok: false, error: appOnly() }),
+      clearFound: async () => ({ ok: false, error: appOnly() }),
+      act: async () => ({ ok: false, error: appOnly() }),
+      onState: noop,
+      onCard: (cb) => {
+        if (location.hash.includes('demo=1')) setTimeout(() => cb({ rows: tradeWatchDemo().found, more: 2, ding: false, sound: false, volume: 0 }), 0);
+        return () => {};
+      },
+      cardClose: () => {},
+      cardSize: () => {},
+      cardDragStart: () => {},
+      cardDragEnd: () => {},
     },
     price: {
       onShow: noop,

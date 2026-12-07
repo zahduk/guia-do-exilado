@@ -134,6 +134,8 @@ export interface AppConfig {
   // --- slot: anoints ---
   // reforge = count emotions made from 3 of the previous one.
   anoints: { stock: Record<string, number>; reforge: boolean; sortDesc: boolean };
+  // pos is changed only by the main process (dragging the card over the game).
+  tradeWatch: { sound: boolean; volume: number; pos?: { x: number; y: number } | null };
 
   // --- slot: gems ---
   gems: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };

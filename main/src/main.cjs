@@ -22,6 +22,7 @@ const hotkeys = require('./shortcuts/hotkeys.cjs');
 const pobIpc = require('./pob/pob-ipc.cjs');
 const lootfilterIpc = require('./lootfilter/lootfilter-ipc.cjs');
 const tradeIpc = require('./trade/trade-ipc.cjs');
+const tradeWatchIpc = require('./trade/trade-watch-ipc.cjs');
 const tradeAuth = require('./trade/trade-auth.cjs');
 const compareWindow = require('./windowing/compare-window.cjs');
 const hudWindow = require('./windowing/hud-window.cjs');
@@ -94,6 +95,7 @@ function registerIpc() {
   priceWindow.registerPriceIpc();
   priceTipWindow.registerPriceTipIpc();
   tradeIpc.registerTradeIpc();
+  tradeWatchIpc.registerTradeWatchIpc();
   macroMenu.registerMacroIpc();
   regexMenu.registerRegexIpc();
   layoutWindow.registerLayoutIpc();
@@ -207,6 +209,7 @@ app.on('will-quit', () => {
   shared.channel?.stop();
   shared.obs?.stop();
   obsMirror.stopObsMirror();
+  tradeWatchIpc.stopTradeWatch();
   logSession.stopWatcher();
 });
 

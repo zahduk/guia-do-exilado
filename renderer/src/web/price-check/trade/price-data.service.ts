@@ -73,6 +73,7 @@ function normalizeTrade(text: string): string {
 export class PriceDataService {
   readonly loaded = signal(false);
   private statByKey = new Map<string, Map<string, { id: string; text: string }>>();
+  private statById = new Map<string, string>();
   private staticByText = new Map<string, StaticEntry>();
   private localById = new Map<string, string>();
   private staticById = new Map<string, StaticEntry>();
@@ -95,6 +96,7 @@ export class PriceDataService {
     const locals: { type: string; base: string; id: string }[] = [];
     for (const g of r.data.stats as RawStatGroup[]) {
       for (const e of g.entries) {
+        this.statById.set(e.id, e.text);
         const key = normalizeTrade(e.text);
         let m = this.statByKey.get(key);
         if (!m) this.statByKey.set(key, (m = new Map()));
@@ -149,6 +151,23 @@ export class PriceDataService {
       }
     }
     return null;
+  }
+
+  statText(id: string): string | undefined {
+    return this.statById.get(id);
+  }
+
+  // Every word of `term` in the stat text; pseudo and explicit first, like the site's list.
+  searchStats(term: string, limit: number): { id: string; text: string }[] {
+    const words = term.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const rank = (id: string): number => (id.startsWith('pseudo.') ? 0 : id.startsWith('explicit.') ? 1 : 2);
+    const hits: { id: string; text: string }[] = [];
+    for (const [id, text] of this.statById) {
+      const t = text.toLowerCase();
+      if (words.every((w) => t.includes(w))) hits.push({ id, text });
+    }
+    return hits.sort((a, b) => rank(a.id) - rank(b.id) || a.text.length - b.text.length).slice(0, limit);
   }
 
   // The item text never says "Local".

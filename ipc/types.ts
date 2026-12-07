@@ -51,6 +51,117 @@ export interface HudCommand {
 // The main process never throws: it returns ok/error.
 export type PriceReply<T> = { ok: true; data: T } | { ok: false; error: string; retry?: number };
 
+export type TradeWatchStatus = 'connecting' | 'live' | 'reconnecting' | 'expired' | 'auth';
+
+export interface TradeWatchInfo {
+  id: string;
+  name: string;
+  league: string;
+  searchId: string;
+  status: TradeWatchStatus;
+  error: string;
+  found: number;
+  // ms; the watch pauses at this time until renewed.
+  expiresAt: number;
+  // Made from the price check: it can be opened there again and edited.
+  editable: boolean;
+  preview: TradeWatchPreview | null;
+  // A pasted link's search, read from its id; null for price check watches or an id in another format.
+  query: TradeWatchQuery | null;
+}
+
+// The site's search query (the "query" part of the search body); only the parts the watch edits are typed.
+export interface TradeWatchQuery {
+  name?: string | { option?: string };
+  type?: string | { option?: string };
+  stats?: { type: string; disabled?: boolean; filters?: { id: string; disabled?: boolean; value?: { min?: number; max?: number; [k: string]: unknown } }[]; [k: string]: unknown }[];
+  filters?: Record<string, { disabled?: boolean; filters?: Record<string, unknown> }>;
+  [k: string]: unknown;
+}
+
+// The watched item drawn like a game tooltip: name, base and the mod filters that are on.
+export interface TradeWatchPreview {
+  icon: string;
+  title: string[];
+  rarity: string;
+  sections: { kind: string; text: string; label?: string; tier?: string }[][];
+}
+
+// What the price check had when the watch started; the plan is its PricePlan, kept as is.
+export interface TradeWatchSource {
+  text: string;
+  plan: unknown;
+  listing: string;
+  max: number;
+  currency: string;
+  preview: TradeWatchPreview | null;
+}
+
+// Sent with price:show when a watch is opened for editing.
+export interface TradeWatchEdit extends Omit<TradeWatchSource, 'text' | 'preview'> {
+  watchId: string;
+}
+
+// One listing pushed by a live search; the listing tokens stay in the main process.
+export interface TradeWatchFind {
+  key: string;
+  watchId: string;
+  watchName: string;
+  at: number;
+  name: string;
+  typeLine: string;
+  icon: string;
+  rarity: string;
+  ilvl: number;
+  price: { amount: number; currency: string; type: string } | null;
+  fee: number | null;
+  instant: boolean;
+  online: boolean;
+  account: string;
+  whisper: string;
+  canWhisper: boolean;
+  // ms; after it "Visit Hideout" / "Direct Whisper" no longer work (0 = unknown).
+  tokenExp: number;
+  searchUrl: string;
+  // The trade site's item object, as the fetch returned it.
+  item: Record<string, unknown> | null;
+}
+
+export interface TradeWatchState {
+  watches: TradeWatchInfo[];
+  found: TradeWatchFind[];
+}
+
+// The card over the game: the newest listings still worth acting on.
+export interface TradeWatchCard {
+  rows: TradeWatchFind[];
+  more: number;
+  // true when a new batch arrived (play the sound).
+  ding: boolean;
+  sound: boolean;
+  volume: number;
+}
+
+export interface ExiladoTradeWatchApi {
+  state(): Promise<PriceReply<TradeWatchState>>;
+  add(url: string, name: string, replaceId?: string): Promise<PriceReply<TradeWatchState>>;
+  // A trade site query (the price check's), searched once and then watched.
+  addQuery(league: string, query: unknown, name: string, source: TradeWatchSource | null, replaceId?: string): Promise<PriceReply<TradeWatchState>>;
+  // Opens the price check with the watch's item, filters and max price.
+  edit(id: string): Promise<PriceReply<boolean>>;
+  remove(id: string): Promise<PriceReply<TradeWatchState>>;
+  renew(id: string): Promise<PriceReply<TradeWatchState>>;
+  clearFound(): Promise<PriceReply<TradeWatchState>>;
+  // One click = one request, the same as the site's button.
+  act(key: string, kind: 'hideout' | 'whisper'): Promise<PriceReply<boolean>>;
+  onState(cb: (s: TradeWatchState) => void): Unsub;
+  onCard(cb: (c: TradeWatchCard) => void): Unsub;
+  cardClose(): void;
+  cardSize(height: number): void;
+  cardDragStart(): void;
+  cardDragEnd(): void;
+}
+
 export interface TradeAuthState {
   loggedIn: boolean;
   account: string;
@@ -639,7 +750,7 @@ export interface ExiladoCompareApi {
 }
 
 export interface ExiladoPriceApi {
-  onShow(cb: (p: { text: string; locked: boolean }) => void): Unsub;
+  onShow(cb: (p: { text: string; locked: boolean; edit: TradeWatchEdit | null }) => void): Unsub;
   size(height: number): void;
   close(): void;
   pin(on: boolean): void;
@@ -792,6 +903,7 @@ export interface ExiladoBridge {
   lootfilter: ExiladoLootfilterApi;
   pobTrader: ExiladoPobTraderApi;
   price: ExiladoPriceApi;
+  tradeWatch: ExiladoTradeWatchApi;
   widgets: {
     sendState(s: WidgetSnapshot): void;
     onState(cb: (s: WidgetSnapshot) => void): Unsub;

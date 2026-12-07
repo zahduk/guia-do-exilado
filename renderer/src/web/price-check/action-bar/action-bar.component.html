@@ -17,8 +17,41 @@
     @if (svc.tradeUrl()) {
       <button class="trade" (click)="state.openTrade()" [title]="'price.openSiteHint' | t">{{ 'price.openSite' | t }} ↗</button>
     }
+    @if (p.mode === 'search' && svc.tradeUrl()) {
+      <button class="trade" [class.on]="watchOpen()" (click)="toggleWatch()" [title]="'watch.fromPriceHint' | t">{{ 'watch.fromPrice' | t }}</button>
+    }
     <button class="go" [class.hot]="state.dirty()" (click)="state.search()" [disabled]="svc.busy()">
       {{ (svc.busy() ? 'price.searching' : 'price.search') | t }}
     </button>
   </div>
+  @if (watchOpen() && p.mode === 'search') {
+    <div class="wbar">
+      <span class="m-l">{{ 'watch.maxPrice' | t }}</span>
+      <input
+        class="wmax"
+        type="text"
+        inputmode="decimal"
+        readonly
+        [value]="watchMax()"
+        (click)="editText($event)"
+        (input)="watchMax.set($any($event.target).value)"
+        (keydown.enter)="doneText($event); startWatch()"
+        (blur)="$any($event.target).readOnly = true"
+      />
+      @for (c of watchCurrencies; track c) {
+        <button class="wcur" [class.on]="watchCur() === c" (click)="watchCur.set(c)" [title]="'price.currency.' + c | t" [attr.aria-label]="'price.currency.' + c | t">
+          @if (data.currency(c)?.image; as img) {
+            <img [src]="img" alt="" />
+          } @else {
+            {{ 'price.currency.' + c | t }}
+          }
+        </button>
+      }
+      <span class="grow"></span>
+      <button class="go" (click)="startWatch()" [disabled]="watchBusy() || !watchValue()">{{ (watchId() ? 'watch.update' : 'watch.start') | t }}</button>
+    </div>
+    @if (watchMsg(); as m) {
+      <p class="wmsg" [class.bad]="m.bad">{{ m.text }}</p>
+    }
+  }
 }

@@ -21,6 +21,7 @@ import { IconComponent } from './icon.component';
           <app-icon name="arrowLeft" [size]="13" [stroke]="2" />
         </button>
       }
+      @if (pinnable()) {
       <button
         class="tb-btn pin"
         [class.on]="pinned()"
@@ -33,6 +34,7 @@ import { IconComponent } from './icon.component';
           <path d="M9.5 1.5l5 5-1.4 1.4-1-.3-2.6 2.6.3 2.2-1.2 1.2-2.7-2.7L2 14.2 1.8 14l3.3-3.4L2.4 7.9l1.2-1.2 2.2.3 2.6-2.6-.3-1z" fill="currentColor" />
         </svg>
       </button>
+      }
       <button class="tb-btn x" (click)="closed.emit()" [title]="'widget.close' | t" [attr.aria-label]="'widget.close' | t">×</button>
     </div>
   `,
@@ -100,6 +102,8 @@ export class OverlayTopbarComponent implements OnDestroy {
   readonly title = input('');
   readonly icon = input('');
   readonly pinned = input(false);
+  // A window that hides by itself has nothing to pin.
+  readonly pinnable = input(true);
   // Empty = no back button.
   readonly backLabel = input('');
 

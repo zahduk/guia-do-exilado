@@ -1,0 +1,67 @@
+<div class="wc card">
+  <app-overlay-topbar
+    icon="bell"
+    [title]="'watch.title' | t"
+    [pinnable]="false"
+    (closed)="close()"
+    (dragStart)="dragStart()"
+    (dragEnd)="dragEnd()"
+  />
+
+  @for (f of card().rows; track f.key) {
+    <div class="row">
+      <div class="top" (click)="toggle(f.key)" [title]="'watch.preview' | t">
+        @if (f.icon) {
+          <img class="icon" [src]="f.icon" alt="" />
+        }
+        <div class="main">
+          <b [attr.data-rarity]="f.rarity">{{ f.name ? f.name + ' ' + f.typeLine : f.typeLine }}</b>
+          <span class="muted">
+            {{ f.watchName }} ·
+            @if (f.instant) {
+              <span class="instant">{{ 'watch.instant' | t }}</span>
+            } @else {
+              {{ (f.online ? 'watch.online' : 'watch.offline') | t }}
+            }
+          </span>
+        </div>
+        <b class="price">{{ f.price ? f.price.amount + ' ' + f.price.currency : '—' }}</b>
+      </div>
+      @if (open().has(f.key) && tips().get(f.key); as tip) {
+        <app-item-tip [tip]="tip" />
+      }
+      <div class="acts">
+        @if (f.instant) {
+          <button
+            class="btn small primary"
+            [disabled]="acting() === f.key || tokenLeft(f) === 0"
+            (click)="act(f, 'hideout')"
+          >
+            <app-icon name="house" [size]="13" /> {{ 'watch.visit' | t }}
+            @if (f.tokenExp) {
+              <span class="timer">{{ clock(tokenLeft(f)) }}</span>
+            }
+          </button>
+        } @else if (f.canWhisper && tokenLeft(f) > 0) {
+          <button
+            class="btn small primary"
+            [disabled]="acting() === f.key"
+            (click)="act(f, 'whisper')"
+          >
+            <app-icon name="chat" [size]="13" /> {{ 'watch.whisper' | t }}
+          </button>
+        } @else if (f.whisper) {
+          <button class="btn small" (click)="chatWhisper(f)">
+            <app-icon name="chat" [size]="13" /> {{ 'watch.whisper' | t }}
+          </button>
+        }
+        @if (notice()?.key === f.key) {
+          <span class="note" [class.bad]="notice()!.bad">{{ notice()!.text }}</span>
+        }
+      </div>
+    </div>
+  }
+  @if (card().more) {
+    <p class="more muted">{{ 'watch.more' | t: { n: card().more } }}</p>
+  }
+</div>

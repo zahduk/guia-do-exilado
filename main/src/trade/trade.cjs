@@ -347,6 +347,20 @@ class TradeClient {
     return this.remember(key, (j.result || []).filter(Boolean));
   }
 
+  // Live search pushes one signed token for a batch of new listings; it expires in about 10 s, so it is fetched at once and never cached.
+  async fetchLive(token, searchId) {
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token) || token.length > 8192 || !/^[A-Za-z0-9_-]+$/.test(searchId)) throw new TradeError(tr('Consulta inválida', 'Invalid query'));
+    const j = await this.http(`${GGG}/api/trade2/fetch/${token}?query=${searchId}&realm=poe2`, { gate: 'fetch', maxWaitMs: 5000 });
+    return (j.result || []).filter(Boolean);
+  }
+
+  // The site's "Visit Hideout" and "Direct Whisper" buttons: one listing token, sent on a player click; the game acts, not the app.
+  async listingAction(token) {
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token) || token.length > 8192) throw new TradeError(tr('Anúncio inválido', 'Invalid listing'));
+    if (!(await this.hasLogin())) throw new TradeError(tr('Entre no site de trade primeiro.', 'Sign in to the trade site first.'), { authExpired: true });
+    return this.http(`${GGG}/api/trade2/whisper`, { method: 'POST', body: { token } });
+  }
+
   async exchange(league, query) {
     const key = 'exchange:' + league + JSON.stringify(query);
     const hit = this.cached(key, CACHE_TTL_MS);

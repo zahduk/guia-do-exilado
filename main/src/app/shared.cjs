@@ -21,6 +21,7 @@ module.exports = {
 
   // --- slot: runes ---
   runesWin: null,
+  watchWin: null,
 
   exclusiveOverlays: new Map(),
 

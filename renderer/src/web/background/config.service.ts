@@ -26,6 +26,7 @@ const DEFAULT_CONFIG: AppConfig = {
   // New sections and keys need no migration: merge() fills them in.
   // --- slot: anoints ---
   anoints: { stock: {}, reforge: false, sortDesc: false },
+  tradeWatch: { sound: true, volume: 0.6, pos: null },
 
   // --- slot: gems ---
   gems: { enabled: true, pos: null, pinned: false },

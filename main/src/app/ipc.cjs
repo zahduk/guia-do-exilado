@@ -54,6 +54,7 @@ function registerAppIpc() {
 
     // --- slot: runes ---
     if (next.runes && typeof next.runes === 'object') next.runes = { ...next.runes, pos: prev?.runes?.pos ?? null, pinned: prev?.runes?.pinned === true };
+    if (next.tradeWatch && typeof next.tradeWatch === 'object') next.tradeWatch = { ...next.tradeWatch, pos: prev?.tradeWatch?.pos ?? null };
 
     // --- slot: anoints ---
     // A save built just before the omnikey count arrived keeps the new count.

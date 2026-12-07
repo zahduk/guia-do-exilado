@@ -1,0 +1,96 @@
+@use '../ui/overlay-type' as type;
+
+:host {
+  display: inline-block;
+}
+
+.wc {
+  @include type.overlay-type-scale;
+  display: flex;
+  flex-direction: column;
+  width: 392px;
+  box-sizing: border-box;
+  border-color: var(--copper-dim);
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.top {
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  b {
+    color: #f4ebde;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    &[data-rarity='Rare'] {
+      color: #f3e28a;
+    }
+    &[data-rarity='Magic'] {
+      color: #8fa7ff;
+    }
+    &[data-rarity='Unique'] {
+      color: #d98a4b;
+    }
+  }
+}
+
+.muted {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.instant {
+  color: var(--copper-2);
+}
+
+.price {
+  color: #f4ebde;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  .timer {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+  }
+  .note {
+    font-size: var(--fs-xs);
+    color: #9fd8a8;
+    &.bad {
+      color: #e8785c;
+    }
+  }
+}
+
+.more {
+  margin: 0;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--line);
+}

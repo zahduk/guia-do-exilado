@@ -1,13 +1,15 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { parseItem, type ParsedItem } from '../../parser/item-parser';
-import { bridge } from '../background/bridge';
+import { bridge, type TradeWatchEdit } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { IconsService } from '../background/icons.service';
 import { I18n } from '../i18n/i18n';
 import { ItemLangService } from '../item-check/item-lang.service';
 import { buildPlan } from './filters/create-plan';
+import { buildSearchQuery } from './trade/pathofexile-trade';
 import { GameTextService } from './game-text.service';
-import type { ItemFilterState, Listing, PricePlan } from './filters/interfaces';
+import type { ItemFilterState, Listing, PricePlan, StatFilter } from './filters/interfaces';
+import type { TipItem, TipLine } from './trade/price-tip';
 import { CATALYSTS, applyCatalyst, catalystAmounts, type CatalystType } from './item-editor/price-catalyst';
 import { socketedAugments } from './item-editor/price-extraction';
 import { PriceDataService, type AnointData, type Augment } from './trade/price-data.service';
@@ -28,6 +30,10 @@ export class PriceCheckState {
 
   readonly item = signal<ParsedItem | null>(null);
   readonly plan = signal<PricePlan | null>(null);
+  // Set when a trade watch was opened here for editing; checkSeq changes on every new check.
+  readonly watchEdit = signal<TradeWatchEdit | null>(null);
+  readonly checkSeq = signal(0);
+  private text = '';
   readonly listing = signal<Listing>('securable');
   readonly dirty = signal(false);
   readonly preparing = signal(false);
@@ -112,8 +118,11 @@ export class PriceCheckState {
   // When a newer check starts, older ones give up after each wait.
   private checkNo = 0;
 
-  async start(text: string): Promise<void> {
+  async start(text: string, edit: TradeWatchEdit | null = null): Promise<void> {
     const check = ++this.checkNo;
+    this.text = text;
+    this.watchEdit.set(edit);
+    this.checkSeq.update((n) => n + 1);
     try {
       await this.startCheck(text, check);
     } catch {
@@ -167,7 +176,9 @@ export class PriceCheckState {
       this.problem.set(err);
       return;
     }
-    const plan = this.withDefaults(buildPlan(parsed, this.data, this.rangePct()));
+    const edit = this.watchEdit();
+    if (edit) this.listing.set(edit.listing as Listing);
+    const plan = edit ? (edit.plan as PricePlan) : this.withDefaults(buildPlan(parsed, this.data, this.rangePct()));
     this.plan.set(plan);
     void this.loadExtraction(parsed);
     if (plan.stats.some((s) => s.tag === 'enchant')) {
@@ -179,6 +190,22 @@ export class PriceCheckState {
       return;
     }
     await this.search();
+  }
+
+  // What the watch looks for, for its row in the Trade watch tab: only the filters that are on.
+  private watchPreview(plan: PricePlan): TipItem {
+    const r = plan.rarity.toLowerCase();
+    const rarity: TipItem['rarity'] = r === 'magic' || r === 'rare' || r === 'unique' || r === 'gem' || r === 'currency' ? r : 'normal';
+    const title = plan.unique ? [plan.unique.name, plan.unique.type] : [rarity === 'rare' || rarity === 'magic' ? plan.subtitle || plan.title : plan.title];
+    const sameBase = !!plan.unique || plan.filters.byBase || !plan.canToggleBase;
+    const icon = sameBase ? (this.svc.listings().find((l) => l.tip?.icon)?.tip?.icon ?? '') : '';
+    const KINDS: Record<string, TipLine['kind']> = { implicit: 'implicit', enchant: 'enchant', rune: 'rune', fractured: 'fractured', desecrated: 'desecrated', crafted: 'crafted', explicit: 'explicit' };
+    const range = (s: StatFilter): string | undefined =>
+      s.min != null && s.max != null ? `${s.min}–${s.max}` : s.min != null ? `≥ ${s.min}` : s.max != null ? `≤ ${s.max}` : undefined;
+    const lines = plan.stats
+      .filter((s) => s.enabled)
+      .map((s): TipLine => ({ kind: KINDS[s.origin ?? s.tag] ?? 'prop', text: this.game.filter(s), ...(range(s) ? { tier: range(s) } : {}) }));
+    return { icon, title: title.filter((t) => !!t), rarity, sections: lines.length ? [lines] : [] };
   }
 
   private withDefaults(plan: PricePlan): PricePlan {
@@ -225,6 +252,20 @@ export class PriceCheckState {
   setCurrency(v: string): void {
     this.setFilter('currency', v);
     this.dd.set('');
+  }
+
+  // Trade watch from the current filters: only listings at or under `max` in `currency` (the site's price filter).
+  // Returns the watch id: `replaceId` when editing, else the new one (watches are listed oldest first).
+  async watch(max: number, currency: string, replaceId = ''): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+    const plan = this.plan();
+    if (!plan || plan.mode !== 'search') return { ok: false, error: this.i18n.t('price.unsupported') };
+    const q = buildSearchQuery(plan, this.listing(), undefined, this.svc.simplified()) as { query: { filters: Record<string, { filters: Record<string, unknown> }> } };
+    (q.query.filters['trade_filters'] ??= { filters: {} }).filters['price'] = { option: currency, max };
+    const it = this.item();
+    const label = plan.unique?.name || it?.base || it?.name || '';
+    const source = { text: this.text, plan, listing: this.listing(), max, currency, preview: this.watchPreview(plan) };
+    const r = await bridge.tradeWatch.addQuery(this.svc.league(), q, `${label} ≤ ${max} ${currency}`.trim().slice(0, 60), source, replaceId || undefined);
+    return r.ok ? { ok: true, id: replaceId || (r.data.watches.at(-1)?.id ?? '') } : { ok: false, error: r.error };
   }
 
   openTrade(): void {

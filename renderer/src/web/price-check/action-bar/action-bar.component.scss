@@ -142,3 +142,61 @@
   overflow: visible;
   white-space: nowrap;
 }
+
+.trade.on {
+  border-color: var(--copper-2);
+}
+
+.wbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  .m-l {
+    color: var(--muted);
+  }
+  .go {
+    padding: 3px 10px;
+    font-size: 13px;
+  }
+}
+
+.wmax {
+  width: 52px;
+  padding: 2px 6px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+}
+
+.wcur {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  img {
+    width: 20px;
+    height: 20px;
+  }
+  &.on {
+    border-color: var(--copper-2);
+    color: var(--text);
+  }
+}
+
+.wmsg {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: #9fd8a8;
+  &.bad {
+    color: #e8785c;
+  }
+}

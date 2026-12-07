@@ -11,6 +11,7 @@ export const routes: Routes = [
   { path: 'widget/alarm', loadComponent: () => import('./alarms/widget-alarm.component').then((m) => m.WidgetAlarmComponent) },
   { path: 'widget/note', loadComponent: () => import('./notes/widget-note.component').then((m) => m.WidgetNoteComponent) },
   { path: 'layouts', loadComponent: () => import('./leveling/zone-layouts.component').then((m) => m.ZoneLayoutsComponent) },
+  { path: 'watch-card', loadComponent: () => import('./trade-watch/watch-card.component').then((m) => m.WatchCardComponent) },
   { path: 'hud', loadComponent: () => import('./leveling/hud.component').then((m) => m.HudComponent) },
   // --- slot: gems ---
   { path: 'gems', loadComponent: () => import('./gems/gems-overlay.component').then((m) => m.GemsOverlayComponent) },

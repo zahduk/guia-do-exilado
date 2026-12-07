@@ -1,0 +1,236 @@
+<div class="cols">
+  <section class="card">
+    <header class="l-head">
+      <h2>{{ 'watch.title' | t }}</h2>
+      <span class="muted">{{ 'watch.count' | t: { n: st().watches.length, max: max } }}</span>
+    </header>
+    <p class="muted">{{ 'watch.hint' | t }}</p>
+    <p class="muted small">{{ 'watch.overlayHint' | t }}</p>
+    <div class="sound">
+      <label class="chk"><input type="checkbox" [checked]="sound()" (change)="setSound($any($event.target).checked)" /> {{ 'watch.sound' | t }}</label>
+      <label class="vol">{{ 'watch.volume' | t }}<input type="range" min="0" max="1" step="0.05" [disabled]="!sound()" [value]="volume()" (change)="setVolume(+$any($event.target).value)" /></label>
+    </div>
+
+    <div class="login" [class.on]="auth()?.loggedIn">
+      @if (authBusy()) {
+        <span>{{ 'set.price.login.waiting' | t }}</span>
+      } @else if (auth()?.loggedIn) {
+        <span class="good">
+          <app-icon name="check" [size]="15" />
+          {{ auth()?.account ? ('set.price.login.onAs' | t: { name: auth()!.account }) : ('set.price.login.on' | t) }}
+        </span>
+      } @else {
+        <span>{{ 'watch.loginHint' | t }}</span>
+      }
+      @if (auth()?.loggedIn) {
+        <button class="btn small" [disabled]="authBusy()" (click)="logout()">{{ 'set.price.login.logout' | t }}</button>
+      } @else {
+        <button class="btn small primary" [disabled]="authBusy()" (click)="login()">{{ 'set.price.login.login' | t }}</button>
+      }
+    </div>
+
+    <div class="form">
+      <input
+        type="text"
+        [placeholder]="'watch.urlPh' | t"
+        [ngModel]="url()"
+        (ngModelChange)="url.set($event)"
+        (keydown.enter)="add()"
+      />
+      <input
+        type="text"
+        maxlength="60"
+        [placeholder]="'watch.namePh' | t"
+        [ngModel]="name()"
+        (ngModelChange)="name.set($event)"
+        (keydown.enter)="add()"
+      />
+      <button
+        class="btn small primary"
+        [disabled]="busy() || full() || !url().trim()"
+        (click)="add()"
+      >
+        <app-icon name="bell" [size]="16" /> {{ 'watch.add' | t }}
+      </button>
+    </div>
+    @if (error()) {
+      <p class="bad">{{ error() }}</p>
+    }
+
+    @for (w of st().watches; track w.id) {
+      <div class="watch" [attr.data-status]="w.status">
+        <span class="dot"></span>
+        <div class="w-main">
+          <b>{{ w.name || w.league }}</b>
+          <span class="muted"
+            >{{ 'watch.status.' + w.status | t }}
+            @if (w.status === 'live' || w.status === 'reconnecting') {
+              · {{ 'watch.left' | t: { t: clock(w.expiresAt - now()) } }}
+            }
+          </span>
+          @if (w.error) {
+            <span class="muted small">{{ w.error }}</span>
+          }
+          @if (previews().get(w.id); as tip) {
+            <app-item-tip class="w-tip" [tip]="tip" />
+          }
+          @if (editor()?.id === w.id) {
+            <div class="editor">
+              @if (w.query) {
+                <div class="ed-stats">
+                  @for (st of editor()!.stats; track st.gi + ':' + st.fi + ':' + st.id + ':' + $index; let i = $index) {
+                    <label class="ed-stat" [class.off]="!st.on">
+                      <input type="checkbox" [checked]="st.on" (change)="setStat(i, { on: $any($event.target).checked })" />
+                      <span class="ed-text">{{ st.text }}</span>
+                      <input class="num" type="text" inputmode="decimal" [placeholder]="'watch.min' | t" [value]="st.min ?? ''" (change)="setStat(i, { min: numOr($any($event.target).value, st.min) })" />
+                      <input class="num" type="text" inputmode="decimal" [placeholder]="'watch.maxPh' | t" [value]="st.max ?? ''" (change)="setStat(i, { max: numOr($any($event.target).value, st.max) })" />
+                      <button class="ic" type="button" (click)="$event.preventDefault(); removeStat(i)" [title]="'watch.removeStat' | t" [attr.aria-label]="'watch.removeStat' | t">
+                        <app-icon name="trash" [size]="14" />
+                      </button>
+                    </label>
+                  }
+                  <div class="ed-add">
+                    <input type="text" [placeholder]="'watch.addStat' | t" [value]="editor()!.addTerm" (input)="patchEditor(() => ({ addTerm: $any($event.target).value }))" />
+                    @if (statHits().length) {
+                      <div class="hits">
+                        @for (h of statHits(); track h.id) {
+                          <button type="button" (click)="addStat(h.id)">
+                            <span>{{ h.text }}</span>
+                            <span class="muted small">{{ h.id.split('.')[0] }}</span>
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+                <div class="ed-price">
+                  <span>{{ 'watch.maxPrice' | t }}</span>
+                  <input class="num" type="text" inputmode="decimal" [value]="editor()!.priceMax" (input)="patchEditor(() => ({ priceMax: $any($event.target).value }))" />
+                  @for (c of currencies; track c) {
+                    <button class="wcur" [class.on]="editor()!.priceCur === c" (click)="patchEditor(() => ({ priceCur: c }))" [title]="'price.currency.' + c | t" [attr.aria-label]="'price.currency.' + c | t">
+                      @if (data.currency(c)?.image; as img) {
+                        <img [src]="img" alt="" />
+                      } @else {
+                        {{ 'price.currency.' + c | t }}
+                      }
+                    </button>
+                  }
+                </div>
+              }
+              <div class="ed-row">
+                <input type="text" maxlength="60" [placeholder]="'watch.namePh' | t" [value]="editor()!.name" (input)="patchEditor(() => ({ name: $any($event.target).value }))" />
+              </div>
+              <p class="muted small">{{ (w.query ? 'watch.linkOr' : 'watch.linkHint') | t }}</p>
+              <div class="ed-row">
+                <input type="text" [placeholder]="'watch.urlPh' | t" [value]="editor()!.url" (input)="patchEditor(() => ({ url: $any($event.target).value }))" (keydown.enter)="saveEdit(w)" />
+              </div>
+              <div class="ed-row end">
+                <button class="btn small" (click)="editor.set(null)">{{ 'watch.cancel' | t }}</button>
+                <button class="btn small primary" [disabled]="busy() || !editor()!.url.trim()" (click)="saveEdit(w)">{{ 'watch.save' | t }}</button>
+              </div>
+            </div>
+          }
+        </div>
+        <span class="muted">{{ 'watch.foundN' | t: { n: w.found } }}</span>
+        <div class="w-acts">
+          @if (w.status === 'expired' || w.status === 'auth') {
+            <button class="btn small" (click)="renew(w)">
+              <app-icon name="reset" [size]="14" /> {{ 'watch.renew' | t }}
+            </button>
+          }
+          <button class="ic" (click)="openWatchSite(w)" [title]="'watch.site' | t" [attr.aria-label]="'watch.site' | t">
+            <app-icon name="external" [size]="16" />
+          </button>
+          @if (w.editable) {
+            <button class="ic" (click)="editWatch(w)" [title]="'watch.edit' | t" [attr.aria-label]="'watch.edit' | t">
+              <app-icon name="edit" [size]="16" />
+            </button>
+          } @else {
+            <button class="ic" [class.on]="editor()?.id === w.id" (click)="editor()?.id === w.id ? editor.set(null) : editLink(w)" [title]="'watch.editLink' | t" [attr.aria-label]="'watch.editLink' | t">
+              <app-icon name="edit" [size]="16" />
+            </button>
+          }
+          <button class="ic" (click)="remove(w)" [title]="'watch.remove' | t">
+            <app-icon name="trash" [size]="16" />
+          </button>
+        </div>
+      </div>
+    } @empty {
+      <p class="muted pad">{{ 'watch.empty' | t }}</p>
+    }
+  </section>
+
+  <section class="card">
+    <header class="l-head">
+      <h2>{{ 'watch.found' | t }}</h2>
+      @if (st().found.length) {
+        <button class="link-btn" (click)="clear()">{{ 'watch.clear' | t }}</button>
+      }
+    </header>
+
+    @for (f of st().found; track f.key) {
+      <div class="find">
+        @if (tips().get(f.key); as tip) {
+          <app-item-tip class="tip" [tip]="tip" />
+        } @else {
+          <b class="tip" [attr.data-rarity]="f.rarity">{{ f.name ? f.name + ' ' + f.typeLine : f.typeLine }}</b>
+        }
+        <div class="f-main">
+          <b class="price">{{ f.price ? f.price.amount + ' ' + f.price.currency : '—' }}</b>
+          <span class="muted small">
+            {{ f.watchName }} · {{ ago(f.at) }}
+            @if (f.instant) {
+              · <span class="instant">{{ 'watch.instant' | t }}</span>
+            } @else {
+              · {{ (f.online ? 'watch.online' : 'watch.offline') | t }}
+            }
+            @if (f.fee) {
+              · {{ 'watch.fee' | t: { n: f.fee } }}
+            }
+          </span>
+          @if (notice()?.key === f.key) {
+            <span class="small" [class.bad]="notice()!.bad" [class.good]="!notice()!.bad">{{
+              notice()!.text
+            }}</span>
+          }
+          <div class="acts">
+          @if (f.instant) {
+            @if (tokenLeft(f) > 0) {
+              <button
+                class="btn small primary"
+                [disabled]="acting() === f.key"
+                (click)="act(f, 'hideout')"
+                [title]="'watch.visitHint' | t"
+              >
+                <app-icon name="house" [size]="14" /> {{ 'watch.visit' | t }}
+                @if (f.tokenExp) {
+                  <span class="timer">{{ clock(tokenLeft(f)) }}</span>
+                }
+              </button>
+            } @else {
+              <span class="muted small">{{ 'watch.expired' | t }}</span>
+            }
+          } @else if (f.canWhisper && tokenLeft(f) > 0) {
+            <button
+              class="btn small primary"
+              [disabled]="acting() === f.key"
+              (click)="act(f, 'whisper')"
+            >
+              <app-icon name="chat" [size]="14" /> {{ 'watch.whisper' | t }}
+            </button>
+          } @else if (f.whisper) {
+            <button class="btn small" (click)="chatWhisper(f)">
+              <app-icon name="chat" [size]="14" /> {{ 'watch.whisper' | t }}
+            </button>
+          }
+          <button class="ic" (click)="openSite(f)" [title]="'watch.site' | t">
+            <app-icon name="external" [size]="16" />
+          </button>
+          </div>
+        </div>
+      </div>
+    } @empty {
+      <p class="muted pad">{{ 'watch.foundEmpty' | t }}</p>
+    }
+  </section>
+</div>
