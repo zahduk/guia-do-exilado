@@ -49,6 +49,7 @@ export function toListingRows(items: FetchedItem[], ctx: ListingContext): Listin
       image: cur?.image ?? '',
       div: price ? ctx.toDiv(price.currency, price.amount) : null,
       ago: timeAgo(r.listing.indexed, ctx.lang),
+      listedAt: new Date(r.listing.indexed).getTime(),
       agoFull: new Date(r.listing.indexed).toLocaleString(ctx.lang === 'en' ? 'en-US' : 'pt-BR'),
       status: sellerStatus(r.listing.account),
       instant: r.listing.fee != null,

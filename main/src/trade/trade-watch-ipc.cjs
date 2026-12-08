@@ -62,11 +62,17 @@ function refreshCard(ding) {
     .catch((err) => dlog('vigia: card falhou', { msg: err.message }));
 }
 
-// The price window shows whether the watch it started still runs.
+// The price window shows whether the watch it started still runs; the card lists the watches when opened by its key.
 function push() {
   const s = state();
   overlays.send(shared.mainWin, 'watch:state', s);
   overlays.send(shared.priceWin, 'watch:state', s);
+  overlays.send(shared.watchWin, 'watch:state', s);
+}
+
+function openWatchTab() {
+  mainWindow.showMain();
+  if (shared.mainWin && !shared.mainWin.isDestroyed()) void shared.mainWin.webContents.executeJavaScript("location.hash = '#/ferramentas?tab=watch'").catch(() => null);
 }
 
 function tokenExp(token) {
@@ -127,10 +133,7 @@ function notify(w, rows) {
   const kind = first.instant ? tr(' (compra imediata)', ' (instant buyout)') : '';
   const title = rows.length > 1 ? tr(`${rows.length} anúncios novos: ${w.name || w.league}`, `${rows.length} new listings: ${w.name || w.league}`) : tr(`Anúncio novo: ${w.name || w.league}`, `New listing: ${w.name || w.league}`);
   const n = new Notification({ title, body: `${item}${price}${kind}` });
-  n.on('click', () => {
-    mainWindow.showMain();
-    if (shared.mainWin && !shared.mainWin.isDestroyed()) void shared.mainWin.webContents.executeJavaScript("location.hash = '#/ferramentas?tab=watch'").catch(() => null);
-  });
+  n.on('click', openWatchTab);
   n.show();
 }
 
@@ -162,10 +165,21 @@ function registerTradeWatchIpc() {
     else await getWatch().add(url, String(name ?? ''), src);
     return state();
   }));
+  // poe.ninja's daily price of a unique: the watch's item when it has a fixed name.
+  ipcMain.handle('watch:history', call(async (league, name, base) => {
+    const lg = String(league ?? '');
+    if (!lg || !name) throw new Error(tr('Item sem nome.', 'Item without a name.'));
+    return shared.trade.uniqueHistory(lg, String(name), String(base ?? ''));
+  }));
   ipcMain.handle('watch:edit', call((id) => {
     const src = getWatch().source(String(id ?? ''));
     if (!src) throw new Error(tr('Só buscas criadas pela checagem de preço podem ser editadas.', 'Only searches made from the price check can be edited.'));
     priceWindow.showPrice(src.text, true, { watchId: String(id), plan: src.plan, listing: src.listing, max: src.max, currency: src.currency });
+    return true;
+  }));
+  // A pasted-link watch is edited in the app's tab.
+  ipcMain.handle('watch:open-tab', call(() => {
+    openWatchTab();
     return true;
   }));
   ipcMain.handle('watch:remove', call((id) => {

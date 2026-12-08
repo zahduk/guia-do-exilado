@@ -136,6 +136,93 @@ input {
     max-width: 420px;
     margin-top: 6px;
   }
+  .hist {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 520px;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-2);
+    border-radius: 10px;
+    background: var(--bg-2);
+    color: var(--text-2);
+  }
+  .h-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    b {
+      color: #f4ebde;
+      font-weight: 600;
+    }
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+    button {
+      padding: 2px 8px;
+      border: none;
+      background: none;
+      color: var(--muted);
+      font: inherit;
+      font-size: var(--fs-xs);
+      cursor: pointer;
+      &.on {
+        background: var(--copper-dim);
+        color: var(--text);
+      }
+    }
+  }
+  .bands {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .band {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 6px;
+    border-left: 3px solid var(--line-2);
+    &.empty {
+      opacity: 0.55;
+    }
+    &[data-band='far-below'],
+    &[data-band='below'] {
+      border-left-color: #9fd8a8;
+    }
+    &[data-band='near'] {
+      border-left-color: var(--copper-2);
+    }
+    &[data-band='above'],
+    &[data-band='far-above'] {
+      border-left-color: #e8785c;
+    }
+  }
+  .h-chart {
+    width: 100%;
+    height: 80px;
+    margin-top: 4px;
+    overflow: visible;
+    .h-line {
+      fill: none;
+      stroke: var(--copper-2);
+      stroke-width: 2;
+      vector-effect: non-scaling-stroke;
+    }
+    .h-max {
+      stroke: #9fd8a8;
+      stroke-dasharray: 4 4;
+      vector-effect: non-scaling-stroke;
+    }
+  }
+  .h-axis {
+    display: flex;
+    justify-content: space-between;
+  }
   .editor {
     display: flex;
     flex-direction: column;

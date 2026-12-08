@@ -221,13 +221,15 @@ function browserFallback(): ExiladoBridge {
       add: async () => ({ ok: false, error: appOnly() }),
       addQuery: async () => ({ ok: false, error: appOnly() }),
       edit: async () => ({ ok: false, error: appOnly() }),
+      history: async () => ({ ok: false, error: appOnly() }),
+      openTab: async () => ({ ok: false, error: appOnly() }),
       remove: async () => ({ ok: false, error: appOnly() }),
       renew: async () => ({ ok: false, error: appOnly() }),
       clearFound: async () => ({ ok: false, error: appOnly() }),
       act: async () => ({ ok: false, error: appOnly() }),
       onState: noop,
       onCard: (cb) => {
-        if (location.hash.includes('demo=1')) setTimeout(() => cb({ rows: tradeWatchDemo().found, more: 2, ding: false, sound: false, volume: 0 }), 0);
+        if (location.hash.includes('demo=1')) setTimeout(() => cb({ rows: tradeWatchDemo().found, more: 2, ding: false, sound: false, volume: 0, panel: location.hash.includes('panel=1') }), 0);
         return () => {};
       },
       cardClose: () => {},

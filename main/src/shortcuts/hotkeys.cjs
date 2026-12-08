@@ -14,6 +14,7 @@ const priceWindow = require('../windowing/price-window.cjs');
 const regexMenu = require('../windowing/regex-menu.cjs');
 const layoutWindow = require('../windowing/layout-window.cjs');
 const overlayExclusive = require('../windowing/overlay-exclusive.cjs');
+const watchWindow = require('../windowing/watch-window.cjs');
 // --- slot: gems ---
 const gemsWindow = require('../windowing/gems-window.cjs');
 
@@ -115,6 +116,7 @@ function registerHotkeys() {
     bindFn(hk.priceLocked, () => priceWindow.startPriceCheck(true), { fakesRelease: true });
     bindFn(hk.priceCheck, () => priceWindow.startPriceCheck(false), { fakesRelease: true });
   }
+  bindFn(hk.tradeWatch, () => watchWindow.toggleWatchPanel());
   if (shared.config?.pob?.enabled === true) bindFn(hk.pobCompare, () => compareWindow.startCompareCheck(), { fakesRelease: true });
   const bind = (accel, cmd) => bindFn(accel, () => overlays.send(shared.mainWin, 'hud:command', cmd));
   bind(hk.prev, { type: 'prev' });

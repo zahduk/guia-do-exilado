@@ -9,6 +9,8 @@ export interface ListingRow {
   div: number | null;
   ago: string;
   agoFull: string;
+  // ms; when the listing went up.
+  listedAt: number;
   status: 'online' | 'afk' | 'offline';
   instant: boolean;
   account: string;

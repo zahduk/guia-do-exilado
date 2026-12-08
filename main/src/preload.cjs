@@ -214,6 +214,8 @@ contextBridge.exposeInMainWorld('exilado', {
     add: (url, name, replaceId) => ipcRenderer.invoke('watch:add', url, name, replaceId),
     addQuery: (league, query, name, source, replaceId) => ipcRenderer.invoke('watch:add-query', league, query, name, source, replaceId),
     edit: (id) => ipcRenderer.invoke('watch:edit', id),
+    history: (league, name, base) => ipcRenderer.invoke('watch:history', league, name, base),
+    openTab: () => ipcRenderer.invoke('watch:open-tab'),
     remove: (id) => ipcRenderer.invoke('watch:remove', id),
     renew: (id) => ipcRenderer.invoke('watch:renew', id),
     clearFound: () => ipcRenderer.invoke('watch:clear-found'),

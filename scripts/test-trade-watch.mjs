@@ -283,7 +283,7 @@ await test('editar sem mudar a busca: só renova, sem recusar como repetida', as
 
 await test('editar busca que não existe mais: erro claro', async () => {
   const { watch } = setup();
-  await assert.rejects(() => watch.replace('w99', URL_OK, 'x', SOURCE), /não está mais na vigia|not found in the watch/);
+  await assert.rejects(() => watch.replace('w99', URL_OK, 'x', SOURCE), /não está mais nas buscas ao vivo|not found in the watch/);
 });
 
 await test('id da busca: é a própria busca comprimida, lida sem rede', () => {
@@ -333,6 +333,78 @@ await test('prévia de busca colada sem filtros: mostra a linha de aviso, não u
   const q = decodeSearchId(SEARCH_ID);
   assert.deepEqual(WQ.queryPreview(q, [], '', 'Any mods').sections, [[{ kind: 'prop', text: 'Any mods' }]]);
   assert.deepEqual(WQ.queryPreview(q, [], 'Max price: 2 divine', 'Any mods').sections, [[{ kind: 'prop', text: 'Any mods' }], [{ kind: 'prop', text: 'Max price: 2 divine' }]]);
+});
+
+function ninjaClient(byType, history) {
+  const c = Object.create(TradeClient.prototype);
+  c.cache = new Map();
+  const urls = [];
+  c.http = async (url) => {
+    urls.push(url);
+    const u = new URL(url);
+    if (u.pathname.endsWith('/overview')) return byType[u.searchParams.get('type')] ?? { core: { rates: {} }, lines: [] };
+    if (u.pathname.endsWith('/history')) return history[u.searchParams.get('id')] ?? [];
+    throw new Error('unexpected ' + url);
+  };
+  return { c, urls };
+}
+const RATES = { exalted: 500, chaos: 5 };
+const LINE = (id, name, baseType, extra = {}) => ({ id, name, baseType, primaryValue: 2, listingCount: 10, corrupted: false, ...extra });
+
+await test('histórico do poe.ninja: acha o único pelo nome e base em qualquer tipo', async () => {
+  const { c, urls } = ninjaClient(
+    { UniqueArmours: { core: { rates: RATES }, lines: [LINE(7, 'Astramentis', 'Onyx Amulet'), LINE(8, 'Astramentis', 'Onyx Amulet', { corrupted: true, listingCount: 99 }), LINE(9, 'Astramentis', 'Onyx Amulet', { listingCount: 30, primaryValue: 3 })] } },
+    { 9: [{ daysAgo: 2, value: 3.5, count: 20 }, { daysAgo: 0, value: 3, count: 30 }, { daysAgo: 'x', value: 1 }] },
+  );
+  const h = await c.uniqueHistory('Runes of Aldur', 'astramentis', 'Onyx Amulet');
+  assert.deepEqual(h, { name: 'Astramentis', base: 'Onyx Amulet', value: 3, listings: 30, rates: { divine: 1, exalted: 500, chaos: 5 }, points: [{ daysAgo: 2, value: 3.5, count: 20 }, { daysAgo: 0, value: 3, count: 30 }] });
+  assert.ok(urls.some((u) => u.includes('/history?league=Runes%20of%20Aldur&type=UniqueArmours&id=9')));
+  const n = urls.length;
+  await c.uniqueHistory('Runes of Aldur', 'Astramentis', 'Onyx Amulet');
+  assert.equal(urls.length, n);
+});
+
+await test('histórico do poe.ninja: único que o site não tem dá null', async () => {
+  const { c } = ninjaClient({}, {});
+  assert.equal(await c.uniqueHistory('Runes of Aldur', 'Nada', 'Ring'), null);
+});
+
+await test('limite da vigia: vem da checagem de preço ou do preço lido do id', async () => {
+  const zlib = require('node:zlib');
+  const id = zlib.gzipSync(Buffer.from(JSON.stringify({ filters: { trade_filters: { filters: { price: { option: 'divine', max: 4 } } } } }))).toString('base64url');
+  const { watch } = setup();
+  await watch.add(URL_OK, 'sem preço');
+  await watch.add('https://www.pathofexile.com/trade2/search/poe2/Standard/' + id, 'com preço');
+  await watch.add(URL_B, 'checagem', SOURCE);
+  assert.deepEqual(watch.list().map((w) => w.limit), [null, { max: 4, currency: 'divine' }, { max: 5, currency: 'divine' }]);
+});
+
+const WH = await import('../renderer/src/web/trade-watch/watch-history.ts');
+
+await test('histórico: preço do poe.ninja (divine) convertido para a moeda da vigia', () => {
+  assert.equal(WH.convert(2, { divine: 1, exalted: 500 }, 'exalted'), 1000);
+  assert.equal(WH.convert(2, { divine: 1, exalted: 500 }, 'divine'), 2);
+  assert.equal(WH.convert(2, { divine: 1 }, 'chaos'), null);
+});
+
+await test('histórico: faixas em volta do preço máximo dizem há quantos dias apareceu', () => {
+  const pts = [{ daysAgo: 6, value: 6 }, { daysAgo: 5, value: 9 }, { daysAgo: 3, value: 10 }, { daysAgo: 1, value: 12 }, { daysAgo: 0, value: 13 }];
+  const b = WH.bands(pts, 10, 7);
+  assert.deepEqual(b.map((x) => [x.key, x.lastDaysAgo, x.days]), [['far-below', 6, 1], ['below', 5, 1], ['near', 3, 1], ['above', 0, 2], ['far-above', null, 0]]);
+  assert.deepEqual(WH.bands(pts, 10, 4).map((x) => x.days), [0, 0, 1, 2, 0]);
+});
+
+await test('histórico: menor preço da janela e quando', () => {
+  const pts = [{ daysAgo: 9, value: 1 }, { daysAgo: 4, value: 7 }, { daysAgo: 2, value: 5 }, { daysAgo: 0, value: 8 }];
+  assert.deepEqual(WH.lowest(pts, 7), { value: 5, daysAgo: 2 });
+  assert.equal(WH.lowest([], 7), null);
+});
+
+await test('histórico: último dia com preço no máximo ou abaixo', () => {
+  const pts = [{ daysAgo: 40, value: 4 }, { daysAgo: 9, value: 6 }, { daysAgo: 3, value: 5 }, { daysAgo: 0, value: 12 }];
+  assert.equal(WH.lastAtOrUnder(pts, 5), 3);
+  assert.equal(WH.lastAtOrUnder(pts, 4.5), 40);
+  assert.equal(WH.lastAtOrUnder(pts, 3), null);
 });
 
 await test('WebSocket do Node envia cookie, Origin e User-Agent', async () => {

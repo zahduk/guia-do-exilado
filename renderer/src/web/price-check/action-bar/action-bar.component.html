@@ -20,7 +20,7 @@
     @if (p.mode === 'search' && svc.tradeUrl()) {
       <button class="trade" [class.on]="watchOpen()" (click)="toggleWatch()" [title]="'watch.fromPriceHint' | t">{{ 'watch.fromPrice' | t }}</button>
     }
-    <button class="go" [class.hot]="state.dirty()" (click)="state.search()" [disabled]="svc.busy()">
+    <button class="go" [class.hot]="state.dirty()" [class.quiet]="watchOpen() && !state.dirty()" (click)="state.search()" [disabled]="svc.busy()">
       {{ (svc.busy() ? 'price.searching' : 'price.search') | t }}
     </button>
   </div>
@@ -34,12 +34,12 @@
         readonly
         [value]="watchMax()"
         (click)="editText($event)"
-        (input)="watchMax.set($any($event.target).value)"
+        (input)="watchTouched.set(true); watchMax.set($any($event.target).value)"
         (keydown.enter)="doneText($event); startWatch()"
         (blur)="$any($event.target).readOnly = true"
       />
       @for (c of watchCurrencies; track c) {
-        <button class="wcur" [class.on]="watchCur() === c" (click)="watchCur.set(c)" [title]="'price.currency.' + c | t" [attr.aria-label]="'price.currency.' + c | t">
+        <button class="wcur" [class.on]="watchCur() === c" (click)="watchTouched.set(true); watchCur.set(c)" [title]="'price.currency.' + c | t" [attr.aria-label]="'price.currency.' + c | t">
           @if (data.currency(c)?.image; as img) {
             <img [src]="img" alt="" />
           } @else {
@@ -49,6 +49,58 @@
       }
       <span class="grow"></span>
       <button class="go" (click)="startWatch()" [disabled]="watchBusy() || !watchValue()">{{ (watchId() ? 'watch.update' : 'watch.start') | t }}</button>
+    </div>
+    <div class="wrecent">
+      <div class="wlab">
+        <span>{{ 'watch.recent.title' | t }}</span>
+        <span class="tags">
+          @for (w of recentWindows; track w) {
+            <button class="tag" [class.on]="recentWin() === w" (click)="recentWin.set(w)">{{ 'watch.recent.' + w | t }}</button>
+          }
+        </span>
+      </div>
+      @let r = recent();
+      @let now = cheapNow();
+      <div class="rvals">
+        <div class="rval now">
+          <span class="rk">{{ 'watch.recent.now' | t }}</span>
+          @if (now) {
+            <b>{{ svc.num(now.amount) }}</b>
+            @if (now.image) {
+              <img [src]="now.image" alt="" />
+            }
+            <span class="rc">{{ now.currencyText }}</span>
+            <span class="ra">{{ now.ago }}</span>
+          } @else {
+            <span class="ra">—</span>
+          }
+        </div>
+        <div class="rval low">
+          <span class="rk">{{ 'watch.recent.cheapest' | t: { w: ('watch.recent.' + recentWin() | t) } }}</span>
+          @if (r.kind === 'ok') {
+            <b>{{ svc.num(r.cheap.amount) }}</b>
+            @if (r.cheap.image) {
+              <img [src]="r.cheap.image" alt="" />
+            }
+            <span class="rc">{{ r.cheap.currencyText }}</span>
+            <span class="ra">{{ r.cheap.ago }}</span>
+          } @else if (r.kind === 'loading') {
+            <span class="ra">{{ 'watch.recent.loading' | t }}</span>
+          } @else if (r.kind === 'empty') {
+            <span class="ra">{{ 'watch.recent.none' | t }}</span>
+          } @else {
+            <span class="ra bad">{{ r.error }}</span>
+          }
+        </div>
+      </div>
+      @if (r.kind === 'ok') {
+        <p class="rnote">
+          {{ 'watch.recent.count' | t: { n: r.total, w: ('watch.recent.' + recentWin() | t) } }}
+          @if (r.under != null) {
+            · <span [class.good]="r.under > 0">{{ 'watch.recent.under' | t: { k: r.under, n: r.shown } }}</span>
+          }
+        </p>
+      }
     </div>
     @if (watchMsg(); as m) {
       <p class="wmsg" [class.bad]="m.bad">{{ m.text }}</p>

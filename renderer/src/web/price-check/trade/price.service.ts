@@ -15,6 +15,8 @@ export type { BulkRow, ListingRow, NinjaRef } from './price.models';
 const NINJA_BASE = 'https://poe.ninja/poe2/economy';
 
 // One query per player action.
+export type RecentWindow = '12hours' | '1day' | '3days';
+
 @Injectable({ providedIn: 'root' })
 export class PriceService {
   private cfg = inject(ConfigService);
@@ -179,6 +181,11 @@ export class PriceService {
     return v === undefined ? null : v * amount;
   }
 
+  fromDiv(div: number, id: string): number | null {
+    const v = this.values.get(id);
+    return v ? div / v : null;
+  }
+
   parts(div: number | null | undefined): { n: string; id: string; text: string } {
     const core = this.core();
     const perDiv = this.rates[core];
@@ -288,6 +295,35 @@ export class PriceService {
         if (ready.length) this.listings.set(groupListings(ready));
       }),
     );
+  }
+
+  // The 20 cheapest listings of the plan's search listed in the last `window` (site "indexed" option), without touching the list on screen.
+  async recent(plan: PricePlan, listing: Listing, window: RecentWindow): Promise<{ ok: true; total: number; rows: ListingRow[] } | { ok: false; error: string }> {
+    const league = this.league();
+    const query = (simple: boolean) => {
+      const q = buildSearchQuery(plan, listing, undefined, simple) as { query: { filters: Record<string, { filters: Record<string, unknown> }> } };
+      (q.query.filters['trade_filters'] ??= { filters: {} }).filters['indexed'] = { option: window };
+      return q;
+    };
+    let s = await bridge.price.search(league, query(this.simplified()));
+    if (!s.ok && /too complex/i.test(s.error)) s = await bridge.price.search(league, query(true));
+    if (!s.ok) return { ok: false, error: s.error };
+    const pages = [s.data.result.slice(0, 10), s.data.result.slice(10, 20)].filter((ids) => ids.length);
+    const fetched = await Promise.all(pages.map((ids) => bridge.price.fetch(ids, s.data.id)));
+    const bad = fetched.find((f) => !f.ok);
+    if (bad && !bad.ok) return { ok: false, error: bad.error };
+    const rows = fetched.flatMap((f) =>
+      f.ok
+        ? toListingRows(f.data as FetchedItem[], {
+            accountName: this.cfg.config().price.accountName,
+            league,
+            lang: this.i18n.lang(),
+            currency: (id) => this.data.currency(id),
+            toDiv: (id, amount) => this.toDiv(id, amount),
+          })
+        : [],
+    );
+    return { ok: true, total: s.data.total, rows };
   }
 
   private async runBulk(plan: PricePlan, listing: Listing, my: number): Promise<void> {

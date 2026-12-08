@@ -74,6 +74,61 @@
           @if (previews().get(w.id); as tip) {
             <app-item-tip class="w-tip" [tip]="tip" />
           }
+          @if (histOpen() === w.id) {
+            <div class="hist">
+              <div class="h-head">
+                <b>{{ 'watch.hist.title' | t }}</b>
+                <span class="seg">
+                  @for (d of histWindows; track d) {
+                    <button type="button" [class.on]="histDays() === d" (click)="histDays.set(d)">{{ 'watch.hist.window' | t: { n: d } }}</button>
+                  }
+                </span>
+              </div>
+              @if (hist(); as h) {
+                @if (h.busy) {
+                  <span class="muted small">{{ 'watch.hist.loading' | t }}</span>
+                } @else if (h.error) {
+                  <span class="bad small">{{ h.error }}</span>
+                } @else if (h.none) {
+                  <span class="muted small">{{ 'watch.hist.none' | t }}</span>
+                } @else if (h.view; as v) {
+                  <span>{{ 'watch.hist.now' | t: { v: fmt(v.now), c: v.cur, n: v.listings } }}</span>
+                  @if (v.low) {
+                    <span>{{ 'watch.hist.lowest' | t: { d: histDays(), v: fmt(v.low.value), c: v.cur, ago: daysAgo(v.low.daysAgo) } }}</span>
+                  }
+                  @if (v.noRate) {
+                    <span class="muted small">{{ 'watch.hist.noRate' | t }}</span>
+                  }
+                  @if (v.max != null) {
+                    <div class="bands">
+                      @for (b of v.bands; track b.key) {
+                        <div class="band" [attr.data-band]="b.key" [class.empty]="!b.days">
+                          <span>{{ 'watch.hist.band.' + b.key | t }}</span>
+                          <span class="muted">{{ b.days ? ('watch.hist.seen' | t: { n: b.days, ago: daysAgo(b.lastDaysAgo!) }) : ('watch.hist.never' | t) }}</span>
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <span class="muted small">{{ 'watch.hist.noMax' | t }}</span>
+                  }
+                  @if (v.chart; as c) {
+                    <svg class="h-chart" viewBox="0 0 360 80" preserveAspectRatio="none" aria-hidden="true">
+                      @if (c.limit != null) {
+                        <line class="h-max" x1="0" x2="360" [attr.y1]="c.limit" [attr.y2]="c.limit" />
+                      }
+                      <polyline class="h-line" [attr.points]="c.line" />
+                    </svg>
+                    <div class="h-axis muted small">
+                      <span>{{ 'watch.hist.daysAgo' | t: { n: histDays() - 1 } }}</span>
+                      <span>{{ fmt(c.bottom) }}–{{ fmt(c.top) }} {{ v.cur }}</span>
+                      <span>{{ 'watch.hist.today' | t }}</span>
+                    </div>
+                  }
+                  <span class="muted small">{{ 'watch.hist.note' | t }}</span>
+                }
+              }
+            </div>
+          }
           @if (editor()?.id === w.id) {
             <div class="editor">
               @if (w.query) {
@@ -136,6 +191,11 @@
           @if (w.status === 'expired' || w.status === 'auth') {
             <button class="btn small" (click)="renew(w)">
               <app-icon name="reset" [size]="14" /> {{ 'watch.renew' | t }}
+            </button>
+          }
+          @if (uniqueOf(w)) {
+            <button class="ic" [class.on]="histOpen() === w.id" (click)="toggleHistory(w)" [title]="'watch.hist.button' | t" [attr.aria-label]="'watch.hist.button' | t">
+              <app-icon name="trendUp" [size]="16" />
             </button>
           }
           <button class="ic" (click)="openWatchSite(w)" [title]="'watch.site' | t" [attr.aria-label]="'watch.site' | t">

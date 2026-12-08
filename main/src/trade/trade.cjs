@@ -27,6 +27,9 @@ const DATA_TTL_MS = 12 * 60 * 60 * 1000;
 const FAIL_TTL_MS = 3 * 60 * 1000;
 const UPGRADE_MAX_ATTEMPTS = 8;
 // Same names as the trade "static" group ids.
+// poe.ninja's unique categories (stash overview); values are in divine, history is one point per day.
+const NINJA_UNIQUE_TYPES = ['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueJewels', 'UniqueFlasks', 'UniqueCharms', 'UniqueTablets'];
+const NINJA_HISTORY_MS = 30 * 60 * 1000;
 const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach']);
 
 const { tr } = require('../app/lang.cjs');
@@ -404,6 +407,30 @@ class TradeClient {
       }
     }, PRICE_CHECK_MS);
     this.priceTimer.unref?.();
+  }
+
+  async ninjaStash(league, type) {
+    const key = `ninja-stash:${league}:${type}`;
+    return this.cached(key, NINJA_HISTORY_MS) ?? this.remember(key, await this.http(`${NINJA}/poe2/api/economy/stash/current/item/overview?league=${encodeURIComponent(league)}&type=${type}`));
+  }
+
+  // Not corrupted first, then the line with the most listings (variants share a name and base).
+  async uniqueHistory(league, name, base) {
+    const n = String(name ?? '').toLowerCase();
+    const b = String(base ?? '').toLowerCase();
+    for (const type of NINJA_UNIQUE_TYPES) {
+      const ov = await this.ninjaStash(league, type);
+      const lines = (ov?.lines || []).filter((l) => String(l.name).toLowerCase() === n && (!b || String(l.baseType).toLowerCase() === b));
+      if (!lines.length) continue;
+      const line = lines.sort((x, y) => Number(!!x.corrupted) - Number(!!y.corrupted) || (y.listingCount || 0) - (x.listingCount || 0))[0];
+      const key = `ninja-history:${league}:${type}:${line.id}`;
+      const raw = this.cached(key, NINJA_HISTORY_MS) ?? this.remember(key, await this.http(`${NINJA}/poe2/api/economy/stash/current/item/history?league=${encodeURIComponent(league)}&type=${type}&id=${encodeURIComponent(line.id)}`));
+      const points = (Array.isArray(raw) ? raw : [])
+        .filter((p) => Number.isFinite(p?.daysAgo) && Number.isFinite(p?.value))
+        .map((p) => ({ daysAgo: p.daysAgo, value: p.value, count: Number.isFinite(p.count) ? p.count : 0 }));
+      return { name: line.name, base: line.baseType, value: line.primaryValue, listings: line.listingCount || 0, rates: { divine: 1, ...(ov.core?.rates || {}) }, points };
+    }
+    return null;
   }
 
   async fetchPrices(league, type) {

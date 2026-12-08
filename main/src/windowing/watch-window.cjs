@@ -8,6 +8,7 @@ const { applyZoom, kindZoom } = require('./zoom.cjs');
 const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const overlayExclusive = require('./overlay-exclusive.cjs');
 
 const KIND = 'tradeWatch';
 const WIDTH = 400;
@@ -17,6 +18,9 @@ const MAX_H = 900;
 
 let height = 170;
 let shown = false;
+// The player's watches on the card, opened by its hotkey; the card stays while it is open, even with no listing.
+let panel = false;
+let lastCard = { rows: [], more: 0, ding: false, sound: false, volume: 0 };
 let onClose = () => {};
 
 function createWatchWindow() {
@@ -60,15 +64,16 @@ function place() {
 
 const drag = overlayDrag.createWindowDrag({ getWin: () => shared.watchWin, onMoved: (b) => overlayDrag.savePos(KIND, b) });
 
-// payload: { rows, more, ding, sound, volume }; empty rows hide the card.
+// payload: { rows, more, ding, sound, volume }; empty rows hide the card unless the watch list is open.
 async function showWatchCard(payload) {
-  if (!payload.rows.length) return hideWatchCard();
+  lastCard = payload;
+  if (!payload.rows.length && !panel) return hideWatchCard();
   if (!shared.watchWin || !shared.watchWin.__ready) {
     if (!shared.watchWin) createWatchWindow();
     const ok = await overlays.whenOverlayReady(shared.watchWin, '.wc');
     if (!ok || !shared.watchWin) return dlog('vigia: card não abriu');
   }
-  overlays.send(shared.watchWin, 'watch:card', payload);
+  overlays.send(shared.watchWin, 'watch:card', { ...payload, panel });
   if (!shown) {
     place();
     shared.watchWin.showInactive();
@@ -77,10 +82,29 @@ async function showWatchCard(payload) {
 }
 
 function hideWatchCard() {
+  panel = false;
   if (!shown || !shared.watchWin || shared.watchWin.isDestroyed()) return;
   drag.cancel();
   shared.watchWin.hide();
   shown = false;
+}
+
+function openWatchPanel() {
+  panel = true;
+  dlog('vigia: lista aberta pela tecla');
+  return showWatchCard({ ...lastCard, ding: false });
+}
+
+// Closes the list only: listings still worth acting on keep the card open.
+function closeWatchPanel() {
+  if (!panel) return;
+  panel = false;
+  void showWatchCard({ ...lastCard, ding: false }).catch((err) => dlog('vigia: card falhou', { msg: err.message }));
+}
+
+function toggleWatchPanel() {
+  if (panel) return closeWatchPanel();
+  openWatchPanel().catch((err) => dlog('vigia: lista falhou', { msg: err.message }));
 }
 
 function registerWatchWindowIpc(handlers) {
@@ -100,4 +124,7 @@ function registerWatchWindowIpc(handlers) {
   });
 }
 
-Object.assign(exports, { showWatchCard, hideWatchCard, registerWatchWindowIpc });
+// Esc closes the list like the other key-opened panels; it never takes the keyboard, so nothing else needs closing.
+overlayExclusive.registerOverlay('tradeWatch', { isOpen: () => panel, close: closeWatchPanel });
+
+Object.assign(exports, { showWatchCard, hideWatchCard, toggleWatchPanel, registerWatchWindowIpc });

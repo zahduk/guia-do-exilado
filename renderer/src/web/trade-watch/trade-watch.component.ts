@@ -11,12 +11,14 @@ import {
   bridge,
   type TradeAuthState,
   type TradeWatchFind,
+  type TradeWatchHistory,
   type TradeWatchInfo,
   type TradeWatchState,
 } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { ItemTipComponent } from '../price-check/trade/item-tip.component';
 import { PriceDataService } from '../price-check/trade/price-data.service';
+import { bands, chart, convert, fmt, lowest, type HistoryPoint } from './watch-history';
 import { applyEdit, newStat, queryPreview, queryPrice, queryStats, type QueryStat } from './watch-query';
 import { toTip, type TipItem, type TradeItem } from '../price-check/trade/price-tip';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -197,6 +199,66 @@ export class TradeWatchComponent {
       priceCur: p.option || 'exalted',
       addTerm: '',
     });
+  }
+
+  // poe.ninja history of unique watches, loaded when the panel first opens.
+  protected readonly histOpen = signal('');
+  protected readonly histDays = signal(7);
+  protected readonly histWindows = [7, 30, 120];
+  private readonly histData = signal<Record<string, { busy: boolean; data: TradeWatchHistory | null; error: string }>>({});
+  protected readonly fmt = fmt;
+
+  protected uniqueOf(w: TradeWatchInfo): { name: string; base: string } | null {
+    if (w.preview?.rarity === 'unique' && w.preview.title.length === 2) return { name: w.preview.title[0], base: w.preview.title[1] };
+    const opt = (x: unknown): string => (typeof x === 'string' ? x : ((x as { option?: string } | undefined)?.option ?? ''));
+    const name = opt(w.query?.name);
+    return name ? { name, base: opt(w.query?.type) } : null;
+  }
+
+  protected async toggleHistory(w: TradeWatchInfo): Promise<void> {
+    if (this.histOpen() === w.id) return this.histOpen.set('');
+    this.histOpen.set(w.id);
+    const u = this.uniqueOf(w);
+    if (!u || this.histData()[w.id]?.data) return;
+    this.histData.update((m) => ({ ...m, [w.id]: { busy: true, data: null, error: '' } }));
+    const r = await bridge.tradeWatch.history(w.league, u.name, u.base);
+    this.histData.update((m) => ({ ...m, [w.id]: { busy: false, data: r.ok ? r.data : null, error: r.ok ? '' : r.error } }));
+  }
+
+  // The open panel, in the watch's currency (divine when the watch has no max or the rate is missing).
+  protected readonly hist = computed(() => {
+    const id = this.histOpen();
+    const w = this.st().watches.find((x) => x.id === id);
+    const st = this.histData()[id];
+    if (!w || !st) return null;
+    const h = st.data;
+    if (!h) return { busy: st.busy, error: st.error, none: !st.busy && !st.error, view: null };
+    const days = this.histDays();
+    const want = w.limit?.currency ?? 'divine';
+    const cur = convert(1, h.rates, want) != null ? want : 'divine';
+    const max = w.limit && cur === w.limit.currency ? w.limit.max : null;
+    const conv = (v: number): number => convert(v, h.rates, cur) ?? v;
+    const points: HistoryPoint[] = h.points.map((p) => ({ daysAgo: p.daysAgo, value: conv(p.value) }));
+    const low = lowest(points, days);
+    return {
+      busy: false,
+      error: '',
+      none: false,
+      view: {
+        cur,
+        noRate: cur !== want,
+        now: conv(h.value),
+        listings: h.listings,
+        max,
+        low,
+        bands: max != null ? bands(points, max, days) : [],
+        chart: chart(points, days, max, 360, 80),
+      },
+    };
+  });
+
+  protected daysAgo(daysAgo: number): string {
+    return daysAgo === 0 ? this.i18n.t('watch.hist.today') : this.i18n.t('watch.hist.daysAgo', { n: daysAgo });
   }
 
   protected readonly statHits = computed(() => {

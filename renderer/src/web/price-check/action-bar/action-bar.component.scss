@@ -200,3 +200,119 @@
     color: #e8785c;
   }
 }
+.wrecent {
+  margin: 4px 0 0;
+  .wlab {
+    margin-top: 10px;
+  }
+  .tags {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .tag {
+    padding: 1px 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    &.on {
+      border-color: var(--copper-2);
+      color: var(--text);
+    }
+  }
+  .rvals {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin: 4px 4px 0;
+  }
+  .rval {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    align-items: center;
+    column-gap: 4px;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    border-left-width: 3px;
+    border-radius: 6px;
+    &.now {
+      border-left-color: var(--copper-2);
+    }
+    &.low {
+      border-left-color: #9fd8a8;
+    }
+    .rk {
+      grid-column: 1 / -1;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    b {
+      font-size: 18px;
+      color: #f4ebde;
+      font-variant-numeric: tabular-nums;
+    }
+    img {
+      width: 20px;
+      height: 20px;
+    }
+    .rc {
+      font-size: 12px;
+      color: var(--text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ra {
+      grid-column: 1 / -1;
+      font-size: 11px;
+      color: var(--muted);
+      &.bad {
+        color: #e8785c;
+      }
+    }
+  }
+  .rnote {
+    margin: 4px 4px 0;
+    font-size: 11px;
+    color: var(--muted);
+    &.bad {
+      color: #e8785c;
+    }
+    .good {
+      color: #9fd8a8;
+    }
+  }
+}
+.matched .go.quiet {
+  border-color: #5a4733;
+  background: transparent;
+  color: #e0a36a;
+  font-weight: 400;
+}
+
+.matched .trade.on {
+  border-color: #c27a43;
+  background: rgba(138, 79, 38, 0.35);
+  color: #fff3dc;
+}
+
+.wbar .go {
+  border: 1px solid #c27a43;
+  background: #8a4f26;
+  color: #fff3dc;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.wlab {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 4px 0;
+  font-size: 11px;
+  color: var(--text-2);
+}

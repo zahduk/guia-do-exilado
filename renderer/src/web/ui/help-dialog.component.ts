@@ -290,7 +290,7 @@ export class HelpDialogComponent {
           hk('toggleHud', 'help.k.hud'),
         ],
       },
-      { title: t('help.g.price'), rows: [hk('priceCheck', 'help.k.priceAuto', c.price.enabled), hk('priceLocked', 'help.k.priceLocked', c.price.enabled)] },
+      { title: t('help.g.price'), rows: [hk('priceCheck', 'help.k.priceAuto', c.price.enabled), hk('priceLocked', 'help.k.priceLocked', c.price.enabled), hk('tradeWatch', 'help.k.tradeWatch')] },
       { title: t('help.g.chat'), rows: [hk('macroMenu', 'help.k.macros'), hk('hideout', 'help.k.hideout')] },
     ];
   });

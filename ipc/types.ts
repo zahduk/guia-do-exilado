@@ -68,6 +68,17 @@ export interface TradeWatchInfo {
   preview: TradeWatchPreview | null;
   // A pasted link's search, read from its id; null for price check watches or an id in another format.
   query: TradeWatchQuery | null;
+  limit: { max: number; currency: string } | null;
+}
+
+// poe.ninja's price of a unique: values in divine, `rates` = how much of each currency one divine is.
+export interface TradeWatchHistory {
+  name: string;
+  base: string;
+  value: number;
+  listings: number;
+  rates: Record<string, number>;
+  points: { daysAgo: number; value: number; count: number }[];
 }
 
 // The site's search query (the "query" part of the search body); only the parts the watch edits are typed.
@@ -140,6 +151,8 @@ export interface TradeWatchCard {
   ding: boolean;
   sound: boolean;
   volume: number;
+  // The player's watches listed below the listings (opened by the trade watch key).
+  panel: boolean;
 }
 
 export interface ExiladoTradeWatchApi {
@@ -149,6 +162,10 @@ export interface ExiladoTradeWatchApi {
   addQuery(league: string, query: unknown, name: string, source: TradeWatchSource | null, replaceId?: string): Promise<PriceReply<TradeWatchState>>;
   // Opens the price check with the watch's item, filters and max price.
   edit(id: string): Promise<PriceReply<boolean>>;
+  // null: poe.ninja does not list this unique.
+  history(league: string, name: string, base: string): Promise<PriceReply<TradeWatchHistory | null>>;
+  // Shows the app on the trade watch tab.
+  openTab(): Promise<PriceReply<boolean>>;
   remove(id: string): Promise<PriceReply<TradeWatchState>>;
   renew(id: string): Promise<PriceReply<TradeWatchState>>;
   clearFound(): Promise<PriceReply<TradeWatchState>>;

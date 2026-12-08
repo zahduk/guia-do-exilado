@@ -64,4 +64,60 @@
   @if (card().more) {
     <p class="more muted">{{ 'watch.more' | t: { n: card().more } }}</p>
   }
+  @if (card().panel) {
+    <div class="wl">
+      <p class="wl-head muted">{{ 'watch.panel.title' | t: { n: watches().length } }}</p>
+      @for (w of watches(); track w.id) {
+        <div class="wrow" [attr.data-status]="w.status">
+          <div class="wtop">
+            <span class="dot" [title]="'watch.status.' + w.status | t"></span>
+            <div class="main" (click)="togglePreview(w.id)" [class.can]="!!w.preview" [title]="w.preview ? ('watch.preview' | t) : ''">
+              <b>{{ watchTitle(w) }}</b>
+              <span class="muted">
+                {{ limitText(w) }}
+                @if (w.status !== 'live') {
+                  · {{ 'watch.status.' + w.status | t }}
+                }
+                @if (w.found) {
+                  · {{ 'watch.panel.found' | t: { n: w.found } }}
+                }
+              </span>
+            </div>
+            <div class="wacts">
+              @if (w.status === 'expired') {
+                <button class="ic" [disabled]="busyId() === w.id" (click)="renew(w)" [title]="'watch.renew' | t" [attr.aria-label]="'watch.renew' | t">
+                  <app-icon name="reset" [size]="14" />
+                </button>
+              }
+              <button class="ic" (click)="edit(w)" [title]="(w.editable ? 'watch.edit' : 'watch.panel.editApp') | t" [attr.aria-label]="(w.editable ? 'watch.edit' : 'watch.panel.editApp') | t">
+                <app-icon name="edit" [size]="14" />
+              </button>
+              <button
+                class="ic del"
+                [class.confirm]="confirmId() === w.id"
+                [disabled]="busyId() === w.id"
+                (click)="remove(w)"
+                [title]="(confirmId() === w.id ? 'watch.panel.confirm' : 'watch.remove') | t"
+                [attr.aria-label]="'watch.remove' | t"
+              >
+                @if (confirmId() === w.id) {
+                  {{ 'watch.panel.confirm' | t }}
+                } @else {
+                  <app-icon name="trash" [size]="14" />
+                }
+              </button>
+            </div>
+          </div>
+          @if (openPreview() === w.id && w.preview) {
+            <app-item-tip [tip]="$any(w.preview)" />
+          }
+          @if (watchNote()?.id === w.id) {
+            <span class="note bad">{{ watchNote()!.text }}</span>
+          }
+        </div>
+      } @empty {
+        <p class="wl-empty muted">{{ 'watch.panel.empty' | t }}</p>
+      }
+    </div>
+  }
 </div>

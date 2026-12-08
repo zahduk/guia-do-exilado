@@ -117,6 +117,7 @@ export interface AppConfig {
     passiveTree: string;
     stashPrices: string;
     runeshape: string;
+    tradeWatch: string;
     gemSetPrev: string;
     gemSetNext: string;
     treePrev: string;

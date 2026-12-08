@@ -51,6 +51,13 @@ function decodeSearchId(id) {
   }
 }
 
+// The max price the watch searches for: the price check's, or the one in a pasted link's query.
+function limitOf(w) {
+  if (w.source) return { max: w.source.max, currency: w.source.currency };
+  const p = w.query?.filters?.trade_filters?.filters?.price;
+  return Number.isFinite(p?.max) && typeof p?.option === 'string' ? { max: p.max, currency: p.option } : null;
+}
+
 class TradeWatch {
   constructor({ trade, auth, onChange = () => {}, onFound = () => {}, log = () => {}, openSocket = defaultOpenSocket, now = Date.now, timers = { set: setTimeout, clear: clearTimeout } }) {
     Object.assign(this, { trade, auth, onChange, onFound, log, openSocket, now, timers });
@@ -59,13 +66,13 @@ class TradeWatch {
   }
 
   list() {
-    return [...this.watches.values()].map((w) => ({ id: w.id, name: w.name, league: w.league, searchId: w.searchId, status: w.status, error: w.error, found: w.found, expiresAt: w.expiresAt, editable: !!w.source, preview: w.source?.preview ?? null, query: w.query }));
+    return [...this.watches.values()].map((w) => ({ id: w.id, name: w.name, league: w.league, searchId: w.searchId, status: w.status, error: w.error, found: w.found, expiresAt: w.expiresAt, editable: !!w.source, preview: w.source?.preview ?? null, query: w.query, limit: limitOf(w) }));
   }
 
   // `source`: what the price check had (item text, filters, max price), so the watch can be edited there later.
   async add(url, name = '', source = null) {
     const parsed = this.parse(url, null);
-    if (this.watches.size >= MAX_WATCHES) throw new Error(tr(`Limite de ${MAX_WATCHES} buscas vigiadas.`, `Limit of ${MAX_WATCHES} watched searches.`));
+    if (this.watches.size >= MAX_WATCHES) throw new Error(tr(`Limite de ${MAX_WATCHES} buscas ao vivo.`, `Limit of ${MAX_WATCHES} watched searches.`));
     const id = `w${++this.seq}`;
     const w = { id, name: String(name).slice(0, 60), ...parsed, source, query: source ? null : decodeSearchId(parsed.searchId), status: 'connecting', error: '', found: 0, expiresAt: 0, socket: null, timer: null, ttlTimer: null, attempt: 0, openedAt: 0 };
     this.watches.set(id, w);
@@ -76,7 +83,7 @@ class TradeWatch {
   // Keeps the id and the place in the list; a refused search leaves the old one running.
   async replace(id, url, name, source) {
     const w = this.watches.get(id);
-    if (!w) throw new Error(tr('Essa busca não está mais na vigia.', 'This search is not found in the watch anymore.'));
+    if (!w) throw new Error(tr('Essa busca não está mais nas buscas ao vivo.', 'This search is not found in the watch anymore.'));
     const parsed = this.parse(url, w);
     Object.assign(w, { name: String(name).slice(0, 60), ...parsed, source, query: source ? null : decodeSearchId(parsed.searchId), found: 0, error: '', attempt: 0 });
     await this.start(w);
@@ -89,7 +96,7 @@ class TradeWatch {
   parse(url, except) {
     const parsed = parseTradeUrl(url);
     if (!parsed) throw new Error(tr('Link de busca do trade inválido.', 'Invalid trade search link.'));
-    if ([...this.watches.values()].some((w) => w !== except && w.searchId === parsed.searchId && w.league === parsed.league)) throw new Error(tr('Essa busca já está sendo vigiada.', 'This search is already being watched.'));
+    if ([...this.watches.values()].some((w) => w !== except && w.searchId === parsed.searchId && w.league === parsed.league)) throw new Error(tr('Essa busca já está sendo acompanhada.', 'This search is already being watched.'));
     return parsed;
   }
 
@@ -115,9 +122,9 @@ class TradeWatch {
 
   async start(w) {
     this.halt(w);
-    if (!(await this.auth.canSign())) return this.pause(w, 'auth', tr('Entre no site de trade para vigiar buscas.', 'Sign in to the trade site to watch searches.'));
+    if (!(await this.auth.canSign())) return this.pause(w, 'auth', tr('Entre no site de trade para acompanhar buscas.', 'Sign in to the trade site to watch searches.'));
     w.expiresAt = this.now() + WATCH_TTL_MS;
-    w.ttlTimer = this.timers.set(() => this.pause(w, 'expired', tr('Vigia pausada após 30 min. Renove para continuar.', 'Watch paused after 30 min. Renew to continue.')), WATCH_TTL_MS);
+    w.ttlTimer = this.timers.set(() => this.pause(w, 'expired', tr('Busca pausada após 30 min. Renove para continuar.', 'Watch paused after 30 min. Renew to continue.')), WATCH_TTL_MS);
     await this.connect(w);
   }
 
