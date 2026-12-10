@@ -485,6 +485,17 @@ same(
   'Maxroll: planner no HTML do guia',
 );
 same(maxroll.plannerIdFromGuide('<div></div>'), null, 'Maxroll: guia sem planner');
+// Guide with several variants (Minion Army: Shaman, Lich, Infernalist): item links in the text point at
+// the other variants' planners and come first; the guide's own planner is the one in its planner embeds.
+same(
+  maxroll.plannerIdFromGuide(
+    '<p><span class="poe2-item" data-poe2-id="194" data-poe2-profile="czazd00i">Enfolding Dawn</span>' +
+      '<span class="poe2-item" data-poe2-id="97" data-poe2-profile="56dw80q4">Evergrasping Ring</span></p>' +
+      '<div class="poe2-embed" data-poe2-profile="pufby0g9" data-poe2-id="planner" data-poe2-type="questMods"></div>',
+  ),
+  'pufby0g9',
+  'Maxroll: guia com várias variantes usa o planner do embed, não o do link de item',
+);
 
 // Newer planners: tree history as { add, remove } steps, unnamed rares and uniques by game id.
 const newer = maxroll.buildFromMaxrollPlanner({

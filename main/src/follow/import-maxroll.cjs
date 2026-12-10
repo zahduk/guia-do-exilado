@@ -8,6 +8,10 @@ const { fail } = require('./follow-errors.cjs');
 
 const PLANNER_API = 'https://planners.maxroll.gg/profiles/poe2/';
 const RE_GUIDE_PROFILE = /data-poe2-profile=["']([A-Za-z0-9_-]{1,80})["']/;
+// A guide page's own planner sits in its planner embeds (<div class="poe2-embed" data-poe2-id="planner">);
+// item links in the text can carry another variant's profile and come first.
+const RE_GUIDE_TAG = /<[a-z][^>]*\bdata-poe2-profile=["']([A-Za-z0-9_-]{1,80})["'][^>]*>/gi;
+const RE_PLANNER_EMBED = /\bdata-poe2-id=["']planner["']/i;
 // Maxroll slot names that slotOf does not read; the second weapon set is left out like in PoB.
 const SLOT_NAMES = {
   BodyArmour: 'Body Armour',
@@ -191,7 +195,9 @@ function buildFromMaxrollPlanner(planner, opts = {}) {
 }
 
 function plannerIdFromGuide(html) {
-  return RE_GUIDE_PROFILE.exec(String(html || ''))?.[1] || null;
+  const text = String(html || '');
+  for (const m of text.matchAll(RE_GUIDE_TAG)) if (RE_PLANNER_EMBED.test(m[0])) return m[1];
+  return RE_GUIDE_PROFILE.exec(text)?.[1] || null;
 }
 
 // Only on the player's request (Maxroll's terms forbid automated collection): one guide page and one planner per import.
