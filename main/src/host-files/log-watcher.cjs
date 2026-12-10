@@ -21,11 +21,39 @@ const LEVEL_TAILS = [
   'は現在レベル(\\d+)です',
   '의 레벨이 (\\d+)이\\(가\\) 되었습니다',
   ' 現在等級 (\\d+)',
+  ' ?(?:已达到|现已达到|现在等级|现在是) ?(\\d+) ?级?',
+  ' ?(?:ตอนนี้เลเวล|ถึงเลเวล|มีเลเวล|เลเวล) ?(\\d+)',
 ];
-const RE_LEVEL = new RegExp(`\\] : (.+?) \\(([^)]+)\\)(?:${LEVEL_TAILS.join('|')})`);
+const RE_LEVEL = new RegExp(`\\] : ([^\\s:]+) \\(([^)]+)\\)(?:${LEVEL_TAILS.join('|')})`);
 // Login screen, game start (log opening) and character death lines.
 // Character names have no spaces or colons, so a chat line ("#Name: ... morreu.") never matches.
-const RE_DEATH = /] : ([^\s:]+) (?:has been slain|has committed suicide|morreu)\.?$/;
+const DEATH_TAILS_SPACED = [
+  'has been slain',
+  'has committed suicide',
+  'morreu',
+  'foi derrotado',
+  'cometeu suicídio',
+  'ha sido asesinado',
+  'ha muerto',
+  'se ha suicidado',
+  'wurde getötet',
+  'ist gestorben',
+  'hat Selbstmord begangen',
+  'a été tuée?',
+  'est morte?',
+  "s'est suicidée?",
+  'убита?',
+  'погиб(?:ла)?',
+  'совершает самоубийство',
+];
+// Languages whose death marker may be glued straight to the character name (no separating space).
+const DEATH_TAILS_ATTACHED = [
+  ' ?は(?:殺された|倒された|自殺した)',
+  ' ?이\\(가\\) (?:사망했습니다|처치되었습니다|자살했습니다)',
+  ' ?(?:已被击杀|已被擊殺|被杀死了|被殺死了|已死亡|自杀了|自殺了)',
+  ' ?(?:ถูกสังหารแล้ว|ถูกสังหาร|เสียชีวิตแล้ว|เสียชีวิต|ฆ่าตัวตาย)',
+];
+const RE_DEATH = new RegExp(`\\] : ([^\\s:]+?)(?: (?:${DEATH_TAILS_SPACED.join('|')})|(?:${DEATH_TAILS_ATTACHED.join('|')}))[.。]?$`);
 const RE_LOGIN = /\] connected to [^ ]*\.login\.|^[\d/: ]*\*{5} LOG FILE OPENING/i;
 const RE_TIME = /^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})/;
 
