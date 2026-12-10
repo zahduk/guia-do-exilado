@@ -86,16 +86,16 @@ class LuaHost {
       } catch {
         /* ignore if unavailable */
       }
-    }
 
-    // Preload dependent DLLs from runtimePath so LuaJIT package.loadlib resolves them.
-    for (const dep of ['zlib1.dll', 'libcurl.dll', 'lcurl.dll']) {
-      const depPath = path.join(this.config.runtimePath, dep);
-      if (fs.existsSync(depPath)) {
-        try {
-          this._loadedLibs.push(koffi.load(depPath));
-        } catch {
-          /* best effort */
+      // Preload dependent DLLs from runtimePath so LuaJIT package.loadlib resolves them.
+      for (const dep of ['zlib1.dll', 'libcurl.dll', 'lcurl.dll']) {
+        const depPath = path.join(this.config.runtimePath, dep);
+        if (fs.existsSync(depPath)) {
+          try {
+            this._loadedLibs.push(koffi.load(depPath));
+          } catch {
+            /* best effort */
+          }
         }
       }
     }
@@ -104,7 +104,7 @@ class LuaHost {
     try {
       lua = koffi.load(this.config.luaDll);
     } catch (err) {
-      throw new PobError('POB_BOOT_FAILED', `Failed to load lua51.dll: ${err?.message || err}`, {
+      throw new PobError('POB_BOOT_FAILED', `Failed to load ${path.basename(String(this.config.luaDll || '')) || 'lua51.dll'}: ${err?.message || err}`, {
         luaDll: this.config.luaDll,
       });
     }
@@ -274,6 +274,19 @@ class LuaHost {
     this._bindGlobalCallback('ConPrintTable', () => 0);
   }
 
+  _luaCpathEntries() {
+    const runtime = toPosix(this.config.runtimePath);
+    if (process.platform === 'darwin') {
+      return [
+        `"${luaQuote(runtime)}/?.dylib"`,
+        `"${luaQuote(runtime)}/?.so"`,
+        `"/opt/homebrew/lib/?.dylib"`,
+        `"/usr/local/lib/?.dylib"`,
+      ];
+    }
+    return [`"${luaQuote(runtime)}/?.dll"`];
+  }
+
   boot() {
     if (this._booted) return;
     if (!this.L) {
@@ -297,7 +310,7 @@ class LuaHost {
       `POE2VALUE_SIMPLEGRAPHIC_DEF = "${luaQuote(simplegraphicDef)}"`,
       `POE2VALUE_POB_PROGRAM = "${luaQuote(src)}"`,
       `package.path = table.concat({ "${luaQuote(src)}/?.lua", "${luaQuote(src)}/?/init.lua", "${luaQuote(luaModules)}/?.lua", "${luaQuote(luaModules)}/?/init.lua", package.path }, ";")`,
-      `package.cpath = table.concat({ "${luaQuote(runtime)}/?.dll", package.cpath }, ";")`,
+      `package.cpath = table.concat({ ${this._luaCpathEntries().join(', ')}, package.cpath }, ";")`,
       `arg = { [0] = "${luaQuote(workerInit)}" }`,
       `io.stdout:setvbuf("no")`,
       `io.stdout = io.stderr`,

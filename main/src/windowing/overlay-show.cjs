@@ -4,8 +4,20 @@ const { dlog } = require('../app/debug-log.cjs');
 // Showing a window again with background throttling off makes Chromium drop every mousedown on that page;
 // throttling on right before showInactive() keeps clicks working (after is too late).
 
+function configureMacOverlay(win) {
+  if (process.platform !== 'darwin' || !win || win.isDestroyed()) return;
+  try {
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.setFullScreenable(false);
+    win.setAlwaysOnTop(true, 'screen-saver', 1);
+  } catch {
+    /* ignore if window is closing */
+  }
+}
+
 function showOverlay(win) {
   if (!win || win.isDestroyed()) return;
+  configureMacOverlay(win);
   win.webContents.setBackgroundThrottling(true);
   win.showInactive();
 }
@@ -26,4 +38,4 @@ function dropFocusable(win) {
   if (keep && !sameWindow(keep, foregroundHandle())) dlog('foco: protegido ao soltar janela', { ok: restoreForeground(keep) });
 }
 
-Object.assign(exports, { showOverlay, hideOverlay, dropFocusable });
+Object.assign(exports, { configureMacOverlay, showOverlay, hideOverlay, dropFocusable });

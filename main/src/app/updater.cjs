@@ -1,6 +1,6 @@
 'use strict';
 // Only this repo's release files; size and GitHub's SHA-256 are checked (no SHA-256 = refused).
-const { app } = require('electron');
+const { app, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -30,6 +30,43 @@ function isNewer(latest, current) {
     if (a[i] !== b[i]) return a[i] > b[i];
   }
   return false;
+}
+
+/**
+ * Chooses the asset a given platform installs from.
+ * Windows keeps the exact historical rule (portable vs. installer EXE); macOS prefers the
+ * arch-matched .dmg, then any .dmg, then the arch-matched .zip, then any .zip.
+ */
+function pickAssetForPlatform(assets, opts = {}) {
+  const { platform = process.platform, arch = process.arch, kind = 'installed' } = opts;
+  const list = Array.isArray(assets) ? assets : [];
+  const name = (a) => String(a?.name || '');
+  const isexe = (a) => /\.exe$/i.test(name(a));
+
+  if (platform === 'win32') {
+    return list.find((a) => (kind === 'portable' ? /portatil\.exe$/i : /instalador\.exe$/i).test(name(a)));
+  }
+
+  if (platform === 'darwin') {
+    const archTokens = {
+      arm64: /arm64|aarch64/i,
+      x64: /x64|x86_64|amd64|intel/i,
+    };
+    const want = archTokens[String(arch).toLowerCase()] || null;
+    const isDmg = (a) => /\.dmg$/i.test(name(a));
+    const isZip = (a) => /\.zip$/i.test(name(a));
+    const archMatch = (a) => (want ? want.test(name(a)) : true);
+    // Arch-matched .dmg -> any .dmg (e.g. universal) -> arch-matched .zip -> any .zip.
+    return (
+      list.find((a) => isDmg(a) && archMatch(a)) ||
+      list.find((a) => isDmg(a)) ||
+      list.find((a) => isZip(a) && archMatch(a)) ||
+      list.find((a) => isZip(a))
+    );
+  }
+
+  // Anything else (linux, ...) keeps the historical Windows rule so behavior never changes silently.
+  return list.find((a) => isexe(a) && (kind === 'portable' ? /portatil\.exe$/i : /instalador\.exe$/i).test(name(a)));
 }
 
 class Updater {
@@ -79,9 +116,7 @@ class Updater {
   }
 
   pickAsset() {
-    const assets = this.release?.assets || [];
-    const want = this.kind === 'portable' ? /portatil\.exe$/i : /instalador\.exe$/i;
-    return assets.find((a) => want.test(a.name));
+    return pickAssetForPlatform(this.release?.assets || [], { kind: this.kind });
   }
 
   async download(asset, dest) {
@@ -141,6 +176,39 @@ class Updater {
     }
   }
 
+  /** Where a downloaded file lands, per platform: Windows uses temp, macOS prefers Downloads. */
+  downloadDir() {
+    if (process.platform === 'darwin') {
+      try {
+        const dir = app.getPath('downloads');
+        if (dir) return dir;
+      } catch {
+        /* fall through to temp */
+      }
+    }
+    return app.getPath('temp');
+  }
+
+  /** macOS has no silent installer: the downloaded .dmg/.zip is opened so the user drags it. */
+  async installFromDownload(asset) {
+    this.busy = true;
+    try {
+      this.set({ state: 'downloading', progress: 0, error: undefined });
+      const dest = path.join(this.downloadDir(), path.basename(asset.name));
+      await this.download(asset, dest);
+      this.set({ state: 'installing' });
+      this.log('update baixando', { platform: process.platform, file: asset.name });
+      const opened = await shell.openPath(dest);
+      if (opened) throw new Error(tr('Não foi possível abrir o arquivo baixado.', 'Could not open the downloaded file.'));
+      this.set({ state: 'idle', error: undefined, progress: undefined });
+    } catch (err) {
+      this.set({ state: 'error', error: String(err.message || err) });
+      this.log('update erro', String(err.message || err));
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async install() {
     if (this.busy) return;
     if (this.kind === 'dev') {
@@ -149,6 +217,20 @@ class Updater {
     }
     if (!this.release) await this.check();
     const asset = this.pickAsset();
+    if (process.platform === 'darwin') {
+      if (!asset) {
+        // No macOS asset in this release: point the user at the release page instead of failing.
+        if (this.release?.html_url) {
+          this.set({ state: 'available', error: undefined });
+          await shell.openExternal(this.release.html_url).catch(() => {});
+        } else {
+          this.set({ state: 'error', error: tr('A release não tem o arquivo esperado.', 'The release does not have the expected file.') });
+        }
+        return;
+      }
+      await this.installFromDownload(asset);
+      return;
+    }
     if (!asset) {
       this.set({ state: 'error', error: tr('A release não tem o EXE esperado.', 'The release does not have the expected EXE.') });
       return;
@@ -177,4 +259,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater };
+module.exports = { Updater, pickAssetForPlatform };
