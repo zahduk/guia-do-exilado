@@ -60,6 +60,7 @@
     "test:lootfilter-text": "node --no-warnings scripts/test-lootfilter-text.mjs",
     "test:compare-text": "node --no-warnings scripts/test-compare-text.mjs",
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
+    "test:macos": "node --no-warnings scripts/test-macos-platform.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
     "craft:data": "node dataParser/import-poe2db-craft.mjs",
@@ -77,6 +78,8 @@
     "dev": "npm run content && concurrently -k -n ng,electron \"ng serve --port 4300\" \"wait-on http-get://localhost:4300 && node scripts/dev-electron.mjs\"",
     "dist": "npm run build && electron-builder --win",
     "dist:dir": "npm run build && electron-builder --win --dir",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:mac:dir": "npm run build && electron-builder --mac --dir",
     "dist:teste": "npm run build && electron-builder --win portable --config.directories.output=release-teste",
     "icon": "electron scripts/make-icon.cjs"
   },
@@ -172,6 +175,31 @@
     },
     "portable": {
       "artifactName": "${productName}-${version}-portatil.${ext}"
+    },
+    "mac": {
+      "category": "public.app-category.games",
+      "icon": "build/icon.png",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
     "compression": "maximum",
     "electronLanguages": [

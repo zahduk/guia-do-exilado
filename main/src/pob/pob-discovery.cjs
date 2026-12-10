@@ -1,6 +1,7 @@
 'use strict';
 /** Local PoB2 discovery and path validation; build import is in pob-import.cjs. */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -186,20 +187,37 @@ function detectPobIdentity(pobPath) {
   };
 }
 
+function findMacLuaLib(runtimePath) {
+  const candidates = [
+    path.join(runtimePath, 'libluajit-5.1.dylib'),
+    path.join(runtimePath, 'liblua51.dylib'),
+    '/opt/homebrew/lib/libluajit-5.1.dylib',
+    '/usr/local/lib/libluajit-5.1.dylib',
+  ];
+  return candidates.find((p) => isFile(p)) || '/opt/homebrew/lib/libluajit-5.1.dylib';
+}
+
 function resolvePobLayout(rawPath) {
-  const pobPath = path.resolve(String(rawPath || '').trim());
+  let pobPath = path.resolve(String(rawPath || '').trim());
+  if (process.platform === 'darwin' && pobPath.endsWith('.app') && isDir(path.join(pobPath, 'Contents', 'Resources'))) {
+    pobPath = path.join(pobPath, 'Contents', 'Resources');
+  }
   const ident = detectPobIdentity(pobPath);
   const programPath = ident.layout === 'source' ? path.join(pobPath, 'src') : pobPath;
 
   const primaryRuntime = ident.layout === 'source' ? path.join(pobPath, 'runtime') : pobPath;
   const altRuntime = ident.layout === 'source' ? pobPath : path.join(pobPath, 'runtime');
   let runtimePath = primaryRuntime;
-  if (!isFile(path.join(primaryRuntime, 'lua51.dll')) && isFile(path.join(altRuntime, 'lua51.dll'))) {
+  if (process.platform === 'darwin') {
+    if (!isDir(path.join(primaryRuntime, 'lua')) && isDir(path.join(altRuntime, 'lua'))) {
+      runtimePath = altRuntime;
+    }
+  } else if (!isFile(path.join(primaryRuntime, 'lua51.dll')) && isFile(path.join(altRuntime, 'lua51.dll'))) {
     runtimePath = altRuntime;
   }
 
   const luaModulesPath = path.join(runtimePath, 'lua');
-  const luaDll = path.join(runtimePath, 'lua51.dll');
+  const luaDll = process.platform === 'darwin' ? findMacLuaLib(runtimePath) : path.join(runtimePath, 'lua51.dll');
   return {
     pobPath,
     layout: ident.layout,
@@ -225,7 +243,7 @@ function validatePobPath(rawPath) {
     ['Modules/Main.lua', path.join(resolved.programPath, 'Modules', 'Main.lua'), isFile],
     ['Modules/Build.lua', path.join(resolved.programPath, 'Modules', 'Build.lua'), isFile],
     ['Data/ModItem.lua', path.join(resolved.programPath, 'Data', 'ModItem.lua'), isFile],
-    ['lua51.dll', resolved.luaDll, isFile],
+    [path.basename(resolved.luaDll), resolved.luaDll, isFile],
     ['lua/xml.lua', path.join(resolved.luaModulesPath, 'xml.lua'), isFile],
   ];
   for (const name of LUA_FILES) {
@@ -479,6 +497,22 @@ function standardLocations(env = process.env) {
   for (const root of portableRoots) {
     for (const dirName of POB_DIR_NAMES) {
       candidates.push(path.join(root, dirName));
+    }
+  }
+  if (process.platform === 'darwin') {
+    const home = String(env.HOME || os.homedir() || '').trim();
+    candidates.push(
+      '/Applications/Path of Building Community (PoE2).app/Contents/Resources',
+      '/Applications/Path of Building (PoE2).app/Contents/Resources',
+    );
+    if (home) {
+      for (const dirName of POB_DIR_NAMES) {
+        candidates.push(
+          path.join(home, 'Library', 'Application Support', dirName),
+          path.join(home, 'Documents', dirName),
+          path.join(home, 'Applications', `${dirName}.app`, 'Contents', 'Resources'),
+        );
+      }
     }
   }
   return candidates;

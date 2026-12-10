@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const LOG_NAMES = ['LatestClient.txt', 'Client.txt', 'KakaoClient.txt'];
@@ -67,6 +68,53 @@ function folderList(libs, driveList) {
   return [...new Set(folders)];
 }
 
+// Where a macOS install can live: native Steam, a non-Steam copy, the standalone folder, and the
+// library folders declared by Steam's own VDF.
+function macosNativeFolders(homeDir) {
+  const support = path.join(homeDir, 'Library', 'Application Support');
+  return [
+    path.join(support, 'Steam', 'steamapps', 'common', 'Path of Exile 2'),
+    path.join(support, 'Path of Exile 2'),
+    path.join(homeDir, 'Documents', 'My Games', 'Path of Exile 2'),
+  ];
+}
+
+async function macosSteamLibraries(homeDir) {
+  const vdf = path.join(homeDir, 'Library', 'Application Support', 'Steam', 'steamapps', 'libraryfolders.vdf');
+  const text = await withTimeout(fs.promises.readFile(vdf, 'utf8'), null);
+  const roots = [];
+  if (text) for (const m of text.matchAll(/"path"\s+"([^"]+)"/g)) roots.push(m[1].replace(/\\\\/g, '\\'));
+  return roots.map((lib) => path.join(lib, 'steamapps', 'common', 'Path of Exile 2'));
+}
+
+// Wine-based launchers keep the Windows layout inside a per-bottle drive_c directory.
+async function macosBottleFolders(bottlesRoot) {
+  const entries = await withTimeout(fs.promises.readdir(bottlesRoot, { withFileTypes: true }), []);
+  const folders = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+    const drive = path.join(bottlesRoot, entry.name, 'drive_c');
+    folders.push(
+      path.join(drive, 'Program Files (x86)', 'Steam', 'steamapps', 'common', 'Path of Exile 2'),
+      path.join(drive, 'Program Files (x86)', 'Grinding Gear Games', 'Path of Exile 2'),
+      path.join(drive, 'Program Files', 'Grinding Gear Games', 'Path of Exile 2'),
+    );
+  }
+  return folders;
+}
+
+/** Install folders on macOS, including Steam libraries and Wine/Whisky bottles. */
+async function macosGameFolders(homeDir = os.homedir()) {
+  const support = path.join(homeDir, 'Library', 'Application Support');
+  const folders = [
+    ...macosNativeFolders(homeDir),
+    ...(await macosSteamLibraries(homeDir)),
+    ...(await macosBottleFolders(path.join(support, 'CrossOver', 'Bottles'))),
+    ...(await macosBottleFolders(path.join(homeDir, 'Library', 'Containers', 'com.isaacmarovitz.Whisky', 'Bottles'))),
+  ];
+  return [...new Set(folders)];
+}
+
 let foldersCache = { at: 0, list: [] };
 let foldersScan = null;
 
@@ -76,8 +124,13 @@ function gameFolders() {
   if (fresh) return Promise.resolve(foldersCache.list);
   foldersScan ??= (async () => {
     sawTimeout = false;
-    const driveList = await drives();
-    const list = folderList(await steamLibraries(driveList), driveList);
+    let list;
+    if (process.platform === 'darwin') {
+      list = await macosGameFolders();
+    } else {
+      const driveList = await drives();
+      list = folderList(await steamLibraries(driveList), driveList);
+    }
     const ttl = sawTimeout ? RETRY_AFTER_TIMEOUT_MS : FOLDERS_TTL_MS;
     foldersCache = { at: Date.now() - (FOLDERS_TTL_MS - ttl), list };
     return foldersCache.list;
@@ -123,4 +176,4 @@ async function findClientLogs(folders) {
   return rankClientLogs(found);
 }
 
-module.exports = { findClientLogs, rankClientLogs, gameFolders };
+module.exports = { findClientLogs, rankClientLogs, gameFolders, macosGameFolders };
