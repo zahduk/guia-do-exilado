@@ -60,7 +60,11 @@ function createHudWindow() {
     },
   });
   shared.hudWin.setAlwaysOnTop(true, 'screen-saver');
-  shared.hudWin.setVisibleOnAllWorkspaces(true);
+  if (process.platform === 'darwin') {
+    shared.hudWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  } else {
+    shared.hudWin.setVisibleOnAllWorkspaces(true);
+  }
   applyHudLock();
   shared.hudWin.loadURL(overlays.overlayUrl('hud'));
   shared.hudWin.webContents.on('did-finish-load', () => applyZoom(shared.hudWin));
