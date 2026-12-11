@@ -127,8 +127,15 @@ function notesOf(variant, widgets) {
     if (!data || typeof data !== 'object') continue;
     for (const [k, v] of Object.entries(data))
       if (k.startsWith('description') && v?.value) parts.push(common.richText(v.value));
+    parts.push(richWidgetNotes(widgets.get(id)));
   }
   return common.joinNotes(parts);
+}
+
+function richWidgetNotes(widget) {
+  if (widget?.__typename !== 'NgfDocumentCmWidgetRichTextSimplifiedV2') return '';
+  const text = common.richText(widget.data?.simplifiedContent?.value);
+  return text ? [model.cleanTitle(widget.data.title), text].filter(Boolean).join('\n') : '';
 }
 
 function tag(doc, group) {
@@ -138,15 +145,11 @@ function tag(doc, group) {
   return t ? String(t.name || common.humanizeSlug(t.slug)) : '';
 }
 
-function stagesOf(doc) {
+function stagesOf(doc, variants, widgets) {
   const values = Object.values(doc.data.buildVariants.values || {}).filter(
     (v) => v && typeof v === 'object',
   );
-  const content = Array.isArray(doc.content) ? doc.content : [];
-  const widgets = new Map(content.filter((c) => c?.id).map((c) => [c.id, c]));
-  const listed =
-    content.find((c) => Array.isArray(c?.data?.childrenVariants))?.data.childrenVariants || [];
-  const order = listed.length ? listed : values.map((v) => ({ id: v.id, title: '' }));
+  const order = variants.length ? variants : values.map((v) => ({ id: v.id, title: '' }));
   return order.map((variant, i) => {
     const v = values.find((x) => x.id === variant.id) || {};
     return model.makeStage({
@@ -173,6 +176,11 @@ function pobXmlFrom(code) {
 
 function buildFromMobalyticsDoc(doc, opts = {}) {
   if (!isDocument(doc)) fail('invalid');
+  const content = Array.isArray(doc.content) ? doc.content : [];
+  const widgets = new Map(content.filter((widget) => widget?.id).map((widget) => [widget.id, widget]));
+  const variants = content.find((widget) => Array.isArray(widget?.data?.childrenVariants))?.data.childrenVariants || [];
+  const stageWidgets = new Set(variants.flatMap((variant) => variant?.childrenIds || []));
+  const notes = common.joinNotes(content.filter((widget) => !stageWidgets.has(widget?.id)).map(richWidgetNotes));
   const build = model.makeBuild({
     id: opts.id,
     name: model.cleanTitle(doc.data.name) || tag(doc, 'ascendancy') || tag(doc, 'class'),
@@ -181,13 +189,14 @@ function buildFromMobalyticsDoc(doc, opts = {}) {
     sourceKind: 'mobalytics',
     sourceUrl: opts.sourceUrl,
     importedAt: opts.importedAt,
-    stages: stagesOf(doc),
+    notes,
+    stages: stagesOf(doc, variants, widgets),
   });
   // The structured variants win for the stages; the document's PoB code feeds the Upgrader (or the stages when there are none).
   if (build.stages.length) return withPobXml(build, pobXmlFrom(doc.data.pobCode));
   if (!doc.data.pobCode) return build;
   const fromPob = buildFromPobText(doc.data.pobCode, { ...opts, sourceKind: 'mobalytics' });
-  return withPobXml({ ...fromPob, name: build.name || fromPob.name }, pobXmlOf(fromPob));
+  return withPobXml({ ...fromPob, name: build.name || fromPob.name, notes: common.joinNotes([notes, fromPob.notes]) }, pobXmlOf(fromPob));
 }
 
 // Runs inside the Mobalytics page: the server-rendered state of public builds.

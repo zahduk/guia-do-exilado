@@ -12,6 +12,7 @@ const mobalytics = require('../main/src/follow/import-mobalytics.cjs');
 const maxroll = require('../main/src/follow/import-maxroll.cjs');
 const ninja = require('../main/src/follow/import-ninja.cjs');
 const common = require('../main/src/follow/import-common.cjs');
+const { MAX_NOTE_CHARS } = require('../main/src/follow/follow-model.cjs');
 const store = require('../main/src/follow/follow-store.cjs');
 const errors = require('../main/src/follow/follow-errors.cjs');
 const { importBuild } = require('../main/src/follow/follow-import.cjs');
@@ -916,6 +917,37 @@ same(
   same(translated.stages[0].notes, 'Use Lightning Arrow para melhorar o clear speed.', 'traduz as notas do autor da etapa do Mobalytics');
   same(translated.stages[0].title, viaMob.stages[0].title, 'mantém título e dados da etapa');
 }
+
+{
+  const original = fixture('mobalytics-public-act-titles.json');
+  const doc = mobalytics.findDocument(original);
+  const variant = doc.content.find((widget) => widget.data.childrenVariants).data.childrenVariants[0];
+  const rich = (id, title, value) => ({
+    id,
+    __typename: 'NgfDocumentCmWidgetRichTextSimplifiedV2',
+    data: { title, simplifiedContent: { value } },
+  });
+  const finalLine = 'Keep the final Lightning Arrow note.';
+  const longNote = `${'Use Ice Shot to clear.\n\n'.repeat(380)}${finalLine}`;
+  doc.content.push(rich('guide-overview', 'Build Overview', 'First steps with Ice Shot.'));
+  doc.content.push(rich('guide-playstyle', 'How it Plays', 'Swap to Lightning Arrow.'));
+  doc.content.push(rich('stage-extra', '', longNote));
+  variant.childrenIds.push('stage-extra');
+  const inputChunks = [];
+  const result = await importBuild(original.source, deps({
+    pageCapture: async () => doc,
+    translationKey: () => 'sk-fixture-key',
+    translateNote: (note, key, signal) => translateNote(note, key, signal, async (_url, request) => {
+      const { input } = JSON.parse(request.body);
+      inputChunks.push(input);
+      return Response.json({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: input.replace(finalLine, 'Guarde a nota final sobre Lightning Arrow.') }] }] });
+    }),
+  }));
+  const saved = store.cleanBuild(result);
+  same(saved.notes, 'Build Overview\nFirst steps with Ice Shot.\n\nHow it Plays\nSwap to Lightning Arrow.', 'importa os textos gerais do Mobalytics sem duplicar os textos da etapa');
+  ok(inputChunks.every((chunk) => chunk.length <= 6000) && inputChunks.some((chunk) => chunk.endsWith(finalLine)), 'envia também o fim das notas longas à tradução');
+  ok(saved.stages[0].notes.length > 8000 && saved.stages[0].notes.endsWith('Guarde a nota final sobre Lightning Arrow.'), 'guarda as notas longas traduzidas até a última linha');
+}
 same(
   await codeOf(() =>
     importBuild(
@@ -1072,7 +1104,7 @@ try {
   );
   ok(!store.saveBuild({ ...saved, id: '../fora' }), 'não salva com id inválido');
   const huge = store.cleanBuild({ ...saved, notes: 'x'.repeat(50000), stages: Array.from({ length: 100 }, () => saved.stages[0]) });
-  same([huge.notes.length, huge.stages.length], [8000, 60], 'build enorme é cortada no limite');
+  same([huge.notes.length, huge.stages.length], [MAX_NOTE_CHARS, 60], 'build enorme é cortada no limite');
   const skippedBack = store.cleanBuild(store.withStageSkip(saved, saved.stages[0].id, true));
   same([skippedBack.stages[0].skipped, store.cleanBuild(saved).stages[0].skipped], [true, false], 'etapa pulada fica guardada');
   for (const f of ['quebrada', 'antiga', 'editada']) store.removeBuild(f);
