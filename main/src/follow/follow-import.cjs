@@ -7,6 +7,8 @@ const ninja = require('./import-ninja.cjs');
 const maxroll = require('./import-maxroll.cjs');
 const mobalytics = require('./import-mobalytics.cjs');
 const poevault = require('./import-poevault.cjs');
+const { translateBuildNotes, translateNote } = require('./translate-notes.cjs');
+const { appTranslationKeyStore } = require('./translation-key.cjs');
 
 function defaultDeps() {
   const net = require('./import-net.cjs');
@@ -17,6 +19,9 @@ function defaultDeps() {
     fetchJson: net.fetchJson,
     pageFetch: page.pageFetch,
     pageCapture: page.pageCapture,
+    savedBuild: store.findBuildBySource,
+    translationKey: () => appTranslationKeyStore().read(),
+    translateNote,
     newId: store.newId,
     now: Date.now,
   };
@@ -69,6 +74,9 @@ async function importBuild(input, deps = defaultDeps()) {
   }
   // A build with nothing to show (no gems, tree, items or notes) is not worth following.
   if (!build?.stages?.length) fail('invalid');
+  if (target.url && deps.translateNote) {
+    await translateBuildNotes(build, deps.savedBuild?.(build.source), deps.translationKey, deps.translateNote);
+  }
   return build;
 }
 

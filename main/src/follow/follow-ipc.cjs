@@ -14,6 +14,7 @@ const followPob = require('./follow-pob.cjs');
 const overlays = () => require('../windowing/overlays.cjs');
 const store = require('./follow-store.cjs');
 const { importBuild, silentDeps } = require('./follow-import.cjs');
+const { appTranslationKeyStore } = require('./translation-key.cjs');
 const { canRefresh, classifyInput } = require('./import-input.cjs');
 const { FollowError, fail, toReply } = require('./follow-errors.cjs');
 
@@ -106,14 +107,9 @@ function follow(build) {
   return build;
 }
 
-// The same link imported again updates that build (same id, same entry in Minhas builds); typed start levels stay.
+// Reuse the saved ID and the latest stage settings after the import finishes.
 function sameAsSaved(build) {
-  const url = build.source.url;
-  if (!url) return build;
-  const known = store
-    .listBuilds()
-    .map((b) => store.loadBuild(b.id))
-    .find((b) => b && b.source.url === url && b.source.kind === build.source.kind);
+  const known = store.findBuildBySource(build.source);
   if (!known) return build;
   const mine = new Map(known.stages.map((s) => [s.id, s]));
   const stages = build.stages.map((s) => {
@@ -148,7 +144,7 @@ function checksOnStart(build) {
 // Key order differs between a fresh import and the saved file: compared with sorted keys.
 const sorted = (v) =>
   Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
-const contentOf = (b) => JSON.stringify(sorted([b.name, b.className, b.ascendancy, b.notes, b.stages]));
+const contentOf = (b) => JSON.stringify(sorted([b.name, b.className, b.ascendancy, b.notes, b.notesSourceHash, b.stages]));
 
 // App start: the followed build is imported again from its link without any window; a failure keeps the saved one.
 // Catches site updates and importer fixes (e.g. weapon set points) without "stop and follow again".
@@ -328,12 +324,22 @@ function stop() {
 function registerFollowIpc() {
   store.initFollowStore(path.join(app.getPath('userData'), 'follow'));
   pobDir = path.join(app.getPath('userData'), 'pob-builds');
+  appTranslationKeyStore().migrateLegacy();
   setTimeout(() => void checkOnStart(), START_CHECK_DELAY_MS);
   ipcMain.handle('follow:import', (e, input) =>
     fromMain(e) ? reply(() => importAndFollow(input)) : reply(() => fail('invalid')),
   );
   ipcMain.handle('follow:refresh', (e) => (fromMain(e) ? reply(refreshActive) : reply(() => fail('invalid'))));
   ipcMain.handle('follow:active', () => reply(async () => activeBuild()));
+  ipcMain.handle('follow:translation-key-status', (e) => fromMain(e) && Boolean(appTranslationKeyStore().read()));
+  ipcMain.handle('follow:set-translation-key', (e, value) => {
+    if (!fromMain(e)) return null;
+    try {
+      return appTranslationKeyStore().write(value);
+    } catch {
+      return null;
+    }
+  });
   ipcMain.handle('follow:stage-skip', (e, stageId, skipped) =>
     fromMain(e) ? reply(async () => setStageSkip(stageId, skipped)) : reply(() => fail('invalid')),
   );

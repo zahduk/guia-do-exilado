@@ -64,4 +64,41 @@
   </div>
 </div>
 
+@if (desktop) {
+  <h3 class="set-group gap">{{ 'set.translation.title' | t }}</h3>
+  <p class="set-intro" id="translation-key-description">{{ 'set.translation.description' | t }}</p>
+  <form class="set-row" (submit)="$event.preventDefault(); saveTranslationKey(translationKeyInput)">
+    <div class="set-label">
+      <label class="t" for="translation-key">{{ 'set.translation.key' | t }}</label>
+      @if (translationKeyConfigured() !== null) {
+        <span class="d" role="status" [class.ok]="translationKeyConfigured()">
+          {{ (translationKeyConfigured() ? 'set.translation.saved' : 'set.translation.empty') | t }}
+        </span>
+      }
+      @if (translationKeyError()) {
+        <span class="d warn" role="alert">{{ 'set.translation.error' | t }}</span>
+      }
+    </div>
+    <div class="set-ctrl">
+      <input
+        #translationKeyInput
+        id="translation-key"
+        class="text rr-block"
+        type="password"
+        autocomplete="off"
+        spellcheck="false"
+        maxlength="512"
+        placeholder="sk-…"
+        aria-describedby="translation-key-description"
+        [disabled]="translationKeyConfigured() === null || translationKeySaving()"
+        (input)="hasTranslationKeyDraft.set(!!translationKeyInput.value.trim())"
+      />
+      <button type="submit" class="btn small" [disabled]="!hasTranslationKeyDraft() || translationKeySaving()">{{ 'tools.save' | t }}</button>
+      @if (translationKeyConfigured()) {
+        <button type="button" class="btn small" [disabled]="translationKeySaving()" (click)="saveTranslationKey(translationKeyInput, true)">{{ 'tools.remove' | t }}</button>
+      }
+    </div>
+  </form>
+}
+
 <app-settings-pob />

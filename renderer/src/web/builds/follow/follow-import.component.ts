@@ -30,6 +30,7 @@ import { FollowImportStore } from './follow-import.store';
           }
         </button>
       </div>
+      <p class="msg">{{ 'follow.import.translation' | t }}</p>
       @if (showStatus()) {
         @if (store.busy()) {
           <p class="msg" role="status">{{ 'follow.import.wait' | t }}</p>

@@ -2,6 +2,7 @@
 // The followed build is also the Upgrader build: PoB file link, stages rebuilt when the file changes, gem and tree sets for Caps / Alt+T.
 const path = require('node:path');
 const { buildFromPobXml } = require('./pob-follow.cjs');
+const { reuseNoteTranslation } = require('./translate-notes.cjs');
 
 const norm = (p) => path.resolve(String(p || '')).toLowerCase();
 
@@ -20,6 +21,7 @@ const stageKey = (s) => String(s.title || '').trim().toLowerCase();
 function refreshFromXml(old, xml, mtimeMs) {
   if (old.source.kind === 'mobalytics' || old.source.kind === 'maxroll') return { ...old, pob: { ...old.pob, mtimeMs } };
   const fresh = buildFromPobXml(xml, { id: old.id, name: old.name, sourceKind: old.source.kind, sourceUrl: old.source.url, importedAt: old.importedAt });
+  reuseNoteTranslation(fresh, old);
   const mine = new Map();
   for (const s of old.stages) mine.set(s.id, s).set('t:' + stageKey(s), s);
   const stages = fresh.stages.map((s) => {

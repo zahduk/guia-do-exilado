@@ -24,6 +24,11 @@ export class SettingsGameComponent {
   private cfg = inject(ConfigService);
 
   protected readonly candidates = signal<{ file: string; mtime: number }[]>([]);
+  protected readonly desktop = bridge.isElectron;
+  protected readonly hasTranslationKeyDraft = signal(false);
+  protected readonly translationKeyConfigured = signal<boolean | null>(null);
+  protected readonly translationKeySaving = signal(false);
+  protected readonly translationKeyError = signal(false);
   protected readonly logFileOptions = computed<SelectOption[]>(() => {
     const cur = this.cfg.config().log.file;
     const list = this.candidates().map((c) => ({ value: c.file, label: this.shortPath(c.file) }));
@@ -33,6 +38,33 @@ export class SettingsGameComponent {
 
   constructor() {
     void bridge.log.candidates().then((c) => this.candidates.set(c));
+    if (this.desktop) {
+      void bridge.follow.translationKeyStatus().then(
+        (configured) => this.translationKeyConfigured.set(configured),
+        () => this.translationKeyConfigured.set(false),
+      );
+    }
+  }
+
+  protected async saveTranslationKey(input: HTMLInputElement, remove = false): Promise<void> {
+    const value = remove ? '' : input.value.trim();
+    if (this.translationKeySaving() || (!remove && !value)) return;
+    input.value = '';
+    this.hasTranslationKeyDraft.set(false);
+    this.translationKeySaving.set(true);
+    this.translationKeyError.set(false);
+    try {
+      const configured = await bridge.follow.setTranslationKey(value);
+      if (configured === null) {
+        this.translationKeyError.set(true);
+        return;
+      }
+      this.translationKeyConfigured.set(configured);
+    } catch {
+      this.translationKeyError.set(true);
+    } finally {
+      this.translationKeySaving.set(false);
+    }
   }
 
   protected setLogFile(file: string | null): void {

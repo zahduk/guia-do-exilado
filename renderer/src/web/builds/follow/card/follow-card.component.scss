@@ -400,10 +400,6 @@
 }
 
 .note {
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   padding: 4px 10px;
   border-left: 2px solid var(--copper-dim);
   border-radius: 0 6px 6px 0;
@@ -412,6 +408,7 @@
   font-size: var(--fs-sm);
   line-height: 1.45;
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .next {

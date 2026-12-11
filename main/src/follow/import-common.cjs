@@ -2,6 +2,7 @@
 // Shared by the Mobalytics and Maxroll readers: gem names from the app's gem catalog and rich-text notes as plain text.
 const fs = require('node:fs');
 const path = require('node:path');
+const { MAX_SOURCE_NOTE_CHARS } = require('./follow-model.cjs');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 // Built app first; the source copy serves tests and the dev run before the first build.
@@ -10,7 +11,6 @@ const CATALOG_FILES = [
   path.join(ROOT, 'renderer', 'public', 'data', 'gem-catalog.json'),
 ];
 const ITEM_CATALOG_FILES = CATALOG_FILES.map((f) => path.join(path.dirname(f), 'item-catalog.json'));
-const MAX_NOTES_CHARS = 8000;
 const MAX_NODE_DEPTH = 40;
 
 let catalog = null;
@@ -147,7 +147,9 @@ function tidy(text) {
 
 function joinNotes(parts) {
   const text = parts.filter(Boolean).join('\n\n');
-  return text.length > MAX_NOTES_CHARS ? text.slice(0, MAX_NOTES_CHARS).trimEnd() + '…' : text;
+  return text.length > MAX_SOURCE_NOTE_CHARS
+    ? text.slice(0, MAX_SOURCE_NOTE_CHARS - 1).toWellFormed().trimEnd() + '…'
+    : text;
 }
 
 Object.assign(exports, {

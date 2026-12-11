@@ -3,13 +3,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { FOLLOW_FORMAT, treeSets } = require('./follow-model.cjs');
+const { FOLLOW_FORMAT, MAX_NOTE_CHARS, treeSets } = require('./follow-model.cjs');
 
 const BUILDS_KEPT = 5;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_LEVEL = 100;
 // Caps so a huge build cannot grow past what loadBuild accepts.
-const MAX = { stages: 60, groups: 40, gems: 12, nodes: 3000, items: 40, mods: 40, text: 300, notes: 8000 };
+const MAX = { stages: 60, groups: 40, gems: 12, nodes: 3000, items: 40, mods: 40, text: 300 };
 const RE_ID = /^[a-z0-9-]{1,64}$/;
 const SOURCE_KINDS = new Set(['pob', 'pobbin', 'paste', 'ninja', 'maxroll', 'mobalytics', 'poevault']);
 const LEVEL_FROM = new Set(['source', 'title']);
@@ -75,6 +75,14 @@ function cleanItem(i) {
   };
 }
 
+function cleanNotes(record) {
+  const notes = str(record.notes, MAX_NOTE_CHARS);
+  const hash = record.notesSourceHash;
+  return notes && typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash)
+    ? { notes, notesSourceHash: hash }
+    : { notes };
+}
+
 function cleanStage(s) {
   if (!isObj(s)) return null;
   return {
@@ -88,7 +96,7 @@ function cleanStage(s) {
     groups: list(s.groups, MAX.groups).map(cleanGroup).filter(Boolean),
     tree: cleanTree(s.tree),
     items: list(s.items, MAX.items).map(cleanItem).filter(Boolean),
-    notes: str(s.notes, MAX.notes),
+    ...cleanNotes(s),
   };
 }
 
@@ -113,7 +121,7 @@ function cleanBuild(raw) {
     ascendancy: str(raw.ascendancy),
     source: { kind: SOURCE_KINDS.has(source.kind) ? source.kind : 'pob', url: str(source.url, 2000) },
     importedAt: Number.isFinite(raw.importedAt) ? raw.importedAt : 0,
-    notes: str(raw.notes, MAX.notes),
+    ...cleanNotes(raw),
     stages,
     pob: cleanPob(raw.pob),
   };
@@ -154,6 +162,15 @@ function listBuilds() {
     })
     .filter(Boolean)
     .sort((a, b) => b.at - a.at);
+}
+
+function findBuildBySource({ url, kind }) {
+  if (!url) return null;
+  for (const { id } of listBuilds()) {
+    const build = loadBuild(id);
+    if (build?.source.url === url && build.source.kind === kind) return build;
+  }
+  return null;
 }
 
 // Oldest files go first; the followed build is never removed.
@@ -222,6 +239,7 @@ Object.assign(exports, {
   saveBuild,
   removeBuild,
   listBuilds,
+  findBuildBySource,
   withStageLevel,
   withStageSkip,
 });
