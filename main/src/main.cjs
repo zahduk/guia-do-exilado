@@ -68,6 +68,18 @@ if (app.isPackaged) {
   delete process.env.GDE_FAKE_ELEVATED;
 }
 
+// Linux: overlays need to position, stack and click-through windows, which Wayland forbids; XWayland (where Proton games
+// live too) allows it. Electron picks the Ozone backend before any JS runs: appendSwitch, the hint switch and
+// ELECTRON_OZONE_PLATFORM_HINT are all ignored, only the real command-line flag works, so the app relaunches itself once
+// with it. GDE_NATIVE_WAYLAND=1 keeps native Wayland.
+// Packaged builds get the flag from the launcher (scripts/after-pack-linux.cjs); this covers `electron .`.
+if (process.platform === 'linux' && !app.isPackaged && !process.env.GDE_NATIVE_WAYLAND && !process.argv.some((a) => a.startsWith('--ozone-platform'))) {
+  // Inside an AppImage the binary lives in a mount that disappears when this process exits: relaunch through the AppImage file.
+  app.relaunch({ ...(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : {}), args: [...process.argv.slice(1), '--ozone-platform=x11'] });
+  app.exit(0);
+  process.exit(0);
+}
+
 // Development/tests: separate data folder (does not touch the real settings).
 if (process.env.GDE_USER_DATA) app.setPath('userData', process.env.GDE_USER_DATA);
 
@@ -88,9 +100,6 @@ try {
   /* no config yet: keep using the graphics card */
 }
 
-// Linux: overlays need to position, stack and click-through windows, which Wayland forbids; XWayland (where Proton games
-// live too) allows it. Must be set before the app is ready.
-if (process.platform === 'linux' && !process.env.GDE_NATIVE_WAYLAND) app.commandLine.appendSwitch('ozone-platform', 'x11');
 // Electron 45's default GL path segfaults the GPU process (Mesa 26 / AMD RDNA4, also a bare Electron app) and Chromium only
 // falls back to software after 3 crashes. ANGLE on Vulkan avoids it and keeps GPU rasterization. GDE_GPU_DEFAULT=1 restores Chromium's choice.
 if (process.platform === 'linux' && !process.env.GDE_GPU_DEFAULT) {
