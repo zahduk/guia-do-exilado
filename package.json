@@ -77,7 +77,9 @@
     "dist": "npm run build && electron-builder --win",
     "dist:dir": "npm run build && electron-builder --win --dir",
     "dist:teste": "npm run build && electron-builder --win portable --config.directories.output=release-teste",
-    "icon": "electron scripts/make-icon.cjs"
+    "icon": "electron scripts/make-icon.cjs",
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:linux:dir": "npm run build && electron-builder --linux --dir"
   },
   "private": true,
   "packageManager": "npm@11.20.0",
@@ -177,6 +179,27 @@
       "pt-BR",
       "en-US"
     ],
-    "npmRebuild": false
+    "npmRebuild": false,
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "synopsis": "Ferramenta de apoio para Path of Exile 2",
+      "artifactName": "${productName}-${version}-linux.${ext}",
+      "executableName": "guia-do-exilado"
+    }
   }
 }
