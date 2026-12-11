@@ -24,6 +24,7 @@
     "test:progress-export": "node --no-warnings scripts/test-progress-export.mjs",
     "test:focus": "node --no-warnings scripts/test-drop-focusable.mjs",
     "test:copy": "node --no-warnings scripts/test-item-copy.mjs",
+    "test:copy-x11": "node --no-warnings scripts/test-item-copy-x11.mjs",
     "test:verdict": "node --no-warnings scripts/test-pob-verdict.mjs",
     "test:card-tiers": "node --no-warnings scripts/test-card-tiers.mjs",
     "test:lootfilter": "node --no-warnings scripts/test-lootfilter.mjs",

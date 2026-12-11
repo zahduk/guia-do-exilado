@@ -1,6 +1,10 @@
 // Usage: npm run test:copy
 // Item copy keys against a fake Windows keyboard: what the game receives for each player press.
 import assert from 'node:assert/strict';
+if (process.platform === 'linux') {
+  console.log('Linux usa x11.cjs: rode npm run test:copy-x11');
+  process.exit(0);
+}
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
