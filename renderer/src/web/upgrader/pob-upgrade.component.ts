@@ -11,7 +11,8 @@ import {
 } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { PobService } from '../background/pob.service';
-import { slotLabel } from '../compare/compare-text';
+import { slotLabel, warningText } from '../compare/compare-text';
+import { breaksBuild, gainPerDivine, listingAgeDays, sortByValuePerDivine } from './pob-upgrade-value';
 import { groupPobLines, pobLines } from '../compare/compare-view';
 import { I18n, TPipe } from '../i18n/i18n';
 import { WaystoneTradeService } from '../map-check/waystone-trade.service';
@@ -86,6 +87,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
 
   protected readonly modCandidate = signal('');
   protected readonly modMin = signal<number | null>(null);
+  protected readonly lockBase = this.store.lockBase;
   protected readonly requiredMods = this.store.requiredMods;
   protected readonly blockedMods = this.store.blockedMods;
   protected readonly pasteUrl = this.store.pasteUrl;
@@ -129,7 +131,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
   );
 
   protected readonly sortOptions = computed<SelectOption[]>(() =>
-    (['statValue', 'statValuePrice', 'price', 'dps', 'ehp', 'weight'] as const).map((v) => ({ value: v, label: this.i18n.t('pob.up.sort.' + v) })),
+    (['statValue', 'valuePerDivine', 'statValuePrice', 'price', 'dps', 'ehp', 'weight'] as const).map((v) => ({ value: v, label: this.i18n.t('pob.up.sort.' + v) })),
   );
 
   // Empty = the site's default (any currency).
@@ -161,6 +163,8 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     switch (this.sortMode()) {
       case 'weight':
         return list;
+      case 'valuePerDivine':
+        return sortByValuePerDivine(list);
       case 'dps':
         return list.sort((a, b) => b.dps_pct - a.dps_pct || b.stat_value - a.stat_value);
       case 'ehp':
@@ -293,6 +297,38 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
       img: cur ? this.trade.currencyImage(cur) : '',
       name: cur ? this.data.gameName(cur.text) : it.price_currency,
     };
+  }
+
+  // Name shown next to "lock the base": the unique's name, else the base.
+  protected readonly lockBaseLabel = computed(() => {
+    const eq = this.activeSlot()?.equipped;
+    if (!eq?.base_name) return '';
+    const name = eq.rarity?.toLowerCase() === 'unique' && eq.name ? eq.name : eq.base_name;
+    return this.itemName(name);
+  });
+
+  protected perDivine(it: PobTraderResultItem): string {
+    const v = gainPerDivine(it);
+    return v === null ? '' : this.i18n.t('pob.up.perDiv', { v: this.fmtNum(v) });
+  }
+
+  protected listingAge(it: PobTraderResultItem): string {
+    const days = listingAgeDays(it.indexed);
+    if (days === null) return '';
+    if (days < 1) return this.i18n.t('pob.up.listed.today');
+    return this.i18n.t('pob.up.listed.days', { n: this.fmtNum(Math.floor(days), 0) });
+  }
+
+  protected breaks(it: PobTraderResultItem): boolean {
+    return breaksBuild(it);
+  }
+
+  protected warningLines(it: PobTraderResultItem): string[] {
+    return (it.warnings ?? []).map((w) =>
+      w.code === 'SPIRIT_NEGATIVE'
+        ? this.i18n.t('pob.up.warn.spirit', { cand: this.fmtNum(w.values?.cand ?? 0, 0) })
+        : warningText(this.i18n, w),
+    );
   }
 
   protected readonly weightsSummary = computed(() =>
@@ -431,6 +467,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
       this.jewelType.set(d.jewel_type || 'Base');
       this.requiredMods.set([]);
       this.blockedMods.set([]);
+      this.lockBase.set(false);
       this.store.lastModsKey = '';
       const name = this.itemName(d.item?.name || '');
       const base = this.itemName(d.item?.base_name || '');
@@ -472,6 +509,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     this.detectedNotice.set('');
     this.requiredMods.set([]);
     this.blockedMods.set([]);
+    this.lockBase.set(false);
     this.store.lastModsKey = '';
     if (this.advancedOpen()) void this.loadSlotMods();
   }
@@ -564,6 +602,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
         minWeight: this.minWeight(),
         requiredMods: this.requiredMods(),
         blockedMods: this.blockedMods(),
+        lockBase: this.lockBase(),
         baselineItemRaw: this.tempBaselineRaw() || undefined,
       }),
     );

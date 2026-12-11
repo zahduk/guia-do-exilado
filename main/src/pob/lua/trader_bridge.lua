@@ -892,16 +892,42 @@ function M.generate_query(params)
 		local required_mods = type(params.required_mods) == "table" and params.required_mods or {}
 		local blocked_mods = type(params.blocked_mods) == "table" and params.blocked_mods or {}
 
+		-- Locking the base (and the name, for a unique) keeps builds that only work
+		-- with that item from drowning in listings of every other base.
+		local lock = nil
+		if params.lock_base == true and active_item and active_item.baseName and active_item.baseName ~= "" then
+			lock = { type = active_item.baseName }
+			if active_item.rarity == "UNIQUE" and active_item.title and active_item.title ~= "" then
+				lock.name = active_item.title
+			end
+		end
+
+		local function apply_lock(query)
+			if lock then
+				query.type = lock.type
+				if lock.name then
+					query.name = lock.name
+				end
+			end
+			return query
+		end
+
 		local function build_base_filters()
+			local type_filters = {
+				rarity = { option = (lock and lock.name) and "unique" or "nonunique" },
+			}
+			if not lock then
+				type_filters.category = { option = item_category_q }
+			end
 			local filters = {
 				type_filters = {
-					filters = {
-						category = { option = item_category_q },
-						rarity = { option = "nonunique" },
-					},
+					filters = type_filters,
 				},
 			}
 			local budget = 200 - 54 - 4 - 4
+			if lock then
+				budget = budget - 4
+			end
 			if params.include_mirrored ~= true then
 				budget = budget - 3
 				filters.misc_filters = {
@@ -999,6 +1025,7 @@ function M.generate_query(params)
 			},
 			filters = filters,
 		}
+		apply_lock(full_query)
 
 		local is_weapon = is_weapon_category(item_category_q)
 		local anon_filters = build_base_filters()
@@ -1022,6 +1049,7 @@ function M.generate_query(params)
 				stats = anon_stats,
 				filters = anon_filters,
 			}
+			apply_lock(anon_query)
 			anon_sort = { dps = "desc" }
 		else
 			-- Anonymous non-weapon fallback: top 12 weighted mods by impact in a `count` group within GGG public complexity budget
@@ -1082,6 +1110,7 @@ function M.generate_query(params)
 				stats = anon_stats,
 				filters = anon_filters,
 			}
+			apply_lock(anon_query)
 			anon_sort = top_sort_id and { ["stat." .. top_sort_id] = "desc" } or { price = "asc" }
 		end
 
@@ -1475,6 +1504,80 @@ local function convert_price_to_divines(currency, amount, rates)
 	return nil
 end
 
+-- What the swap breaks, with the same codes/texts as the item comparison:
+-- a resistance leaving its cap, spirit going negative, an attribute the
+-- rest of the gear needs no longer being met.
+local function build_swap_warnings(base_output, new_output)
+	local warnings = {}
+	local function field(output, name)
+		local v = output and output[name]
+		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then
+			return v
+		end
+		return nil
+	end
+	local function cap(output, element, resist)
+		local explicit = field(output, element .. "ResistMax")
+		if explicit and explicit > 0 then
+			return explicit
+		end
+		local missing = field(output, "Missing" .. element .. "Resist") or field(output, element .. "Missing")
+		if resist ~= nil and missing ~= nil then
+			return resist + missing
+		end
+		return nil
+	end
+	for _, element in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+		local cur = field(base_output, element .. "Resist")
+		local cand = field(new_output, element .. "Resist")
+		local cap_cur = cap(base_output, element, cur)
+		local cap_cand = cap(new_output, element, cand)
+		if cur ~= nil and cand ~= nil and cap_cur ~= nil and cap_cand ~= nil then
+			local values = { cur = sanitize_number(cur), cand = sanitize_number(cand), cap = sanitize_number(cap_cand) }
+			if cur >= cap_cur - 0.01 and cand < cap_cand - 0.01 then
+				t_insert(warnings, { code = "RES_CAP_LOST", severity = "critical", metric = element:lower() .. "_res", values = values })
+			elseif cur < cap_cur - 0.01 and cand < cur - 0.01 then
+				t_insert(warnings, { code = "RES_DEFICIT_WORSENED", severity = "high", metric = element:lower() .. "_res", values = values })
+			end
+		end
+	end
+	local spirit_cur = field(base_output, "SpiritUnreserved")
+	local spirit_cand = field(new_output, "SpiritUnreserved")
+	if spirit_cand ~= nil and spirit_cand < -0.01 and (spirit_cur == nil or spirit_cur >= -0.01) then
+		t_insert(warnings, {
+			code = "SPIRIT_NEGATIVE",
+			severity = "critical",
+			metric = "spirit",
+			values = { cur = sanitize_number(spirit_cur or 0), cand = sanitize_number(spirit_cand), cap = 0 },
+		})
+	end
+	for _, attr in ipairs({ { "Str", "strength" }, { "Dex", "dexterity" }, { "Int", "intelligence" } }) do
+		local function missing(output)
+			local direct = field(output, "Missing" .. attr[1])
+			if direct ~= nil then
+				return direct
+			end
+			local have = field(output, attr[1])
+			local req = field(output, attr[1] .. "Req") or field(output, "Req" .. attr[1]) or field(output, "Required" .. attr[1])
+			if have ~= nil and req ~= nil then
+				return m_max(0, req - have), have, req
+			end
+			return nil
+		end
+		local miss_cur = missing(base_output)
+		local miss_cand, have_cand, req_cand = missing(new_output)
+		if miss_cand ~= nil and miss_cand > 0.01 and (miss_cur == nil or miss_cand > miss_cur + 0.01) then
+			t_insert(warnings, {
+				code = "ATTRIBUTE_REQUIREMENT_LOST",
+				severity = "critical",
+				metric = attr[2],
+				values = { cand = sanitize_number(have_cand or 0), cap = sanitize_number(req_cand or 0) },
+			})
+		end
+	end
+	return warnings
+end
+
 function M.evaluate_results(params)
 	local slot, phys_slot, existing_item, nid = resolve_slot_and_item(params.slot_name, params.node_id)
 	return with_temporary_baseline(slot, phys_slot, existing_item, params.baseline_item_raw, true, function(active_item)
@@ -1611,6 +1714,7 @@ function M.evaluate_results(params)
 						ehp_delta = ehp_delta,
 						ehp_pct = ehp_pct,
 						stat_details = stat_details,
+						warnings = build_swap_warnings(base_output, new_output),
 						compare_lines = compare_lines,
 						card = build_item_card(item, raw_entry.api_item),
 						item_raw = final_raw,

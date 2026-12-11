@@ -384,6 +384,7 @@ class PobWorker {
       min_weight: opts.minWeight ?? undefined,
       required_mods: Array.isArray(opts.requiredMods) ? opts.requiredMods : [],
       blocked_mods: Array.isArray(opts.blockedMods) ? opts.blockedMods : [],
+      lock_base: opts.lockBase === true,
       baseline_item_raw: opts.baselineItemRaw || undefined,
     });
   }

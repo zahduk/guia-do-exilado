@@ -12,7 +12,7 @@ import {
 } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 
-export type SortMode = 'statValue' | 'statValuePrice' | 'price' | 'dps' | 'ehp' | 'weight';
+export type SortMode = 'statValue' | 'statValuePrice' | 'valuePerDivine' | 'price' | 'dps' | 'ehp' | 'weight';
 export type TradeType = PobTraderSearchOpts['tradeType'];
 export type Behaviour = 'Copy Current' | 'Keep' | 'Remove';
 
@@ -61,6 +61,7 @@ export class PobUpgradeStore {
   readonly augmentBehaviour = signal<Behaviour>('Keep');
   readonly anointBehaviour = signal<Behaviour>('Keep');
   readonly jewelType = signal<'Base' | 'Radius'>('Base');
+  readonly lockBase = signal(false);
   readonly requiredMods = signal<PobTraderModConstraint[]>([]);
   readonly blockedMods = signal<PobTraderModConstraint[]>([]);
   readonly pasteUrl = signal('');

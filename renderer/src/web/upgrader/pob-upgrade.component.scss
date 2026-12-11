@@ -618,6 +618,29 @@ input[type='url'] {
   font-size: var(--fs-xs);
   color: var(--muted);
 }
+.pill.value {
+  color: var(--copper);
+}
+.pill.warn {
+  color: var(--danger);
+}
+.value-line {
+  display: flex;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.swap-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  font-size: var(--fs-sm);
+  color: var(--warn);
+}
 .pos {
   color: var(--ok);
 }

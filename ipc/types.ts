@@ -432,6 +432,14 @@ export interface PobTraderItemCard {
   sanctified: boolean;
 }
 
+// Same codes the item comparison uses, so the screen reuses its texts.
+export interface PobTraderWarning {
+  code: string;
+  severity: 'critical' | 'high';
+  metric?: string;
+  values?: { cur?: number; cand?: number; cap?: number };
+}
+
 export interface PobTraderResultItem {
   id: string;
   name: string;
@@ -455,6 +463,8 @@ export interface PobTraderResultItem {
   ehp_delta: number;
   ehp_pct: number;
   stat_details: { label: string; stat: string; percent_change: number; weight_mult: number }[];
+  // What the swap breaks (resistance cap, spirit, attributes); empty when safe.
+  warnings: PobTraderWarning[];
   compare_lines: PobTraderCompareLine[];
   card: PobTraderItemCard;
   item_raw: string;
@@ -525,6 +535,8 @@ export interface PobTraderSearchOpts {
   minWeight?: number | null;
   requiredMods?: PobTraderModConstraint[];
   blockedMods?: PobTraderModConstraint[];
+  // Only listings of the equipped item's base (and name, when it is unique).
+  lockBase?: boolean;
   baselineItemRaw?: string;
 }
 

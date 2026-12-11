@@ -168,6 +168,9 @@
             }
           </div>
           <div class="checks">
+            @if (lockBaseLabel()) {
+              <label class="check" [title]="'pob.up.o.lockBase.d' | t"><input type="checkbox" [ngModel]="lockBase()" (ngModelChange)="lockBase.set($event)" /> {{ 'pob.up.o.lockBase' | t: { item: lockBaseLabel() } }}</label>
+            }
             <label class="check"><input type="checkbox" [ngModel]="includeCorrupted()" (ngModelChange)="includeCorrupted.set($event)" /> {{ 'pob.up.o.corrupted' | t }}</label>
             <label class="check"><input type="checkbox" [ngModel]="includeMirrored()" (ngModelChange)="includeMirrored.set($event)" /> {{ 'pob.up.o.mirrored' | t }}</label>
           </div>
@@ -267,6 +270,12 @@
                   <span class="pills">
                     <span class="pill" [class.pos]="it.dps_pct > 0.05" [class.neg]="it.dps_pct < -0.05">{{ 'pob.up.dps' | t }} {{ fmtPct(it.dps_pct) }}</span>
                     <span class="pill" [class.pos]="it.ehp_pct > 0.05" [class.neg]="it.ehp_pct < -0.05">{{ 'pob.up.ehp' | t }} {{ fmtPct(it.ehp_pct) }}</span>
+                    @if (perDivine(it)) {
+                      <span class="pill value">{{ perDivine(it) }}</span>
+                    }
+                    @if (breaks(it)) {
+                      <span class="pill warn">{{ 'pob.up.breaks' | t }}</span>
+                    }
                   </span>
                 </span>
                 <span class="r-side">
@@ -377,6 +386,27 @@
                 </div>
                 <span class="v-num">{{ fmtPct(item.score_percent) }}</span>
               </div>
+              @if (perDivine(item) || listingAge(item)) {
+                <div class="value-line">
+                  @if (perDivine(item)) {
+                    <span>{{ perDivine(item) }}</span>
+                  }
+                  @if (item.price_div) {
+                    <span>{{ 'pob.up.priceDiv' | t: { v: fmtNum(item.price_div) } }}</span>
+                  }
+                  @if (listingAge(item)) {
+                    <span>{{ listingAge(item) }}</span>
+                  }
+                </div>
+              }
+              @if (warningLines(item).length) {
+                <div class="swap-warnings">
+                  <b>{{ 'pob.up.warn.title' | t }}</b>
+                  @for (line of warningLines(item); track $index) {
+                    <span>{{ line }}</span>
+                  }
+                </div>
+              }
               @if (item.stat_details.length) {
                 <div class="tiles">
                   @for (d of item.stat_details; track d.stat) {
