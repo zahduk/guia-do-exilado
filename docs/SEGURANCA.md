@@ -37,10 +37,39 @@ Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
 - O login no site de trade é opcional e feito na página oficial. O app não vê sua senha e não faz nada na sua
   conta: só busca itens.
 
+## A sessão do site de trade
+
+- O login acontece numa janela isolada com a página oficial. O app guarda só o cookie de sessão do site (POESESSID),
+  separado do resto, e ele só é enviado para `www.pathofexile.com`. As telas do app nunca recebem esse cookie.
+- No disco, os cookies ficam criptografados com a proteção do Windows (DPAPI), ligada à sua conta do Windows.
+- **Manter conectado** (Configurações → Preço) vem desligado: a sessão some quando o app fecha. Ligado, ela fica salva
+  por até 7 dias sem uso e no máximo 14 dias desde o login.
+- **Sair** encerra a sessão também no site, e o app confere se o cookie antigo parou de funcionar. Se ele não
+  conseguir confirmar, avisa na tela.
+- O `debug.log` apaga cookies e tokens antes de gravar, então pode ser enviado para suporte.
+
+**Se você acha que sua sessão vazou** (vírus, PC compartilhado, debug enviado de uma versão antiga): entre em
+pathofexile.com, saia da conta e entre de novo; isso invalida as sessões antigas. Trocar a senha também é recomendado.
+Nunca passe seu POESESSID para ninguém, nem para suporte.
+
 ## Atualizações
 
-O app baixa só da página de Releases deste repositório e confere o arquivo antes de instalar. O Windows pode mostrar o aviso do
-SmartScreen porque o executável ainda não é assinado.
+O app baixa só da página de Releases deste repositório e confere o SHA-256 antes de instalar. Quando o projeto
+configura a chave de assinatura, o arquivo também precisa estar assinado pelo mantenedor (Ed25519), e quando os
+executáveis forem assinados, o Windows confere a assinatura digital antes de rodar. Enquanto o executável não é
+assinado, o Windows pode mostrar o aviso do SmartScreen.
+
+## Proteções internas
+
+- Todas as janelas do app rodam isoladas (sandbox), sem acesso direto ao Windows.
+- A versão instalada só abre as páginas do próprio app, e só elas falam com o processo principal.
+- O Path of Building só roda de uma pasta encontrada pelo app, escolhida por você no Windows, ou confirmada por você
+  numa janela de aviso.
+- O executável confere a integridade dos próprios arquivos (`app.asar`) ao abrir.
+
+## Reportar uma falha de segurança
+
+Veja [SECURITY.md](../SECURITY.md). Por favor, não abra issue pública para falhas que exponham contas de jogadores.
 
 ## Aviso
 
@@ -88,10 +117,38 @@ Always from a key press or click of yours, only with PoE2 focused:
 - Signing in to the trade site is optional and done on the official page. The app never sees your password and does
   nothing on your account: it only searches for items.
 
+## The trade site session
+
+- Sign-in happens in an isolated window with the official page. The app only keeps the site's session cookie
+  (POESESSID), apart from everything else, and only sends it to `www.pathofexile.com`. The app's screens never get it.
+- On disk, cookies are encrypted with Windows' protection (DPAPI), tied to your Windows account.
+- **Keep me signed in** (Settings → Price) is off by default: the session is gone when the app closes. On, it stays
+  saved for up to 7 days unused and at most 14 days since sign-in.
+- **Sign out** also ends the session on the site, and the app checks that the old cookie stopped working. If it cannot
+  confirm, it says so on screen.
+- `debug.log` removes cookies and tokens before writing, so it can be sent for support.
+
+**If you think your session leaked** (malware, shared PC, a debug log from an older version): sign in at
+pathofexile.com, sign out and sign in again; that invalidates old sessions. Changing your password is also recommended.
+Never give your POESESSID to anyone, not even support.
+
 ## Updates
 
-The app only downloads from this repository's Releases page and checks the file before installing. Windows may show the
-SmartScreen warning because the executable is not signed yet.
+The app only downloads from this repository's Releases page and checks the SHA-256 before installing. Once the project
+sets its signing key, the file must also be signed by the maintainer (Ed25519), and once the executables are signed,
+Windows checks the digital signature before running it. While the executable is not signed, Windows may show the
+SmartScreen warning.
+
+## Internal protections
+
+- Every app window runs isolated (sandbox), with no direct access to Windows.
+- The installed app only opens its own pages, and only they talk to the main process.
+- Path of Building only runs from a folder the app found, you picked in Windows, or you confirmed in a warning window.
+- The executable checks the integrity of its own files (`app.asar`) when it starts.
+
+## Reporting a security issue
+
+See [SECURITY.md](../SECURITY.md). Please do not open a public issue for flaws that expose players' accounts.
 
 ## Notice
 

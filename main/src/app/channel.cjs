@@ -40,7 +40,12 @@ class ChannelWatcher {
   }
 
   async check() {
-    if (!this.enabled() || process.env.GDE_FAKE_LIVE) return this.status;
+    if (process.env.GDE_FAKE_LIVE) return this.status;
+    // Turned off: nothing is asked, and a badge still showing "live" goes back to offline.
+    if (!this.enabled()) {
+      if (this.status?.live) this.set({ live: false, title: '', game: '', viewers: 0 });
+      return this.status;
+    }
     try {
       let raw = null;
       let lastError = null;

@@ -55,6 +55,8 @@ export class SettingsPriceComponent {
   protected readonly auth = signal<TradeAuthState | null>(null);
   protected readonly authBusy = signal(false);
   protected readonly authError = signal('');
+  /** Message after sign-out: whether the site ended the session too. */
+  protected readonly authNote = signal<'' | 'site' | 'local'>('');
 
   constructor() {
     void this.loadLeagues();
@@ -73,6 +75,7 @@ export class SettingsPriceComponent {
   protected async login(): Promise<void> {
     this.authBusy.set(true);
     this.authError.set('');
+    this.authNote.set('');
     const r = await bridge.price.login();
     this.authBusy.set(false);
     if (r.ok) this.auth.set(r.data);
@@ -82,10 +85,13 @@ export class SettingsPriceComponent {
   protected async logout(): Promise<void> {
     this.authBusy.set(true);
     this.authError.set('');
+    this.authNote.set('');
     const r = await bridge.price.logout();
     this.authBusy.set(false);
-    if (r.ok) this.auth.set(r.data);
-    else this.authError.set(r.error);
+    if (r.ok) {
+      this.auth.set(r.data);
+      this.authNote.set(r.data.serverLogout === true ? 'site' : 'local');
+    } else this.authError.set(r.error);
   }
 
   protected async loadLeagues(): Promise<void> {

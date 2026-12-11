@@ -43,7 +43,7 @@ const DEFAULT_CONFIG: AppConfig = {
   // --- slot: live ---
   live: { card: true, sound: true, volume: 0.6, pos: null, pinned: false },
 
-  price: { enabled: true, league: '', statRange: 10, exact: true, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', defaultAll: false },
+  price: { enabled: true, league: '', statRange: 10, exact: true, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', defaultAll: false, keepSignedIn: false },
   pob: { enabled: false, pobPath: '', activeProfileId: '', profiles: [], overlayPosition: 'cursor' },
   macros: {
     items: [
@@ -57,6 +57,7 @@ const DEFAULT_CONFIG: AppConfig = {
   },
   itemInfo: { enabled: true, omnikey: true },
   updates: { autoCheck: true },
+  channel: { liveStatus: true },
   ui: { lang: 'pt-BR', gameNames: 'en', appScale: APP_SCALE_DEFAULT },
   window: { escMenu: true, startMinimized: false, disableGpu: false },
   obs: { enabled: false, port: 47631, key: '' },

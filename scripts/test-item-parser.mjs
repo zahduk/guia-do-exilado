@@ -147,8 +147,8 @@ test('relíquias mágicas: base tirada do nome pelos nomes dos afixos', () => {
   }
 });
 
-test('tábua normal (EXEMPLOS_ITENS): base = nome, implícito com duas linhas', () => {
-  const it = parseItem(byName('EXEMPLOS_ITENS#1'));
+test('tábua normal (inglês): base = nome, implícito com duas linhas', () => {
+  const it = parseItem(byName('items/delirium-tablet.txt'));
   assert.deepEqual([it.itemClass, it.rarity, it.name, it.base, it.itemLevel], ['Tablet', 'Normal', 'Delirium Tablet', 'Delirium Tablet', 76]);
   assert.deepEqual(modTexts(it), [['Adds a Mirror of Delirium to a Map', '10 uses remaining']]);
 });
@@ -157,7 +157,7 @@ test('modifiersPage: página do PoE2DB por classe e base', () => {
   assert.equal(modifiersPage(parseItem(byName('items/breach-ring.txt'))), 'Rings');
   assert.equal(modifiersPage(parseItem(byName('items/obliterator-bow.txt'))), 'Bows');
   assert.equal(modifiersPage(parseItem(byName('gemas-emocoes-reliquias#9'))), 'Tapestry Relic');
-  assert.equal(modifiersPage(parseItem(byName('EXEMPLOS_ITENS#1'))), 'Delirium Tablet');
+  assert.equal(modifiersPage(parseItem(byName('items/delirium-tablet.txt'))), 'Delirium Tablet');
   assert.equal(modifiersPage({ ...parseItem(byName('items/breach-ring.txt')), itemClass: '  ' }), '');
 });
 

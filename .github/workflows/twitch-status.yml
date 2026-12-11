@@ -25,9 +25,11 @@ concurrency:
 
 jobs:
   status:
+    # Only in the main repository: forks have no Twitch secrets (it would fail every 5 minutes).
+    if: github.repository == 'zahduk/guia-do-exilado'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Consultar a Twitch e publicar o status
         env:

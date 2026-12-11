@@ -38,6 +38,13 @@ $files = @(
 foreach ($f in $files) {
   if (-not (Test-Path -LiteralPath $f.Path)) { throw "Arquivo nao encontrado: $($f.Path)" }
 }
+# Signatures made by scripts\sign-release.mjs: once the app has the public key, a release without them would never install.
+$keySet = (Get-Content 'main\src\app\update-signature.cjs' -Raw) -match 'BEGIN PUBLIC KEY'
+foreach ($f in @($files)) {
+  $sig = $f.Path + '.sig'
+  if (Test-Path -LiteralPath $sig) { $files += @{ Path = $sig; Name = $f.Name + '.sig' } }
+  elseif ($keySet) { throw "Assinatura nao encontrada: $sig (rode node scripts\sign-release.mjs --key ... --tag $Tag)" }
+}
 $notes = [IO.File]::ReadAllText((Resolve-Path $NotesFile))
 $body = @{ tag_name = $Tag; target_commitish = 'main'; name = "Guia do Exilado $Tag"; body = $notes; draft = $true; prerelease = $false } | ConvertTo-Json
 $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repo/releases" -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8'

@@ -57,6 +57,8 @@ export type PriceReply<T> = { ok: true; data: T } | { ok: false; error: string; 
 export interface TradeAuthState {
   loggedIn: boolean;
   account: string;
+  /** Only after sign-out: true = the site ended the session, false = the old cookie still works, null = could not confirm. */
+  serverLogout?: boolean | null;
 }
 
 export type PobReply<T> =

@@ -9,6 +9,7 @@ function fakeClient(loggedIn = true) {
   const c = Object.create(TradeClient.prototype);
   c.log = () => {};
   c.hasLogin = async () => loggedIn;
+  c.spentTokens = new Set();
   c.calls = [];
   c.http = async (url, init) => {
     c.calls.push({ url, init });
@@ -31,6 +32,7 @@ const TOKEN = 'eyJhbGciOiJIUzI1NiJ9.abc_DEF-123.sig';
   assert.equal(init.requireLogin, true, 'só com login');
   assert.equal(init.maxWaitMs, 0, 'não espera na fila (o código vence rápido)');
   assert.equal(init.gate, 'travel');
+  assert.ok(c.spentTokens.has(TOKEN), 'código usado não volta do cache');
 }
 
 for (const bad of ['', 'curto', 'tem espaço no meio do token', '<script>alert(1)</script>xxxxxxxx', null, 42]) {

@@ -11,11 +11,37 @@ const { foregroundInfo } = require('../app/win32.cjs');
 const itemWindow = require('../windowing/item-window.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
+const { JsonStore } = require('../host-files/store.cjs');
+const { PobTrust } = require('./pob-trust.cjs');
+
+// A folder nobody vouched for (not found, not picked, not saved before): the player confirms it in a native dialog.
+async function confirmPobFolder(folder) {
+  const parent = shared.mainWin && !shared.mainWin.isDestroyed() ? shared.mainWin : undefined;
+  const opts = {
+    type: 'warning',
+    buttons: [tr('Usar esta pasta', 'Use this folder'), tr('Cancelar', 'Cancel')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    title: tr('Path of Building', 'Path of Building'),
+    message: tr('Usar o Path of Building desta pasta?', 'Use Path of Building from this folder?'),
+    detail: `${folder}\n\n${tr(
+      'O app vai rodar os arquivos do Path of Building (incluindo lua51.dll) desta pasta. Só confirme se foi você que escolheu esta pasta.',
+      'The app will run the Path of Building files (including lua51.dll) from this folder. Only confirm if you chose this folder.',
+    )}`,
+  };
+  const res = parent ? await dialog.showMessageBox(parent, opts) : await dialog.showMessageBox(opts);
+  dlog('pob: pasta nova', { confirmada: res.response === 0 });
+  return res.response === 0;
+}
 
 function initPobWorker() {
   shared.pobWorker = new PobWorker(app.getPath('userData'), dlog, (st) => {
     overlays.send(shared.mainWin, 'pob:status', st);
   });
+  shared.pobWorker.trust = new PobTrust(new JsonStore(app.getPath('userData'), 'pob-trust'), confirmPobFolder);
+  // Chosen before this version (the config on disk, read before any page ran).
+  if (shared.config?.pob?.pobPath) shared.pobWorker.trust.trust(shared.config.pob.pobPath);
   return shared.pobWorker;
 }
 
@@ -221,14 +247,21 @@ function registerPob2Ipc() {
 
 function registerPobIpc() {
   ipcMain.handle('pob:status', () => shared.pobWorker?.getStatus() ?? { state: 'idle', running: false, pid: null, pobPath: '', buildPath: '', lastError: '' });
-  ipcMain.handle('pob:discover', (_e, savedPath) => shared.pobWorker.discover(String(savedPath || '')));
+  ipcMain.handle('pob:discover', async (_e, savedPath) => {
+    const res = await shared.pobWorker.discover(String(savedPath || ''));
+    if (res?.ok) shared.pobWorker.trust?.trustDiscovery(res.data);
+    return res;
+  });
   ipcMain.handle('pob:validate', (_e, pobPath) => shared.pobWorker.validate(String(pobPath || '')));
   ipcMain.handle('pob:pick-folder', async () => {
     const res = await dialog.showOpenDialog(shared.mainWin, {
       title: tr('Selecione a pasta do Path of Building (PoE2)', 'Select the Path of Building (PoE2) folder'),
       properties: ['openDirectory'],
     });
-    return res.canceled ? null : res.filePaths[0];
+    if (res.canceled) return null;
+    // Picked by the player in the Windows dialog.
+    shared.pobWorker.trust?.trust(res.filePaths[0]);
+    return res.filePaths[0];
   });
   ipcMain.handle('pob:pick-xml', async () => {
     const res = await dialog.showOpenDialog(shared.mainWin, {

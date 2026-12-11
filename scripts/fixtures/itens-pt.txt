@@ -416,3 +416,15 @@ Velocidade de recarga do escudo de energia aumentada em 16(16-19)%
 Raridade de itens encontrados aumentada em 16(15-18)%
 --------
 Item Rompido
+=====
+Classe do Item: Tábua
+Raridade: Normal
+Tábua de Delírio
+--------
+Nível do Item: 76
+--------
+{ Modificador Implícito }
+Adiciona um Espelho do Delírio a um mapa
+Restam 10 utilizações
+--------
+Pode ser usado em um Dispositivo de Mapas pessoal para adicionar modificadores em um Mapa.

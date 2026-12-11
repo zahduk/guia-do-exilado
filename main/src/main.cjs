@@ -2,6 +2,8 @@
 // Anti-cheat: reads only Client.txt and the foreground window; no memory reads, injection or screen capture.
 // Keys and clipboard reads only come from ONE player action with PoE2 focused.
 const { app, protocol, globalShortcut } = require('electron');
+// First: every IPC channel registered after this only answers app pages.
+require('./app/ipc-guard.cjs').install();
 const path = require('node:path');
 const fs = require('node:fs');
 const { JsonStore } = require('./host-files/store.cjs');
@@ -23,6 +25,8 @@ const pobIpc = require('./pob/pob-ipc.cjs');
 const lootfilterIpc = require('./lootfilter/lootfilter-ipc.cjs');
 const tradeIpc = require('./trade/trade-ipc.cjs');
 const tradeAuth = require('./trade/trade-auth.cjs');
+const security = require('./app/security.cjs');
+const { RENDERER_DIR } = require('./app/constants.cjs');
 const compareWindow = require('./windowing/compare-window.cjs');
 const hudWindow = require('./windowing/hud-window.cjs');
 const itemWindow = require('./windowing/item-window.cjs');
@@ -63,10 +67,7 @@ const followPages = require('./follow/page-window.cjs');
 const tradeLiveIpc = require('./trade/trade-live-ipc.cjs');
 
 // Test-only switches that loosen the focus and clipboard checks never apply to a release build.
-if (app.isPackaged) {
-  delete process.env.GDE_SNAPSHOT_DIR;
-  delete process.env.GDE_FAKE_ELEVATED;
-}
+if (app.isPackaged) security.stripTestEnv(process.env);
 
 // Development/tests: separate data folder (does not touch the real settings).
 if (process.env.GDE_USER_DATA) app.setPath('userData', process.env.GDE_USER_DATA);
@@ -139,11 +140,18 @@ function registerIpc() {
 app.on('second-instance', () => mainWindow.showMain());
 
 // No app window may leave the app's pages or open windows; the trade login window has its own rules.
-const APP_URL = /^(gde:\/\/|file:\/\/|data:|https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/)/i;
+// Release: only gde:// and the built renderer folder (a local web server never gets the preload bridge).
+const navRules = { packaged: app.isPackaged, rendererDir: RENDERER_DIR };
 app.on('web-contents-created', (_e, wc) => {
-  wc.on('will-navigate', (ev, url) => {
-    if (!APP_URL.test(url) && !tradeAuth.isLoginContents(wc) && !followPages.isPageContents(wc)) ev.preventDefault();
-  });
+  const guard = (ev, url) => {
+    if (tradeAuth.isLoginContents(wc) || followPages.isPageContents(wc)) return;
+    if (!security.isAllowedNavigation(url, navRules)) {
+      ev.preventDefault();
+      dlog('navegação bloqueada', { url: String(url).slice(0, 80) });
+    }
+  };
+  wc.on('will-navigate', guard);
+  wc.on('will-redirect', guard);
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
 
@@ -201,7 +209,8 @@ app.whenReady().then(() => {
   };
   setTimeout(autoCheck, 8000);
   updateTimer = setInterval(autoCheck, 6 * 60 * 60 * 1000);
-  shared.channel = new ChannelWatcher((st) => overlays.send(shared.mainWin, 'channel:status', st), dlog, () => true);
+  // Settings → Community: off, the live badge asks nothing (read on every round, no restart needed).
+  shared.channel = new ChannelWatcher((st) => overlays.send(shared.mainWin, 'channel:status', st), dlog, () => shared.config?.channel?.liveStatus !== false);
   shared.channel.start();
   obsMirror.startObs();
   clipboardWatch.startClipboardWatch();

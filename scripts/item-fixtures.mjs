@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { registerHooks } from 'node:module';
+import { readTradeData } from './fixtures/trade-data.mjs';
 
 // The app imports TypeScript files without extension (also from parent folders).
 // map-parser.ts imports the type MapModType without `import type`, which Node's type stripping cannot erase.
@@ -25,21 +26,17 @@ export function loadFixtures() {
   for (const file of fs.readdirSync(path.join(root, 'scripts', 'fixtures', 'items'))) add('items/' + file, read('scripts', 'fixtures', 'items', file).trim());
   blocks(read('scripts', 'fixtures', 'itens-gemas-emocoes-reliquias.txt')).forEach((t, i) => add(`gemas-emocoes-reliquias#${i + 1}`, t));
   blocks(read('scripts', 'fixtures', 'itens-pt.txt')).forEach((t, i) => add(`itens-pt#${i + 1}`, t));
-  [...read('docs', 'EXEMPLOS_ITENS.md').matchAll(/```\n([\s\S]*?)```/g)].forEach((m, i) => add(`EXEMPLOS_ITENS#${i + 1}`, m[1].trim()));
+  // Extra examples kept by the maintainer outside the repository (docs/ is ignored by git): used when present.
+  if (fs.existsSync(path.join(root, 'docs', 'EXEMPLOS_ITENS.md'))) {
+    [...read('docs', 'EXEMPLOS_ITENS.md').matchAll(/```\n([\s\S]*?)```/g)].forEach((m, i) => add(`EXEMPLOS_ITENS#${i + 1}`, m[1].trim()));
+  }
   return out;
 }
 
-// Trade lists saved by the app (open one price check before running); null when missing.
+// Trade lists from scripts/fixtures/trade (GDE_TEST_TRADE=app: the ones the app saved); null when missing.
 export function loadTradeData() {
-  const dir = path.join(process.env.APPDATA ?? '', 'guia-do-exilado', 'price-data');
-  try {
-    return {
-      en: JSON.parse(fs.readFileSync(path.join(dir, 'trade-data-en.json'), 'utf8')),
-      pt: fs.existsSync(path.join(dir, 'trade-data-pt.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'trade-data-pt.json'), 'utf8')) : null,
-    };
-  } catch {
-    return null;
-  }
+  const en = readTradeData('en');
+  return en ? { en, pt: readTradeData('pt') } : null;
 }
 
 // Portuguese -> English translator built like the app does (needs both trade lists).

@@ -3,6 +3,14 @@
   <p>{{ 'community.sub' | t }}</p>
 </header>
 
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'set.community.live' | t }}</span>
+    <span class="d">{{ 'set.community.live.d' | t }}</span>
+  </div>
+  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().channel?.liveStatus !== false" (change)="state.patchBool('channel', 'liveStatus', $event)" /></div>
+</label>
+
 <section class="cm-hero" [attr.aria-label]="'community.creatorRole' | t">
   <app-emblem class="cm-emblem" />
   <div class="cm-who">

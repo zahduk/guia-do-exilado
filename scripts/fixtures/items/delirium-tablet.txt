@@ -1,0 +1,11 @@
+Item Class: Tablet
+Rarity: Normal
+Delirium Tablet
+--------
+Item Level: 76
+--------
+{ Implicit Modifier }
+Adds a Mirror of Delirium to a Map
+10 uses remaining
+--------
+Can be used in a personal Map Device to add modifiers to a Map.

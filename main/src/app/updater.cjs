@@ -1,13 +1,16 @@
 'use strict';
 // Only this repo's release files; size and GitHub's SHA-256 are checked (no SHA-256 = refused).
+// With a maintainer key set, the file must also carry its Ed25519 signature (.sig), and with a signer set,
+// a valid Authenticode signature from that publisher: a hijacked GitHub account alone cannot ship an update.
 const { app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { tr } = require('./lang.cjs');
+const { UPDATE_PUBLIC_KEY, EXPECTED_SIGNER, SIG_SUFFIX, verifyRelease } = require('./update-signature.cjs');
 
 const REPO = 'zahduk/guia-do-exilado';
 /** Longest wait for the release check, and longest time the installer download may go without receiving any data. */
@@ -141,8 +144,10 @@ class Updater {
       if (asset.size && done !== asset.size) throw new Error(tr('Download incompleto', 'Incomplete download'));
       const digest = String(asset.digest || '');
       if (!digest.startsWith('sha256:')) throw new Error(tr('A Release não informa o SHA-256 do arquivo; atualização recusada por segurança.', 'The release does not provide the file SHA-256; update refused for safety.'));
-      if (digest.slice(7).toLowerCase() !== hash.digest('hex')) throw new Error(tr('Arquivo corrompido (SHA-256 diferente)', 'Corrupted file (SHA-256 mismatch)'));
+      const sha256 = hash.digest('hex');
+      if (digest.slice(7).toLowerCase() !== sha256) throw new Error(tr('Arquivo corrompido (SHA-256 diferente)', 'Corrupted file (SHA-256 mismatch)'));
       clearTimeout(stall);
+      await this.checkSignature(asset, sha256);
       fs.renameSync(tmp, dest);
     } catch (err) {
       clearTimeout(stall);
@@ -153,6 +158,43 @@ class Updater {
       }
       throw err;
     }
+  }
+
+  /** The .sig next to the EXE must be the maintainer's signature over this tag, name and hash. */
+  async checkSignature(asset, sha256) {
+    if (!UPDATE_PUBLIC_KEY) {
+      this.log('update sem chave de assinatura configurada', { file: asset.name });
+      return;
+    }
+    const refuse = () => new Error(tr('A atualização não tem a assinatura do Guia do Exilado; recusada por segurança.', 'The update is not signed by Guia do Exilado; refused for safety.'));
+    const sigAsset = (this.release?.assets || []).find((a) => a.name === asset.name + SIG_SUFFIX);
+    if (!sigAsset) throw refuse();
+    const url = new URL(sigAsset.browser_download_url);
+    if (url.hostname !== 'github.com') throw refuse();
+    const res = await fetch(url, { headers: { 'User-Agent': HEADERS['User-Agent'] }, redirect: 'follow', signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+    const signature = res.ok ? (await res.text()).slice(0, 512) : '';
+    if (!verifyRelease({ tag: this.release?.tag_name, name: asset.name, sha256, signature }, UPDATE_PUBLIC_KEY)) throw refuse();
+    this.log('update assinatura ok', { file: asset.name });
+  }
+
+  /** Windows' own check of the EXE's code signature, when the project signs its EXEs. */
+  checkAuthenticode(file) {
+    if (!EXPECTED_SIGNER) return Promise.resolve();
+    const script = '$s = Get-AuthenticodeSignature -LiteralPath $env:GDE_UPDATE_FILE; [Console]::Out.Write(($s.Status.ToString() + "|" + $s.SignerCertificate.Subject))';
+    return new Promise((resolve, reject) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+        { env: { ...process.env, GDE_UPDATE_FILE: file }, timeout: 30_000, windowsHide: true },
+        (err, stdout) => {
+          const [status, subject = ''] = String(stdout || '').split('|');
+          const cn = /(?:^|,\s*)CN=("?)([^,"]+)\1/i.exec(subject)?.[2] || '';
+          if (!err && status === 'Valid' && cn.toLowerCase() === EXPECTED_SIGNER.toLowerCase()) return resolve();
+          this.log('update assinatura do windows recusada', { status, cn });
+          reject(new Error(tr('O instalador não tem a assinatura digital esperada; atualização recusada.', 'The installer does not have the expected digital signature; update refused.')));
+        },
+      );
+    });
   }
 
   async install() {
@@ -179,6 +221,12 @@ class Updater {
       // basename: the file always lands in dir, whatever the release lists as its name.
       const dest = path.join(dir, path.basename(asset.name));
       await this.download(asset, dest);
+      try {
+        await this.checkAuthenticode(dest);
+      } catch (err) {
+        fs.rmSync(dest, { force: true });
+        throw err;
+      }
       this.set({ state: 'installing' });
       this.log('update instalando', { kind: this.kind, file: asset.name });
       const args = this.kind === 'installed' ? ['/S', '--force-run'] : [];

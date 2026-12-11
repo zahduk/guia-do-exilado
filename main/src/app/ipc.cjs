@@ -36,6 +36,8 @@ const liveWindow = require('../windowing/live-window.cjs');
 
 // --- slot: anoints ---
 const anointsIpc = require('../anoints/anoints-ipc.cjs');
+const tradeAuth = require('../trade/trade-auth.cjs');
+const { sanitizeConfig } = require('./security.cjs');
 
 function exportsDir() {
   return path.join(app.getPath('documents'), 'Guia do Exilado');
@@ -43,9 +45,11 @@ function exportsDir() {
 
 function registerAppIpc() {
   ipcMain.handle('config:get', () => shared.config);
-  ipcMain.handle('config:set', (e, next) => {
+  ipcMain.handle('config:set', (e, raw) => {
     const prev = shared.config;
-    if (!next || typeof next !== 'object' || Array.isArray(next)) return false;
+    // Fields the main process acts on (log file, OBS key, PoB folder...) are checked before saving.
+    const next = sanitizeConfig(raw, prev);
+    if (!next) return false;
     // The HUD position is saved by the main process on drag end; the UI's copy must not restore the old one.
     if (prev?.hud?.pos && next.hud && typeof next.hud === 'object') {
       next.hud = { ...next.hud, pos: prev.hud.pos, posH: prev.hud.posH, posW: prev.hud.posW, posV: prev.hud.posV };
@@ -114,6 +118,8 @@ function registerAppIpc() {
       }
     }
     obsMirror.syncObsServer(prev);
+    if ((prev?.channel?.liveStatus !== false) !== (shared.config?.channel?.liveStatus !== false)) void shared.channel?.check();
+    if ((prev?.price?.keepSignedIn === true) !== (shared.config?.price?.keepSignedIn === true)) void tradeAuth.applySessionPolicy();
     if (prev?.ui?.appScale !== shared.config?.ui?.appScale && shared.mainWin && !shared.mainWin.isDestroyed()) shared.mainWin.webContents.setZoomFactor(appZoom());
     hudWindow.applyHudLock();
     shared.lastEnvKey = '';

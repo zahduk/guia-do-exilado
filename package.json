@@ -3,6 +3,7 @@
   "version": "0.8.6",
   "scripts": {
     "ng": "ng",
+    "test": "node scripts/run-tests.mjs",
     "content": "node dataParser/build-content.mjs",
     "build": "npm run content && ng build",
     "check:i18n": "node scripts/check-i18n.mjs",
@@ -59,6 +60,9 @@
     "test:lootfilter-text": "node --no-warnings scripts/test-lootfilter-text.mjs",
     "test:compare-text": "node --no-warnings scripts/test-compare-text.mjs",
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
+    "test:security": "node --no-warnings scripts/test-security.mjs",
+    "test:channel": "node --no-warnings scripts/test-channel.mjs",
+    "fixtures:trade": "node scripts/update-trade-fixture.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
     "craft:data": "node dataParser/import-poe2db-craft.mjs",
@@ -80,29 +84,29 @@
     "icon": "electron scripts/make-icon.cjs"
   },
   "private": true,
-  "packageManager": "npm@11.20.0",
+  "packageManager": "npm@11.21.3",
   "dependencies": {
-    "@fontsource/source-sans-3": "^5.3.1",
-    "koffi": "^3.3.8"
+    "@fontsource/source-sans-3": "^5.3.2",
+    "koffi": "^3.5.0"
   },
   "devDependencies": {
-    "@angular/build": "^22.3.0",
-    "@angular/cli": "^22.3.0",
-    "@angular/common": "^22.3.0",
-    "@angular/compiler": "^22.3.0",
-    "@angular/compiler-cli": "^22.3.0",
-    "@angular/core": "^22.3.0",
-    "@angular/forms": "^22.3.0",
-    "@angular/platform-browser": "^22.3.0",
-    "@angular/router": "^22.3.0",
-    "@fontsource/cinzel": "^5.3.0",
-    "@fontsource/eb-garamond": "^5.3.0",
-    "concurrently": "^10.0.7",
-    "electron": "^45.5.0",
+    "@angular/build": "^22.3.1",
+    "@angular/cli": "^22.3.1",
+    "@angular/common": "^22.3.3",
+    "@angular/compiler": "^22.3.3",
+    "@angular/compiler-cli": "^22.3.3",
+    "@angular/core": "^22.3.3",
+    "@angular/forms": "^22.3.3",
+    "@angular/platform-browser": "^22.3.3",
+    "@angular/router": "^22.3.3",
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "concurrently": "^10.1.0",
+    "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
-    "knip": "^6.51.1",
-    "prettier": "^3.8.1",
-    "rrweb": "^2.2.2",
+    "knip": "^6.55.0",
+    "prettier": "^3.10.2",
+    "rrweb": "~2.2.2",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "typescript": "~6.0.2",
@@ -110,11 +114,11 @@
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
-    "koffi@3.3.8": true,
     "electron-winstaller@5.4.0": true,
     "lmdb": false,
     "msgpackr-extract": false,
-    "@parcel/watcher": false
+    "@parcel/watcher": false,
+    "koffi@3.5.0": true
   },
   "description": "Guia do Exilado — Act Tracker e Regex para Path of Exile 2 (pt-BR)",
   "license": "MIT",
@@ -144,7 +148,9 @@
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,
       "enableNodeCliInspectArguments": false,
-      "enableCookieEncryption": true
+      "enableCookieEncryption": true,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true
     },
     "win": {
       "target": [

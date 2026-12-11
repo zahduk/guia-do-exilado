@@ -135,7 +135,7 @@ test('emptyModifierFilter: anel raro com 2 prefixos = 1 prefixo vazio; cheio, co
   assert.equal(emptyModifierFilter({ ...ring, corrupted: true }, [], false, false), null);
   assert.equal(emptyModifierFilter(ring, [], true, false), null);
   assert.equal(emptyModifierFilter(parseItem(byName('gemas-emocoes-reliquias#9')), [], false, false), null);
-  assert.equal(emptyModifierFilter(parseItem(byName('EXEMPLOS_ITENS#1')), [], false, false), null);
+  assert.equal(emptyModifierFilter(parseItem(byName('items/delirium-tablet.txt')), [], false, false), null);
 });
 
 test('emptyModifierFilter: runa "+1 Suffix Modifier allowed" abre um sufixo a mais', () => {
@@ -175,7 +175,7 @@ test('createBasePlan: raridade, ilvl, qualidade e encaixes do anel e do arco', (
   assert.deepEqual([r.mode, r.category, r.baseType, r.title, r.subtitle, r.filters.ilvl.min, r.filters.rarity.value], ['search', 'accessory.ring', 'Breach Ring', 'Golem Finger', 'Breach Ring', 79, 'nonunique']);
   const b = createBasePlan(bow);
   assert.deepEqual([b.sockets.total, b.sockets.empty, b.filters.sockets.enabled, b.filters.quality.min], [2, 0, false, 20]);
-  const normal = createBasePlan(parseItem(byName('EXEMPLOS_ITENS#1')));
+  const normal = createBasePlan(parseItem(byName('items/delirium-tablet.txt')));
   assert.deepEqual([normal.rarity, normal.subtitle, normal.filters.rarity.value], ['Normal', '', 'normal']);
 });
 
@@ -349,14 +349,14 @@ if (!trade) {
   });
 
   test('tábua normal (inglês): busca pela base, raridade normal, usos como pseudo', () => {
-    const p = plan('EXEMPLOS_ITENS#1');
+    const p = plan('items/delirium-tablet.txt');
     assert.deepEqual([p.mode, p.filters.byBase, p.baseType, p.filters.rarity, p.fixedRange], ['search', true, 'Delirium Tablet', { enabled: true, value: 'normal' }, true]);
     assert.deepEqual(p.stats.map((s) => [s.tradeId, s.min, s.enabled]), [['pseudo.pseudo_number_of_uses_remaining', 10, true]]);
   });
 
   // Tablet implicits ("Adds a Mirror of Delirium to a Map") come with the base and must not go to debug.log.
   test('tábuas: o implícito do tipo da tábua não vira linha não reconhecida', () => {
-    for (const n of ['EXEMPLOS_ITENS#1', ...(translate ? ['EXEMPLOS_ITENS#2', 'itens-pt#7'] : [])]) assert.deepEqual(plan(n).unmatched, [], n);
+    for (const n of ['items/delirium-tablet.txt', ...(translate ? ['itens-pt#15', 'itens-pt#7'] : [])]) assert.deepEqual(plan(n).unmatched, [], n);
   });
 
   if (translate) {

@@ -25,6 +25,10 @@
         <app-icon name="check" [size]="15" />
         {{ auth()?.account ? ('set.price.login.onAs' | t: { name: auth()!.account }) : ('set.price.login.on' | t) }}
       </span>
+    } @else if (authNote() === 'site') {
+      <span class="d ok">{{ 'set.price.login.outSite' | t }}</span>
+    } @else if (authNote() === 'local') {
+      <span class="d warn">{{ 'set.price.login.outLocal' | t }}</span>
     } @else {
       <span class="d">{{ 'set.price.login.d' | t }}</span>
     }
@@ -37,6 +41,14 @@
     }
   </div>
 </div>
+
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'set.price.keep' | t }}</span>
+    <span class="d">{{ 'set.price.keep.d' | t }}</span>
+  </div>
+  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().price.keepSignedIn" (change)="state.patchBool('price', 'keepSignedIn', $event)" /></div>
+</label>
 
 <div class="set-row">
   <div class="set-label">

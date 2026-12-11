@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { registerHooks } from 'node:module';
+import { readTradeData } from './fixtures/trade-data.mjs';
 
 registerHooks({
   resolve: (spec, ctx, next) => (spec.startsWith('./') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
@@ -11,15 +12,10 @@ const game = await import('../renderer/src/parser/item-lang-game.ts');
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
-const dataDir = path.join(process.env.APPDATA ?? '', 'guia-do-exilado', 'price-data');
-const read = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
-let en;
-let pt;
-try {
-  en = read('trade-data-en.json');
-  pt = read('trade-data-pt.json');
-} catch {
-  console.log('Sem as listas do trade salvas pelo app (price-data). Abra uma checagem de preço em português no app e rode de novo.');
+const en = readTradeData('en');
+const pt = readTradeData('pt');
+if (!en || !pt) {
+  console.log('Sem as listas do trade em scripts/fixtures/trade (rode npm run fixtures:trade).');
   process.exit(1);
 }
 const names = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'names-pt.json'), 'utf8'));

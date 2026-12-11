@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { registerHooks } from 'node:module';
+import { readTradeData } from './fixtures/trade-data.mjs';
 
 registerHooks({
   resolve: (spec, ctx, next) => (spec.startsWith('./') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
@@ -32,12 +33,12 @@ same(statCandidates('Bow Attacks fire an additional Arrow').find((c) => c.key ==
 same(keys('+34 to Strength')[0], '# to strength', 'forma normal primeiro');
 
 // --- With the site lists: every line of the real items is found ---
-const dataFile = path.join(process.env.APPDATA ?? '', 'guia-do-exilado', 'price-data', 'trade-data-en.json');
-if (!fs.existsSync(dataFile)) {
-  console.log('Sem as listas do trade salvas pelo app: parte com o site pulada (abra uma checagem de preço e rode de novo).');
+const siteData = readTradeData('en');
+if (!siteData) {
+  console.log('Sem as listas do trade em scripts/fixtures/trade: parte com o site pulada (rode npm run fixtures:trade).');
 } else {
   const index = new Map();
-  for (const g of JSON.parse(fs.readFileSync(dataFile, 'utf8')).stats) {
+  for (const g of siteData.stats) {
     for (const e of g.entries) {
       const k = tradeKey(e.text);
       if (!index.has(k)) index.set(k, new Map());
@@ -55,6 +56,9 @@ if (!fs.existsSync(dataFile)) {
   for (const file of fs.readdirSync(dir)) {
     const item = parseItem(fs.readFileSync(path.join(dir, file), 'utf8'));
     for (const mod of item.mods) {
+      // Tablet implicits ("Adds a Mirror of Delirium to a Map" + uses) come with the base: the price check turns
+      // the uses into a pseudo stat and never looks the lines up one by one (test-price-filters covers it).
+      if (/^Tablets?$/.test(item.itemClass) && mod.kind === 'implicit') continue;
       for (const parts of mod.lines) {
         const text = lineText(parts);
         checked++;
