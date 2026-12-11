@@ -1,0 +1,96 @@
+<app-page-head>
+  <button class="btn small" (click)="exportJson()">{{ 'profit.export' | t }}</button>
+</app-page-head>
+
+<p class="intro">{{ 'profit.intro' | t }}</p>
+
+<section class="box">
+  <h3>
+    <app-icon name="bag" [size]="16" /> {{ 'profit.snap.title' | t }}
+    @if (currentTotal() !== null) {
+      <span class="current">{{ fmt(currentTotal()) }} div</span>
+    }
+  </h3>
+  <div class="form">
+    <label class="field grow"><span class="lbl">{{ 'profit.snap.league' | t }}</span><input type="text" [ngModel]="league()" (ngModelChange)="league.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'profit.snap.character' | t }}</span><input type="text" [ngModel]="character()" (ngModelChange)="character.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'profit.snap.stash' | t }}</span><input type="number" min="0" [ngModel]="stashDiv()" (ngModelChange)="stashDiv.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'profit.snap.currency' | t }}</span><input type="number" min="0" [ngModel]="currencyDiv()" (ngModelChange)="currencyDiv.set($event)" /></label>
+    <label class="field grow"><span class="lbl">{{ 'profit.snap.note' | t }}</span><input type="text" [placeholder]="'profit.snap.note.ph' | t" [ngModel]="snapNote()" (ngModelChange)="snapNote.set($event)" /></label>
+    <button class="btn small primary" (click)="addSnapshot()"><app-icon name="plus" [size]="14" /> {{ 'profit.snap.add' | t }}</button>
+  </div>
+
+  @if (chart().length) {
+    <div class="chart" role="img" [attr.aria-label]="'profit.chart' | t">
+      @for (bar of chart(); track bar.s.id) {
+        <div class="bar-wrap" [title]="date(bar.s.at) + ' · ' + fmt(total(bar.s)) + ' div' + (bar.s.note ? ' · ' + bar.s.note : '')">
+          <span class="bar-val">{{ fmt(total(bar.s)) }}</span>
+          <span class="bar" [style.height.%]="bar.pct"></span>
+          <span class="bar-date">{{ date(bar.s.at) }}</span>
+        </div>
+      }
+    </div>
+    <div class="rows">
+      @for (bar of chart(); track bar.s.id) {
+        <div class="row">
+          <span>{{ date(bar.s.at) }}</span>
+          <b>{{ fmt(total(bar.s)) }} div</b>
+          @if (bar.delta !== null) {
+            <span [class.pos]="bar.delta > 0" [class.neg]="bar.delta < 0">{{ signed(bar.delta) }}</span>
+          }
+          @if (bar.s.note) {
+            <small>{{ bar.s.note }}</small>
+          }
+          <button class="icon-btn" (click)="removeSnapshot(bar.s.id)" [attr.aria-label]="'profit.remove' | t">×</button>
+        </div>
+      }
+    </div>
+  } @else {
+    <p class="sub">{{ 'profit.snap.empty' | t }}</p>
+  }
+</section>
+
+<section class="box">
+  <h3><app-icon name="timer" [size]="16" /> {{ 'profit.session.title' | t }}</h3>
+  <p class="sub">{{ 'profit.session.sub' | t }}</p>
+  <div class="form">
+    <label class="field grow"><span class="lbl">{{ 'profit.session.label' | t }}</span><input type="text" [placeholder]="'profit.session.label.ph' | t" [ngModel]="label()" (ngModelChange)="label.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'profit.session.minutes' | t }}</span><input type="number" min="0" [ngModel]="minutes()" (ngModelChange)="minutes.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'profit.session.start' | t }}</span><input type="number" min="0" [ngModel]="startDiv()" (ngModelChange)="startDiv.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'profit.session.end' | t }}</span><input type="number" min="0" [ngModel]="endDiv()" (ngModelChange)="endDiv.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'profit.session.purchases' | t }}</span><input type="number" min="0" [ngModel]="purchasesDiv()" (ngModelChange)="purchasesDiv.set($event)" /></label>
+    <button class="btn small primary" (click)="addSession()"><app-icon name="plus" [size]="14" /> {{ 'profit.session.add' | t }}</button>
+  </div>
+
+  @if (strategies().length) {
+    <table class="table">
+      <thead>
+        <tr><th>{{ 'profit.strategy' | t }}</th><th>{{ 'profit.median' | t }}</th><th>{{ 'profit.mean' | t }}</th><th>{{ 'profit.sessions' | t }}</th><th>{{ 'profit.hours' | t }}</th></tr>
+      </thead>
+      <tbody>
+        @for (s of strategies(); track s.label) {
+          <tr>
+            <td><b>{{ s.label }}</b></td>
+            <td>{{ fmt(s.medianGrossPerHour) }} div/h</td>
+            <td>{{ fmt(s.meanGrossPerHour) }} div/h</td>
+            <td>{{ s.sessions }}</td>
+            <td>{{ fmt(s.hours) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+
+  @for (s of sessions(); track s.id) {
+    <div class="row">
+      <span>{{ date(s.at) }}</span>
+      <b>{{ s.label || ('profit.session.unlabeled' | t) }}</b>
+      <span>{{ fmt(s.minutes / 60) }}h</span>
+      <span>{{ 'profit.gross' | t }} <b>{{ fmt(grossPerHour(s)) }} div/h</b></span>
+      <span>{{ 'profit.net' | t }} {{ fmt(netPerHour(s)) }} div/h</span>
+      <button class="icon-btn" (click)="removeSession(s.id)" [attr.aria-label]="'profit.remove' | t">×</button>
+    </div>
+  } @empty {
+    <p class="sub">{{ 'profit.session.empty' | t }}</p>
+  }
+</section>

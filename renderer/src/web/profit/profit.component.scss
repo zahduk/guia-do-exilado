@@ -1,0 +1,118 @@
+:host {
+  display: block;
+}
+.intro {
+  color: var(--text-2);
+  margin: 0 0 var(--space-md);
+}
+.box {
+  border: 1px solid var(--copper-dim);
+  border-radius: 12px;
+  padding: var(--space-md);
+  margin-bottom: var(--space-md);
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin: 0 0 var(--space-sm);
+    .current {
+      margin-left: auto;
+      color: var(--copper);
+    }
+  }
+}
+.sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  margin: 0 0 var(--space-sm);
+}
+.form {
+  display: flex;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  align-items: end;
+  margin-bottom: var(--space-md);
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    input {
+      width: 7rem;
+    }
+    &.grow input {
+      width: 11rem;
+    }
+  }
+  .lbl {
+    font-size: var(--fs-sm);
+    color: var(--muted);
+  }
+}
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  height: 8rem;
+  padding-top: var(--space-md);
+  .bar-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    height: 100%;
+    min-width: 2.2rem;
+    gap: 2px;
+  }
+  .bar {
+    width: 1.4rem;
+    min-height: 3px;
+    border-radius: 4px 4px 0 0;
+    background: var(--copper);
+  }
+  .bar-val {
+    font-size: var(--fs-xs);
+    color: var(--text-2);
+  }
+  .bar-date {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+}
+.rows {
+  margin-top: var(--space-sm);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--copper-dim);
+  small {
+    color: var(--muted);
+  }
+  .icon-btn {
+    margin-left: auto;
+  }
+  .pos {
+    color: var(--ok);
+  }
+  .neg {
+    color: var(--danger);
+  }
+}
+.table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--fs-sm);
+  margin-bottom: var(--space-md);
+  th,
+  td {
+    text-align: left;
+    padding: 4px var(--space-sm) 4px 0;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+  }
+}
