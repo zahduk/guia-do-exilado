@@ -287,3 +287,59 @@
   vertical-align: middle;
   margin-right: 6px;
 }
+
+.grp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  .gr {
+    flex: 1;
+    width: auto;
+  }
+  .tt {
+    flex-basis: 100%;
+  }
+}
+.target-btn {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  padding: 4px 6px;
+  &.on {
+    color: var(--copper);
+  }
+}
+.odds {
+  border: 1px solid var(--copper-dim);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  h4 {
+    margin: 0 0 6px;
+  }
+  p {
+    margin: 4px 0;
+  }
+  .verdict {
+    color: var(--copper);
+    font-weight: 600;
+  }
+}
+.odds-form {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+  }
+  input {
+    width: 6rem;
+  }
+}

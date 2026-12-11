@@ -1,13 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { I18n, TPipe } from '../i18n/i18n';
 import { addManual, chaosPoolItem, essenceType, genericText, modText, poolGroups, sideOf, tierOf } from './craft-engine';
 import type { CraftMod, CraftRow, Material, Rarity } from './craft-types';
 import { CraftState, MAX_HISTORY } from './craft.state';
+import { CraftDataService } from './craft-data.service';
+import { attemptStats, chanceWithin, costStats, craftVerdict } from './craft-odds';
 
 @Component({
   selector: 'app-craft-pool',
   host: { style: 'display: contents' },
-  imports: [TPipe],
+  imports: [TPipe, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './craft-pool.component.html',
   styleUrls: ['./shared.scss', './craft-pool.component.scss'],
@@ -15,6 +18,12 @@ import { CraftState, MAX_HISTORY } from './craft.state';
 export class CraftPoolComponent {
   protected readonly i18n = inject(I18n);
   protected readonly state = inject(CraftState);
+  private readonly cd = inject(CraftDataService);
+
+  // Mod family the player wants to hit, for the odds/cost panel.
+  protected readonly targetKey = signal('');
+  protected readonly budgetDiv = signal<number | null>(null);
+  protected readonly buyDiv = signal<number | null>(null);
 
   protected readonly pool = computed(() => {
     const it = this.state.item();
@@ -81,6 +90,47 @@ export class CraftPoolComponent {
       return { id: s.id, title: s.title[this.state.lang()] || s.title.en, rows };
     }).filter((s) => s.rows.length);
   });
+
+  protected readonly target = computed(() => this.pool().groups.find((g) => this.groupKey(g) === this.targetKey()) ?? null);
+
+  // Price of one try: selected material + omens, in divines (poe.ninja via Economia).
+  protected readonly costPerTryDiv = computed(() => {
+    const m = this.state.sel();
+    const rate = this.cd.exPerDivine();
+    if (!m || !rate) return null;
+    let ex = this.cd.info1(m.name)?.ex ?? null;
+    if (ex === null) return null;
+    for (const o of this.state.omens()) ex += this.cd.info1(o.name)?.ex ?? 0;
+    return ex / rate;
+  });
+
+  protected readonly odds = computed(() => {
+    const g = this.target();
+    if (!g || !g.chance) return null;
+    const attempts = attemptStats(g.chance);
+    const cost = this.costPerTryDiv();
+    const costs = cost === null ? null : costStats(g.chance, cost);
+    const budget = this.budgetDiv();
+    const triesInBudget = cost && budget ? Math.floor(budget / cost) : null;
+    return {
+      chance: g.chance,
+      attempts,
+      costPerTry: cost,
+      costs,
+      triesInBudget,
+      chanceInBudget: triesInBudget === null ? null : chanceWithin(g.chance, triesInBudget),
+      verdict: costs && this.buyDiv() ? craftVerdict(costs, this.buyDiv()!) : null,
+    };
+  });
+
+  protected toggleTarget(key: string): void {
+    this.targetKey.set(this.targetKey() === key ? '' : key);
+  }
+
+  protected fmtDiv(v: number | null | undefined): string {
+    if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+    return v.toLocaleString(this.i18n.locale(), { maximumFractionDigits: 2 });
+  }
 
   protected toggleGroup(key: string): void {
     this.state.open.update((s) => {
