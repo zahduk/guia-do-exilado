@@ -44,7 +44,7 @@ export class HudComponent implements AfterViewInit, OnDestroy {
   private scheduleRects(): void {
     cancelAnimationFrame(this.rectsRaf);
     this.rectsRaf = requestAnimationFrame(() => {
-      const els = (this.host.nativeElement as HTMLElement).querySelectorAll('.grip, .hclose, .chev, button.route');
+      const els = (this.host.nativeElement as HTMLElement).querySelectorAll('.grip, .hclose, .hcompact, .chev, button.route');
       const rects = Array.from(els).map((e) => {
         const r = e.getBoundingClientRect();
         return { x: r.left, y: r.top, w: r.width, h: r.height };

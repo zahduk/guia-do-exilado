@@ -171,6 +171,7 @@ export interface AppConfig {
     opacity: number;
     showTimers: boolean;
     hideOutsideCampaign: boolean;
+    autoCompactBoss?: boolean;
     // 1 = automatic by resolution.
     scale: number;
     // Multiplier on top of `scale` (1 = same as the others).
@@ -341,6 +342,8 @@ export interface HudSnapshot {
   alarms: { label: string; time: string; ringing: boolean; paused: boolean }[];
   opacity: number;
   layout: HudLayout;
+  compact: boolean;
+  autoCompacted?: boolean;
 }
 
 export type HudLayout = 'panel' | 'bar';

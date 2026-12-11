@@ -632,6 +632,9 @@ export const EN: Record<string, string> = {
   'hud.bonus.take': 'Take',
   'hud.bonus.place': 'Place',
   'hud.bonus.sacrifice': 'Sacrifice',
+  'hud.compact': 'Compact mode',
+  'hud.expand': 'Expand HUD',
+  'hud.compactBoss': 'Compact mode (boss) — click to expand',
 
   'log.status': 'Client.txt',
   'log.notFound': 'Game record not found: choose the file in Settings',
@@ -776,6 +779,8 @@ export const EN: Record<string, string> = {
   'settings.hudLayout.panel': 'Panel',
   'settings.hudLayout.bar': 'Horizontal bar',
   'settings.hudCampaignOnly': 'Hide outside the campaign',
+  'settings.hudAutoCompactBoss': 'Auto-compact in boss arenas',
+  'settings.hudAutoCompactBoss.d': 'Collapses the HUD into a minimal strip during boss fights and restores it when leaving.',
   'settings.hk.regexMenu': 'Quick regex menu',
   'settings.quick': 'Quick regex menu',
   'settings.quickFavs': 'Show favorites only',
