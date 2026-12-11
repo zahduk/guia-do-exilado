@@ -88,6 +88,10 @@ try {
   /* no config yet: keep using the graphics card */
 }
 
+// Linux: overlays need to position, stack and click-through windows, which Wayland forbids; XWayland (where Proton games
+// live too) allows it. Must be set before the app is ready.
+if (process.platform === 'linux' && !process.env.GDE_NATIVE_WAYLAND) app.commandLine.appendSwitch('ozone-platform', 'x11');
+
 // One process fewer (~55 MB).
 app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
 

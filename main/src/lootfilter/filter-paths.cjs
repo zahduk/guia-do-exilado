@@ -1,6 +1,7 @@
 'use strict';
 // Online filters are extensionless files in `OnlineFilters` starting with a `#name:` header. Read only.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
@@ -31,12 +32,32 @@ function readHeader(text) {
   return header;
 }
 
+// "My Games/Path of Exile 2" lives inside the Wine prefix: Steam's Proton prefix for app 2694490, or a plain ~/.wine.
+function linuxDocumentRoots() {
+  const home = os.homedir();
+  const steam = [path.join(home, '.local', 'share', 'Steam'), path.join(home, '.steam', 'steam'), path.join(home, '.var', 'app', 'com.valvesoftware.Steam', '.local', 'share', 'Steam')];
+  const roots = [];
+  const libs = new Set(steam);
+  for (const s of steam) {
+    try {
+      const vdf = fs.readFileSync(path.join(s, 'steamapps', 'libraryfolders.vdf'), 'utf8');
+      for (const m of vdf.matchAll(/"path"\s+"([^"]+)"/g)) libs.add(m[1]);
+    } catch {
+      /* not installed here */
+    }
+  }
+  for (const lib of libs) roots.push(path.join(lib, 'steamapps', 'compatdata', '2694490', 'pfx', 'drive_c', 'users', 'steamuser', 'Documents'));
+  roots.push(path.join(home, '.wine', 'drive_c', 'users', os.userInfo().username, 'Documents'), path.join(home, 'Documents'));
+  return roots;
+}
+
 function gameDirCandidates(documentsDir, env = process.env) {
   const roots = [documentsDir];
   for (const base of [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial]) {
     if (base) roots.push(path.join(base, 'Documents'), path.join(base, 'Documentos'));
   }
   if (env.USERPROFILE) roots.push(path.join(env.USERPROFILE, 'Documents'));
+  if (process.platform === 'linux') roots.push(...linuxDocumentRoots());
   const seen = new Set();
   return roots
     .filter(Boolean)

@@ -157,8 +157,8 @@ class Updater {
 
   async install() {
     if (this.busy || this.installing) return;
-    if (this.kind === 'dev') {
-      this.set({ state: 'error', error: tr('Atualização automática só funciona no EXE.', 'Automatic update only works in the packaged app.') });
+    if (this.kind === 'dev' || process.platform !== 'win32') {
+      this.set({ state: 'error', error: process.platform !== 'win32' ? tr('Atualização automática só existe no Windows; baixe a nova versão na página de Releases.', 'Automatic update is Windows-only; download the new version from the Releases page.') : tr('Atualização automática só funciona no EXE.', 'Automatic update only works in the packaged app.') });
       return;
     }
     // Locked before the check (which has its own busy flag): two quick clicks never download twice.

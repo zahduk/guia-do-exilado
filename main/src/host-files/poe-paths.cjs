@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const LOG_NAMES = ['LatestClient.txt', 'Client.txt', 'KakaoClient.txt'];
@@ -24,7 +25,11 @@ function withTimeout(promise, fallback) {
 const exists = (p) => withTimeout(fs.promises.access(p).then(() => true), false);
 const statOf = (p) => withTimeout(fs.promises.stat(p), null);
 
+const IS_LINUX = process.platform === 'linux';
+
 async function drives() {
+  // Linux has no drive letters; Steam/Wine/Lutris locations are handled by linuxFolders().
+  if (IS_LINUX) return [];
   const letters = [];
   for (let c = 67; c <= 90; c++) letters.push(String.fromCharCode(c) + ':\\');
   // One at a time: a hung network drive holds a libuv thread until the OS gives up, and there are only 4.
@@ -33,8 +38,33 @@ async function drives() {
   return found;
 }
 
+// Steam on Linux (native, Flatpak, Snap) and the usual Wine/Lutris/Heroic prefixes.
+function linuxSteamRoots() {
+  const home = os.homedir();
+  return [
+    path.join(home, '.local', 'share', 'Steam'),
+    path.join(home, '.steam', 'steam'),
+    path.join(home, '.steam', 'root'),
+    path.join(home, '.var', 'app', 'com.valvesoftware.Steam', '.local', 'share', 'Steam'),
+    path.join(home, 'snap', 'steam', 'common', '.local', 'share', 'Steam'),
+  ];
+}
+
+function linuxExtraFolders() {
+  const home = os.homedir();
+  const prefixes = [path.join(home, '.wine'), path.join(home, 'Games', 'path-of-exile-2'), path.join(home, 'Games', 'path-of-exile-2', 'prefix'), path.join(home, 'Games', 'Heroic', 'Prefixes', 'default', 'Path of Exile 2')];
+  const folders = [path.join(home, 'Games', 'Path of Exile 2'), path.join(home, 'Games', 'Grinding Gear Games', 'Path of Exile 2')];
+  for (const pfx of prefixes) {
+    for (const base of ['Program Files (x86)', 'Program Files']) {
+      folders.push(path.join(pfx, 'drive_c', base, 'Grinding Gear Games', 'Path of Exile 2'));
+    }
+    folders.push(path.join(pfx, 'drive_c', 'Games', 'Path of Exile 2'));
+  }
+  return folders;
+}
+
 async function steamLibraries(driveList) {
-  const candidates = [
+  const candidates = IS_LINUX ? linuxSteamRoots() : [
     'C:\\Program Files (x86)\\Steam',
     'C:\\Program Files\\Steam',
     ...driveList.map((d) => path.join(d, 'Steam')),
@@ -54,6 +84,7 @@ async function steamLibraries(driveList) {
 
 function folderList(libs, driveList) {
   const folders = libs.map((lib) => path.join(lib, 'steamapps', 'common', 'Path of Exile 2'));
+  if (IS_LINUX) folders.push(...linuxExtraFolders());
   for (const d of driveList) {
     folders.push(path.join(d, 'Program Files (x86)', 'Grinding Gear Games', 'Path of Exile 2'));
     folders.push(path.join(d, 'Program Files', 'Grinding Gear Games', 'Path of Exile 2'));
