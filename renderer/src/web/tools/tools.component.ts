@@ -4,7 +4,6 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { CraftDataService } from '../craft/craft-data.service';
 import { ToolsService } from './tools.service';
 import { SideNavComponent, SideNavItem } from '../ui/side-nav.component';
-import { ComingSoonComponent } from './coming-soon.component';
 import { MacrosComponent } from '../macros/macros.component';
 import { AlarmsComponent } from '../alarms/alarms.component';
 import { CraftComponent } from '../craft/craft.component';
@@ -16,12 +15,12 @@ import { AnointsComponent } from '../anoints/anoints.component';
 import { LiveSearchComponent } from '../live-search/live-search.component';
 
 // --- slot: anoints --- (add 'anoints' to Tab and TAB_IDS)
-type Tab = 'alarm' | 'notes' | 'trades' | 'macros' | 'craft' | 'anoints' | 'profit' | 'live';
-const TAB_IDS: Tab[] = ['macros', 'craft', 'anoints', 'live', 'profit', 'alarm', 'notes', 'trades'];
+type Tab = 'alarm' | 'notes' | 'trades' | 'macros' | 'craft' | 'anoints' | 'live';
+const TAB_IDS: Tab[] = ['macros', 'craft', 'anoints', 'live', 'alarm', 'notes', 'trades'];
 
 @Component({
   selector: 'app-tools',
-  imports: [SideNavComponent, AlarmsComponent, CraftComponent, NotesComponent, TradesComponent, MacrosComponent, ComingSoonComponent, AnointsComponent, LiveSearchComponent],
+  imports: [SideNavComponent, AlarmsComponent, CraftComponent, NotesComponent, TradesComponent, MacrosComponent, AnointsComponent, LiveSearchComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tools.component.html',
   styleUrl: './tools.component.scss',
@@ -38,7 +37,6 @@ export class ToolsComponent {
     { id: 'anoints', icon: 'drop', label: 'anoints.title' },
     // --- slot: live ---
     { id: 'live', icon: 'bell', label: 'live.title' },
-    { id: 'profit', icon: 'spark', label: 'tools.tab.profit' },
     { id: 'alarm', icon: 'timer', label: 'tools.tab.alarm' },
     { id: 'notes', icon: 'book', label: 'tools.tab.notes' },
     { id: 'trades', icon: 'swap', label: 'tools.tab.trades' },
@@ -60,6 +58,10 @@ export class ToolsComponent {
         if (t === 'pob') {
           const sub = p.get('sub');
           void router.navigate(['/upgrader'], { queryParams: sub ? { sub } : {}, replaceUrl: true });
+          return;
+        }
+        if (t === 'profit') {
+          void router.navigate(['/profit'], { replaceUrl: true });
           return;
         }
         if (t && TAB_IDS.includes(t as Tab)) this.tab.set(t as Tab);

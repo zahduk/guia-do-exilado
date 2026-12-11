@@ -282,6 +282,20 @@ function browserFallback(): ExiladoBridge {
       };
     })(),
 
+    profit: {
+      read: async () => ({ error: appOnly() }),
+      cancel: () => {},
+      status: async () => ({ running: false }),
+      league: async () => 'Standard',
+      prices: async () => ({ error: appOnly() }),
+      stateGet: async () => read<Record<string, unknown>>('gde-profit-state'),
+      stateSet: async (data) => (write('gde-profit-state', data), true),
+      sessionSave: async (id, data) => (write(`gde-profit-sess-${id}`, data), true),
+      sessionLoad: async (id) => read<Record<string, unknown>>(`gde-profit-sess-${id}`),
+      sessionDelete: async (id) => (localStorage.removeItem(`gde-profit-sess-${id}`), true),
+      onProgress: noop,
+    },
+
     lootfilter: {
       status: async () => ({ error: 'no-game-folder' as const }),
       pickFolder: async () => ({ error: 'no-game-folder' as const }),

@@ -208,6 +208,20 @@ contextBridge.exposeInMainWorld('exilado', {
     pin: (pinned) => ipcRenderer.send('live:card-pin', !!pinned),
   },
 
+  profit: {
+    read: (opts) => ipcRenderer.invoke('profit:read', opts),
+    cancel: () => ipcRenderer.send('profit:cancel'),
+    status: () => ipcRenderer.invoke('profit:status'),
+    league: () => ipcRenderer.invoke('profit:league'),
+    prices: (force) => ipcRenderer.invoke('profit:prices', force),
+    stateGet: () => ipcRenderer.invoke('profit:state-get'),
+    stateSet: (data) => ipcRenderer.invoke('profit:state-set', data),
+    sessionSave: (id, data) => ipcRenderer.invoke('profit:session-save', id, data),
+    sessionLoad: (id) => ipcRenderer.invoke('profit:session-load', id),
+    sessionDelete: (id) => ipcRenderer.invoke('profit:session-delete', id),
+    onProgress: on('profit:progress'),
+  },
+
   lootfilter: {
     status: () => ipcRenderer.invoke('lootfilter:status'),
     pickFolder: () => ipcRenderer.invoke('lootfilter:pick-folder'),

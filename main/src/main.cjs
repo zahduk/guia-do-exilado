@@ -61,6 +61,7 @@ const followPages = require('./follow/page-window.cjs');
 
 // --- slot: live ---
 const tradeLiveIpc = require('./trade/trade-live-ipc.cjs');
+const profitIpc = require('./profit/profit-ipc.cjs');
 
 // Test-only switches that loosen the focus and clipboard checks never apply to a release build.
 if (app.isPackaged) {
@@ -134,6 +135,7 @@ function registerIpc() {
 
   // --- slot: live ---
   tradeLiveIpc.registerTradeLiveIpc();
+  profitIpc.registerProfitIpc();
 }
 
 app.on('second-instance', () => mainWindow.showMain());
@@ -225,6 +227,7 @@ app.on('will-quit', () => {
   shared.obs?.stop();
   obsMirror.stopObsMirror();
   tradeLiveIpc.stopTradeLive();
+  profitIpc.stopProfit();
   logSession.stopWatcher();
 });
 

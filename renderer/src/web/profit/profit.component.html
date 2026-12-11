@@ -1,0 +1,582 @@
+<div class="profit-page">
+  <header class="page-head">
+    <div>
+      <span class="eyebrow">{{ 'profit.eyebrow' | t }}</span>
+      <div class="copper-rule"></div>
+      <h1>{{ 'profit.title' | t }}</h1>
+      <p class="sub">{{ 'profit.sub' | t }}</p>
+    </div>
+
+    <div class="head-meta">
+      @if (svc.league()) {
+        <span class="chip">
+          <app-icon name="globe" [size]="14" />
+          {{ svc.league() }}
+        </span>
+      }
+      @if (svc.loggedIn()) {
+        <span class="chip auth-on">
+          <app-icon name="shield" [size]="14" />
+          {{ svc.account() ? ('set.price.login.onAs' | t: { name: svc.account() }) : ('set.price.login.on' | t) }}
+        </span>
+        <button type="button" class="btn small ghost" [disabled]="svc.authBusy() || !!svc.busy()" (click)="svc.logoutAuth()">
+          {{ 'set.price.login.logout' | t }}
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (!svc.loggedIn()) {
+    <section class="card auth-gate">
+      <div class="gate-ic">
+        <app-icon name="shield" [size]="34" [stroke]="1.4" />
+      </div>
+      <h2>{{ 'profit.auth.gateTitle' | t }}</h2>
+      <p class="muted">{{ 'profit.auth.gateDesc' | t }}</p>
+      <p class="poe2-note">{{ 'profit.auth.poe2Note' | t }}</p>
+
+      @if (svc.authError()) {
+        <p class="neg">{{ svc.authError() }}</p>
+      } @else if (svc.authBusy()) {
+        <p class="muted">{{ 'set.price.login.waiting' | t }}</p>
+      }
+
+      <button type="button" class="btn primary" [disabled]="svc.authBusy()" (click)="svc.loginAuth()">
+        <app-icon name="users" [size]="16" />
+        {{ 'profit.auth.connectBtn' | t }}
+      </button>
+    </section>
+  } @else {
+    <div class="subbar">
+      <button type="button" class="sub-btn" [class.active]="sub() === 'session'" (click)="openSub('session')">
+        <app-icon name="spark" [size]="16" />
+        {{ 'profit.sub.session' | t }}
+        @if (svc.session()) {
+          <span class="live-dot"></span>
+        }
+      </button>
+      <button type="button" class="sub-btn" [class.active]="sub() === 'stash'" (click)="openSub('stash')">
+        <app-icon name="bag" [size]="16" />
+        {{ 'profit.sub.stash' | t }}
+      </button>
+      <button type="button" class="sub-btn" [class.active]="sub() === 'tabs'" (click)="openSub('tabs')">
+        <app-icon name="layers" [size]="16" />
+        {{ 'profit.sub.tabs' | t }}
+      </button>
+
+      @if (svc.coolLeft() > 0 && !svc.busy()) {
+        <span class="cool-chip">{{ 'profit.cooldown' | t: { time: coolMmss() } }}</span>
+      }
+    </div>
+
+    @if (svc.busy()) {
+      <div class="card progress-bar">
+        <span class="pulse"></span>
+        <span class="msg">{{ progressLabel() }}</span>
+        <button type="button" class="btn small danger" (click)="svc.cancelRead()">{{ 'profit.cancel' | t }}</button>
+      </div>
+    }
+
+    @if (svc.error()) {
+      <div class="card err-bar">
+        <app-icon name="info" [size]="16" />
+        <span>{{ svc.error() }}</span>
+      </div>
+    }
+
+    @switch (sub()) {
+      @case ('tabs') {
+        <section class="card setup-card">
+          <div class="setup-head">
+            <div>
+              <h2>{{ 'profit.public.title' | t }}</h2>
+              <p class="muted">{{ 'profit.public.desc' | t }}</p>
+            </div>
+            <div class="setup-head-actions">
+              <button type="button" class="btn small primary" [disabled]="svc.isBlocked()" (click)="svc.readStash('refresh')">
+                <app-icon name="reset" [size]="14" />
+                {{ 'profit.public.scanNow' | t }}
+              </button>
+              @if (svc.tabTotals().length) {
+                <button type="button" class="btn small" (click)="svc.selectAllDiscoveredTabs(true)">{{ 'profit.public.selectAll' | t }}</button>
+                <button type="button" class="btn small ghost" (click)="svc.selectAllDiscoveredTabs(false)">{{ 'profit.public.selectNone' | t }}</button>
+              }
+            </div>
+          </div>
+
+          @if (svc.tabTotals().length) {
+            <div class="public-tab-list">
+              @for (t of svc.tabTotals(); track t.name) {
+                <label class="public-tab-row" [class.checked]="svc.onTabs().includes(t.name)">
+                  <input
+                    type="checkbox"
+                    [checked]="svc.onTabs().includes(t.name)"
+                    (change)="svc.toggleTabSelected(t.name)"
+                  />
+                  <span class="pub-ic" [attr.data-farm]="t.farmId || ''">
+                    <app-icon [name]="farmIcon(t.farmId)" [size]="16" />
+                  </span>
+                  <div class="meta">
+                    <b>{{ t.name }}</b>
+                    <small class="muted">{{ 'profit.public.tabMeta' | t: { qty: t.qty } }}</small>
+                  </div>
+                  <strong class="tval">{{ money(t.div) }}</strong>
+                </label>
+              }
+            </div>
+          } @else {
+            <div class="public-empty">
+              <app-icon name="search" [size]="28" />
+              <p class="muted">{{ 'profit.public.empty' | t }}</p>
+            </div>
+          }
+        </section>
+      }
+
+      @case ('stash') {
+        <app-profit-stash-view (backToSession)="openSub('session')" (openTabs)="openSub('tabs')" />
+      }
+
+      @case ('session') {
+        @let snap = snapshotSummary();
+        @let mode = viewMode();
+        @let isDelta = mode !== 'idle';
+
+        <!-- TOP 2 CARDS: Snapshot (left) + Breakdown (right) -->
+        <div class="snap-top-grid">
+          <section class="card snap-card">
+            <div class="snap-head">
+              <div class="snap-title-wrap">
+                <h2>{{ snap.title }}</h2>
+                @if (snap.isLive) {
+                  <span class="live-badge">
+                    <span class="live-dot"></span>
+                    {{ 'profit.snap.live' | t }}
+                  </span>
+                } @else if (mode === 'idle') {
+                  <span class="idle-badge">{{ 'profit.snap.ready' | t }}</span>
+                }
+              </div>
+
+              <strong
+                class="snap-rate"
+                [class.pos]="snap.perHour != null && snap.perHour > 0.0001"
+                [class.neg]="snap.perHour != null && snap.perHour < -0.0001"
+              >
+                @if (snap.perHour != null) {
+                  {{ compact(snap.perHour, true) }}/hr
+                } @else {
+                  —/hr
+                }
+              </strong>
+            </div>
+
+            <div class="snap-metrics">
+              <div class="metric-col">
+                <div class="metric-row">
+                  <span class="k">{{ 'profit.snap.start' | t }}</span>
+                  <span class="v">{{ snap.startAt ? fmtDayTime(snap.startAt) : '—' }}</span>
+                </div>
+                <div class="metric-row">
+                  <span class="k">{{ 'profit.snap.end' | t }}</span>
+                  <span class="v">
+                    @if (snap.isLive) {
+                      {{ 'profit.snap.now' | t }}
+                    } @else if (snap.endAt) {
+                      {{ fmtDayTime(snap.endAt) }}
+                    } @else {
+                      —
+                    }
+                  </span>
+                </div>
+                <div class="metric-row spaced">
+                  <span class="k">{{ 'profit.snap.duration' | t }}</span>
+                  <span class="v mono">
+                    @if (snap.isLive) {
+                      {{ clock(snap.durationMs) }}
+                    } @else if (snap.durationMs > 0) {
+                      {{ duration(snap.durationMs) }}
+                    } @else {
+                      —
+                    }
+                  </span>
+                </div>
+              </div>
+
+              <div class="metric-col">
+                <div class="metric-row">
+                  <span class="k">{{ 'profit.snap.revenue' | t }}</span>
+                  <span class="v mono">{{ divEx(snap.revenue, false) }}</span>
+                </div>
+                <div class="metric-row">
+                  <span class="k">{{ 'profit.snap.cost' | t }}</span>
+                  <span class="v mono">{{ divEx(snap.cost, false) }}</span>
+                </div>
+                <div class="metric-row spaced">
+                  <span class="k">{{ 'profit.snap.net' | t }}</span>
+                  <strong
+                    class="v mono net-val"
+                    [class.pos]="isDelta && snap.net > 0.0001"
+                    [class.neg]="isDelta && snap.net < -0.0001"
+                  >
+                    {{ divEx(snap.net, isDelta) }}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            @if (snap.stale) {
+              <div class="stale-bar">
+                <app-icon name="info" [size]="15" />
+                <span>{{ 'profit.res.stale' | t }}</span>
+                <button type="button" class="btn small primary" [disabled]="svc.isBlocked()" (click)="svc.reReadOpenedEnd()">
+                  {{ 'profit.res.reread' | t }}
+                </button>
+              </div>
+            }
+
+            <!-- Controls row depending on state (live / opened / idle) -->
+            @if (mode === 'live') {
+              <div class="snap-controls">
+                <span class="snap-next-partial">{{ 'profit.run.nextPartial' | t: { time: nextPartialMmss() } }}</span>
+                <div class="snap-btns">
+                  <button type="button" class="btn small" [disabled]="svc.isBlocked()" (click)="svc.capturePartial()">
+                    <app-icon name="reset" [size]="14" />
+                    {{ 'profit.snap.updateBtn' | t }}
+                  </button>
+                  <button type="button" class="btn small primary" [disabled]="svc.isBlocked()" (click)="svc.finishSession()">
+                    <app-icon name="check" [size]="14" />
+                    {{ 'profit.run.finish' | t }}
+                  </button>
+                  <button type="button" class="btn small ghost danger" [disabled]="!!svc.busy()" (click)="svc.discardSession()" [title]="'profit.run.discard' | t">
+                    <app-icon name="trash" [size]="14" />
+                  </button>
+                </div>
+              </div>
+              <div class="snap-foot-note">
+                <span>{{ 'profit.run.reminder' | t }}</span>
+              </div>
+            } @else if (mode === 'opened') {
+              <div class="snap-controls">
+                <div class="snap-chips">
+                  @if (snap.maps > 0 && snap.perMap != null) {
+                    <span class="chip">
+                      {{ 'profit.res.perMap' | t: { n: snap.maps } }}:
+                      <strong [class.pos]="snap.perMap > 0" [class.neg]="snap.perMap < 0">{{ compact(snap.perMap, true) }}</strong>
+                    </span>
+                  }
+                </div>
+                <div class="snap-btns">
+                  <button type="button" class="btn small" (click)="peekInStash()">
+                    <app-icon name="bag" [size]="14" />
+                    {{ 'profit.res.viewStash' | t }}
+                  </button>
+                  <button type="button" class="btn small primary" (click)="selectLiveOrNew()">
+                    <app-icon name="play" [size]="14" />
+                    {{ (svc.session() ? 'profit.snap.backLive' : 'profit.res.newSession') | t }}
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <div class="snap-controls">
+                <div class="snap-btns">
+                  <button type="button" class="btn small primary" [disabled]="svc.isBlocked()" (click)="startSession(false)">
+                    <app-icon name="play" [size]="14" />
+                    {{ (canReuseSnap() ? 'profit.prep.startReuse' : 'profit.prep.start') | t }}
+                  </button>
+                  @if (canReuseSnap()) {
+                    <button type="button" class="btn small" [disabled]="svc.isBlocked()" (click)="startSession(true)">
+                      <app-icon name="reset" [size]="14" />
+                      {{ 'profit.prep.startFresh' | t }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+
+          <!-- BREAKDOWN CARD (right) -->
+          <section class="card breakdown-card">
+            <div class="bd-head">
+              <h2>{{ 'profit.bd.title' | t }}</h2>
+              <div class="seg-toggle" role="tablist">
+                <button type="button" [class.active]="breakdownMode() === 'div'" (click)="breakdownMode.set('div')">
+                  {{ 'profit.bd.divines' | t }}
+                </button>
+                <button type="button" [class.active]="breakdownMode() === 'pct'" (click)="breakdownMode.set('pct')">
+                  {{ 'profit.bd.percent' | t }}
+                </button>
+              </div>
+            </div>
+
+            @if (breakdownRows().length) {
+              <div class="bd-grid">
+                @for (b of breakdownRows(); track b.name) {
+                  <button
+                    type="button"
+                    class="bd-item"
+                    [class.active]="tabFilter() === b.name"
+                    (click)="toggleTabFilter(b.name)"
+                    [title]="b.name"
+                  >
+                    <span class="pub-ic sm" [attr.data-farm]="b.farmId || ''">
+                      <app-icon [name]="farmIcon(b.farmId)" [size]="14" />
+                    </span>
+                    <div class="bd-txt">
+                      <strong
+                        class="mono"
+                        [class.pos]="isDelta && b.div > 0.0001"
+                        [class.neg]="isDelta && b.div < -0.0001"
+                      >
+                        @if (breakdownMode() === 'div') {
+                          {{ compact(b.div, isDelta) }}
+                        } @else {
+                          {{ fmtPct(b.pct, isDelta) }}
+                        }
+                      </strong>
+                      <small>{{ b.name }}</small>
+                    </div>
+                  </button>
+                }
+              </div>
+            } @else {
+              <p class="bd-empty muted">
+                {{ (isDelta ? 'profit.bd.emptyDelta' : 'profit.side.readHint') | t }}
+              </p>
+            }
+          </section>
+        </div>
+
+        <!-- BOTTOM 2 COLUMNS: Sidebar (Tabs | Snapshots) + Main Item Table -->
+        <div class="snap-body-grid">
+          <aside class="card snap-sidebar">
+            <div class="side-tabs">
+              <button type="button" [class.active]="sideTab() === 'tabs'" (click)="sideTab.set('tabs')">
+                {{ 'profit.side.tabsTab' | t }}
+              </button>
+              <button type="button" [class.active]="sideTab() === 'snapshots'" (click)="sideTab.set('snapshots')">
+                {{ 'profit.side.snapshotsTab' | t }}
+              </button>
+            </div>
+
+            @if (sideTab() === 'snapshots') {
+              <div class="snap-list">
+                @if (svc.session(); as act) {
+                  @let liveRes = svc.liveSessionResult();
+                  <button
+                    type="button"
+                    class="snap-row live-row"
+                    [class.active]="!svc.opened()"
+                    (click)="selectLiveOrNew()"
+                  >
+                    <span class="snap-date">
+                      <span class="live-dot"></span>
+                      {{ act.title || ('profit.snap.live' | t) }}
+                    </span>
+                    <strong
+                      class="mono"
+                      [class.pos]="(liveRes?.div ?? 0) > 0.0001"
+                      [class.neg]="(liveRes?.div ?? 0) < -0.0001"
+                    >
+                      {{ compact(liveRes?.div ?? 0, true) }}
+                    </strong>
+                  </button>
+                }
+
+                @for (h of svc.history(); track h.id) {
+                  <div
+                    class="snap-row"
+                    [class.active]="svc.opened()?.id === h.id"
+                    (click)="selectSavedSnapshot(h.id)"
+                    [title]="h.title || fmtShortDate(h.endAt || h.startAt)"
+                  >
+                    <div class="snap-row-left">
+                      <span class="snap-date">{{ fmtShortDate(h.endAt || h.startAt) }}</span>
+                      @if (h.title) {
+                        <small class="snap-sub">{{ h.title }}</small>
+                      }
+                    </div>
+                    <strong
+                      class="mono"
+                      [class.pos]="h.div > 0.0001"
+                      [class.neg]="h.div < -0.0001"
+                    >
+                      {{ compact(h.div, true) }}
+                    </strong>
+                    <button
+                      type="button"
+                      class="row-del"
+                      (click)="deleteSnapshot(h.id, $event)"
+                      [title]="'profit.delete' | t"
+                    >
+                      <app-icon name="trash" [size]="13" />
+                    </button>
+                  </div>
+                } @empty {
+                  @if (!svc.session()) {
+                    <p class="side-empty muted">{{ 'profit.snap.noHistory' | t }}</p>
+                  }
+                }
+              </div>
+            } @else {
+              <div class="side-tab-actions">
+                <span class="muted">{{ 'profit.side.total' | t }}: <strong class="mono">{{ compact(currentTotalDiv(), false) }}</strong></span>
+                <div class="mini-links">
+                  <button type="button" (click)="svc.selectAllDiscoveredTabs(true)">{{ 'profit.public.selectAll' | t }}</button>
+                  <button type="button" (click)="svc.selectAllDiscoveredTabs(false)">{{ 'profit.public.selectNone' | t }}</button>
+                </div>
+              </div>
+
+              <div class="side-tabs-list">
+                @for (t of svc.tabTotals(); track t.name) {
+                  <label class="side-tab-row" [class.checked]="svc.onTabs().includes(t.name)">
+                    <input
+                      type="checkbox"
+                      [checked]="svc.onTabs().includes(t.name)"
+                      (change)="svc.toggleTabSelected(t.name)"
+                    />
+                    <span class="pub-ic xs" [attr.data-farm]="t.farmId || ''">
+                      <app-icon [name]="farmIcon(t.farmId)" [size]="12" />
+                    </span>
+                    <span class="tname">{{ t.name }}</span>
+                    <strong class="mono tval">{{ compact(t.div, false) }}</strong>
+                  </label>
+                } @empty {
+                  <p class="side-empty muted">{{ 'profit.side.readHint' | t }}</p>
+                }
+              </div>
+            }
+          </aside>
+
+          <!-- MAIN AREA: Search + Tab Filter + Synced + Sortable Table -->
+          <section class="card snap-table-card">
+            <div class="table-toolbar">
+              <div class="toolbar-left">
+                <label class="search-box">
+                  <app-icon name="search" [size]="14" />
+                  <input
+                    type="text"
+                    [ngModel]="searchQuery()"
+                    (ngModelChange)="searchQuery.set($event)"
+                    [placeholder]="'profit.table.search' | t"
+                  />
+                  @if (searchQuery()) {
+                    <button type="button" class="clear-btn" (click)="searchQuery.set('')" aria-label="Clear">×</button>
+                  }
+                </label>
+
+                <label class="filter-box">
+                  <app-icon name="sliders" [size]="14" />
+                  <select [ngModel]="tabFilter()" (ngModelChange)="tabFilter.set($event)">
+                    <option value="">{{ 'profit.table.allTabs' | t }}</option>
+                    @for (t of availableFilterTabs(); track t) {
+                      <option [value]="t">{{ t }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+
+              <div class="toolbar-right">
+                <span class="synced-txt">{{ syncedAgoLabel() }}</span>
+                <button
+                  type="button"
+                  class="btn small icon-btn"
+                  [disabled]="svc.isBlocked()"
+                  (click)="refreshCurrentView()"
+                  [title]="'profit.refresh' | t"
+                >
+                  <app-icon name="reset" [size]="14" />
+                </button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              @if (filteredRows().length) {
+                <table class="snap-table">
+                  <thead>
+                    <tr>
+                      <th class="col-name" (click)="toggleSort('name')">
+                        <span>{{ 'profit.table.name' | t }}</span>
+                        @if (sortCol() === 'name') {
+                          <app-icon [name]="sortDir() === 'asc' ? 'chevronUp' : 'chevronDown'" [size]="13" />
+                        }
+                      </th>
+                      <th class="col-qty num" (click)="toggleSort('qty')">
+                        <span>{{ 'profit.table.qty' | t }}</span>
+                        @if (sortCol() === 'qty') {
+                          <app-icon [name]="sortDir() === 'asc' ? 'chevronUp' : 'chevronDown'" [size]="13" />
+                        }
+                      </th>
+                      <th class="col-price num" (click)="toggleSort('unit')">
+                        <span>{{ 'profit.table.price' | t }}</span>
+                        @if (sortCol() === 'unit') {
+                          <app-icon [name]="sortDir() === 'asc' ? 'chevronUp' : 'chevronDown'" [size]="13" />
+                        }
+                      </th>
+                      <th class="col-change num" (click)="toggleSort('div')">
+                        <span>{{ (isDelta ? 'profit.table.change' : 'profit.table.total') | t }}</span>
+                        @if (sortCol() === 'div') {
+                          <app-icon [name]="sortDir() === 'asc' ? 'chevronUp' : 'chevronDown'" [size]="13" />
+                        }
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of filteredRows(); track row.key) {
+                      <tr>
+                        <td class="col-name">
+                          <div class="item-cell">
+                            @if (row.icon) {
+                              <img [src]="row.icon" alt="" loading="lazy" />
+                            } @else {
+                              <span class="item-fallback"></span>
+                            }
+                            <span class="item-name">{{ itemName(row.name) }}</span>
+                            @if (!tabFilter() && row.tabs.length) {
+                              <span class="item-tab-tag">{{ row.tabs[0] }}</span>
+                            }
+                          </div>
+                        </td>
+                        <td
+                          class="col-qty num mono"
+                          [class.pos]="isDelta && row.qty > 0"
+                          [class.neg]="isDelta && row.qty < 0"
+                        >
+                          {{ fmtQty(row.qty, isDelta) }}
+                        </td>
+                        <td class="col-price num mono muted">
+                          {{ row.priced ? unitPrice(row.unit) : '?' }}
+                        </td>
+                        <td
+                          class="col-change num mono"
+                          [class.pos]="isDelta && row.div > 0.0001"
+                          [class.neg]="isDelta && row.div < -0.0001"
+                        >
+                          {{ row.priced ? compact(row.div, isDelta) : '?' }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else {
+                <div class="table-empty">
+                  <p class="muted">
+                    @if (searchQuery() || tabFilter()) {
+                      {{ 'profit.table.noMatch' | t }}
+                    } @else if (mode === 'live') {
+                      {{ 'profit.table.liveEmpty' | t }}
+                    } @else if (mode === 'opened') {
+                      {{ 'profit.res.noGains' | t }}
+                    } @else {
+                      {{ 'profit.side.readHint' | t }}
+                    }
+                  </p>
+                </div>
+              }
+            </div>
+          </section>
+        </div>
+      }
+    }
+  }
+</div>

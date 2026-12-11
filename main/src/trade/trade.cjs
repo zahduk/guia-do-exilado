@@ -29,7 +29,8 @@ const DATA_TTL_MS = 12 * 60 * 60 * 1000;
 const FAIL_TTL_MS = 3 * 60 * 1000;
 const UPGRADE_MAX_ATTEMPTS = 8;
 // Same names as the trade "static" group ids.
-const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach']);
+const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium']);
+const POECDN = 'https://web.poecdn.com';
 
 const { tr } = require('../app/lang.cjs');
 
@@ -459,6 +460,36 @@ class TradeClient {
     const unpriced = {};
     for (const [id, it] of names) if (!lines[id]) unpriced[id] = { name: it.name || id, image: it.image || '' };
     return { rates: j.core?.rates || {}, primary, lines, unpriced, at: Date.now() };
+  }
+
+  // Combined poe.ninja exchange catalog across all stackable categories (reuses the per-type ninja() cache).
+  async ninjaAll(league, force = false) {
+    const types = [...NINJA_TYPES];
+    const results = await Promise.allSettled(types.map((t) => this.ninja(league, t, force)));
+    const seen = new Set();
+    const items = [];
+    let exDiv = null;
+    for (let i = 0; i < types.length; i++) {
+      const r = results[i];
+      if (r.status !== 'fulfilled' || !r.value) continue;
+      const type = types[i];
+      const data = r.value;
+      if (exDiv == null) {
+        const exRate = Number(data.rates?.exalted);
+        if (exRate > 0) exDiv = 1 / exRate;
+        else if (data.lines?.exalted?.value > 0) exDiv = Number(data.lines.exalted.value);
+      }
+      for (const line of Object.values(data.lines || {})) {
+        const name = String(line?.name || '').trim();
+        const div = Number(line?.value);
+        if (!name || !(div > 0) || seen.has(name)) continue;
+        seen.add(name);
+        const rawImg = String(line?.image || '');
+        const image = rawImg ? (rawImg.startsWith('http') ? rawImg : POECDN + (rawImg.startsWith('/') ? rawImg : '/' + rawImg)) : '';
+        items.push({ name, div, image, type });
+      }
+    }
+    return { league, exDiv, items, at: Date.now() };
   }
 
   _entryWeight(entry) {

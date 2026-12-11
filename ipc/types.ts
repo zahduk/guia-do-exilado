@@ -834,6 +834,8 @@ export interface ExiladoBridge {
   // --- slot: live ---
   live: ExiladoLiveApi;
 
+  profit: ExiladoProfitApi;
+
   lootfilter: ExiladoLootfilterApi;
   pobTrader: ExiladoPobTraderApi;
   price: ExiladoPriceApi;
@@ -1133,4 +1135,66 @@ export interface ExiladoLiveApi {
   dragStart(): void;
   dragEnd(): void;
   pin(pinned: boolean): void;
+}
+
+export interface ProfitItem {
+  id: string;
+  tab: string;
+  x: number | null;
+  y: number | null;
+  name: string;
+  base: string;
+  stack: number;
+  rarity: string;
+  frame: number | null;
+  indexed: string;
+  icon: string;
+  ilvl: number;
+  gemLevel: number;
+  corrupted: boolean;
+  priced: { amount: number; currency: string; ex: number | null } | null;
+}
+
+export interface ProfitReadResult {
+  total?: number;
+  ids?: string[];
+  items?: ProfitItem[];
+  lastChar?: string;
+  partial?: unknown[];
+  searches?: number;
+  at?: number;
+  league?: string;
+  authenticated?: boolean;
+  error?: string;
+  wait?: number;
+}
+
+export interface ProfitProgress {
+  stage: 'search' | 'fetch' | 'wait' | 'done';
+  searches?: number;
+  done?: number;
+  of?: number;
+  wait?: number;
+}
+
+export interface ProfitNinjaCatalog {
+  league?: string;
+  exDiv?: number | null;
+  items?: { name: string; div: number; image: string; type: string }[];
+  at?: number;
+  error?: string;
+}
+
+export interface ExiladoProfitApi {
+  read(opts?: { account?: string; known?: string[]; kind?: string }): Promise<ProfitReadResult>;
+  cancel(): void;
+  status(): Promise<{ running: boolean; account?: string; kind?: string; last?: ProfitProgress }>;
+  league(): Promise<string>;
+  prices(force?: boolean): Promise<ProfitNinjaCatalog>;
+  stateGet(): Promise<Record<string, unknown> | null>;
+  stateSet(data: Record<string, unknown>): Promise<boolean>;
+  sessionSave(id: string | number, data: Record<string, unknown>): Promise<boolean>;
+  sessionLoad(id: string | number): Promise<Record<string, unknown> | null>;
+  sessionDelete(id: string | number): Promise<boolean>;
+  onProgress(cb: (p: ProfitProgress) => void): Unsub;
 }

@@ -50,7 +50,7 @@ export const routes: Routes = [
       { path: 'economia', loadComponent: () => import('./economy/economy.component').then((m) => m.EconomyComponent) },
       { path: 'filtro', loadComponent: () => import('./lootfilter/lootfilter.component').then((m) => m.LootfilterComponent) },
       { path: 'upgrader', loadComponent: () => import('./upgrader/pob-builds.component').then((m) => m.PobBuildsComponent) },
-      { path: 'profit', redirectTo: () => inject(Router).parseUrl('/ferramentas?tab=profit') },
+      { path: 'profit', loadComponent: () => import('./profit/profit.component').then((m) => m.ProfitComponent) },
       { path: 'craft', redirectTo: () => inject(Router).parseUrl('/ferramentas?tab=craft') },
       { path: 'macros-chat', redirectTo: () => inject(Router).parseUrl('/ferramentas?tab=macros') },
       // --- slot: anoints --- (Anoints is a tab inside Tools: /ferramentas?tab=anoints, see tools.component.ts)

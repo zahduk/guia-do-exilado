@@ -120,8 +120,8 @@
   }
 }
 
-// 9 tabs + the warning button: more compact below ~1480px so everything fits
-@media (max-width: 1480px) {
+// 10 tabs + the warning button: more compact below ~1560px so everything fits
+@media (max-width: 1560px) {
   .topbar {
     gap: 14px;
     padding-left: 22px;
@@ -133,7 +133,7 @@
   }
 }
 // Narrow windows, down to the minimum width (1200px).
-@media (max-width: 1340px) {
+@media (max-width: 1400px) {
   .topbar {
     gap: 10px;
     padding-left: 16px;

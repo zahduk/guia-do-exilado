@@ -1,0 +1,267 @@
+@if (svc.peek(); as pk) {
+  <div class="peek-bar card">
+    <app-icon name="clock" [size]="16" />
+    <span>{{ 'profit.stash.peek' | t: { date: fmtDate(pk.start.at), time: fmtTime(pk.start.at) } }}</span>
+    <div class="peek-actions">
+      <button type="button" class="btn small" (click)="leavePeek(false)">{{ 'profit.stash.seeNow' | t }}</button>
+      <button type="button" class="btn small primary" (click)="leavePeek(true)">
+        <app-icon name="chevronLeft" [size]="14" />
+        {{ 'profit.stash.backSession' | t }}
+      </button>
+    </div>
+  </div>
+}
+
+@if (!tabs().length) {
+  <div class="card empty-box">
+    <app-icon name="layers" [size]="38" [stroke]="1.3" />
+    <strong>{{ 'profit.stash.noPublic' | t }}</strong>
+    <p>{{ 'profit.stash.noPublicDesc' | t }}</p>
+    <div class="empty-actions">
+      <button type="button" class="btn primary" [disabled]="svc.isBlocked()" (click)="svc.readStash('refresh')">
+        <app-icon name="reset" [size]="15" />
+        {{ 'profit.public.scanNow' | t }}
+      </button>
+      <button type="button" class="btn" (click)="openTabs.emit()">{{ 'profit.sub.tabs' | t }}</button>
+    </div>
+  </div>
+} @else {
+  <div class="stash-grid">
+    <nav class="card stash-nav" [attr.aria-label]="'profit.sub.stash' | t">
+      <div class="worth-box">
+        <span class="eyebrow">{{ (svc.peek() ? 'profit.stash.atEnd' : 'profit.stash.total') | t }}</span>
+        <strong class="worth-val">{{ money(totalWorth()) }}</strong>
+
+        @if (worthChart(); as wc) {
+          <small class="worth-delta" [class.pos]="wc.delta > 0.001" [class.neg]="wc.delta < -0.001">
+            {{ money(wc.delta, true) }} · {{ 'profit.stash.since' | t: { date: wc.since } }}
+          </small>
+          <svg class="worth-svg" viewBox="0 0 200 48" preserveAspectRatio="none" aria-hidden="true">
+            <polygon [attr.points]="wc.area" class="area" />
+            <polyline [attr.points]="wc.line" class="line" />
+          </svg>
+        } @else if (!svc.peek()) {
+          <small class="muted">{{ 'profit.stash.chartHint' | t }}</small>
+        }
+
+        @if (!svc.peek()) {
+          <button type="button" class="btn small" [disabled]="svc.isBlocked()" (click)="svc.readStash('refresh')">
+            <app-icon name="reset" [size]="14" />
+            {{ 'profit.refresh' | t }}
+          </button>
+        }
+      </div>
+
+      <div class="farm-list">
+        @for (t of tabs(); track t.name) {
+          <button
+            type="button"
+            class="farm-btn"
+            [class.active]="currentTab()?.name === t.name"
+            (click)="selectTab(t.name)"
+          >
+            <span class="tab-ic" [attr.data-farm]="t.farmId || ''">
+              <app-icon [name]="farmIcon(t.farmId)" [size]="17" />
+            </span>
+            <span class="farm-info">
+              <b>{{ t.name }}</b>
+              <small>{{ t.qty }} · <em>{{ money(t.div) }}</em></small>
+            </span>
+          </button>
+        }
+      </div>
+    </nav>
+
+    <div class="board-wrap">
+      @if (currentView(); as st) {
+        <div class="board" [attr.data-farm]="activeBoardFarmId() || ''">
+          <svg class="board-deco" viewBox="0 0 936 936" preserveAspectRatio="none" aria-hidden="true">
+            <rect x="10" y="10" width="916" height="916" rx="14" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" />
+            <rect x="20" y="20" width="896" height="896" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="1" stroke-dasharray="4 6" />
+            <path d="M10 46 L10 10 L46 10 M890 10 L926 10 L926 46 M926 890 L926 926 L890 926 M46 926 L10 926 L10 890" fill="none" stroke="currentColor" stroke-opacity="0.48" stroke-width="2.5" />
+            <circle cx="468" cy="468" r="240" fill="none" stroke="currentColor" stroke-opacity="0.05" stroke-width="1.5" />
+            <circle cx="468" cy="468" r="350" fill="none" stroke="currentColor" stroke-opacity="0.035" stroke-width="1" />
+          </svg>
+          @if (boardWatermark(); as wm) {
+            <span class="board-wm" aria-hidden="true">{{ wm }}</span>
+          }
+          @for (slot of pageSlots(); track slot.coord) {
+            @let sv = slotVal(slot);
+            <div
+              class="slot"
+              [class]="'slot fr-' + slot.frame + (slot.has ? ' has' : ' empty') + (slot.rank ? ' top top-' + slot.rank : '') + ' ' + slotTipPos(slot)"
+              [style.left]="pct(slot.x)"
+              [style.top]="pct(slot.y)"
+              [style.width]="pct(slot.w)"
+              [style.height]="pct(slot.h)"
+            >
+              @if (slot.icon) {
+                <img class="it" [src]="slot.icon" alt="" loading="lazy" />
+              }
+              @if (slot.has && slot.qty > 1) {
+                <span class="qty">{{ slot.qty }}</span>
+              }
+              @if (sv) {
+                <span class="val">
+                  {{ sv.n }}
+                  @if (sv.icon) {
+                    <img [src]="sv.icon" [alt]="sv.cur" />
+                  } @else {
+                    <i>{{ sv.cur }}</i>
+                  }
+                </span>
+              } @else if (slot.has) {
+                <span class="val no">?</span>
+              }
+              <span class="slot-tip">
+                <b>{{ slot.name ? itemName(slot.name) : ('profit.stash.emptySlot' | t) }}</b>
+                @if (slot.has) {
+                  <small>
+                    {{ slot.qty }} {{ (slot.qty === 1 ? 'profit.unit' : 'profit.units') | t }}
+                    @if (slot.how) {
+                      · {{ money(slot.unit) }} {{ 'profit.each' | t }}
+                    }
+                  </small>
+                  @if (slot.how) {
+                    <em>{{ money(slot.div) }}@if (slot.how === 'own') { ({{ 'profit.ownPrice' | t }})}</em>
+                  } @else {
+                    <small>{{ 'profit.unpricedHint' | t }}</small>
+                  }
+                } @else {
+                  <small>
+                    {{ 'profit.stash.missing' | t }}
+                    @if (slot.unit > 0) {
+                      · 1 = {{ money(slot.unit) }}
+                    }
+                  </small>
+                }
+              </span>
+            </div>
+          }
+        </div>
+      } @else if (currentCustomView(); as cv) {
+        <section class="card custom-board">
+          <header class="custom-head">
+            <span class="eyebrow">{{ cv.tabName }}</span>
+            <small class="muted">{{ 'profit.stash.customCount' | t: { items: cv.items.length, qty: cv.qty } }}</small>
+          </header>
+          <div class="custom-grid">
+            @for (it of cv.items; track it.key) {
+              <div class="custom-item" [class.unpriced]="!it.how">
+                <div class="ci-icon">
+                  @if (it.icon) {
+                    <img [src]="it.icon" alt="" loading="lazy" />
+                  } @else {
+                    <app-icon name="bag" [size]="22" />
+                  }
+                  @if (it.qty > 1) {
+                    <span class="ci-qty">{{ it.qty }}</span>
+                  }
+                </div>
+                <div class="ci-info">
+                  <b>{{ itemName(it.name) }}</b>
+                  <small>
+                    @if (it.how) {
+                      {{ money(it.unit) }} {{ 'profit.each' | t }}
+                    } @else {
+                      {{ 'profit.unpricedHint' | t }}
+                    }
+                  </small>
+                </div>
+                <strong class="ci-val">{{ it.how ? money(it.div) : '?' }}</strong>
+              </div>
+            }
+          </div>
+        </section>
+      }
+    </div>
+
+    <aside class="card stash-side">
+      <header class="side-head">
+        <span class="tab-ic lg" [attr.data-farm]="activeBoardFarmId() || ''">
+          <app-icon [name]="farmIcon(activeBoardFarmId())" [size]="21" />
+        </span>
+        <div>
+          <h3>{{ sideTitle() }}</h3>
+          @if (sideSub()) {
+            <small class="code">{{ sideSub() }}</small>
+          }
+        </div>
+      </header>
+
+      <div class="total-row">
+        <span>{{ 'profit.stash.inTab' | t }}</span>
+        <strong>{{ money(sideTotal()) }}</strong>
+      </div>
+
+      @if (currentView(); as st) {
+        <small class="muted">
+          {{ 'profit.stash.slotStats' | t: { qty: st.qty, filled: filledCount(), total: st.slots.length } }}
+        </small>
+      } @else if (currentCustomView(); as cv) {
+        <small class="muted">
+          {{ 'profit.stash.customCount' | t: { items: cv.items.length, qty: cv.qty } }}
+        </small>
+      }
+
+      @if (pageList().length > 1) {
+        <div class="page-btns">
+          @for (pg of pageList(); track pg.index) {
+            <button
+              type="button"
+              class="btn small"
+              [class.primary]="currentPage() === pg.index"
+              (click)="page.set(pg.index)"
+            >
+              {{ pg.index + 1 }}
+              @if (pg.count > 0) {
+                <span class="cnt">{{ pg.count }}</span>
+              }
+            </button>
+          }
+        </div>
+      }
+
+      <div class="top-block">
+        <span class="eyebrow">{{ 'profit.stash.mostValuable' | t }}</span>
+        @if (topItems().length) {
+          <div class="top-list">
+            @for (it of topItems(); track it.key) {
+              <div class="top-row">
+                @if (it.icon) {
+                  <img [src]="it.icon" alt="" loading="lazy" />
+                } @else {
+                  <span class="no-ic"></span>
+                }
+                <div class="n">
+                  <span>{{ itemName(it.name) }}</span>
+                  <small>{{ it.qty }} × {{ money(it.unit) }}</small>
+                </div>
+                <strong>{{ money(it.div) }}</strong>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="muted empty-note">{{ 'profit.stash.nothingPriced' | t }}</p>
+        }
+      </div>
+
+      @if (sideUnpriced() > 0) {
+        <small class="muted">{{ 'profit.stash.unpricedNote' | t: { n: sideUnpriced() } }}</small>
+      }
+      @if (currentView()?.loose?.length) {
+        <small class="muted">{{ 'profit.stash.looseNote' | t: { n: currentView()!.loose.length } }}</small>
+      }
+
+      <footer class="side-foot">
+        <small class="muted">
+          @if (activeSnap(); as sp) {
+            {{ 'profit.readAt' | t: { time: fmtTime(sp.at) } }}
+          } @else {
+            {{ 'profit.notReadYet' | t }}
+          }
+        </small>
+      </footer>
+    </aside>
+  </div>
+}

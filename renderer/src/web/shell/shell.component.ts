@@ -59,6 +59,7 @@ export class ShellComponent {
     { path: '/minha-build', icon: 'route', label: 'nav.myBuild' },
     { path: '/upgrader', icon: 'swords', label: 'nav.upgrader' },
     { path: '/economia', icon: 'coins', label: 'nav.economy' },
+    { path: '/profit', icon: 'spark', label: 'nav.profit' },
     { path: '/guias', icon: 'book', label: 'nav.guides' },
     { path: '/builds', icon: 'swords', label: 'nav.builds' },
     { path: '/ferramentas', icon: 'sliders', label: 'nav.tools' },
