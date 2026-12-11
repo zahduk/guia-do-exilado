@@ -3,12 +3,14 @@ import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import type { SavedString, SavedVendorSel } from '../background/models';
 import { I18n } from '../i18n/i18n';
+import { LevelService } from '../leveling/level.service';
 import { SEARCH_LIMIT } from './regex';
 import { LibrarySel, REGEX_LIBRARY } from './regex-library';
 import { ModRegexStore } from './mod-regex.store';
 import { isModSel } from './saved-sel';
 import { recoverVendorSel } from './vendor-regex-recover';
 import { VendorGroup } from './vendor-regex';
+import { bracketForLevel, bracketLabel, dynamicVendorPresets } from './dynamic-vendor-regex';
 
 export type Tab = 'vendor' | 'library' | 'saved';
 
@@ -19,6 +21,7 @@ export class RegexState {
   private cfg = inject(ConfigService);
   private i18n = inject(I18n);
   private modStore = inject(ModRegexStore);
+  private level = inject(LevelService);
 
   readonly limit = SEARCH_LIMIT;
 
@@ -113,7 +116,23 @@ export class RegexState {
   }
 
   readonly libFilter = signal('');
-  readonly libSection = signal<'all' | 'essentials' | 'class' | 'favs'>('all');
+  readonly libSection = signal<'all' | 'suggested' | 'essentials' | 'class' | 'favs'>('all');
+
+  readonly charLevel = computed(() => this.level.charLevel());
+
+  readonly dynamicBracket = computed(() => bracketForLevel(this.charLevel()));
+
+  readonly dynamicBracketText = computed(() => bracketLabel(this.dynamicBracket(), this.i18n.lang()));
+
+  readonly dynamicItems = computed(() => {
+    const uiPt = this.i18n.lang() === 'pt-BR';
+    const gameLang = this.cfg.config().ui?.gameNames === 'pt' ? 'pt' : 'en';
+    const favs = this.cfg.config().regex.saved.filter((s) => s.fav && s.variants.length);
+    const q = this.libFilter().trim().toLowerCase();
+    return dynamicVendorPresets(this.charLevel(), gameLang)
+      .map((p) => ({ ...p, ...(uiPt ? p.pt : p.en), fav: favs.some((s) => s.variants.includes(p.text)) }))
+      .filter((e) => !q || e.name.toLowerCase().includes(q) || e.desc.toLowerCase().includes(q) || e.text.toLowerCase().includes(q));
+  });
 
   readonly libAll = computed(() => {
     const pt = this.cfg.config().ui?.gameNames === 'pt';
@@ -241,5 +260,7 @@ export class RegexState {
 }
 
 function libToVendor(sel: LibrarySel): SavedVendorSel {
-  return { classes: sel.classes ?? [], options: sel.mods ?? [], modMode: 'any', moveSpeed: sel.moveSpeed ? 10 : 0, minItemLevel: 0, maxReqLevel: 0 };
+  // Older saved searches stored a movement speed percentage of 1, which meant 10.
+  const moveSpeed = sel.moveSpeed === 1 ? 10 : sel.moveSpeed ?? 0;
+  return { classes: sel.classes ?? [], options: sel.mods ?? [], modMode: 'any', moveSpeed, minItemLevel: 0, maxReqLevel: 0 };
 }
