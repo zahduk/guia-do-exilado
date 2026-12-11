@@ -15,6 +15,8 @@ const common = require('../main/src/follow/import-common.cjs');
 const store = require('../main/src/follow/follow-store.cjs');
 const errors = require('../main/src/follow/follow-errors.cjs');
 const { importBuild } = require('../main/src/follow/follow-import.cjs');
+const { translateNote } = require('../main/src/follow/translate-notes.cjs');
+const { translationKeyStore } = require('../main/src/follow/translation-key.cjs');
 
 const root = path.resolve(import.meta.dirname, '..');
 const fixtures = path.join(root, 'scripts', 'fixtures', 'follow');
@@ -684,6 +686,48 @@ same(
   [{ kind: 'pobbin', url: 'https://pobb.in/abc' }, [['https://pobb.in/abc/raw', ['pobb.in']]]],
   'importar do pobb.in',
 );
+{
+  const key = 'sk-example-not-a-real-test-key';
+  const original = 'Use Lightning Arrow to improve clear speed.\n\n- Save Exalted Orbs for endgame.';
+  const translated = 'Use Lightning Arrow para melhorar o clear speed.\n\n- Guarde Exalted Orbs para o endgame.';
+  const xml = fs.readFileSync(path.join(fixtures, 'pob-zahduk.xml'), 'utf8')
+    .replace(/<Notes>[\s\S]*?<\/Notes>/, () => '<Notes>' + original + '</Notes>');
+  const source = 'https://pobb.in/notes';
+  let requests = 0;
+  const translator = (notes, apiKey, signal) => translateNote(notes, apiKey, signal, async (url, request) => {
+    requests++;
+    same([url, request.method, request.redirect, request.cache, request.credentials, request.headers.Authorization], ['https://api.openai.com/v1/responses', 'POST', 'error', 'no-store', 'omit', 'Bearer ' + key], 'tradução envia a chave só no cabeçalho da API oficial');
+    ok(!request.body.includes(key), 'a chave não faz parte do texto enviado para tradução');
+    const body = JSON.parse(request.body);
+    same([body.input, body.store], [original, false], 'envia só as notas como entrada');
+    ok(body.instructions.includes('pt-BR') && body.instructions.includes('clear speed') && body.instructions.includes('in English'), 'pede pt-BR e preservação dos jargões');
+    return Response.json({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: translated }] }] });
+  });
+  const options = { fetchText: async () => xml, translationKey: () => key, translateNote: translator };
+  const linked = await importBuild(source, deps(options));
+  const saved = store.cleanBuild(linked);
+  const reimported = await importBuild(source, deps({ ...options, savedBuild: () => saved, translationKey: () => '' }));
+  same([linked.notes, saved.notes, reimported.notes, requests], [translated, translated, translated, 1], 'traduz o PoB vinculado e reaproveita a tradução salva');
+  const { pobXmlOf } = require('../main/src/follow/pob-follow.cjs');
+  const { refreshFromXml } = require('../main/src/follow/follow-pob.cjs');
+  ok(pobXmlOf(linked) === xml.trim(), 'mantém o XML original para o Upgrader');
+  same(refreshFromXml({ ...saved, pob: { mtimeMs: 1 } }, xml, 2).notes, translated, 'edição do PoB mantém a tradução da nota que não mudou');
+  const failed = await importBuild(source, deps({
+    ...options,
+    translateNote: (notes, apiKey, signal) => translateNote(notes, apiKey, signal, async () => new Response('', { status: 401 })),
+  }));
+  same([failed.notes, failed.notesSourceHash], [original, undefined], 'se a OpenAI falhar, importa com a nota original');
+  const withoutKey = await importBuild(source, deps({ ...options, translationKey: () => '' }));
+  const pasted = await importBuild(xml, deps(options));
+  same([withoutKey.notes, pasted.notes, requests], [original, original, 1], 'sem chave ou com XML colado, não consulta a OpenAI');
+
+  const redirectRequests = [];
+  const redirect = await codeOf(() => translateNote(original, key, AbortSignal.timeout(1000), async (url) => {
+    redirectRequests.push(url);
+    return Response.redirect('https://example.org/redirect', 307);
+  }));
+  same([redirect, redirectRequests], ['Error: Translation unavailable', ['https://api.openai.com/v1/responses']], 'redirecionamento não reenvia a chave');
+}
 const blocked = async () => errors.fail('blocked');
 const viaNinjaPaste = await importBuild(
   'https://poe.ninja/poe2/pob/abc',
@@ -862,6 +906,16 @@ same(
   [3, 'https://mobalytics.gg/poe-2/builds/exemplo-a'],
   'importar build pública do Mobalytics',
 );
+{
+  const original = viaMob.stages[0].notes;
+  const translated = await importBuild('https://mobalytics.gg/poe-2/builds/exemplo-a', deps({
+    pageCapture: capture('mobalytics-public-act-titles.json'),
+    translationKey: () => 'sk-fixture-key',
+    translateNote: async (note) => note === original ? 'Use Lightning Arrow para melhorar o clear speed.' : note,
+  }));
+  same(translated.stages[0].notes, 'Use Lightning Arrow para melhorar o clear speed.', 'traduz as notas do autor da etapa do Mobalytics');
+  same(translated.stages[0].title, viaMob.stages[0].title, 'mantém título e dados da etapa');
+}
 same(
   await codeOf(() =>
     importBuild(
@@ -927,6 +981,33 @@ same(busy?.code, 'cancelled', 'importação em andamento usa o código "cancelle
 // --- saved builds ---
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-follow-'));
 try {
+  const key = 'sk-example-not-a-real-test-key';
+  const ciphertext = Buffer.from('encrypted-test-data');
+  const safeStorage = {
+    isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => 'gnome_libsecret',
+    encryptString: (value) => {
+      same(value, key, 'a criptografia recebe somente a chave de API');
+      return ciphertext;
+    },
+    decryptString: (value) => value.equals(ciphertext) ? key : '',
+  };
+  const keys = translationKeyStore(tmp, safeStorage);
+  same([keys.read(), keys.write(' ' + key + ' ')], ['', true], 'a chave pode ser configurada');
+  const keyFile = path.join(tmp, 'follow-translation-key.bin');
+  ok(fs.readFileSync(keyFile).equals(ciphertext), 'somente os bytes criptografados vão para o disco');
+  same(translationKeyStore(tmp, safeStorage).read(), key, 'a chave continua disponível depois de reabrir o armazenamento');
+  const localFolder = path.join(tmp, 'local');
+  const localFile = path.join(localFolder, 'follow-translation-key.bin');
+  fs.writeFileSync(keyFile + '.tmp', ciphertext);
+  const unavailable = translationKeyStore(null, safeStorage, tmp);
+  same(unavailable.read(), '', 'sem uma pasta local a chave antiga não é usada');
+  const localKeys = translationKeyStore(localFolder, safeStorage, tmp);
+  localKeys.migrateLegacy();
+  same([fs.existsSync(keyFile), fs.existsSync(keyFile + '.tmp'), localKeys.read()], [false, false, key], 'migra a chave na inicialização e remove as cópias fora da pasta local');
+  ok(fs.readFileSync(localFile).equals(ciphertext), 'a migração só grava o conteúdo já criptografado');
+  same([localKeys.write(''), localKeys.read(), fs.existsSync(localFile)], [false, '', false], 'remover a chave desativa futuras traduções');
+
   store.initFollowStore(tmp);
   const saved = { ...huntress, id: store.newId() };
   ok(/^[a-z0-9-]+$/.test(saved.id), 'id da build salva');

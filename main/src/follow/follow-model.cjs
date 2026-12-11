@@ -2,6 +2,7 @@
 // Followed build, the same shape for every source (PoB, Mobalytics, Maxroll, poe.ninja). Pure: no Electron or file access.
 
 const FOLLOW_FORMAT = 1;
+const MAX_NOTE_CHARS = 8000;
 const MAX_LEVEL = 100;
 
 function fold(text) {
@@ -122,4 +123,4 @@ function makeBuild(fields) {
   };
 }
 
-Object.assign(exports, { FOLLOW_FORMAT, fold, cleanTitle, levelHints, slotOf, SLOT_ORDER, treeSets, makeStage, makeBuild });
+Object.assign(exports, { FOLLOW_FORMAT, MAX_NOTE_CHARS, fold, cleanTitle, levelHints, slotOf, SLOT_ORDER, treeSets, makeStage, makeBuild });

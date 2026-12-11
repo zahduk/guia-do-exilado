@@ -91,4 +91,4 @@ async function fetchJson(url, opts = {}) {
   }
 }
 
-Object.assign(exports, { fetchText, fetchJson, statusError, MAX_BYTES });
+Object.assign(exports, { fetchText, fetchJson, readLimited, statusError, MAX_BYTES });

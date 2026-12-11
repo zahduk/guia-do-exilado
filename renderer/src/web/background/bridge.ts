@@ -215,6 +215,8 @@ function browserFallback(): ExiladoBridge {
           return { ok: true as const, data: build };
         },
         active: async () => ({ ok: true as const, data: build }),
+        translationKeyStatus: async () => false,
+        setTranslationKey: async () => null,
         refresh: async () => {
           await new Promise((r) => setTimeout(r, IMPORT_DELAY_MS));
           if (!build) return { ok: false as const, code: 'not-found' as const, error: 'browser' };

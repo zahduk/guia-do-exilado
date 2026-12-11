@@ -1003,6 +1003,9 @@ export interface ExiladoFollowApi {
   // Main window. input = PoB code or a link (pobb.in, poe.ninja, Maxroll, Mobalytics, poe2db, pastebin, rentry); saves it and makes it the followed build.
   import(input: string): Promise<FollowReply<FollowBuild>>;
   active(): Promise<FollowReply<FollowBuild | null>>;
+  translationKeyStatus(): Promise<boolean>;
+  // Returns the configured state, or null when secure storage failed.
+  setTranslationKey(key: string): Promise<boolean | null>;
   // Main window, Update button: a poe.ninja character read again (30 s between clicks). changed = the site had a newer build.
   refresh(): Promise<FollowReply<{ build: FollowBuild; changed: boolean }>>;
   setStageLevel(stageId: string, level: number | null): Promise<FollowReply<FollowBuild>>;
