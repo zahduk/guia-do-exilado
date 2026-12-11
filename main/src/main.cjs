@@ -91,9 +91,14 @@ try {
 // Linux: overlays need to position, stack and click-through windows, which Wayland forbids; XWayland (where Proton games
 // live too) allows it. Must be set before the app is ready.
 if (process.platform === 'linux' && !process.env.GDE_NATIVE_WAYLAND) app.commandLine.appendSwitch('ozone-platform', 'x11');
+// Electron 45's default GL path segfaults the GPU process (Mesa 26 / AMD RDNA4, also a bare Electron app) and Chromium only
+// falls back to software after 3 crashes. ANGLE on Vulkan avoids it and keeps GPU rasterization. GDE_GPU_DEFAULT=1 restores Chromium's choice.
+if (process.platform === 'linux' && !process.env.GDE_GPU_DEFAULT) {
+  app.commandLine.appendSwitch('use-angle', 'vulkan');
+}
 
 // One process fewer (~55 MB).
-app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
+app.commandLine.appendSwitch('enable-features', process.platform === 'linux' && !process.env.GDE_GPU_DEFAULT ? 'NetworkServiceInProcess2,Vulkan' : 'NetworkServiceInProcess2');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
