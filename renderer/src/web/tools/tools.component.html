@@ -4,6 +4,9 @@
   <div class="side-main">
     <div class="tool-page">
       @switch (tab()) {
+        @case ('trials') {
+          <app-trials />
+        }
         @case ('macros') {
           <app-macros [embedded]="true" />
         }

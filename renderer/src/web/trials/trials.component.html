@@ -1,0 +1,55 @@
+<app-page-head>
+  <span class="data-date">{{ 'trials.dataDate' | t: { date: dataDate } }}</span>
+</app-page-head>
+
+<div class="route">
+  @for (r of route; track r.points) {
+    <div class="step"><b>{{ r.points }}</b><span>{{ r.key | t }}</span></div>
+  }
+</div>
+
+<input class="search" type="text" [placeholder]="'trials.search' | t" [ngModel]="query()" (ngModelChange)="query.set($event)" [attr.aria-label]="'trials.search' | t" />
+
+<section class="box">
+  <h3><app-icon name="shield" [size]="16" /> {{ 'trials.honour.title' | t }}</h3>
+  <p class="sub">{{ 'trials.honour.sub' | t }}</p>
+  <div class="form">
+    <label class="field"><span class="lbl">{{ 'trials.honour.pool' | t }}</span><input type="number" min="0" [ngModel]="honour()" (ngModelChange)="honour.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'trials.honour.res' | t }}</span><input type="number" min="0" max="90" [ngModel]="honourRes()" (ngModelChange)="honourRes.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'trials.honour.hit' | t }}</span><input type="number" min="0" [ngModel]="hit()" (ngModelChange)="hit.set($event)" /></label>
+    <label class="field"><span class="lbl">{{ 'trials.honour.ele' | t }}</span><input type="number" min="0" max="90" [ngModel]="eleRes()" (ngModelChange)="eleRes.set($event)" /></label>
+  </div>
+  <p class="result">{{ 'trials.honour.result' | t: { loss: fmt(loss()), effective: fmt(effective()), hits: hits() ?? '—' } }}</p>
+</section>
+
+<section class="box">
+  <h3><app-icon name="skull" [size]="16" /> {{ 'trials.aff.title' | t }}</h3>
+  @for (e of afflictions(); track e.name) {
+    <div class="entry"><span class="badge avoid">{{ 'trials.verdict.avoid' | t }}</span><b>{{ e.name }}</b><span>{{ e.reasonKey | t }}</span></div>
+  } @empty {
+    <p class="sub">{{ 'trials.none' | t }}</p>
+  }
+</section>
+
+<section class="box">
+  <h3><app-icon name="star" [size]="16" /> {{ 'trials.boon.title' | t }}</h3>
+  @for (e of boons(); track e.name) {
+    <div class="entry"><span class="badge take">{{ 'trials.verdict.take' | t }}</span><b>{{ e.name }}</b><span>{{ e.reasonKey | t }}</span></div>
+  } @empty {
+    <p class="sub">{{ 'trials.none' | t }}</p>
+  }
+  <p class="sub">{{ 'trials.rooms' | t }}</p>
+  @for (b of bosses; track b.floor) {
+    <div class="entry"><span class="badge floor">{{ 'trials.boss.floor' | t: { n: b.floor } }}</span><b>{{ b.name }}</b><span>{{ b.key | t }}</span></div>
+  }
+</section>
+
+<section class="box">
+  <h3><app-icon name="flame" [size]="16" /> {{ 'trials.chaos.title' | t }}</h3>
+  <p class="sub">{{ 'trials.chaos.sub' | t }}</p>
+  @for (e of chaosMods(); track e.name) {
+    <div class="entry"><span class="badge" [class]="e.verdict">{{ 'trials.verdict.' + e.verdict | t }}</span><b>{{ e.name }}</b><span>{{ e.reasonKey | t }}</span></div>
+  } @empty {
+    <p class="sub">{{ 'trials.none' | t }}</p>
+  }
+</section>
