@@ -4,6 +4,9 @@
   <div class="side-main">
     <div class="tool-page">
       @switch (tab()) {
+        @case ('league') {
+          <app-league />
+        }
         @case ('macros') {
           <app-macros [embedded]="true" />
         }

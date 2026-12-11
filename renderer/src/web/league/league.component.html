@@ -1,0 +1,107 @@
+<app-page-head>
+  <span class="data-date">{{ 'league.dataDate' | t: { date: dataDate } }}</span>
+</app-page-head>
+
+<p class="intro">{{ 'league.intro' | t: { battles: battlesTotal, pois: pois, castles: castles } }}</p>
+
+<section class="box">
+  <h3><app-icon name="swords" [size]="16" /> {{ 'league.faction.title' | t }}</h3>
+  <p class="sub">{{ 'league.faction.sub' | t }}</p>
+  <div class="factions">
+    @for (f of factions; track f.id) {
+      <button class="faction" [class.on]="state().faction === f.id" (click)="pickFaction(f.id)" [attr.aria-pressed]="state().faction === f.id">
+        <b>{{ f.name }}</b>
+        <span>{{ f.strongholdKey | t }}</span>
+        <small>{{ f.focusKey | t }}</small>
+      </button>
+    }
+  </div>
+</section>
+
+<section class="box">
+  <h3><app-icon name="target" [size]="16" /> {{ 'league.progress.title' | t }}</h3>
+  <div class="progress-grid">
+    <label class="field">
+      <span class="lbl">{{ 'league.progress.battles' | t: { total: battlesTotal } }}</span>
+      <input type="number" min="0" [max]="battlesTotal" [ngModel]="state().battlesDone" (ngModelChange)="setBattles($event)" />
+    </label>
+    <label class="field">
+      <span class="lbl">{{ 'league.progress.challenges' | t: { total: challengesTotal } }}</span>
+      <input type="number" min="0" [max]="challengesTotal" [ngModel]="state().challengesDone" (ngModelChange)="setChallenges($event)" />
+    </label>
+    <div class="reward">
+      <b>{{ 'league.progress.rewards' | t: { n: rewards() } }}</b>
+      @if (nextReward(); as next) {
+        <span>{{ 'league.progress.nextReward' | t: { n: next } }}</span>
+      } @else {
+        <span>{{ 'league.progress.complete' | t }}</span>
+      }
+    </div>
+  </div>
+  <p class="sub">{{ 'league.progress.supplies' | t }}</p>
+</section>
+
+<section class="box">
+  <h3><app-icon name="timer" [size]="16" /> {{ 'league.commander.title' | t: { max: maxCommanders } }}</h3>
+  <p class="sub">{{ 'league.commander.sub' | t }}</p>
+  @for (c of state().commanders; track c.id) {
+    <div class="commander" [class.back]="commanderBack(c)">
+      <div class="c-main">
+        <b>{{ c.name }}</b>
+        <span>{{ commanderStatus(c) }}</span>
+        @if (c.note) {
+          <small>{{ c.note }}</small>
+        }
+      </div>
+      <div class="c-acts">
+        <button class="btn small" (click)="alarmFor(c)" [disabled]="commanderBack(c)">{{ 'league.commander.alarmBtn' | t }}</button>
+        <button class="btn small" (click)="restartCommander(c)">{{ 'league.commander.restart' | t }}</button>
+        <button class="icon-btn" (click)="removeCommander(c.id)" [attr.aria-label]="'league.commander.remove' | t">×</button>
+      </div>
+    </div>
+  }
+  @if (canAdd()) {
+    <div class="add-row">
+      <input type="text" [placeholder]="'league.commander.name' | t" [ngModel]="newName()" (ngModelChange)="newName.set($event)" [attr.aria-label]="'league.commander.name' | t" />
+      <input class="minutes" type="number" min="0" [ngModel]="newMinutes()" (ngModelChange)="newMinutes.set($event)" [attr.aria-label]="'league.commander.minutes' | t" />
+      <span class="unit">{{ 'league.commander.minutes' | t }}</span>
+      <input type="text" [placeholder]="'league.commander.note' | t" [ngModel]="newNote()" (ngModelChange)="newNote.set($event)" [attr.aria-label]="'league.commander.note' | t" />
+      <button class="btn small primary" (click)="addCommander()"><app-icon name="plus" [size]="14" /> {{ 'league.commander.add' | t }}</button>
+    </div>
+  }
+</section>
+
+<section class="box">
+  <h3><app-icon name="shield" [size]="16" /> {{ 'league.counter.title' | t }}</h3>
+  <p class="sub">{{ 'league.counter.sub' | t }}</p>
+  @for (c of counters; track c.strongKey) {
+    <div class="counter"><b>{{ c.strongKey | t }}</b> {{ 'league.counter.beats' | t }} <b>{{ c.weakKey | t }}</b></div>
+  }
+</section>
+
+<section class="box">
+  <h3><app-icon name="hammer" [size]="16" /> {{ 'league.forge.title' | t }}</h3>
+  <p class="sub">{{ 'league.forge.sub' | t }}</p>
+  <table class="forge">
+    <thead>
+      <tr>
+        <th>{{ 'league.forge.slot' | t }}</th>
+        <th>{{ 'league.forge.normal' | t }}</th>
+        <th>{{ 'league.forge.greater' | t }}</th>
+        <th>{{ 'league.forge.perfect' | t }}</th>
+        <th>{{ 'league.forge.upgrading' | t }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of materials; track row.slotKey) {
+        <tr>
+          <td>{{ row.slotKey | t }}</td>
+          <td>{{ row.tiers[0] }}</td>
+          <td>{{ row.tiers[1] || '—' }}</td>
+          <td>{{ row.tiers[2] || '—' }}</td>
+          <td>{{ row.upgrading || '—' }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</section>
