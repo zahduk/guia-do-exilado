@@ -43,6 +43,8 @@
     "test:help": "node --no-warnings scripts/test-help.mjs",
     "test:log-paths": "node --no-warnings scripts/test-log-paths.mjs",
     "test:hotkeys": "node --no-warnings scripts/test-hotkey-swap.mjs",
+    "test:linux": "node --no-warnings scripts/test-linux-paths.mjs",
+    "test:linux-platform": "node --no-warnings scripts/test-linux-platform.mjs",
     "test:obs-focus": "node --no-warnings scripts/test-obs-focus.mjs",
     "test:log-stream": "node --no-warnings scripts/test-log-stream.mjs",
     "test:log-session": "node --no-warnings scripts/test-log-session.mjs",
@@ -76,6 +78,8 @@
     "dev": "npm run content && concurrently -k -n ng,electron \"ng serve --port 4300\" \"wait-on http-get://localhost:4300 && node scripts/dev-electron.mjs\"",
     "dist": "npm run build && electron-builder --win",
     "dist:dir": "npm run build && electron-builder --win --dir",
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:linux:dir": "npm run build && electron-builder --linux --dir",
     "dist:teste": "npm run build && electron-builder --win portable --config.directories.output=release-teste",
     "icon": "electron scripts/make-icon.cjs"
   },
@@ -171,6 +175,30 @@
     },
     "portable": {
       "artifactName": "${productName}-${version}-portatil.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game",
+      "compression": "normal",
+      "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "guia-do-exilado"
+        }
+      }
     },
     "compression": "maximum",
     "electronLanguages": [

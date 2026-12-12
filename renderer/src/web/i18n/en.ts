@@ -2474,7 +2474,7 @@ export const EN: Record<string, string> = {
   'live.optSound': 'Sound when a listing arrives',
   'live.volume': 'Volume',
   'live.testSound': 'Listen',
-  'live.rules': 'In game, listings show on a card you can drag and pin; {key} opens the list of searches. Outside the game, a Windows notification arrives. The app only lets you know: nothing is bought or sent without your click.',
+  'live.rules': 'In game, listings show on a card you can drag and pin; {key} opens the list of searches. Outside the game, a system notification arrives. The app only lets you know: nothing is bought or sent without your click.',
   'live.found': 'New listings',
   'live.foundEmpty': 'Nothing yet. New listings show here and on the card over the game.',
   'live.clear': 'Clear',

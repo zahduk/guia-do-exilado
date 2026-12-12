@@ -2473,7 +2473,7 @@ export const PT_BR: Record<string, string> = {
   'live.optSound': 'Som quando chega anúncio',
   'live.volume': 'Volume',
   'live.testSound': 'Ouvir',
-  'live.rules': 'No jogo, os anúncios aparecem num card que você pode arrastar e fixar; {key} abre a lista das buscas. Fora do jogo, chega uma notificação do Windows. O app só avisa: nada é comprado ou enviado sem o seu clique.',
+  'live.rules': 'No jogo, os anúncios aparecem num card que você pode arrastar e fixar; {key} abre a lista das buscas. Fora do jogo, chega uma notificação do sistema. O app só avisa: nada é comprado ou enviado sem o seu clique.',
   'live.found': 'Anúncios novos',
   'live.foundEmpty': 'Nada ainda. Os anúncios novos aparecem aqui e no card por cima do jogo.',
   'live.clear': 'Limpar',
