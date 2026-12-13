@@ -46,7 +46,7 @@ export interface QuickRegexPayload {
 }
 
 export interface HudCommand {
-  type: 'prev' | 'next' | 'openRoute' | 'pause' | 'close';
+  type: 'prev' | 'next' | 'openRoute' | 'pause' | 'close' | 'toggleCompact';
 }
 
 // The main process never throws: it returns ok/error.

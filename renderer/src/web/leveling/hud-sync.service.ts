@@ -1,4 +1,4 @@
-import { Injectable, Injector, effect, inject } from '@angular/core';
+import { Injectable, Injector, effect, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
@@ -9,6 +9,16 @@ import { LogWatcherService } from '../background/log-watcher.service';
 import { TimerService } from './timer.service';
 import { ToolsService } from '../tools/tools.service';
 import { RewardsService } from './rewards.service';
+import {
+  BossContextInput,
+  HudCompactState,
+  initialHudCompactState,
+  isAutoCompacted,
+  isBossContext,
+  isHudCompact,
+  syncHudCompactContext,
+  toggleHudCompact,
+} from './hud-compact';
 import type { HudSnapshot } from '../background/models';
 
 // The main window owns the state; this publishes a snapshot to the HUD and runs its commands.
@@ -25,15 +35,41 @@ export class HudSyncService {
   private log = inject(LogWatcherService);
   private injector = inject(Injector);
 
+  private readonly compactState = signal<HudCompactState>(initialHudCompactState());
+
   init(): void {
-    effect(() => bridge.hud.sendState(this.snapshot()), { injector: this.injector });
+    effect(() => {
+      this.syncCompactContext();
+      bridge.hud.sendState(this.snapshot());
+    }, { injector: this.injector });
     bridge.hud.onRequestState(() => bridge.hud.sendState(this.snapshot()));
     bridge.hud.onCommand((cmd) => {
       if (cmd.type === 'next') this.guide.next();
       else if (cmd.type === 'prev') this.guide.prev();
       else if (cmd.type === 'pause') this.timer.togglePause();
       else if (cmd.type === 'close') this.cfg.patch('hud', { enabled: false });
+      else if (cmd.type === 'toggleCompact') {
+        this.compactState.update((s) => toggleHudCompact(s, !!this.cfg.config().hud.autoCompactBoss));
+      }
     });
+  }
+
+  // Boss arenas flip the HUD to compact automatically; the flag only changes when entering/leaving one.
+  private syncCompactContext(): void {
+    const cfg = this.cfg.config();
+    const step = this.guide.current();
+    const here = this.log.areaId();
+    const focus = cfg.guide.showOptionals && here ? (step?.optionals ?? []).find((o) => typeof o !== 'string' && o.area === here) : undefined;
+    const town = !!step && (step.kind === 'town' || /town/i.test(step.area ?? '')) && !focus;
+    const inBoss = isBossContext({
+      stepKind: step?.kind ?? null,
+      stepArea: step?.area ?? null,
+      currentAreaId: here ?? null,
+      areaName: here ? this.data.areaName(here) : null,
+      optionalFocus: !!focus,
+      inTown: town,
+    });
+    this.compactState.update((s) => (s.inBoss === inBoss ? s : syncHudCompactContext(s, inBoss)));
   }
 
   snapshot(): HudSnapshot {
@@ -51,6 +87,8 @@ export class HudSyncService {
     const league = leagueInfo && { ...leagueInfo, league: true };
     const town = !!step && (step.kind === 'town' || /town/i.test(step.area ?? '')) && !focus;
     const favs = cfg.regex.saved.filter((x) => x.fav && x.variants.length).length;
+    const cs = this.compactState();
+    const autoBoss = !!cfg.hud.autoCompactBoss;
     return {
       actLabel: step ? this.i18n.actLabel(step.act) : '',
       areaName: focus && here ? this.data.areaName(here) : step ? this.data.areaName(step.area) : this.i18n.t('hud.waiting'),
@@ -84,6 +122,8 @@ export class HudSyncService {
       alarms: this.tools.hudAlarms(),
       opacity: cfg.hud.opacity,
       layout: cfg.hud.layout === 'bar' ? 'bar' : 'panel',
+      compact: isHudCompact(cs, autoBoss),
+      autoCompacted: isAutoCompacted(cs, autoBoss),
     };
   }
 }

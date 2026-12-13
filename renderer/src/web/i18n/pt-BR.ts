@@ -632,6 +632,9 @@ export const PT_BR: Record<string, string> = {
   'hud.bonus.take': 'Pegue',
   'hud.bonus.place': 'Coloque',
   'hud.bonus.sacrifice': 'Sacrifique',
+  'hud.compact': 'Modo compacto',
+  'hud.expand': 'Expandir HUD',
+  'hud.compactBoss': 'Modo compacto (chefe) — clique para expandir',
 
   'log.status': 'Client.txt',
   'log.notFound': 'Registro do jogo não encontrado: escolha o arquivo em Configurações',
@@ -776,6 +779,8 @@ export const PT_BR: Record<string, string> = {
   'settings.hudLayout.panel': 'Painel',
   'settings.hudLayout.bar': 'Barra horizontal',
   'settings.hudCampaignOnly': 'Esconder fora da campanha',
+  'settings.hudAutoCompactBoss': 'Compactar em arenas de chefe',
+  'settings.hudAutoCompactBoss.d': 'Recolhe o HUD para uma faixa mínima durante lutas contra chefes e restaura ao sair.',
   'settings.hk.regexMenu': 'Menu rápido de regex',
   'settings.quick': 'Menu rápido de regex',
   'settings.quickFavs': 'Mostrar apenas favoritos',

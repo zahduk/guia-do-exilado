@@ -1,5 +1,5 @@
 @let s = snap();
-<div class="panel" [class.bar]="s?.layout === 'bar'" [class.dragging]="dragging()" [style.opacity]="s?.opacity ?? 0.94">
+<div class="panel" [class.bar]="s?.layout === 'bar'" [class.compact]="!!s?.compact" [class.dragging]="dragging()" [style.opacity]="s?.opacity ?? 0.94">
   <button
     class="grip"
     [title]="'hud.drag' | t"
@@ -13,9 +13,24 @@
       }
     </svg>
   </button>
+  <button
+    class="hcompact"
+    [title]="(s?.compact ? (s?.autoCompacted ? 'hud.compactBoss' : 'hud.expand') : 'hud.compact') | t"
+    (click)="cmd('toggleCompact')"
+  >
+    <app-icon [name]="s?.compact ? 'chevronUp' : 'chevronDown'" [size]="14" [stroke]="2.2" />
+  </button>
   <button class="hclose" [title]="'widget.close' | t" (click)="cmd('close')">×</button>
 
-  @if (s && s.layout === 'bar') {
+  @if (s && s.compact) {
+    <div class="compact-strip">
+      <app-icon [name]="kindIcon(s.stepKind)" [size]="18" [stroke]="2" class="obj-ic" />
+      <span class="c-where">{{ s.actLabel }} · {{ s.areaName }}</span>
+      <span class="c-sep">·</span>
+      @let tp = titleParts(s.stepTitle);
+      <span class="c-title"><app-guide-text [text]="tp.pre" [iconSize]="18" /><em><app-guide-text [text]="tp.hl" [iconSize]="18" /></em><app-guide-text [text]="tp.post" [iconSize]="18" /></span>
+    </div>
+  } @else if (s && s.layout === 'bar') {
     <app-hud-bar [snap]="s" (cmd)="cmd($event)" />
   } @else if (s) {
     <div class="where">{{ s.actLabel }} · {{ s.areaName }}</div>

@@ -83,6 +83,13 @@
           <div class="set-label"><span class="t">{{ 'settings.hudTimers' | t }}</span></div>
           <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().hud.showTimers" (change)="state.patchBool('hud', 'showTimers', $event)" /></div>
         </label>
+        <label class="set-row">
+          <div class="set-label">
+            <span class="t">{{ 'settings.hudAutoCompactBoss' | t }}</span>
+            <span class="d">{{ 'settings.hudAutoCompactBoss.d' | t }}</span>
+          </div>
+          <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="!!state.c().hud.autoCompactBoss" (change)="state.patchBool('hud', 'autoCompactBoss', $event)" /></div>
+        </label>
         <div class="set-row">
           <div class="set-label"><span class="t">{{ 'settings.hudOpacity' | t }}</span></div>
           <div class="set-ctrl">
