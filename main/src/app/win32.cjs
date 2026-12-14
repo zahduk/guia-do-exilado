@@ -7,6 +7,8 @@ let api = null;
 function load() {
   if (api !== null) return api;
   api = false;
+  // Linux: the same calls answered by X11 (x11.cjs); everything below them is shared.
+  if (process.platform === 'linux') return (api = require('./x11.cjs').load(POE_EXE));
   if (process.platform !== 'win32') return api;
   try {
     const koffi = require('koffi');
@@ -310,6 +312,9 @@ function sendAdvancedCopy() {
   const VK_MENU = 0x12;
   const VK_C = 0x43;
   const KEYUP = 0x0002;
+  // X11 only: a Ctrl the player still holds from the shortcut is not waited for (see usesModifiers in x11.cjs).
+  // Alt is: its other side is AltGr on many layouts, so the app could not hold it down by itself.
+  a.usesModifiers?.([VK_CONTROL]);
   kb(a, VK_CONTROL, 0);
   setTimeout(() => kb(a, VK_MENU, 0), 8);
   setTimeout(() => kb(a, VK_C, 0), 16);
@@ -470,6 +475,13 @@ function sameWindow(h1, h2) {
   }
 }
 
+// X11 only: the window manager does not manage an overlay, so Electron's focus() changes nothing there and the app
+// hands the keyboard over itself. restoreForeground, or a click outside the overlay, puts it back.
+function focusOverlay(win) {
+  const a = load();
+  if (a && a.takeKeyboard) a.takeKeyboard(win.getNativeWindowHandle().readUInt32LE(0));
+}
+
 function restoreForeground(hwnd) {
   const a = load();
   if (!a || !hwnd) return false;
@@ -572,12 +584,19 @@ function sendCtrlTap(vk) {
   return true;
 }
 
+// X11 only (nothing to do on Windows): see hotkeyFired in x11.cjs.
+function hotkeyFired(accelerator) {
+  const a = load();
+  if (!a || !a.hotkeyFired) return;
+  a.hotkeyFired(String(accelerator || '').split('+').map((t) => vkOf(t)).filter(Boolean));
+}
+
 // Without this hook, hotkeys came back 0-400 ms after the game got focus and the first key was lost.
 // Out of context: Windows only notifies this process; nothing is injected.
 let fgHook = null;
 function watchForeground(onChange) {
   const a = load();
-  if (!a || fgHook) return !!fgHook;
+  if (!a || fgHook || process.platform !== 'win32') return !!fgHook;
   try {
     const { koffi } = a;
     const user32 = koffi.load('user32.dll');
@@ -662,4 +681,4 @@ function gameWindowBelow(handle) {
   return null;
 }
 
-module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };
+module.exports = { hotkeyFired, focusOverlay, runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };

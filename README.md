@@ -51,6 +51,21 @@
 
 **Vai ter para o PoE 1?** Sim, mas por enquanto o foco é o PoE 2.
 
+## Linux
+
+O jogo roda pelo Steam (Proton) e o Guia roda nativo ao lado dele, como AppImage (veja como gerar em [Para desenvolvedores](#para-desenvolvedores)):
+
+    chmod +x guia-do-exilado-*.AppImage
+    ./guia-do-exilado-*.AppImage
+
+- Precisa de X11 ou XWayland. Numa sessão Wayland o Guia já abre pelo XWayland, que é onde o jogo também roda.
+- Usa `libX11`, `libXtst` e `libXfixes` (presentes em praticamente toda distro). O AppImage precisa do FUSE 2 (`libfuse2`); sem ele, abra com `--appimage-extract-and-run`.
+- Comparar item e Upgrader usam o Path of Building 2 para Windows (a pasta portátil ou a instalada pelo Wine) com o LuaJIT do sistema: instale o pacote `luajit` da distro (biblioteca `libluajit-5.1.so.2`). O Guia procura a pasta do PoB2 na sua pasta pessoal; se não achar, escolha em Configurações.
+- No KDE Plasma (Wayland) o sistema pode perguntar se o app pode controlar o teclado: é preciso permitir para as teclas chegarem ao jogo.
+- As teclas que o Guia envia ao jogo (copiar o item, `/hideout`, regex) saem quando você solta o atalho, não com ele ainda apertado. Na checagem de preço basta soltar a letra: o Ctrl pode continuar apertado, e é ele que mantém a janela aberta até o mouse chegar nela.
+- A tecla padrão do item (CapsLock) continua ligando e desligando as maiúsculas; dá para trocar em Configurações.
+- Só no Windows por enquanto: a prévia dos sons do jogo no filtro e a atualização automática (o app avisa da versão nova e abre a página para baixar).
+
 ## Apoie o projeto
 
 O Guia do Exilado é e sempre vai ser gratuito, sem anúncios. Se ele te ajuda e você quiser apoiar, qualquer valor ajuda a manter o projeto andando.
@@ -62,8 +77,9 @@ O Guia do Exilado é e sempre vai ser gratuito, sem anúncios. Se ele te ajuda e
 Requisitos: Node.js 22+.
 
     npm install
-    npm run dev     # app com recarga
-    npm run dist    # gera instalador e portátil em release/
+    npm run dev          # app com recarga
+    npm run dist         # Windows: gera instalador e portátil em release/
+    npm run dist:linux   # Linux: gera o AppImage em release/
 
 ## Licença
 
@@ -98,6 +114,8 @@ Free companion app for **Path of Exile 2**, in English and Portuguese.
 - **Tools:** chat macros (F3), hideout (F5), alarms, notes and trades.
 
 Follows GGG's rules: one action per key, no screen reading, no memory access.
+
+**Linux:** the game runs through Steam (Proton) and the app runs natively next to it as an AppImage (`npm run dist:linux`). It needs X11 or XWayland (on a Wayland session it starts on XWayland by itself), `libXtst`/`libXfixes`, and FUSE 2 for the AppImage. Keys sent to the game go out when you release the hotkey; for the price check the letter is enough, and Ctrl may stay down to keep the window open. Item compare and the Upgrader run the Windows Path of Building 2 folder (portable, or installed through Wine) on the system's LuaJIT (`libluajit-5.1.so.2`, the distro's `luajit` package). Windows-only for now: the game sound preview in the loot filter and the automatic update.
 
 **Support the project:** the app is free and always will be. If it helps you, you can chip in on [LivePix](https://livepix.gg/zahduk).
 
