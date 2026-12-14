@@ -16,9 +16,31 @@ const FMOD_FORMAT_PCMFLOAT = 5;
 // FMOD only checks major.minor of the header version; the patch tried first is the one PoE2 ships.
 const VERSIONS = [0x00020311, 0x00020300, 0x00020200, 0x00020400];
 
+// Windows ships fmod.dll next to the game; on macOS the library may live in a bundle or a system location.
+function resolveFmodLib(dir) {
+  if (process.platform === 'win32') return path.join(dir, 'fmod.dll');
+  const candidates = [
+    path.join(dir, 'libfmod.dylib'),
+    path.join(dir, 'Contents', 'Frameworks', 'libfmod.dylib'),
+    path.join(dir, 'Contents', 'MacOS', 'libfmod.dylib'),
+    '/usr/local/lib/libfmod.dylib',
+    '/opt/homebrew/lib/libfmod.dylib',
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch {
+      // Missing candidate: try the next one.
+    }
+  }
+  return null;
+}
+
 function api(dir) {
   const koffi = require('koffi');
-  const lib = koffi.load(path.join(dir, 'fmod.dll'));
+  const libPath = resolveFmodLib(dir);
+  if (!libPath) throw new Error('fmod-unavailable');
+  const lib = koffi.load(libPath);
   const f = (s) => lib.func(s);
   return {
     koffi,

@@ -1,6 +1,7 @@
 'use strict';
 // Online filters are extensionless files in `OnlineFilters` starting with a `#name:` header. Read only.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
@@ -31,7 +32,51 @@ function readHeader(text) {
   return header;
 }
 
-function gameDirCandidates(documentsDir, env = process.env) {
+const joinGame = (...parts) => path.join(...parts, GAME_FOLDER);
+
+function subdirectories(dir) {
+  let names;
+  try {
+    names = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const dirs = [];
+  for (const name of names) {
+    try {
+      if (name.isDirectory() && fs.statSync(path.join(dir, name.name)).isDirectory()) dirs.push(name.name);
+    } catch {
+      /* a bottle the system is writing right now is skipped */
+    }
+  }
+  return dirs;
+}
+
+function darwinCandidates(documentsDir, env = process.env) {
+  const out = [];
+  if (documentsDir) out.push(path.join(documentsDir, GAME_FOLDER));
+  const home = env.HOME || os.homedir() || '';
+  if (home) {
+    out.push(path.join(home, 'Library', 'Application Support', 'Path of Exile 2'));
+    out.push(path.join(home, 'Documents', GAME_FOLDER));
+    for (const base of [
+      path.join(home, 'Library', 'Application Support', 'CrossOver', 'Bottles'),
+      path.join(home, 'Library', 'Containers', 'com.isaacmarovitz.Whisky', 'Bottles'),
+    ]) {
+      for (const bottle of subdirectories(base)) {
+        const users = path.join(base, bottle, 'drive_c', 'users');
+        for (const user of subdirectories(users)) {
+          out.push(path.join(users, user, 'Documents', GAME_FOLDER));
+        }
+      }
+    }
+  }
+  const seen = new Set();
+  return out.filter(Boolean).filter((p) => (seen.has(p.toLowerCase()) ? false : seen.add(p.toLowerCase())));
+}
+
+function gameDirCandidates(documentsDir, env = process.env, platform = process.platform) {
+  if (platform === 'darwin') return darwinCandidates(documentsDir, env);
   const roots = [documentsDir];
   for (const base of [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial]) {
     if (base) roots.push(path.join(base, 'Documents'), path.join(base, 'Documentos'));

@@ -29,6 +29,7 @@ const itemWindow = require('./windowing/item-window.cjs');
 const macroMenu = require('./windowing/macro-menu.cjs');
 const mainWindow = require('./windowing/main-window.cjs');
 const overlays = require('./windowing/overlays.cjs');
+const { configureMacOverlay } = require('./windowing/overlay-show.cjs');
 const priceTipWindow = require('./windowing/price-tip.cjs');
 const priceWindow = require('./windowing/price-window.cjs');
 const regexMenu = require('./windowing/regex-menu.cjs');
@@ -137,6 +138,16 @@ function registerIpc() {
 }
 
 app.on('second-instance', () => mainWindow.showMain());
+
+if (process.platform === 'darwin') {
+  app.on('browser-window-created', (_e, win) => {
+    setImmediate(() => {
+      if (!win.isDestroyed() && win !== shared.mainWin && (win.isAlwaysOnTop() || !win.isFocusable())) {
+        configureMacOverlay(win);
+      }
+    });
+  });
+}
 
 // No app window may leave the app's pages or open windows; the trade login window has its own rules.
 const APP_URL = /^(gde:\/\/|file:\/\/|data:|https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/)/i;
