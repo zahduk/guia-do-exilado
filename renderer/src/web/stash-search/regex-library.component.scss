@@ -61,6 +61,18 @@
   background: var(--line);
 }
 
+.lvl-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #5a4733;
+  background: rgba(194, 122, 67, 0.14);
+  color: #e8c48f;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));

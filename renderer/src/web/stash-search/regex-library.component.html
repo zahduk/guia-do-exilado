@@ -16,7 +16,16 @@
   @for (sec of sections(); track sec.id) {
     <div class="sec-title">
       <app-icon [name]="sec.icon" [size]="16" [stroke]="1.7" />
-      <h3>{{ 'regex.libf.' + sec.id | t }}</h3>
+      <h3>{{ (sec.id === 'suggested' ? 'regex.dyn.title' : 'regex.libf.' + sec.id) | t }}</h3>
+      @if (sec.id === 'suggested') {
+        <span class="lvl-badge">
+          @if (state.charLevel(); as lvl) {
+            {{ 'regex.dyn.level' | t: { n: lvl } }} · {{ state.dynamicBracketText() }}
+          } @else {
+            {{ 'regex.dyn.fallback' | t }}
+          }
+        </span>
+      }
       <i></i>
     </div>
     <div class="cards">
