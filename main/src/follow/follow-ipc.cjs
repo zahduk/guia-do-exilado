@@ -13,6 +13,7 @@ const followPob = require('./follow-pob.cjs');
 // Loaded on use: it needs a running Electron app, and this module also loads in plain Node checks.
 const overlays = () => require('../windowing/overlays.cjs');
 const store = require('./follow-store.cjs');
+const library = require('./follow-library.cjs');
 const { importBuild, silentDeps } = require('./follow-import.cjs');
 const { canRefresh, classifyInput } = require('./import-input.cjs');
 const { FollowError, fail, toReply } = require('./follow-errors.cjs');
@@ -23,6 +24,8 @@ const WATCH_MS = 1500;
 const REFRESH_GAP_MS = 30000;
 // Check-on-start waits for the app to settle (log reading, overlays) before going online.
 const START_CHECK_DELAY_MS = 8000;
+// Longest name of an Upgrader build (pob.service.ts).
+const MAX_PROFILE_NAME = 50;
 
 let importing = false;
 let lastRefresh = 0;
@@ -35,15 +38,37 @@ function activeId() {
   return String(shared.config?.follow?.activeId || '');
 }
 
-function setActiveId(id) {
-  if (activeId() === id) return;
-  shared.config = { ...shared.config, follow: { ...(shared.config?.follow || {}), activeId: id } };
+const character = () => library.readLibrary(shared.config?.follow).character;
+
+function setFollow(follow) {
+  if (JSON.stringify(follow) === JSON.stringify(shared.config?.follow)) return;
+  shared.config = { ...shared.config, follow };
   shared.configStore.write(shared.config);
   overlays().broadcastConfig();
 }
 
+// The build followed by the character on screen.
+const setActiveId = (id) => setFollow(library.setActive(shared.config?.follow, character(), id));
+
+let adopted = false;
+
+// The library is also the Upgrader's list. The first read of each run brings in what only the Upgrader had
+// (builds added there before the lists were one, or whose file could not be read last time).
+function libraryView() {
+  if (!adopted) {
+    adopted = true;
+    adoptProfiles();
+  }
+  return library.libraryView(shared.config?.follow, store.loadAll());
+}
+
+function sendLibrary() {
+  overlays().send(shared.mainWin, 'follow:library-changed', libraryView());
+}
+
 function changed(build) {
   overlays().send(shared.mainWin, 'follow:changed', build);
+  sendLibrary();
 }
 
 // Changes come only from the main window (overlays only read).
@@ -81,7 +106,34 @@ function readPob(xmlPath) {
   }
 }
 
-// The imported PoB goes to the Upgrader builds folder; the page then lists it in Minhas builds (profile id = build id).
+// Every Upgrader build gets a place in the library, under "no character"; one that cannot be read stays as it was.
+function adoptProfiles() {
+  const saved = store.loadAll();
+  let added = 0;
+  for (const p of pobProfiles()) {
+    if (!p?.id || !p.xmlPath) continue;
+    const mine = saved.filter((b) => b.pob?.profileId === p.id);
+    if (mine.length) {
+      // Name typed in the Upgrader's old list: the library had its own.
+      const [b] = mine;
+      const typed = mine.length === 1 && !b.renamed && b.name && p.name !== b.name.slice(0, MAX_PROFILE_NAME);
+      const named = typed && store.withName(b, p.name);
+      if (named) store.saveBuild(named);
+      continue;
+    }
+    const pob = readPob(p.xmlPath);
+    if (!pob || !store.hasRoom('')) continue;
+    try {
+      const importedAt = Number.isFinite(p.updatedAt) ? p.updatedAt : Date.now();
+      if (store.saveBuild(followPob.fromProfile(p, pob.xml, { id: store.newId(), importedAt, mtimeMs: pob.mtimeMs }))) added++;
+    } catch {
+      /* not a build the app can read */
+    }
+  }
+  if (added) dlog('seguir build: builds do Upgrader na biblioteca', { quantas: added });
+}
+
+// The imported PoB goes to the Upgrader builds folder; the page then keeps its PoB settings (profile id = build id).
 function withPobFile(build) {
   const xml = pobXmlOf(build);
   // Same cap as reading it back, so a written file is never refused later.
@@ -99,38 +151,42 @@ function withPobFile(build) {
 
 function follow(build) {
   generation++;
+  if (!store.hasRoom(build.id)) fail('full');
   if (!store.saveBuild(build)) fail('invalid');
-  setActiveId(build.id);
+  // Opening a build also shows its character.
+  const follow = library.selectCharacter(shared.config?.follow, build.character) ?? library.selectCharacter(shared.config?.follow, '');
+  setFollow(library.setActive(follow, follow.character, build.id));
   changed(build);
   watchPob(build);
   return build;
 }
 
-// The same link imported again updates that build (same id, same entry in Minhas builds); typed start levels stay.
-function sameAsSaved(build) {
+// The same link imported again by the same character updates that build (same id); typed start levels stay.
+// Another character gets its own copy. target = the saved build being updated, when there is one.
+function sameAsSaved(build, owner, target = null) {
   const url = build.source.url;
-  if (!url) return build;
-  const known = store
-    .listBuilds()
-    .map((b) => store.loadBuild(b.id))
-    .find((b) => b && b.source.url === url && b.source.kind === build.source.kind);
-  if (!known) return build;
+  const known =
+    target ??
+    (url ? store.loadAll().find((b) => b.source.url === url && b.source.kind === build.source.kind && library.sameName(b.character, owner)) : null);
+  if (!known) return withPobXml({ ...build, character: owner }, pobXmlOf(build));
   const mine = new Map(known.stages.map((s) => [s.id, s]));
   const stages = build.stages.map((s) => {
     const old = mine.get(s.id);
     return old ? { ...s, userLevel: old.userLevel ?? s.userLevel, skipped: old.skipped === true } : s;
   });
-  return withPobXml({ ...build, id: known.id, stages }, pobXmlOf(build));
+  return withPobXml({ ...build, ...followPob.ownedBy(known), id: known.id, stages }, pobXmlOf(build));
 }
 
-async function importAndFollow(input, deps) {
+async function importAndFollow(input, deps, target = null) {
   if (importing) fail('busy');
   importing = true;
   const started = generation;
+  const owner = character();
   try {
-    const imported = sameAsSaved(await importBuild(input, deps));
+    const imported = sameAsSaved(await importBuild(input, deps), owner, target);
     // Checked before writing the PoB file, so a cancelled import leaves nothing behind.
     if (started !== generation) fail('cancelled');
+    if (!store.hasRoom(imported.id)) fail('full');
     const build = withPobFile(imported);
     follow(build);
     dlog('seguir build: importada', { fonte: build.source.kind, etapas: build.stages.length, pob: Boolean(build.pob) });
@@ -158,7 +214,7 @@ async function checkOnStart() {
   const started = generation;
   lastRefresh = Date.now();
   try {
-    const fresh = sameAsSaved(await importBuild(before.source.url, silentDeps()));
+    const fresh = sameAsSaved(await importBuild(before.source.url, silentDeps()), before.character, before);
     // A build the player is importing right now wins: following this one would cancel it.
     if (importing || started !== generation || activeId() !== before.id || fresh.id !== before.id) return;
     if (contentOf(fresh) === contentOf(before)) return dlog('seguir build: conferida ao abrir, sem mudança', { fonte: before.source.kind });
@@ -180,24 +236,22 @@ async function refreshActive() {
   if (Date.now() - lastRefresh < REFRESH_GAP_MS) fail('wait');
   lastRefresh = Date.now();
   const oldXml = (before.pob && readPob(before.pob.xmlPath)?.xml) || '';
-  const build = await importAndFollow(before.source.url);
+  const build = await importAndFollow(before.source.url, undefined, before);
   const newXml = (build.pob && readPob(build.pob.xmlPath)?.xml) || '';
   return { build, changed: !oldXml || oldXml !== newXml };
 }
 
-// Upgrader › Minhas builds: picking a build follows it (the same saved build when it was followed before).
+// Build added in the Upgrader: it goes to the character on screen and is followed (the same saved build when it has this file).
 function followProfile(profileId) {
   const id = String(profileId || '');
   const profile = pobProfiles().find((p) => p && p.id === id && p.xmlPath);
   if (!profile) fail('not-found');
   const pob = readPob(profile.xmlPath);
   if (!pob) fail('invalid');
-  const known = store
-    .listBuilds()
-    .map((b) => store.loadBuild(b.id))
-    .find((b) => b?.pob?.profileId === id);
+  const owner = character();
+  const known = store.loadAll().find((b) => b.pob?.profileId === id && library.sameName(b.character, owner));
   let build;
-  if (!known) build = followPob.fromProfile(profile, pob.xml, { id: store.newId(), importedAt: Date.now(), mtimeMs: pob.mtimeMs });
+  if (!known) build = followPob.fromProfile(profile, pob.xml, { id: store.newId(), importedAt: Date.now(), mtimeMs: pob.mtimeMs, character: owner });
   else if (known.pob.mtimeMs === pob.mtimeMs && known.pob.xmlPath === profile.xmlPath) build = known;
   else build = followPob.refreshFromXml({ ...known, pob: { ...known.pob, xmlPath: profile.xmlPath } }, pob.xml, pob.mtimeMs);
   return follow(build);
@@ -318,6 +372,83 @@ function setStageSkip(stageId, skipped) {
   return next;
 }
 
+// Another character on screen: its own followed build (or none) takes over everywhere.
+function showCharacter(follow) {
+  if (!follow) fail('not-found');
+  generation++;
+  setFollow(follow);
+  const build = activeBuild();
+  if (!build) watchPob(null);
+  changed(build);
+  return libraryView();
+}
+
+const selectCharacter = (name) => showCharacter(library.selectCharacter(shared.config?.follow, name));
+
+function addCharacter(name) {
+  const follow = library.addCharacter(shared.config?.follow, name);
+  if (!follow) fail(library.cleanName(name) ? 'full' : 'empty');
+  return showCharacter(follow);
+}
+
+// The builds stay in the library, under "no character".
+function removeCharacter(name) {
+  const follow = library.removeCharacter(shared.config?.follow, name);
+  if (!follow) fail('not-found');
+  for (const b of store.loadAll()) {
+    if (library.sameName(b.character, name) && !store.saveBuild({ ...b, character: '' })) fail('invalid');
+  }
+  return showCharacter(follow);
+}
+
+function savedBuild(id) {
+  return store.loadBuild(String(id ?? '')) ?? fail('not-found');
+}
+
+function openBuild(id) {
+  follow(savedBuild(id));
+  // Read again when its PoB file changed while another build was followed.
+  const build = activeBuild();
+  changed(build);
+  return libraryView();
+}
+
+function renameBuild(id, name) {
+  const next = store.withName(savedBuild(id), name);
+  if (!next) fail('empty');
+  if (!store.saveBuild(next)) fail('invalid');
+  if (next.id === activeId()) changed(next);
+  else sendLibrary();
+  return libraryView();
+}
+
+// Moved builds leave the character that had them; the new one only starts following it when the player opens it.
+function moveBuild(id, name) {
+  const build = savedBuild(id);
+  const to = library.readLibrary(shared.config?.follow).characters.find((c) => library.sameName(c.name, name));
+  if (!to) fail('not-found');
+  if (library.sameName(build.character, to.name)) return libraryView();
+  if (!store.saveBuild({ ...build, character: to.name })) fail('invalid');
+  return dropFromCharacter(build.id);
+}
+
+function dropFromCharacter(id) {
+  const wasActive = id === activeId();
+  setFollow(library.forgetBuild(shared.config?.follow, id));
+  if (wasActive) stop();
+  else sendLibrary();
+  return libraryView();
+}
+
+// profileId = its Upgrader settings, to be dropped too ('' when another build uses them).
+function deleteBuild(id) {
+  const build = savedBuild(id);
+  if (!store.removeBuild(build.id)) fail('invalid');
+  const profileId = build.pob?.profileId ?? '';
+  const usedElsewhere = store.loadAll().some((b) => b.pob?.profileId === profileId);
+  return { library: dropFromCharacter(build.id), profileId: usedElsewhere ? '' : profileId };
+}
+
 function stop() {
   generation++;
   setActiveId('');
@@ -343,6 +474,18 @@ function registerFollowIpc() {
   ipcMain.handle('follow:from-profile', (e, profileId) =>
     fromMain(e) ? reply(async () => followProfile(profileId)) : reply(() => fail('invalid')),
   );
+  const fromMainOnly =
+    (work) =>
+    (e, ...args) =>
+      fromMain(e) ? reply(async () => work(...args)) : reply(() => fail('invalid'));
+  ipcMain.handle('follow:library', fromMainOnly(libraryView));
+  ipcMain.handle('follow:character-select', fromMainOnly(selectCharacter));
+  ipcMain.handle('follow:character-add', fromMainOnly(addCharacter));
+  ipcMain.handle('follow:character-remove', fromMainOnly(removeCharacter));
+  ipcMain.handle('follow:build-open', fromMainOnly(openBuild));
+  ipcMain.handle('follow:build-rename', fromMainOnly(renameBuild));
+  ipcMain.handle('follow:build-move', fromMainOnly(moveBuild));
+  ipcMain.handle('follow:build-delete', fromMainOnly(deleteBuild));
   ipcMain.handle('follow:stop', (e) => {
     if (fromMain(e)) stop();
   });

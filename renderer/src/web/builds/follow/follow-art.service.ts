@@ -10,13 +10,12 @@ const names = (file: string): Promise<Record<string, string>> =>
 @Injectable({ providedIn: 'root' })
 export class FollowArtService {
   private readonly bases = signal<Record<string, string>>({});
-  private started = false;
+  private started: Promise<void> | null = null;
 
-  load(): void {
-    if (this.started) return;
-    this.started = true;
+  load(): Promise<void> {
     // Craft bases (base-icons.json) plus helmets, boots and weapons (equipment-icons.json).
-    void Promise.all([names('equipment-icons.json'), names('base-icons.json')]).then(([eq, craft]) => this.bases.set({ ...eq, ...craft }));
+    this.started ??= Promise.all([names('equipment-icons.json'), names('base-icons.json')]).then(([eq, craft]) => this.bases.set({ ...eq, ...craft }));
+    return this.started;
   }
 
   itemIcon(name: string, base: string): string {

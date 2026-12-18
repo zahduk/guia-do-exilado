@@ -45,7 +45,6 @@ export interface Row {
   listings?: number | null;
   icon: string;
   div: number;
-  ex: number | null;
   change: number | null;
   // Derived from the daily change.
   series: number[];
@@ -53,7 +52,10 @@ export interface Row {
   noPrice?: boolean;
 }
 
-export type SortKey = 'name' | 'div' | 'ex' | 'change';
+export type SortKey = 'name' | 'div' | 'low' | 'change';
+export type LowCurrency = 'exalted' | 'chaos';
+export const LOW_NAME: Record<LowCurrency, string> = { exalted: 'Exalted Orb', chaos: 'Chaos Orb' };
+const LOW_SHORT: Record<LowCurrency, string> = { exalted: 'ex', chaos: 'c' };
 
 export interface Fav {
   k: string;
@@ -90,7 +92,9 @@ export class EconomyState {
 
   readonly data = signal<Record<string, Row[]>>({});
 
-  private rates: Record<string, number> = {};
+  private readonly rates = signal<Record<string, number>>({});
+  // The "currency for low prices" setting: one choice for this tab, the price check and the value of a build stage.
+  readonly low = computed<LowCurrency>(() => (this.cfg.config().price.coreCurrency === 'chaos' ? 'chaos' : 'exalted'));
 
   readonly times = signal<Record<string, number>>({});
   readonly unpriced = signal<Record<string, Record<string, { name: string; image: string }>>>({});
@@ -100,12 +104,15 @@ export class EconomyState {
   readonly quotes = computed(() => {
     const cur = this.currencyRows();
     const find = (id: string) => cur.find((r) => r.id === id);
-    const exRate = this.rates['exalted'] ?? 0;
+    const low = this.low();
+    const other: LowCurrency = low === 'chaos' ? 'exalted' : 'chaos';
+    const rate = this.rates()[low] ?? 0;
+    const unit = LOW_SHORT[low];
     const out: { name: string; icon: string; text: string }[] = [];
     const div = find('divine');
-    if (div && exRate) out.push({ name: this.game.gameName(div.name), icon: div.icon, text: `${this.fmt(exRate)} ex` });
-    const chaos = find('chaos');
-    if (chaos && exRate) out.push({ name: this.game.gameName(chaos.name), icon: chaos.icon, text: `${this.fmt(chaos.div * exRate)} ex` });
+    if (div && rate) out.push({ name: this.game.gameName(div.name), icon: div.icon, text: `${this.fmt(rate)} ${unit}` });
+    const orb = find(other);
+    if (orb && rate) out.push({ name: this.game.gameName(orb.name), icon: orb.icon, text: `${this.fmt(orb.div * rate)} ${unit}` });
     const mirror = cur.find((r) => /^mirror/i.test(r.id));
     if (mirror) out.push({ name: this.game.gameName(mirror.name), icon: mirror.icon, text: `${this.fmt(mirror.div)} div` });
     return out;
@@ -162,8 +169,7 @@ export class EconomyState {
     if (!r.ok) throw new Error(r.error);
     if (!r.data || league !== this.league()) return;
     const at = r.data.at;
-    const exRate = r.data.rates['exalted'];
-    if (kind === 'Currency' || !Object.keys(this.rates).length) this.rates = r.data.rates;
+    if (kind === 'Currency' || !Object.keys(this.rates()).length) this.rates.set(r.data.rates);
     const rows: Row[] = Object.entries(r.data.lines).map(([id, l]) => ({
       kind,
       id,
@@ -172,7 +178,6 @@ export class EconomyState {
       listings: l.listings,
       icon: l.base ? ninjaImage(l.image) : this.icons.get(l.name) || ninjaImage(l.image),
       div: l.value,
-      ex: exRate ? l.value * exRate : null,
       change: l.change,
       series: this.series(l.value, l.change, l.spark ?? []),
       detailsId: l.detailsId,
@@ -263,9 +268,23 @@ export class EconomyState {
       const u = this.unpriced()[f.k]?.[f.id];
       const name = u?.name || f.n || f.id;
       const icon = this.icons.get(name) || ninjaImage(u?.image ?? '');
-      out.push({ kind: f.k, id: f.id, name, icon, div: 0, ex: null, change: null, series: [], detailsId: '', noPrice: true });
+      out.push({ kind: f.k, id: f.id, name, icon, div: 0, change: null, series: [], detailsId: '', noPrice: true });
     }
     return out;
+  }
+
+  setLow(id: LowCurrency): void {
+    if (id !== this.low()) this.cfg.patch('price', { coreCurrency: id });
+  }
+
+  // Price in the low currency; null without a price or a rate.
+  lowValue(r: Row): number | null {
+    const rate = this.rates()[this.low()];
+    return r.noPrice || !rate ? null : r.div * rate;
+  }
+
+  lowName(): string {
+    return LOW_NAME[this.low()];
   }
 
   orbIcon(name: string): string {

@@ -8,6 +8,14 @@
       }
 
       <app-page-head [title]="title()" [tabs]="modeTabs" [active]="state.mode()" (select)="state.mode.set($any($event))">
+        <div class="low" role="group" [attr.aria-label]="'eco.low' | t" [title]="'eco.low.d' | t">
+          @for (c of lowChoices; track c) {
+            <button type="button" [class.on]="state.low() === c" [attr.aria-pressed]="state.low() === c" (click)="state.setLow(c)">
+              @if (state.orbIcon(lowNames[c]); as ic) { <img [src]="ic" alt="" /> }
+              {{ state.nm(lowNames[c]) }}
+            </button>
+          }
+        </div>
         @if (state.leagues().length) {
           <app-select [options]="state.leagueOptions()" [value]="state.league()" (valueChange)="state.setLeague($any($event))" [title]="'eco.league' | t" />
         }

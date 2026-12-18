@@ -12,7 +12,7 @@
   </div>
   <div class="vals">
     <div><b>{{ state.fmt(d.div) }}</b><span>{{ state.nm('Divine Orb') }}</span></div>
-    <div><b>{{ d.ex === null ? '—' : state.fmt(d.ex) }}</b><span>{{ state.nm('Exalted Orb') }}</span></div>
+    <div><b>{{ state.lowValue(d) === null ? '—' : state.fmt(state.lowValue(d)!) }}</b><span>{{ state.nm(state.lowName()) }}</span></div>
   </div>
   @if (d.listings !== undefined && d.listings !== null) {
     <div class="var-line">

@@ -136,6 +136,10 @@ export interface FollowBuild {
   format: 1;
   id: string;
   name: string;
+  // Name typed by the player (an update from the site keeps it).
+  renamed?: boolean;
+  // Character this build belongs to; missing or '' = none.
+  character?: string;
   className: string;
   ascendancy: string;
   source: { kind: FollowSourceKind; url: string };
@@ -144,6 +148,31 @@ export interface FollowBuild {
   stages: FollowStage[];
   // The Upgrader build (PoB file) this build is; null when the source has no PoB (Maxroll, most of Mobalytics).
   pob?: FollowPobLink | null;
+}
+
+// Build library: each character has its own builds and follows one of them. name '' = builds of no character.
+export interface FollowCharacter {
+  name: string;
+  activeId: string;
+}
+
+export interface FollowLibraryBuild {
+  id: string;
+  character: string;
+  name: string;
+  className: string;
+  ascendancy: string;
+  kind: FollowSourceKind;
+  importedAt: number;
+  stages: number;
+  hasPob: boolean;
+}
+
+export interface FollowLibrary {
+  // Character on screen: its followed build is the one the whole app uses.
+  character: string;
+  characters: FollowCharacter[];
+  builds: FollowLibraryBuild[];
 }
 
 export interface FollowPobLink {
@@ -240,8 +269,9 @@ export interface AppConfig {
   runes: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
 
   // --- slot: follow ---
+  // character and characters (build library) are kept by the main process, like activeId.
   // activeId = followed build file in userData/follow; notify = in-game notice when the character reaches a new stage.
-  follow: { enabled: boolean; activeId: string; notify: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
+  follow: { enabled: boolean; activeId: string; character?: string; characters?: FollowCharacter[]; notify: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
 
   // --- slot: live ---
   // card = show new listings over the game (off: only the Windows notification); pos/pinned are changed by the main process.
