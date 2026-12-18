@@ -13,6 +13,9 @@ function pobPathAllowed(xmlPath, profiles, managedDir) {
   return (profiles || []).some((p) => p && p.xmlPath && norm(p.xmlPath) === target);
 }
 
+// What the player set on the saved build (its character, a typed name): reading the source again never drops it.
+const ownedBy = (old) => ({ character: old.character || '', ...(old.renamed ? { name: old.name, renamed: true } : {}) });
+
 const stageKey = (s) => String(s.title || '').trim().toLowerCase();
 
 // Stages read again from the edited PoB file; the start levels typed and stages skipped stay (same stage id, else same title).
@@ -26,13 +29,13 @@ function refreshFromXml(old, xml, mtimeMs) {
     const was = mine.get(s.id) ?? mine.get('t:' + stageKey(s));
     return was ? { ...s, userLevel: was.userLevel ?? s.userLevel, skipped: was.skipped === true } : s;
   });
-  return { ...fresh, name: old.name || fresh.name, stages, pob: { ...old.pob, mtimeMs } };
+  return { ...fresh, ...ownedBy(old), name: old.name || fresh.name, stages, pob: { ...old.pob, mtimeMs } };
 }
 
-// New followed build from an Upgrader build (Minhas builds).
+// New library build from a PoB file added in the Upgrader.
 function fromProfile(profile, xml, opts) {
   const build = buildFromPobXml(xml, { id: opts.id, name: profile.name, sourceKind: 'pob', importedAt: opts.importedAt });
-  return { ...build, pob: { profileId: profile.id, xmlPath: profile.xmlPath, mtimeMs: opts.mtimeMs } };
+  return { ...build, character: opts.character || '', pob: { profileId: profile.id, xmlPath: profile.xmlPath, mtimeMs: opts.mtimeMs } };
 }
 
 // Caps on a gem and Alt+T read the followed build in the shape of a PoB build: one gem set and one tree per stage.
@@ -75,4 +78,4 @@ function toBuildData(build, current, stageName) {
   };
 }
 
-Object.assign(exports, { pobPathAllowed, refreshFromXml, fromProfile, toBuildData });
+Object.assign(exports, { pobPathAllowed, ownedBy, refreshFromXml, fromProfile, toBuildData });

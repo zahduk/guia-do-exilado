@@ -15,6 +15,8 @@ const GGG_PT = 'https://br.pathofexile.com';
 const MAX_WAIT_MS = 1500;
 // Live search: a batch that cannot go out soon is dropped, never queued (the price check shares the same limit).
 const LIVE_WAIT_MS = 3000;
+// Value of a build stage: many searches in a row use only this part of each limit, so the price check always has free ones.
+const BACKGROUND_SHARE = 0.6;
 const UPGRADE_WAIT_MS = 15_000;
 const UPGRADE_MAX_PAGES = 10;
 const UPGRADE_WEIGHT_STEPS = 5;
@@ -69,12 +71,13 @@ class RateGate {
     return this.peekMs(now);
   }
 
-  // Same answer as waitMs() without touching any list.
-  peekMs(now = Date.now()) {
+  // Same answer as waitMs() without touching any list. `share`: as if only that part of each limit existed.
+  peekMs(now = Date.now(), share = 1) {
     let wait = Math.max(0, this.blockedUntil - now);
     for (const r of this.rules) {
       const live = r.hits.filter((t) => now - t < r.period * 1000);
-      if (live.length >= r.max) wait = Math.max(wait, live[live.length - r.max] + r.period * 1000 - now);
+      const max = Math.max(1, Math.floor(r.max * share));
+      if (live.length >= max) wait = Math.max(wait, live[live.length - max] + r.period * 1000 - now);
     }
     return wait;
   }
@@ -177,9 +180,9 @@ class TradeClient {
   }
 
   // A search whose listing pages would have to wait is refused before it spends a search slot.
-  precheck(gates) {
-    const wait = Math.max(0, ...gates.map((name) => this.gates[name].peekMs()));
-    if (wait < MAX_WAIT_MS) return;
+  precheck(gates, share = 1) {
+    const wait = Math.max(0, ...gates.map((name) => this.gates[name].peekMs(Date.now(), share)));
+    if (wait < MAX_WAIT_MS && (share === 1 || !wait)) return;
     const s = Math.ceil(wait / 1000);
     throw new TradeError(tr(`Aguarde ${s} s para pesquisar de novo.`, `Wait ${s} s before searching again.`), { retry: s });
   }
@@ -375,6 +378,7 @@ class TradeClient {
     if (hit) return hit;
     // Price check only: the upgrade search sets its own longer wait.
     if (opts.maxWaitMs == null) this.precheck(['search', 'fetch']);
+    if (opts.background) this.precheck(['search'], BACKGROUND_SHARE);
     const j = await this.httpOrAnonymous(`${GGG}/api/trade2/search/poe2/${encodeURIComponent(league)}`, {
       method: 'POST',
       body: query,

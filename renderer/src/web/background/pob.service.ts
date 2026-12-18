@@ -168,6 +168,9 @@ export class PobService implements OnDestroy {
     this.clearError();
     const xmlPath = await bridge.pob.pickXml();
     if (!xmlPath) return null;
+    // The same file again is the same build.
+    const known = this.profiles().find((p) => p.xmlPath.toLowerCase() === xmlPath.toLowerCase());
+    if (known) return known;
     const base = xmlPath.split(/[\\/]/).pop() || 'Build PoB2';
     const name = base.replace(/\.xml$/i, '').slice(0, 50) || 'Build PoB2';
     const profile: PobBuildProfile = {
@@ -237,10 +240,13 @@ export class PobService implements OnDestroy {
   async setActive(id: string): Promise<void> {
     if (this.pobConfig().activeProfileId === id) return;
     this.cfg.patch('pob', { activeProfileId: id });
+    // The numbers of the build that left never show under the name of the new one.
+    this.loadedBuild.set(null);
+    this.presets.set(null);
     await this.loadActiveProfile();
   }
 
-  // A followed build imported with a PoB file shows in Minhas builds (same id as the link).
+  // PoB settings (map or boss, sets) of a library build that came with a PoB file (same id as the link).
   addLinkedProfile(p: { id: string; name: string; xmlPath: string; sourceUrl: string; className: string; ascendClassName: string }): void {
     if (this.profiles().some((x) => x.id === p.id)) return;
     const profile: PobBuildProfile = {
@@ -259,9 +265,10 @@ export class PobService implements OnDestroy {
     }));
   }
 
+  // The name on the comparison card follows the library.
   renameProfile(id: string, name: string): void {
     const clean = name.trim().slice(0, 50);
-    if (!clean) return;
+    if (!clean || this.profiles().find((p) => p.id === id)?.name === clean) return;
     this.cfg.update((c) => ({
       ...c,
       pob: {
@@ -279,7 +286,7 @@ export class PobService implements OnDestroy {
       await bridge.pob.deleteXml(target.xmlPath);
     }
     const remaining = current.filter((p) => p.id !== id);
-    // Deleting the followed build's PoB leaves no Upgrader build (FollowService then stops following it).
+    // Deleting the followed build leaves no Upgrader build.
     const nextActive = this.pobConfig().activeProfileId === id ? '' : this.pobConfig().activeProfileId;
     this.cfg.patch('pob', { activeProfileId: nextActive, profiles: remaining });
     if (nextActive) {

@@ -32,8 +32,8 @@ export class EconomyTableComponent {
     const dir = this.state.sortDesc() ? -1 : 1;
     return [...list].sort((a, b) => {
       if (key === 'name') return this.state.nm(a.name).localeCompare(this.state.nm(b.name), this.i18n.locale()) * dir;
-      const x = (key === 'div' ? a.div : key === 'ex' ? (a.ex ?? 0) : (a.change ?? -Infinity)) as number;
-      const y = (key === 'div' ? b.div : key === 'ex' ? (b.ex ?? 0) : (b.change ?? -Infinity)) as number;
+      const x = key === 'change' ? (a.change ?? -Infinity) : a.div;
+      const y = key === 'change' ? (b.change ?? -Infinity) : b.div;
       return (x - y) * dir;
     });
   });

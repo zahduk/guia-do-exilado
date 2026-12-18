@@ -71,7 +71,7 @@ function registerAppIpc() {
     if (next.runes && typeof next.runes === 'object') next.runes = { ...next.runes, pos: prev?.runes?.pos ?? null, pinned: prev?.runes?.pinned === true };
 
     // --- slot: follow ---
-    if (next.follow && typeof next.follow === 'object') next.follow = { ...next.follow, activeId: prev?.follow?.activeId ?? '', pos: prev?.follow?.pos ?? null, pinned: prev?.follow?.pinned === true };
+    if (next.follow && typeof next.follow === 'object') next.follow = { ...next.follow, activeId: prev?.follow?.activeId ?? '', character: prev?.follow?.character ?? '', characters: prev?.follow?.characters ?? [], pos: prev?.follow?.pos ?? null, pinned: prev?.follow?.pinned === true };
 
     // --- slot: live ---
     if (next.live && typeof next.live === 'object') next.live = { ...next.live, pos: prev?.live?.pos ?? null, pinned: prev?.live?.pinned === true };

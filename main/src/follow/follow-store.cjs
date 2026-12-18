@@ -1,12 +1,14 @@
 'use strict';
-// Followed builds saved as userData/follow/<id>.json (a few kept). Files are checked on load: an edited or old file never breaks the tab.
+// Followed builds saved as userData/follow/<id>.json (the library of every character). Files are checked on load: an edited or old file never breaks the tab.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { FOLLOW_FORMAT, treeSets } = require('./follow-model.cjs');
 const { MAX_STAGES } = require('./follow-payloads.cjs');
+const { cleanName, cleanBuildName } = require('./follow-library.cjs');
 
-const BUILDS_KEPT = 5;
+// The library only loses builds the player deletes: a new one past this is refused.
+const MAX_BUILDS = 150;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_LEVEL = 100;
 // Caps so a huge build cannot grow past what loadBuild accepts.
@@ -18,9 +20,12 @@ const RE_SLOT =
   /^(?:weapon|offhand|helmet|body|gloves|boots|amulet|ring[123]|belt|flask\d|charm\d)$/;
 
 let dir = '';
+// id → { at, build }: see loadAll.
+let known = new Map();
 
 function initFollowStore(folder) {
   dir = folder;
+  known = new Map();
   fs.mkdirSync(dir, { recursive: true });
 }
 
@@ -110,6 +115,9 @@ function cleanBuild(raw) {
     format: FOLLOW_FORMAT,
     id: raw.id,
     name: str(raw.name),
+    // Name typed by the player: an update from the site keeps it.
+    ...(raw.renamed === true ? { renamed: true } : {}),
+    ...(cleanName(raw.character) ? { character: cleanName(raw.character) } : {}),
     className: str(raw.className),
     ascendancy: str(raw.ascendancy),
     source: { kind: SOURCE_KINDS.has(source.kind) ? source.kind : 'pob', url: str(source.url, 2000) },
@@ -157,12 +165,22 @@ function listBuilds() {
     .sort((a, b) => b.at - a.at);
 }
 
-// Oldest files go first; the followed build is never removed.
-function prune(keepId) {
-  for (const { id } of listBuilds()
-    .filter((b) => b.id !== keepId)
-    .slice(BUILDS_KEPT - 1))
-    removeBuild(id);
+// Every saved build, newest file first. Files not changed since the last call are not read again.
+function loadAll() {
+  const next = new Map();
+  for (const { id, at } of listBuilds()) {
+    const was = known.get(id);
+    const build = was && was.at === at ? was.build : loadBuild(id);
+    if (build) next.set(id, { at, build });
+  }
+  known = next;
+  return [...next.values()].map((x) => x.build);
+}
+
+// Room for this build: always for one already saved.
+function hasRoom(id) {
+  const all = listBuilds();
+  return all.length < MAX_BUILDS || all.some((b) => b.id === id);
 }
 
 // false when the build could not be saved.
@@ -176,6 +194,8 @@ function saveBuild(build) {
   try {
     fs.writeFileSync(tmp, text, 'utf8');
     fs.renameSync(tmp, file);
+    // Two saves in the same instant have the same file time.
+    known.delete(clean.id);
   } catch {
     try {
       fs.unlinkSync(tmp);
@@ -184,16 +204,17 @@ function saveBuild(build) {
     }
     return false;
   }
-  prune(clean.id);
   return true;
 }
 
+// false when the file is still there (held by another program).
 function removeBuild(id) {
-  if (!dir || !validId(id)) return;
+  if (!dir || !validId(id)) return false;
   try {
     fs.unlinkSync(fileOf(id));
-  } catch {
-    /* already gone */
+    return true;
+  } catch (err) {
+    return err?.code === 'ENOENT';
   }
 }
 
@@ -206,6 +227,12 @@ function withStageLevel(build, stageId, userLevel) {
   };
 }
 
+// null when the typed name is empty.
+function withName(build, name) {
+  const typed = cleanBuildName(name);
+  return build && typed ? { ...build, name: typed, renamed: true } : null;
+}
+
 // New build with one stage skipped (a branch the player does not take) or back; null when the stage does not exist.
 function withStageSkip(build, stageId, skipped) {
   if (!build || !build.stages.some((s) => s.id === stageId)) return null;
@@ -215,7 +242,7 @@ function withStageSkip(build, stageId, skipped) {
 }
 
 Object.assign(exports, {
-  BUILDS_KEPT,
+  MAX_BUILDS,
   initFollowStore,
   newId,
   cleanBuild,
@@ -223,6 +250,9 @@ Object.assign(exports, {
   saveBuild,
   removeBuild,
   listBuilds,
+  loadAll,
+  hasRoom,
+  withName,
   withStageLevel,
   withStageSkip,
 });

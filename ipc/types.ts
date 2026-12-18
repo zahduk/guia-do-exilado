@@ -2,6 +2,7 @@ import type {
   AppConfig,
   EnvInfo,
   FollowBuild,
+  FollowLibrary,
   HudSnapshot,
   LayoutArea,
   LogEvent,
@@ -726,9 +727,11 @@ export interface ExiladoPriceApi {
   data(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   statsPt(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   openCheck(): void;
+  // `background`: many searches in a row; answers with `retry` before using the part of the limit kept for the price check.
   search(
     league: string,
     query: unknown,
+    background?: boolean,
   ): Promise<PriceReply<{ id: string; result: string[]; total: number; inexact: boolean }>>;
   fetch(ids: string[], queryId: string): Promise<PriceReply<unknown[]>>;
   exchange(
@@ -1004,7 +1007,7 @@ export interface ExiladoStashApi {
 }
 
 // --- slot: follow --- (followed build: the Minha build tab, the Alt+B card #/follow and the stage notice #/notice)
-export type FollowErrorCode = 'empty' | 'unsupported' | 'network' | 'blocked' | 'not-found' | 'invalid' | 'cancelled' | 'wait' | 'no-pob';
+export type FollowErrorCode = 'empty' | 'unsupported' | 'network' | 'blocked' | 'not-found' | 'invalid' | 'cancelled' | 'wait' | 'no-pob' | 'full';
 export type FollowReply<T> = { ok: true; data: T } | { ok: false; code: FollowErrorCode; error: string };
 
 // What the main window sends to the Alt+B card: the whole build so Q/E can browse, plus the stage for the current level.
@@ -1050,8 +1053,22 @@ export interface ExiladoFollowApi {
   setStageLevel(stageId: string, level: number | null): Promise<FollowReply<FollowBuild>>;
   // Main window: skip a stage (a branch the player does not take) or bring it back.
   setStageSkip(stageId: string, skipped: boolean): Promise<FollowReply<FollowBuild>>;
-  // Upgrader › Minhas builds: follows that build (it is the same build in both places).
+  // Build added in the Upgrader: it joins the library, on the character on screen, and is followed.
   fromProfile(profileId: string): Promise<FollowReply<FollowBuild>>;
+  // Build library (main window). Characters are matched without case; '' = builds of no character.
+  library(): Promise<FollowReply<FollowLibrary>>;
+  selectCharacter(name: string): Promise<FollowReply<FollowLibrary>>;
+  // Adds and selects it.
+  addCharacter(name: string): Promise<FollowReply<FollowLibrary>>;
+  // Its builds stay, without a character.
+  removeCharacter(name: string): Promise<FollowReply<FollowLibrary>>;
+  // Follows a saved build and selects its character.
+  openBuild(id: string): Promise<FollowReply<FollowLibrary>>;
+  renameBuild(id: string, name: string): Promise<FollowReply<FollowLibrary>>;
+  moveBuild(id: string, character: string): Promise<FollowReply<FollowLibrary>>;
+  // profileId = Upgrader build made by this import, to delete with it ('' = keep).
+  deleteBuild(id: string): Promise<FollowReply<{ library: FollowLibrary; profileId: string }>>;
+  onLibrary(cb: (library: FollowLibrary) => void): Unsub;
   stop(): Promise<void>;
   onChanged(cb: (build: FollowBuild | null) => void): Unsub;
   publish(state: FollowCardState): void;

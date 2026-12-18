@@ -1015,8 +1015,15 @@ try {
   for (const f of ['quebrada', 'antiga', 'editada']) store.removeBuild(f);
   for (let i = 0; i < 7; i++) store.saveBuild({ ...saved, id: `b${i}` });
   const left = fs.readdirSync(tmp).filter((f) => f.endsWith('.json'));
-  same(left.length, store.BUILDS_KEPT, 'guarda só as últimas builds');
-  ok(left.includes('b6.json'), 'a última build salva fica');
+  same([0, 1, 2, 3, 4, 5, 6].filter((i) => !left.includes(`b${i}.json`)), [], 'biblioteca não apaga build sozinha');
+  const named = store.withName(store.loadBuild('b1'), '  Arco   de gelo ');
+  store.saveBuild({ ...named, character: 'Arqueira' });
+  const back = store.loadAll().find((b) => b.id === 'b1');
+  same([back.name, back.renamed, back.character], ['Arco de gelo', true, 'Arqueira'], 'nome e personagem ficam guardados');
+  same(store.withName(saved, '   '), null, 'nome vazio é recusado');
+  for (let i = store.listBuilds().length; i < store.MAX_BUILDS; i++) store.saveBuild({ ...saved, id: `c${i}` });
+  same([store.hasRoom('nova'), store.hasRoom('b1')], [false, true], 'biblioteca cheia só recusa build nova');
+  ok(store.removeBuild('b1') && !store.loadAll().some((b) => b.id === 'b1') && store.hasRoom('nova'), 'excluir abre espaço');
   ok(!fs.readdirSync(tmp).some((f) => f.endsWith('.tmp')), 'sem arquivo temporário sobrando');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

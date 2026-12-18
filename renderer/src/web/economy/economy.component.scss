@@ -10,6 +10,44 @@
   padding: var(--space-lg) var(--page-x) var(--space-xl);
 }
 
+// Currency of the low prices, next to the league.
+.low {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-2);
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+  }
+
+  button:hover {
+    color: var(--text);
+  }
+
+  button.on {
+    background: rgba(201, 138, 82, 0.22);
+    color: var(--title);
+  }
+
+  img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+  }
+}
+
 .err {
   margin: 0;
   color: var(--danger);

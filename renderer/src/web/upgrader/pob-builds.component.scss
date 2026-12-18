@@ -240,118 +240,6 @@ h2 {
   }
 }
 
-.prof-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.prof {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 8px 8px 14px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--bg-2);
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-
-  &:hover {
-    border-color: var(--line-2);
-  }
-
-  &.on {
-    border-color: rgba(194, 122, 67, 0.7);
-    background: linear-gradient(90deg, rgba(194, 122, 67, 0.16), rgba(194, 122, 67, 0.04));
-
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 6px;
-      bottom: 6px;
-      width: 3px;
-      border-radius: 0 3px 3px 0;
-      background: var(--copper);
-    }
-
-    .pname {
-      color: #fff3e2;
-    }
-  }
-
-  .row-acts {
-    display: flex;
-    gap: 2px;
-    opacity: 0.55;
-    transition: opacity 0.15s;
-  }
-
-  &:hover .row-acts,
-  &.on .row-acts {
-    opacity: 1;
-  }
-}
-
-.prof-main {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 0;
-
-  .pname {
-    font-size: var(--fs-md);
-    font-weight: 600;
-    color: var(--text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-
-    .following {
-      margin-left: 6px;
-      padding: 0 6px;
-      border-radius: 999px;
-      border: 1px solid var(--copper-dim);
-      color: var(--copper-2);
-      font-size: var(--fs-xs);
-      font-weight: 500;
-      vertical-align: middle;
-    }
-  }
-
-  .pmeta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--fs-xs);
-    color: var(--muted);
-  }
-
-  .tag {
-    padding: 0 5px;
-    border-radius: 4px;
-    border: 1px solid var(--line-2);
-    color: #c9a06a;
-  }
-}
-
-.rename-inp {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 8px;
-  font-size: var(--fs-sm);
-}
-
 .empty {
   margin: 0;
   padding: 12px;
@@ -377,10 +265,6 @@ h2 {
     color: var(--text);
     border-color: var(--line-2);
     background: rgba(255, 255, 255, 0.04);
-  }
-
-  &.del:hover:not(:disabled) {
-    color: var(--danger);
   }
 
   &:disabled {

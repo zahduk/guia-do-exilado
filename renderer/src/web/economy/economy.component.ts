@@ -9,7 +9,7 @@ import { EconomyDetailComponent } from './economy-detail.component';
 import { EconomyQuotesComponent } from './economy-quotes.component';
 import { EconomySearchComponent } from './economy-search.component';
 import { EconomyTableComponent } from './economy-table.component';
-import { EconomyState, FAV_KEY, KINDS } from './economy.state';
+import { EconomyState, FAV_KEY, KINDS, LOW_NAME, type LowCurrency } from './economy.state';
 
 // Prices come through the main process; nothing is read from the game screen.
 @Component({
@@ -23,6 +23,8 @@ import { EconomyState, FAV_KEY, KINDS } from './economy.state';
 export class EconomyComponent implements OnInit {
   private i18n = inject(I18n);
   protected readonly state = inject(EconomyState);
+  protected readonly lowChoices: readonly LowCurrency[] = ['exalted', 'chaos'];
+  protected readonly lowNames = LOW_NAME;
 
   private readonly updated = computed<Date | null>(() => {
     const times = this.state.times();

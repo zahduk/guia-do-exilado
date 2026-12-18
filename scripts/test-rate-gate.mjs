@@ -43,6 +43,27 @@ function fakeClient() {
   return c;
 }
 
+await test('estimativa da etapa: usa só parte do limite e sobra busca para o price check', async () => {
+  const c = fakeClient();
+  let sent = 0;
+  let retry = 0;
+  for (let i = 0; i < 20 && !retry; i++) await c.search('L', { i }, { background: true }).then(() => sent++, (e) => (retry = e.retry));
+  // 5 per 10 s: the estimate stops at 3.
+  assert.deepEqual([sent, retry], [3, 10]);
+  await c.search('L', { price: 1 });
+  await c.search('L', { price: 2 });
+  await assert.rejects(c.search('L', { price: 3 }), TradeError);
+  // After the window the estimate goes on by itself.
+  clock += 10_000;
+  await c.search('L', { i: 99 }, { background: true });
+  // 15 per 60 s: the same cut on the longer window.
+  let total = 6;
+  for (; total < 30; total++) {
+    clock += 4_000;
+    if (!(await c.search('L', { n: total }, { background: true }).then(() => true, () => false))) break;
+  }
+  assert.equal(total, 9);
+});
 await test('livre: não espera', () => {
   const g = new RateGate([{ max: 5, period: 10 }]);
   fill(g, 4);
