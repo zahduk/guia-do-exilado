@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import type { FollowErrorCode } from '../background/bridge';
 import { PobService } from '../background/pob.service';
+import { FollowLibraryComponent } from '../builds/follow/follow-library.component';
 import { FollowService } from '../builds/follow/follow.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { pobInstallState, pobInstallText } from '../background/pob-install';
@@ -26,7 +28,7 @@ const VIEWS: { id: View; icon: string }[] = [
 
 @Component({
   selector: 'app-pob-builds',
-  imports: [TPipe, IconComponent, FormsModule, NgTemplateOutlet, SelectComponent, PobBuildBarComponent, PobCompareComponent, PobUpgradeComponent, PobHelpComponent],
+  imports: [TPipe, IconComponent, FormsModule, NgTemplateOutlet, SelectComponent, FollowLibraryComponent, PobBuildBarComponent, PobCompareComponent, PobUpgradeComponent, PobHelpComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pob-builds.component.html',
   styleUrl: './pob-builds.component.scss',
@@ -41,12 +43,8 @@ export class PobBuildsComponent implements OnInit {
   protected readonly importOpen = signal(false);
   protected readonly importName = signal('');
   protected readonly importCode = signal('');
-  protected readonly editingId = signal('');
-  protected readonly editingName = signal('');
   protected readonly incoming = signal<{ raw: string; at: number } | null>(null);
-  protected readonly followFailed = signal(false);
-  // Build picked while following one from a site: Minha build changes too, so it asks first.
-  protected readonly swapAsk = signal<{ id: string; name: string; back: boolean } | null>(null);
+  protected readonly followFailed = signal<FollowErrorCode | null>(null);
 
   constructor() {
     inject(ActivatedRoute)
@@ -57,11 +55,6 @@ export class PobBuildsComponent implements OnInit {
       });
     effect(() => {
       if (this.pob.pendingTradeItem()) this.view.set('upgrade');
-    });
-    // The followed build changed some other way: the question no longer matches it.
-    effect(() => {
-      this.follow.build();
-      untracked(() => this.swapAsk.set(null));
     });
   }
 
@@ -142,41 +135,33 @@ export class PobBuildsComponent implements OnInit {
       this.importName.set('');
       this.importCode.set('');
       this.importOpen.set(false);
-      await this.useProfile(prof.id);
+      await this.keep(prof.id);
     }
   }
 
   protected async addXml(): Promise<void> {
+    const before = this.pob.profiles();
     const prof = await this.pob.addProfileFromXml();
-    if (prof) await this.useProfile(prof.id);
+    if (prof) await this.keep(prof.id, !before.some((p) => p.id === prof.id));
   }
 
-  // A build picked here is the followed build too (Minha build tab).
-  protected async useProfile(id: string, confirmed = false): Promise<void> {
-    if (this.pob.activeProfile()?.id === id) return;
-    const b = this.follow.build();
-    if (!confirmed && b && b.source.kind !== 'pob' && b.pob?.profileId !== id && b.stages.length > 1) {
-      this.swapAsk.set({ id, name: this.pob.profiles().find((p) => p.id === id)?.name ?? '', back: !!b.pob });
-      return;
-    }
-    this.swapAsk.set(null);
-    this.followFailed.set(false);
+  // The new build goes to the library (character on screen) and is followed; refused there, nothing of it stays here.
+  private async keep(id: string, isNew = true): Promise<void> {
+    this.followFailed.set(null);
     const r = await this.follow.followProfile(id);
-    if (!r.ok) this.followFailed.set(true);
+    if (r.ok) return;
+    this.followFailed.set(r.code);
+    if (isNew) await this.pob.deleteProfile(id);
+  }
+
+  protected async openBuild(id: string): Promise<void> {
+    if (this.follow.build()?.id === id) return;
+    this.followFailed.set(null);
+    this.followFailed.set(await this.follow.openBuild(id));
   }
 
   protected openFollowing(): void {
     void this.router.navigateByUrl('/minha-build');
-  }
-
-  protected startRename(id: string, currentName: string): void {
-    this.editingId.set(id);
-    this.editingName.set(currentName);
-  }
-
-  protected saveRename(id: string): void {
-    this.pob.renameProfile(id, this.editingName());
-    this.editingId.set('');
   }
 
   protected changePreset(patch: Parameters<PobService['updatePreset']>[0]): void {

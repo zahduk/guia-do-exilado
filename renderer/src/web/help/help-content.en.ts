@@ -273,7 +273,7 @@ export const HELP_EN: HelpSection[] = [
         t: 'p',
         text: 'A score of **50** means the item is the same as the one you are already using. Above 50 it is better; below, it is worse. If the item drops a resistance below the cap or you lack mana, level or attributes to use it, the card warns you, even with a high score.',
       },
-      { t: 'tip', text: '**Tip:** the Upgrader build is the same as the **My build** tab. In the top bar you can switch builds (the new one becomes your build) and choose whether to rate the item for **Map** or **Boss**.' },
+      { t: 'tip', text: '**Tip:** the Upgrader build is the same as the **My build** tab. Both tabs show the same library, split by character: adding, renaming or deleting in one applies to the other. In the top bar you can switch builds and choose whether to rate the item for **Map** or **Boss**.' },
       { t: 'goto', label: 'Open the Upgrader', route: '/upgrader' },
     ],
   },
@@ -412,7 +412,11 @@ export const HELP_EN: HelpSection[] = [
       },
       {
         t: 'tip',
-        text: '**One build:** your build is the same one the Upgrader, the gems and the tree ([[hk:passiveTree]]) use. If it has no Path of Building (Maxroll and most of Mobalytics), the Upgrader has no build.',
+        text: '**Each character with its own builds:** in **My build**, add your characters and keep several builds in each one. One of them is followed, and one click switches. When you start playing another character, the app opens its builds as soon as it levels up.',
+      },
+      {
+        t: 'tip',
+        text: '**One build:** the followed build is the same one the Upgrader, the gems and the tree ([[hk:passiveTree]]) use. If it has no Path of Building (Maxroll and most of Mobalytics), the Upgrader lists it as **no PoB** and cannot compare items with it.',
       },
       { t: 'goto', label: 'Open the Guides', route: '/guias' },
       { t: 'goto', label: 'Open My build', route: '/minha-build' },

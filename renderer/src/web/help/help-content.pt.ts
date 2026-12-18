@@ -273,7 +273,7 @@ export const HELP_PT: HelpSection[] = [
         t: 'p',
         text: 'A nota **50** significa que o item é igual ao que você já está usando. Acima de 50, ele é melhor; abaixo, é pior. Se o item deixar alguma resistência abaixo do máximo ou faltar mana, nível ou atributo para usá-lo, o card avisa, mesmo com uma nota alta.',
       },
-      { t: 'tip', text: '**Dica:** a build do Upgrader é a mesma da aba **Minha build**. Na barra de cima você troca de build (ela passa a ser a sua build) e escolhe se quer avaliar o item para **Mapa** ou para **Chefe**.' },
+      { t: 'tip', text: '**Dica:** a build do Upgrader é a mesma da aba **Minha build**. As duas abas mostram a mesma biblioteca, separada por personagem: adicionar, mudar o nome ou excluir em uma vale na outra. Na barra de cima você troca de build e escolhe se quer avaliar o item para **Mapa** ou para **Chefe**.' },
       { t: 'goto', label: 'Abrir o Upgrader', route: '/upgrader' },
     ],
   },
@@ -412,7 +412,11 @@ export const HELP_PT: HelpSection[] = [
       },
       {
         t: 'tip',
-        text: '**Uma build só:** a sua build é a mesma do Upgrader, das gemas e da árvore ([[hk:passiveTree]]). Se ela não tiver Path of Building (Maxroll e a maioria do Mobalytics), o Upgrader fica sem build.',
+        text: '**Cada personagem com as suas builds:** em **Minha build**, adicione os seus personagens e guarde várias builds em cada um. Uma delas é a seguida, e um clique troca. Quando você passa a jogar com outro personagem, o app abre as builds dele assim que ele sobe de nível.',
+      },
+      {
+        t: 'tip',
+        text: '**Uma build só:** a build seguida é a mesma do Upgrader, das gemas e da árvore ([[hk:passiveTree]]). Se ela não tiver Path of Building (Maxroll e a maioria do Mobalytics), ela aparece na lista do Upgrader como **sem PoB** e não dá para comparar itens com ela.',
       },
       { t: 'goto', label: 'Abrir os Guias', route: '/guias' },
       { t: 'goto', label: 'Abrir Minha build', route: '/minha-build' },

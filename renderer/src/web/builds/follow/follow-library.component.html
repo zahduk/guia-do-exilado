@@ -1,0 +1,88 @@
+<section class="lib" [attr.aria-label]="'follow.chars.title' | t">
+  <div class="chars">
+    @for (c of tabs(); track c.name) {
+      <button type="button" class="tab" [class.on]="c.name === character()" [class.none]="!c.name" [attr.aria-pressed]="c.name === character()" [disabled]="locked()" (click)="select(c.name)">
+        @if (c.playing) {
+          <span class="dot" [title]="'follow.chars.playing' | t"></span>
+        }
+        {{ c.name || ('follow.chars.none' | t) }}
+        <span class="n">{{ c.count }}</span>
+      </button>
+    }
+    @if (adding()) {
+      <form class="inline" (submit)="$event.preventDefault(); add(newName())">
+        <input
+          type="text"
+          maxlength="40"
+          autocomplete="off"
+          spellcheck="false"
+          autofocus
+          [value]="newName()"
+          [attr.aria-label]="'follow.chars.name' | t"
+          [placeholder]="'follow.chars.name' | t"
+          (input)="newName.set($any($event.target).value)"
+          (keydown.escape)="adding.set(false)"
+        />
+        <button type="submit" class="btn primary small" [disabled]="locked() || !newName().trim()">{{ 'follow.chars.save' | t }}</button>
+        <button type="button" class="btn ghost small" (click)="adding.set(false)">{{ 'follow.chars.cancel' | t }}</button>
+      </form>
+    } @else {
+      @if (suggested(); as name) {
+        <button type="button" class="tab add" [disabled]="locked()" (click)="add(name)"><app-icon name="plus" [size]="14" /> {{ name }}</button>
+      }
+      <button type="button" class="tab add" [disabled]="locked()" (click)="startAdd()"><app-icon name="plus" [size]="14" /> {{ 'follow.chars.add' | t }}</button>
+    }
+  </div>
+
+  @if (error(); as code) {
+    <p class="err" role="alert"><app-icon name="info" [size]="15" /> {{ 'follow.err.' + code | t }}</p>
+  }
+
+  @if (builds().length) {
+    <ul class="builds">
+      @for (b of builds(); track b.id) {
+        <li class="b" [class.on]="b.id === activeId()">
+          @if (renaming() === b.id) {
+            <form class="inline" (submit)="$event.preventDefault(); rename(b.id)">
+              <input type="text" maxlength="80" autofocus [value]="renameText()" [attr.aria-label]="'follow.lib.rename' | t" (input)="renameText.set($any($event.target).value)" (keydown.escape)="renaming.set('')" />
+              <button type="submit" class="btn primary small" [disabled]="locked() || !renameText().trim()">{{ 'follow.chars.save' | t }}</button>
+              <button type="button" class="btn ghost small" (click)="renaming.set('')">{{ 'follow.chars.cancel' | t }}</button>
+            </form>
+          } @else {
+            <button type="button" class="pick" [disabled]="locked()" [attr.aria-pressed]="b.id === activeId()" (click)="open(b)">
+              <app-icon [name]="b.id === activeId() ? 'circleCheck' : 'route'" [size]="18" />
+              <span class="txt">
+                <b>{{ b.name || ('follow.head.noName' | t) }}</b>
+                <small>{{ line(b) }}</small>
+                @if (markNoPob() && !b.hasPob) {
+                  <small class="nopob" [title]="'follow.lib.noPobTip' | t">{{ 'follow.lib.noPob' | t }}</small>
+                }
+              </span>
+              <span class="st">{{ (b.id === activeId() ? 'follow.lib.following' : 'follow.lib.follow') | t }}</span>
+            </button>
+            <div class="tools">
+              @if (moveOptions().length > 1) {
+                <app-select [options]="moveOptions()" [value]="b.character" [compact]="true" [sort]="false" [disabled]="locked()" [label]="'follow.lib.move' | t" (valueChange)="move(b, $event)" />
+              }
+              <button type="button" class="ic" [disabled]="locked()" [title]="'follow.lib.rename' | t" [attr.aria-label]="'follow.lib.rename' | t" (click)="startRename(b)"><app-icon name="edit" [size]="15" /></button>
+              <button type="button" class="ic" [class.confirm]="confirmBuild() === b.id" [disabled]="locked()" [title]="'follow.lib.delete' | t" [attr.aria-label]="'follow.lib.delete' | t" (click)="remove(b.id)" (blur)="confirmBuild.set('')">
+                <app-icon name="trash" [size]="15" />
+                @if (confirmBuild() === b.id) {
+                  {{ 'follow.lib.deleteSure' | t }}
+                }
+              </button>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  } @else if (character()) {
+    <p class="hint">{{ 'follow.chars.empty' | t: { name: character() } }}</p>
+  }
+
+  @if (character()) {
+    <button type="button" class="rm" [class.confirm]="confirmCharacter()" [disabled]="locked()" (click)="removeCharacter()" (blur)="confirmCharacter.set(false)">
+      {{ (confirmCharacter() ? 'follow.chars.removeSure' : 'follow.chars.remove') | t: { name: character() } }}
+    </button>
+  }
+</section>

@@ -1,7 +1,7 @@
 // Access to window.exilado, with a fallback for running in a plain browser. Types: ipc/types.ts.
 import type { ExiladoBridge } from '../../../../ipc/types';
 import type { AppConfig } from './models';
-import type { FollowBuild } from '../../../../ipc/models';
+import type { FollowBuild, FollowLibrary, FollowLibraryBuild } from '../../../../ipc/models';
 import { demoFollowBuild } from '../builds/follow/follow-demo';
 import { demoLiveCard, demoLiveState } from '../live-search/live-demo';
 import { demoCastlesCard, demoCastlesState } from '../castles/castles-demo';
@@ -209,13 +209,38 @@ function browserFallback(): ExiladoBridge {
       // A real imported build saved in 'gde-follow-demo-build' replaces the sample (checking site imports in the browser).
       const sample = () => read<FollowBuild>('gde-follow-demo-build') ?? demoFollowBuild(en());
       let build: FollowBuild | null = read<boolean>(OFF) ? null : sample();
+      // Library in memory only: two characters and a few names over the same sample build.
+      const entry = (id: string, character: string, name: string, kind: FollowLibraryBuild['kind']): FollowLibraryBuild => ({ id, character, name, className: 'Ranger', ascendancy: 'Deadeye', kind, importedAt: Date.now(), stages: 4, hasPob: kind !== 'maxroll' });
+      let lib: FollowLibrary = {
+        character: 'Arqueira',
+        characters: ['', 'Arqueira', 'Bruxa'].map((name) => ({ name, activeId: name === 'Arqueira' ? (build?.id ?? '') : '' })),
+        builds: build ? [entry(build.id, 'Arqueira', build.name, 'ninja'), entry('demo-2', 'Arqueira', 'Ice Shot · Endgame', 'maxroll'), entry('demo-3', '', 'Lightning Arrow', 'pobbin')] : [],
+      };
+      let buildChanged: (b: FollowBuild | null) => void = () => {};
+      let libraryChanged: (l: FollowLibrary) => void = () => {};
+      const show = (name: string) => {
+        lib = { ...lib, character: name };
+        const b = lib.builds.find((x) => x.id === lib.characters.find((c) => c.name === name)?.activeId);
+        build = b ? { ...sample(), id: b.id, name: b.name } : null;
+        buildChanged(build);
+        return { ok: true as const, data: lib };
+      };
+      const followOn = (name: string, activeId: string) => {
+        lib = { ...lib, characters: lib.characters.map((c) => (c.name === name ? { ...c, activeId } : c)) };
+      };
+      const drop = (id: string) => {
+        lib = { ...lib, characters: lib.characters.map((c) => (c.activeId === id ? { ...c, activeId: '' } : c)) };
+      };
       const IMPORT_DELAY_MS = 700;
       return {
         import: async (input) => {
           await new Promise((r) => setTimeout(r, IMPORT_DELAY_MS));
           if (/^erro/i.test(input.trim())) return { ok: false as const, code: 'not-found' as const, error: 'browser' };
           localStorage.removeItem(OFF);
-          build = sample();
+          build = { ...sample(), id: `demo-${Date.now()}` };
+          lib = { ...lib, builds: [...lib.builds, entry(build.id, lib.character, build.name, 'ninja')] };
+          followOn(lib.character, build.id);
+          libraryChanged(lib);
           return { ok: true as const, data: build };
         },
         active: async () => ({ ok: true as const, data: build }),
@@ -235,11 +260,48 @@ function browserFallback(): ExiladoBridge {
           return { ok: true as const, data: build };
         },
         fromProfile: async () => ({ ok: false as const, code: 'unsupported' as const, error: 'browser' }),
+        library: async () => ({ ok: true as const, data: lib }),
+        selectCharacter: async (name) => show(name),
+        addCharacter: async (name) => {
+          lib = { ...lib, characters: [...lib.characters, { name: name.trim(), activeId: '' }] };
+          return show(name.trim());
+        },
+        removeCharacter: async (name) => {
+          lib = { ...lib, characters: lib.characters.filter((c) => c.name !== name), builds: lib.builds.map((b) => (b.character === name ? { ...b, character: '' } : b)) };
+          return show('');
+        },
+        openBuild: async (id) => {
+          const owner = lib.builds.find((b) => b.id === id)?.character ?? '';
+          followOn(owner, id);
+          return show(owner);
+        },
+        renameBuild: async (id, name) => {
+          lib = { ...lib, builds: lib.builds.map((b) => (b.id === id ? { ...b, name } : b)) };
+          return show(lib.character);
+        },
+        moveBuild: async (id, character) => {
+          drop(id);
+          lib = { ...lib, builds: lib.builds.map((b) => (b.id === id ? { ...b, character } : b)) };
+          return show(lib.character);
+        },
+        deleteBuild: async (id) => {
+          drop(id);
+          lib = { ...lib, builds: lib.builds.filter((b) => b.id !== id) };
+          return { ok: true as const, data: { library: show(lib.character).data, profileId: '' } };
+        },
+        onLibrary: (cb) => {
+          libraryChanged = cb;
+          return () => {};
+        },
         stop: async () => {
+          followOn(lib.character, '');
           build = null;
           write(OFF, true);
         },
-        onChanged: () => () => {},
+        onChanged: (cb) => {
+          buildChanged = cb;
+          return () => {};
+        },
         publish: () => {},
         notify: () => {},
         onViewed: () => () => {},

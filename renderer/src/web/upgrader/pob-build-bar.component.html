@@ -2,7 +2,7 @@
   <div class="bar">
     <div class="b-build">
       <span class="lbl">{{ 'pob.bar.active' | t }}</span>
-      <app-select class="b-pick" [options]="buildOptions()" [value]="active.id" (valueChange)="selectBuild($any($event))" [sort]="false" [disabled]="pob.busy()" />
+      <app-select class="b-pick" [options]="buildOptions()" [value]="follow.build()?.id ?? ''" (valueChange)="selectBuild($any($event))" [sort]="false" [disabled]="pob.busy()" />
     </div>
 
     <dl class="b-stats">

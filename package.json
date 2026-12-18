@@ -70,6 +70,7 @@
     "test:lootfilter-text": "node --no-warnings scripts/test-lootfilter-text.mjs",
     "test:compare-text": "node --no-warnings scripts/test-compare-text.mjs",
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
+    "test:follow-library": "node --no-warnings scripts/test-follow-library.mjs",
     "test:security": "node --no-warnings scripts/test-security.mjs",
     "test:div-rate": "node --no-warnings scripts/test-div-rate.mjs",
     "test:ninja-uniques": "node --no-warnings scripts/test-ninja-uniques.mjs",
