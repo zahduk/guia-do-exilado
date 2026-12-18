@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { PobTrust, READ_ONLY_METHODS } = require('../main/src/pob/pob-trust.cjs');
-const { isAllowedNavigation, isTrustedSender, sanitizeConfig, stripTestEnv, redactSecrets, assertLiveSocketUrl, liveCookieHeader} = require('../main/src/app/security.cjs');
+const { isAllowedNavigation, isTrustedSender, sanitizeConfig, stripTestEnv, redactSecrets, assertLiveSocketUrl, liveCookieHeader, sessionDays, sessionCookieChange } = require('../main/src/app/security.cjs');
 
 let checked = 0;
 let errors = 0;
@@ -152,11 +152,32 @@ test('config: OBS needs a strong key', () => {
 });
 test('config: PoB folder on a network share is refused', () => {
   assert.equal(sanitizeConfig({ pob: { pobPath: '\\\\evil\\PoB' } }, { pob: { pobPath: 'C:\\PoB' } }).pob.pobPath, 'C:\\PoB');
+  assert.equal(sanitizeConfig({ pob: { pobPath: ' \\\\evil\\PoB' } }, { pob: { pobPath: 'C:\\PoB' } }).pob.pobPath, 'C:\\PoB', 'leading space');
   assert.equal(sanitizeConfig({ pob: { pobPath: 'D:\\PoB2' } }, {}).pob.pobPath, 'D:\\PoB2');
 });
 test('config: other sections pass untouched', () => {
   const cfg = { hud: { enabled: true, scale: 1 }, price: { enabled: true } };
   assert.deepEqual(sanitizeConfig(cfg, {}), cfg);
+});
+
+// --- trade session lifetime ---
+const DAY = 24 * 60 * 60;
+const NOW = 1_700_000_000;
+test('session: 90 days unless the player picked another time', () => {
+  assert.equal(sessionDays({}), 90);
+  assert.equal(sessionDays({ price: { sessionDays: 0 } }), 0);
+  assert.equal(sessionDays({ price: { sessionDays: 3650 } }), 90);
+  assert.equal(sanitizeConfig({ price: { sessionDays: 3650 } }, { price: { sessionDays: 7 } }).price.sessionDays, 7);
+  assert.equal(sanitizeConfig({ price: { sessionDays: 30 } }, {}).price.sessionDays, 30);
+});
+test('session: a cookie from the site is saved for the days picked', () => {
+  assert.deepEqual(sessionCookieChange({ session: true }, 90, NOW, true), { expirationDate: NOW + 90 * DAY });
+  assert.equal(sessionCookieChange({ session: true }, 0, NOW, true), null);
+});
+test('session: opening the app never extends it, only shortens', () => {
+  assert.equal(sessionCookieChange({ session: false, expirationDate: NOW + DAY }, 90, NOW, false), null);
+  assert.deepEqual(sessionCookieChange({ session: false, expirationDate: NOW + 80 * DAY }, 7, NOW, false), { expirationDate: NOW + 7 * DAY });
+  assert.deepEqual(sessionCookieChange({ session: false, expirationDate: NOW + 80 * DAY }, 0, NOW, false), {});
 });
 
 // --- PoB folders ---

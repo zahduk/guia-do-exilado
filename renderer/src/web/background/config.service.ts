@@ -45,7 +45,7 @@ const DEFAULT_CONFIG: AppConfig = {
   // --- slot: castles ---
   castles: { account: '', league: '', card: false, notifyAttack: true, notifyLost: true, pos: null, pinned: false },
 
-  price: { enabled: true, league: '', statRange: 10, exact: true, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', defaultAll: false, restoreClipboard: false },
+  price: { enabled: true, league: '', statRange: 10, exact: true, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', defaultAll: false, restoreClipboard: false, sessionDays: 90 },
   pob: { enabled: false, pobPath: '', activeProfileId: '', profiles: [], overlayPosition: 'cursor' },
   macros: {
     items: [

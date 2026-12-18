@@ -37,6 +37,9 @@ Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
   quando o site pede para esperar.
 - O login no site de trade é opcional e feito na página oficial. O app não vê sua senha e não faz nada na sua
   conta: só busca itens.
+- O login fica salvo neste PC, criptografado pelo Windows, por 90 dias. Dá para escolher 30 dias, 7 dias ou só até fechar o app em
+  **Configurações → Preço**.
+- **Sair** apaga o login do PC e encerra a sessão no site. O app confere se ela parou de valer e avisa se não conseguir confirmar.
 
 ## Atualizações
 
@@ -89,6 +92,10 @@ Always from a key press or click of yours, only with PoE2 focused:
   searching when the site asks it to wait.
 - Signing in to the trade site is optional and done on the official page. The app never sees your password and does
   nothing on your account: it only searches for items.
+- The login stays saved on this PC, encrypted by Windows, for 90 days. You can pick 30 days, 7 days or only until the app closes in
+  **Settings → Price**.
+- **Sign out** removes the login from the PC and ends the session on the site. The app checks that it stopped working and says so if it
+  cannot confirm.
 
 ## Updates
 

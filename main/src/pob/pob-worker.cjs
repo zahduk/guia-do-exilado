@@ -4,6 +4,7 @@ const { fork } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { READ_ONLY_METHODS } = require('./pob-trust.cjs');
+const { isNetworkPath } = require('../app/security.cjs');
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 const HEAVY_TIMEOUT_MS = 240_000;
@@ -216,6 +217,10 @@ class PobWorker {
   request(method, params = {}, timeoutMs) {
     // lua51.dll is native code: only folders the main process trusts (asked outside the queue).
     const folder = params && typeof params === 'object' ? String(params.pob_path || '').trim() : '';
+    // Just looking at a network folder already makes Windows send the player's login hash there.
+    const onNetwork = (p) => !!this.trust && isNetworkPath(p) && !this.trust.isTrusted(p);
+    if (onNetwork(params?.saved_path)) params = { ...params, saved_path: '' };
+    if (onNetwork(folder)) return Promise.resolve({ ok: false, error: 'Path of Building folder is on the network.', code: 'POB_PATH_UNTRUSTED', details: { pob_path: folder } });
     if (this.trust && folder && !READ_ONLY_METHODS.has(method)) {
       return this.trust.allow(folder).then((ok) =>
         ok

@@ -4,6 +4,7 @@ const { BrowserWindow, session, shell } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog, logUrl } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
+const { sessionDays, sessionCookieChange } = require('../app/security.cjs');
 
 const PARTITION = 'persist:ggg-trade';
 const SITE = 'https://www.pathofexile.com';
@@ -22,8 +23,8 @@ const LOGIN_HOSTS = [
 ];
 const STATUS_TTL_MS = 5 * 60 * 1000;
 const UNKNOWN_TTL_MS = 60 * 1000;
-// Renewed whenever the site sends it again.
-const KEEP_SESSION_S = 90 * 24 * 60 * 60;
+const SESSION_COOKIE = 'POESESSID';
+const isSiteDomain = (domain) => /(^|\.)pathofexile\.com$/i.test(domain || '');
 
 let configured = false;
 let loginWin = null;
@@ -47,17 +48,19 @@ function authSession() {
       next({ responseHeaders: headers });
     });
     ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-    // The session cookie has no expiry, so Chromium would drop it on close; keep it until sign-out or a 401.
+    // The session cookie has no expiry, so Chromium would drop it on close: it is saved for the days the player picked,
+    // counted again whenever the site sends it.
     ses.cookies.on('changed', (_ev, cookie, _cause, removed) => {
-      if (removed || !cookie.session || cookie.name !== 'POESESSID' || !/(^|\.)pathofexile\.com$/i.test(cookie.domain || '')) return;
-      writeCookie(ses, cookie, Math.floor(Date.now() / 1000) + KEEP_SESSION_S).catch((err) =>
-        dlog('trade login: sessão não guardada', { msg: err.message }),
-      );
+      if (removed || !cookie.session || cookie.name !== SESSION_COOKIE || !isSiteDomain(cookie.domain)) return;
+      const change = sessionCookieChange(cookie, sessionDays(shared.config), nowS(), true);
+      if (change) writeCookie(ses, cookie, change.expirationDate).catch((err) => dlog('trade login: sessão não guardada', { msg: err.message }));
     });
-    void resealSession(ses);
+    void applySessionDays(false);
   }
   return ses;
 }
+
+const nowS = () => Math.floor(Date.now() / 1000);
 
 async function writeCookie(ses, cookie, expirationDate) {
   await ses.cookies.set({
@@ -69,16 +72,22 @@ async function writeCookie(ses, cookie, expirationDate) {
     secure: cookie.secure,
     httpOnly: cookie.httpOnly,
     sameSite: cookie.sameSite,
-    expirationDate,
+    // Left out: a session cookie, gone when the app closes.
+    ...(expirationDate ? { expirationDate } : {}),
   });
   await ses.cookies.flushStore();
 }
 
-// Sessions saved before cookie encryption sit on disk as plain text: write the cookie once more, encrypted.
-async function resealSession(ses) {
+// On start (renew = false) the saved cookie is also written once more: sessions from before cookie encryption sit on
+// disk as plain text.
+async function applySessionDays(renew) {
   try {
-    const cookie = (await ses.cookies.get({ url: SITE, name: 'POESESSID' })).find((c) => !c.session);
-    if (cookie) await writeCookie(ses, cookie, cookie.expirationDate);
+    const ses = authSession();
+    const cookie = (await ses.cookies.get({ url: SITE, name: SESSION_COOKIE })).find((c) => isSiteDomain(c.domain));
+    if (!cookie) return;
+    const change = sessionCookieChange(cookie, sessionDays(shared.config), nowS(), renew);
+    if (change) await writeCookie(ses, cookie, change.expirationDate);
+    else if (!cookie.session) await writeCookie(ses, cookie, cookie.expirationDate);
   } catch (err) {
     dlog('trade login: sessão não regravada', { msg: err.message });
   }
@@ -105,7 +114,7 @@ function isLoginContents(wc) {
 }
 
 async function hasSiteCookie() {
-  const list = await authSession().cookies.get({ url: SITE, name: 'POESESSID' });
+  const list = await authSession().cookies.get({ url: SITE, name: SESSION_COOKIE });
   return list.length > 0;
 }
 
@@ -118,13 +127,20 @@ async function canSign() {
   return !expired && (await hasSiteCookie());
 }
 
+// One page of the site, redirects not followed. Electron throws on a redirect instead of answering it (the request did
+// reach the site), so it comes back as a plain 302.
+async function openPage(ses, url, timeoutMs) {
+  try {
+    return await ses.fetch(url, { credentials: 'include', redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    if (/redirect was cancelled/i.test(err?.message)) return new Response(null, { status: 302 });
+    throw err;
+  }
+}
+
 // 200 = signed in, 401 or /login redirect = not; anything else (Cloudflare 403, site down) = null, last state kept.
 async function askSite() {
-  const res = await authSession().fetch(`${SITE}/my-account`, {
-    credentials: 'include',
-    redirect: 'manual',
-    signal: AbortSignal.timeout(10_000),
-  });
+  const res = await openPage(authSession(), `${SITE}/my-account`, 10_000);
   if (res.status === 401 || (res.status >= 300 && res.status < 400)) return { loggedIn: false, account: '' };
   if (res.status !== 200) {
     dlog('trade login: estado desconhecido', { status: res.status });
@@ -255,15 +271,66 @@ function login() {
   return loginDone;
 }
 
+const SIGN_OUT_TIMEOUT_MS = 8_000;
+
+// A throwaway in-memory session holding a copy of the cookies.
+async function withCookies(cookies, userAgent, work) {
+  const ses = session.fromPartition(`gde-sign-out-${Date.now()}-${Math.random()}`);
+  ses.setUserAgent(userAgent);
+  const open = (url) => openPage(ses, url, SIGN_OUT_TIMEOUT_MS);
+  try {
+    for (const c of cookies) {
+      await ses.cookies.set({ url: SITE, name: c.name, value: c.value, path: c.path, secure: c.secure, httpOnly: c.httpOnly, ...(c.hostOnly ? {} : { domain: c.domain }) });
+    }
+    return await work(open);
+  } finally {
+    await ses.clearStorageData().catch(() => {});
+  }
+}
+
+// The account page's own sign-out link (it may carry a check value); /logout when the page does not show one.
+function signOutLink(html) {
+  const href = /href=["']([^"']*\/logout(?:[?/][^"']*)?)["']/i.exec(html)?.[1];
+  try {
+    const u = new URL(href.replace(/&amp;/g, '&'), SITE);
+    if (u.origin === SITE) return u.href;
+  } catch {
+    /* no link on the page */
+  }
+  return `${SITE}/logout`;
+}
+
+/**
+ * Ends the session on the site, so a copied cookie stops working, then tries the old cookies again to be sure.
+ * true = the site refused them, false = they still work, null = could not tell (Cloudflare, no connection).
+ */
+async function endOnSite(cookies, userAgent) {
+  try {
+    await withCookies(cookies, userAgent, async (open) => {
+      const page = await open(`${SITE}/my-account`);
+      await open(signOutLink(page.status === 200 ? await page.text() : ''));
+    });
+    const after = await withCookies(cookies, userAgent, (open) => open(`${SITE}/my-account`));
+    if (after.status === 200) return false;
+    return after.status === 401 || (after.status >= 300 && after.status < 400) ? true : null;
+  } catch (err) {
+    dlog('trade login: saída no site sem resposta', { msg: err.message });
+    return null;
+  }
+}
+
 async function logout() {
   if (loginWin && !loginWin.isDestroyed()) loginWin.close();
   const ses = authSession();
+  const cookies = (await ses.cookies.get({ url: SITE })).filter((c) => isSiteDomain(c.domain));
+  // Cleared here first: a slow site or a closed app never leaves the login behind.
   await ses.clearStorageData();
   await ses.clearCache();
   state = { loggedIn: false, account: '', checkedAt: Date.now() };
   expired = false;
-  dlog('trade login: saiu');
-  return publicState();
+  const endedOnSite = cookies.some((c) => c.name === SESSION_COOKIE) ? await endOnSite(cookies, ses.getUserAgent()) : null;
+  dlog('trade login: saiu', { site: endedOnSite });
+  return { ...publicState(), endedOnSite };
 }
 
-Object.assign(exports, { authSession, status, login, logout, canSign, markMaybeExpired, markExpired, isLoginContents });
+Object.assign(exports, { authSession, status, login, logout, canSign, markMaybeExpired, markExpired, isLoginContents, applySessionDays });

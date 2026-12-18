@@ -252,7 +252,7 @@ export interface AppConfig {
   // notifyAttack/notifyLost = Windows notification when one of the player's castles is attacked or lost. pos/pinned are changed by the main process.
   castles: { account: string; league: string; card: boolean; notifyAttack: boolean; notifyLost: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
 
-  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; defaultAll: boolean; restoreClipboard: boolean };
+  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; defaultAll: boolean; restoreClipboard: boolean; /** Days the trade login stays saved; 0 = until the app closes. */ sessionDays: 0 | 7 | 30 | 90 };
   pob: PobConfig;
   macros: { items: ChatMacro[] };
   updates: { autoCheck: boolean };

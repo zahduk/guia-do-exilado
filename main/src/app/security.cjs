@@ -65,7 +65,8 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const LOG_FILE = /(^|[\\/])(latest|kakao)?client\.txt$/i;
 const OBS_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 // A network path (\\server\share) makes Windows send the player's login hash to that server.
-const isNetworkPath = (p) => /^[\\/]{2}/.test(p);
+// Spaces first: the PoB code trims the path before using it.
+const isNetworkPath = (p) => /^\s*[\\/]{2}/.test(String(p ?? ''));
 
 // Fields the main process acts on: a bad one falls back to the previous value; null refuses the whole config.
 function sanitizeConfig(next, prev) {
@@ -100,6 +101,9 @@ function sanitizeConfig(next, prev) {
   if (isObj(out.pob) && out.pob.pobPath !== undefined && (typeof out.pob.pobPath !== 'string' || out.pob.pobPath.length > 1024 || isNetworkPath(out.pob.pobPath))) {
     out.pob = { ...out.pob, pobPath: before.pob?.pobPath ?? '' };
   }
+  if (isObj(out.price) && out.price.sessionDays !== undefined && !SESSION_DAYS.includes(out.price.sessionDays)) {
+    out.price = { ...out.price, sessionDays: sessionDays(before) };
+  }
   // Build files are read by the main process: same rule as the PoB folder, and only .xml.
   if (isObj(out.pob) && Array.isArray(out.pob.profiles)) {
     const badXml = (x) => x !== undefined && x !== null && x !== '' && (typeof x !== 'string' || x.length > 1024 || isNetworkPath(x) || !/\.xml$/i.test(x));
@@ -113,6 +117,29 @@ function sanitizeConfig(next, prev) {
     out.pob = { ...out.pob, profiles: out.pob.profiles.flatMap(keep) };
   }
   return out;
+}
+
+// --- trade session lifetime ---
+
+// How long the trade login stays saved, picked by the player; 0 = only until the app closes.
+const SESSION_DAYS = [0, 7, 30, 90];
+const SESSION_DAYS_DEFAULT = 90;
+
+function sessionDays(config) {
+  const days = config?.price?.sessionDays;
+  return SESSION_DAYS.includes(days) ? days : SESSION_DAYS_DEFAULT;
+}
+
+/**
+ * What to do with the saved session cookie for the chosen number of days:
+ * null = leave it, {} = make it a session cookie, { expirationDate } = save it until then (seconds since epoch).
+ * `renew`: the site just sent it or the player just picked the time; otherwise a saved date is only ever shortened.
+ */
+function sessionCookieChange(cookie, days, nowS, renew) {
+  if (!days) return cookie.session ? null : {};
+  const limit = nowS + days * 24 * 60 * 60;
+  if (!renew && !cookie.session && cookie.expirationDate <= limit) return null;
+  return { expirationDate: limit };
 }
 
 // --- secrets in logs ----------------------------------------------------------------------------
@@ -166,8 +193,11 @@ module.exports = {
   isTrustedSender,
   MAIN_WINDOW_ONLY,
   sanitizeConfig,
+  isNetworkPath,
   stripTestEnv,
   TEST_ENV,
+  sessionDays,
+  sessionCookieChange,
   redactSecrets,
   assertLiveSocketUrl,
   liveCookieHeader,

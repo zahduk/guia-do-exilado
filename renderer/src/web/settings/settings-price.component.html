@@ -33,6 +33,10 @@
         <app-icon name="check" [size]="15" />
         {{ auth()?.account ? ('set.price.login.onAs' | t: { name: auth()!.account }) : ('set.price.login.on' | t) }}
       </span>
+    } @else if (signedOut() === 'site') {
+      <span class="d ok">{{ 'set.price.login.outSite' | t }}</span>
+    } @else if (signedOut() === 'local') {
+      <span class="d warn">{{ 'set.price.login.outLocal' | t }}</span>
     } @else {
       <span class="d">{{ 'set.price.login.d' | t }}</span>
     }
@@ -43,6 +47,16 @@
     } @else {
       <button class="btn small primary" [disabled]="authBusy()" (click)="login()">{{ 'set.price.login.login' | t }}</button>
     }
+  </div>
+</div>
+
+<div class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'set.price.session' | t }}</span>
+    <span class="d">{{ 'set.price.session.d' | t }}</span>
+  </div>
+  <div class="set-ctrl">
+    <app-select [options]="sessionOptions()" [value]="'' + state.c().price.sessionDays" (valueChange)="setSessionDays($any($event))" [sort]="false" />
   </div>
 </div>
 

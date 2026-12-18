@@ -55,5 +55,17 @@ await test('a host that really crashes still fails its request', async () => {
   stopIdle(w);
 });
 
+await test('a network folder nobody picked is never touched, not even to check it', async () => {
+  const w = fakeWorker(() => true);
+  const sent = [];
+  w._enqueue = async (method, params) => (sent.push([method, params]), { ok: true });
+  w.trust = { isTrusted: (p) => p === '\\\\nas\\PoB', allow: async () => true };
+  assert.equal((await w.validate('\\\\evil\\PoB')).code, 'POB_PATH_UNTRUSTED');
+  await w.discover('\\\\evil\\PoB');
+  await w.validate('\\\\nas\\PoB');
+  await w.validate('C:\\PoB');
+  assert.deepEqual(sent.map(([, p]) => p.pob_path ?? p.saved_path), ['', '\\\\nas\\PoB', 'C:\\PoB']);
+});
+
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `motor do PoB2: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);

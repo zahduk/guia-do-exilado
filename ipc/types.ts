@@ -57,6 +57,8 @@ export type PriceReply<T> = { ok: true; data: T } | { ok: false; error: string; 
 export interface TradeAuthState {
   loggedIn: boolean;
   account: string;
+  // Sign-out only: the site confirmed the old session stopped working (null = could not tell).
+  endedOnSite?: boolean | null;
 }
 
 export type PobReply<T> =

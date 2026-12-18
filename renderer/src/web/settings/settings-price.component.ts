@@ -55,6 +55,9 @@ export class SettingsPriceComponent {
   protected readonly auth = signal<TradeAuthState | null>(null);
   protected readonly authBusy = signal(false);
   protected readonly authError = signal('');
+  /** After sign-out: whether the site confirmed it ended the session. */
+  protected readonly signedOut = signal<'' | 'site' | 'local'>('');
+  protected readonly sessionOptions = computed<SelectOption[]>(() => [90, 30, 7, 0].map((d) => ({ value: String(d), label: d ? this.i18n.t('set.price.session.days', { n: d }) : this.i18n.t('set.price.session.off') })));
 
   constructor() {
     void this.loadLeagues();
@@ -73,6 +76,7 @@ export class SettingsPriceComponent {
   protected async login(): Promise<void> {
     this.authBusy.set(true);
     this.authError.set('');
+    this.signedOut.set('');
     const r = await bridge.price.login().catch((e: unknown) => ({ ok: false as const, error: String(e) }));
     this.authBusy.set(false);
     if (r.ok) this.auth.set(r.data);
@@ -84,8 +88,10 @@ export class SettingsPriceComponent {
     this.authError.set('');
     const r = await bridge.price.logout().catch((e: unknown) => ({ ok: false as const, error: String(e) }));
     this.authBusy.set(false);
-    if (r.ok) this.auth.set(r.data);
-    else this.authError.set(r.error);
+    if (r.ok) {
+      this.auth.set(r.data);
+      this.signedOut.set(r.data.endedOnSite ? 'site' : 'local');
+    } else this.authError.set(r.error);
   }
 
   protected async loadLeagues(): Promise<void> {
@@ -94,6 +100,10 @@ export class SettingsPriceComponent {
       this.leagues.set(r.data.list);
       this.leaguesError.set('');
     } else this.leaguesError.set(r.error);
+  }
+
+  protected setSessionDays(value: string): void {
+    this.patchPrice({ sessionDays: Number(value) as AppConfig['price']['sessionDays'] });
   }
 
   protected patchPrice(values: Partial<AppConfig['price']>): void {
