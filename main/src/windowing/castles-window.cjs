@@ -10,6 +10,7 @@ const { applyZoom, kindZoom } = require('./zoom.cjs');
 const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { overlayFocusable } = require('./overlay-show.cjs');
 
 const KIND = 'castles';
 // Root element of the #/castles-card page: the window shows once it is on the page.
@@ -33,7 +34,7 @@ function createCastlesWindow() {
     frame: false,
     transparent: true,
     resizable: false,
-    focusable: false,
+    focusable: overlayFocusable(),
     skipTaskbar: true,
     hasShadow: false,
     alwaysOnTop: true,
