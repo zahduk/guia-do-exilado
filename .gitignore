@@ -63,6 +63,7 @@ docs/*
 !docs/POLITICAS_GGG.md
 !docs/SEGURANCA.md
 !docs/PRIVACIDADE.md
+!docs/LINUX.md
 claude.md
 cloudflare/twitch-status/README.md
 cloudflare/servicos/README.md
