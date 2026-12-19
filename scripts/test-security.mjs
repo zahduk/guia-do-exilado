@@ -25,7 +25,9 @@ const test = (name, fn) => {
   }
 };
 
-const RENDERER = path.join('C:\\', 'App', 'resources', 'app.asar', 'dist', 'guia-do-exilado', 'browser');
+// Real absolute paths of the system running the test: pathToFileURL only knows those.
+const DISK = path.parse(process.cwd()).root;
+const RENDERER = path.join(DISK, 'App', 'resources', 'app.asar', 'dist', 'guia-do-exilado', 'browser');
 const rel = { packaged: true, rendererDir: RENDERER };
 const dev = { packaged: false, rendererDir: RENDERER };
 const fileUrl = (p) => pathToFileURL(p).toString();
@@ -39,8 +41,8 @@ test('release: the built renderer folder is allowed', () => {
   assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER, 'index.html')) + '#/campanha', rel), true);
 });
 test('release: other files are refused', () => {
-  assert.equal(isAllowedNavigation(fileUrl(path.join('C:\\', 'Users', 'x', 'Downloads', 'evil.html')), rel), false);
-  assert.equal(isAllowedNavigation(fileUrl(RENDERER + '-evil\\index.html'), rel), false);
+  assert.equal(isAllowedNavigation(fileUrl(path.join(DISK, 'Users', 'x', 'Downloads', 'evil.html')), rel), false);
+  assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER + '-evil', 'index.html')), rel), false);
   assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER, '..', '..', 'evil.html')), rel), false);
 });
 test('release: local web servers, data: and the web are refused', () => {

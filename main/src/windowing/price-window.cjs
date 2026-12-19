@@ -33,7 +33,7 @@ function createPriceWindow() {
     frame: false,
     transparent: true,
     resizable: false,
-    focusable: false,
+    focusable: process.platform === 'linux',
     skipTaskbar: true,
     hasShadow: false,
     alwaysOnTop: true,

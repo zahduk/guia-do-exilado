@@ -103,7 +103,7 @@
           }
           @default {
             @if (up.kind !== 'dev') {
-              <button class="link" (click)="updates.install()">{{ 'update.install' | t }}</button>
+              <button class="link" (click)="updates.install()">{{ (up.kind === 'linux' ? 'update.openPage' : 'update.install') | t }}</button>
             }
             <button class="link muted" (click)="openRelease(up.url)">{{ 'update.notes' | t }}</button>
           }

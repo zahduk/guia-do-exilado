@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+// Same as test-item-copy.mjs: the fake below is the Windows layer, wherever this runs.
+Object.defineProperty(process, 'platform', { value: 'win32' });
 
 const board = { seq: 1, text: '', html: '', rtf: '', image: null, writes: 0, files: false };
 const set = (data) => {
