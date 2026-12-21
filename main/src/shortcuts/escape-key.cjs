@@ -30,6 +30,9 @@ const noticeWindow = require('../windowing/notice-window.cjs');
 // --- slot: live ---
 const liveWindow = require('../windowing/live-window.cjs');
 
+// --- slot: whiteboard ---
+const whiteboardWindow = require('../windowing/whiteboard-window.cjs');
+
 // Hold key (ESC by default) held 250 ms: opens the Guide (the game gets no key). Quick tap: closes ours first, else forwards ONE tap.
 let escWatch = null;
 
@@ -58,6 +61,9 @@ function openGuideOverGame() {
 
   // --- slot: live ---
   liveWindow.closeLive();
+
+  // --- slot: whiteboard --- (hidden like the game is away; the drawing stays)
+  whiteboardWindow.setWhiteboardGameFocus(false);
 
   mainWindow.showMainOverGame();
 }

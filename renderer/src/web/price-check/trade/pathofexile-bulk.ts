@@ -1,3 +1,4 @@
+import { tradeExchangeUrl } from '../../background/trade-link';
 import type { Listing, PricePlan } from '../filters/interfaces';
 
 export function buildExchangeQuery(want: string, have: string[], listing: Listing, minimum?: number): unknown {
@@ -11,7 +12,7 @@ export function buildExchangeQuery(want: string, have: string[], listing: Listin
 // The exchange page opens with the search in the address, paying with `have`.
 export function exchangeSiteUrl(league: string, want: string, have: string, listing: Listing, minimum?: number): string {
   const { query } = buildExchangeQuery(want, [have], listing, minimum) as { query: unknown };
-  return `https://www.pathofexile.com/trade2/exchange/poe2/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify({ exchange: query }))}`;
+  return tradeExchangeUrl(league, query);
 }
 
 // A stack of 1 has nothing to filter.

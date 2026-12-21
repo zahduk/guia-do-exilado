@@ -155,9 +155,14 @@ export class CraftComponent implements OnInit {
     } else if (ev.key === 'Escape' && this.state.sel()) {
       ev.preventDefault();
       this.state.cancel();
-    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !(ev.target instanceof HTMLInputElement)) {
+    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !isTextField(ev.target)) {
       ev.preventDefault();
       this.state.undo();
     }
   }
+}
+
+// Text fields keep their own undo.
+function isTextField(t: EventTarget | null): boolean {
+  return t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
 }

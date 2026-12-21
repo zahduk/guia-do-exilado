@@ -581,6 +581,22 @@ same(newer.stages[0].tree?.nodes, [10, 30, 40, 50, 60], 'Maxroll: árvore em pas
 same([newer.stages[0].tree?.set1, newer.stages[0].tree?.set2], [[50], [60]], 'Maxroll: pontos dos conjuntos de arma 1 e 2');
 const pobSets = pobFollowSets();
 same(pobSets, [21, 21], 'PoB: pontos dos conjuntos de arma 1 e 2 chegam na build seguida e no Alt+T');
+{
+  const xml = fs.readFileSync(path.join(fixtures, 'pob-zahduk.xml'), 'utf8');
+  const mine = require('../main/src/follow/pob-follow.cjs').activeStageFromPobXml(xml);
+  same(
+    [mine.groups.length, mine.items.length, mine.tree?.nodes.length, mine.items[0]?.name, mine.items[0]?.mods.length],
+    [12, 12, 156, "Adonia's Ego", 10],
+    'Meu personagem: conjuntos ativos do PoB viram uma etapa (gemas, itens com afixos, árvore)',
+  );
+  let refused = false;
+  try {
+    require('../main/src/follow/pob-follow.cjs').activeStageFromPobXml('<x/>');
+  } catch {
+    refused = true;
+  }
+  ok(refused, 'Meu personagem: texto que não é PoB é recusado');
+}
 same(
   newer.stages[0].items.map((i) => [i.slot, i.name, i.base, i.mods]),
   [
@@ -590,6 +606,52 @@ same(
   'Maxroll: raro sem nome com afixos, único pelo id; item sem afixo conhecido fica fora',
 );
 same(newer.className, 'Witch', 'Maxroll: classe do formato novo');
+// Ice Shot Amazon (12/2026): one gear set for the whole campaign; the level comes from each skill step.
+{
+  const lv = (minLevel) => ({ buildMetadata: { minLevel } });
+  const gems = { skills: [{ gems: [{ id: 'Metadata/Items/Gems/SkillGemIceShot', level: 1 }] }] };
+  const tree = (name, minLevel) => ({ name, ...lv(minLevel), history: [1, 2, 3] });
+  const ice = maxroll.buildFromMaxrollPlanner({
+    name: 'Ice Shot',
+    data: JSON.stringify({
+      items: {},
+      profiles: [
+        {
+          name: 'Campaign',
+          ascendancy: 'Huntress1',
+          skills: {
+            steps: [
+              ['Level 1-5', 1],
+              ['Level 6-14', 6],
+              ['Level 15-31', 15],
+              ['Ice Shot Swap Level 31', 31],
+              ['Ice Shot Late Campaign', 55],
+            ].map(([name, m]) => ({ name, ...lv(m), ...gems })),
+          },
+          passives: { variants: [tree('Early Campaign', 1), tree('Campaign', 48), tree('Endgame', 65)] },
+          equipment: { variants: [{ name: 'Campaign', ...lv(1), items: {} }] },
+        },
+        {
+          name: 'Mapping',
+          ascendancy: 'Huntress1',
+          skills: { steps: [{ name: 'Mapping', ...lv(67), ...gems }] },
+          passives: { variants: [tree('Endgame', 65)] },
+          equipment: { variants: [{ name: 'Endgame', ...lv(65), items: {} }] },
+        },
+        {
+          name: 'Endgame',
+          ascendancy: 'Huntress1',
+          skills: { steps: [{ name: 'Endgame', ...lv(85), ...gems }] },
+          passives: { variants: [tree('Endgame', 65)] },
+          equipment: { variants: [{ name: 'Endgame', ...lv(65), items: {} }] },
+        },
+      ],
+    }),
+  });
+  same(ice.stages.map((s) => s.level), [1, 6, 15, 31, 55, 67, 85], 'Maxroll: nível do passo de gemas antes do conjunto de equipamento');
+  ok(ice.stages.every((s) => s.tree), 'Maxroll: toda etapa ganha uma árvore mesmo com contagens diferentes');
+  same([ice.className, ice.ascendancy], ['Huntress', 'Amazon'], 'Maxroll: ascendência pelo número da classe');
+}
 const oddItems = (items, map) =>
   maxroll.buildFromMaxrollPlanner({
     name: 'x',

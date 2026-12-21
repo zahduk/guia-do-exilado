@@ -12,6 +12,7 @@ const overlays = require('./overlays.cjs');
 const priceTipWindow = require('./price-tip.cjs');
 const { dropFocusable, showOverlay } = require('./overlay-show.cjs');
 const { prepareBackdrop, showBackdrop, hideBackdrop, backdropCatchesClicks } = require('./price-backdrop.cjs');
+const { uiArea } = require('./game-place.cjs');
 
 // The window shows once the item is read (offers still loading); if that is slow (first download of the site data) it
 // shows anyway after this wait, with its loading message.
@@ -69,7 +70,8 @@ function placePriceWindow() {
   const w = priceWidth();
   const h = Math.min(priceState.height, bounds.height - 12);
   const panel = Math.round(bounds.height * (986 / 1600));
-  const x = c.x - bounds.x > bounds.width / 2 ? bounds.x + bounds.width - panel - w : bounds.x + panel;
+  const ui = uiArea(bounds);
+  const x = c.x - ui.x > ui.width / 2 ? ui.x + ui.width - panel - w : ui.x + panel;
   const y = bounds.y + 6;
   if (priceState.moved) {
     const m = priceState.moved;

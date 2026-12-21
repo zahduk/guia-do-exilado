@@ -1,0 +1,77 @@
+<div class="warnbox">{{ 'eco2.ls.note' | t }}</div>
+
+@if (data()) {
+  <div class="filters">
+    <span class="seg">
+      <button [class.on]="opts().mode === 'avg'" (click)="set('mode', 'avg')">{{ 'eco2.ls.avg' | t: { n: total() } }}</button>
+      <button [class.on]="opts().mode === 'last'" (click)="set('mode', 'last')">{{ 'eco2.ls.last' | t }}</button>
+    </span>
+    <span class="seg">
+      <button [class.on]="opts().dir === 'buy'" (click)="set('dir', 'buy')">{{ 'eco2.ls.buy' | t }}</button>
+      <button [class.on]="opts().dir === 'sell'" (click)="set('dir', 'sell')">{{ 'eco2.ls.sell' | t }}</button>
+    </span>
+    <span class="muted small">{{ 'eco2.minVolume' | t }}</span>
+    <span class="seg">
+      @for (v of vols; track v) {
+        <button [class.on]="opts().minVol === v" (click)="set('minVol', v)">{{ 'eco2.vol.' + v | t }}</button>
+      }
+    </span>
+  </div>
+
+  <div class="panel">
+    <table class="t">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>{{ 'eco.item' | t }}</th>
+          <th class="num">{{ 'eco2.ls.day1' | t }}</th>
+          <th class="num">{{ 'eco2.ls.day7' | t }}</th>
+          <th class="num">{{ (opts().dir === 'buy' ? 'eco2.ls.rise' : 'eco2.ls.fall') | t }}</th>
+          <th>{{ 'eco2.ls.leagues' | t }}</th>
+          <th>{{ 'eco2.volumeShort' | t }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of rows(); track r.item.id; let i = $index) {
+          <tr>
+            <td class="muted">{{ i + 1 }}</td>
+            <td>
+              <span class="nm">
+                @if (h.icon(r.item.name, r.item.img); as src) {
+                  <img [src]="src" alt="" loading="lazy" />
+                }
+                {{ eco.nm(r.item.name) }}
+              </span>
+            </td>
+            @let p1 = price(r.d1, r.div1);
+            @let p7 = price(r.d7, r.div7);
+            <td class="num">
+              {{ p1.text }}
+              @if (p1.icon) {
+                <img class="cur" [src]="p1.icon" [alt]="p1.alt" [title]="p1.alt" />
+              }
+            </td>
+            <td class="num">
+              {{ p7.text }}
+              @if (p7.icon) {
+                <img class="cur" [src]="p7.icon" [alt]="p7.alt" [title]="p7.alt" />
+              }
+            </td>
+            <td class="num" [class.up]="r.chg > 0" [class.down]="r.chg < 0">{{ h.pct(r.chg) }}</td>
+            <td>{{ 'eco2.ls.upIn' | t: { n: r.item.up, of: r.item.of } }}</td>
+            <td>{{ 'eco2.vol.' + r.item.vol | t }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="7" class="empty">{{ 'eco.none' | t }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">{{ 'eco2.ls.foot' | t: { leagues: leagueNames() } }}</p>
+} @else if (h.leagueStartFailed()) {
+  <p class="empty">{{ 'eco2.noData' | t }}</p>
+} @else {
+  <p class="empty">{{ 'eco2.loading' | t }}</p>
+}

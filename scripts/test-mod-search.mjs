@@ -143,6 +143,39 @@ test('ao trocar o tipo, escolhas que não rolam nele são removidas (desejadas e
   assert.equal(pruneSelection(p, keys), p, 'sem mudança devolve o mesmo objeto');
 });
 
+// Real items copied from the game (debug-itens.log), as the stash search sees them.
+const ABYSS_1_USE = 'Item Class: Tablet\nRarity: Unique\nUnforeseen Consequences\nAbyss Tablet\nItem Level: 80\nAdds Abysses to a Map\n1 use remaining\nMap contains 15 additional Abysses\nMap is overrun by the Abyssal';
+const RITUAL_10_USES = 'Item Class: Tablet\nRarity: Rare\nCelestial Challenge\nRitual Tablet\nItem Level: 81\nAdds Ritual Altars to a Map\n10 uses remaining\n5% increased Pack Size in Map\nMonsters have 10% increased Effectiveness\nRerolling Favours at Ritual Altars in Map costs 25% reduced Tribute\nDeferring Favours at Ritual Altars in Map costs 21% reduced Tribute';
+const WAYSTONE = 'Item Class: Waystones\nRarity: Rare\nStained Charge\nWaystone (Tier 15)\nMonster Level: 79\nRevives Available: 2 (augmented)\nItem Rarity: +16% (augmented)\nPack Size: +8% (augmented)\nMonster Rarity: +19% (augmented)\nMonster Effectiveness: +13% (augmented)\nWaystone Drop Chance: +60% (augmented)\nItem Level: 81\nMonster Damage Penetrates 14% Elemental Resistances\nMonsters Break Armour equal to 26% of Physical Damage dealt\nMonsters have 18% chance to inflict Bleeding on Hit\nPlayers are periodically Cursed with Temporal Chains\nCan be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.';
+const PT_1_USE = 'Classe do Item: Tábua\nRaridade: Único\nTábua do Abismo\nAdiciona Abismos a um mapa\nResta 1 utilização';
+const PT_8_USES = 'Classe do Item: Tábua\nRaridade: Raro\nTábua Irradiada\nAdiciona Irradiação a um mapa\nRestam 8 utilizações';
+
+test('usos: mínimo 1 não corta a tábua de 1 uso (singular no jogo); mínimo 2 corta, nos dois idiomas', () => {
+  assert.ok(stashMatches(search(sel({ minUses: 1 })).text, ABYSS_1_USE), search(sel({ minUses: 1 })).text);
+  assert.ok(stashMatches(search(sel({ minUses: 1 }), 'pt').text, PT_1_USE));
+  assert.equal(stashMatches(search(sel({ minUses: 2 })).text, ABYSS_1_USE), false);
+  assert.ok(stashMatches(search(sel({ minUses: 2 })).text, RITUAL_10_USES));
+  assert.equal(stashMatches(search(sel({ minUses: 11 })).text, RITUAL_10_USES), false);
+  assert.equal(stashMatches(search(sel({ minUses: 2 }), 'pt').text, PT_1_USE), false);
+  assert.ok(stashMatches(search(sel({ minUses: 8 }), 'pt').text, PT_8_USES));
+  assert.equal(stashMatches(search(sel({ minUses: 9 }), 'pt').text, PT_8_USES), false);
+});
+
+test('sem tipo marcado, a busca só pega tábuas (não a pedra-guia rara com os mesmos dizeres)', () => {
+  const tokens = modTokens(tablet, 'en');
+  for (const p of [{ rarity: ['rare'] }, { mods: { [EFF]: 0 } }, { mods: { [EFF]: 10 } }, { mods: { [XP]: 0 }, mode: 'any' }, { minUses: 1 }]) {
+    const r = search(sel(p));
+    assert.equal(stashMatches(r.text, WAYSTONE), false, r.text);
+  }
+  for (const l of lines.filter((x) => !x.subs.length || x.subs.length > 6)) {
+    const r = search(sel({ mods: { [l.key]: 0 } }));
+    if (tokens.term(l.key)) assert.equal(stashMatches(r.text, WAYSTONE), false, r.text);
+  }
+  assert.ok(stashMatches(search(sel({ rarity: ['rare'], mods: { [EFF]: 10 } })).text, RITUAL_10_USES));
+  assert.ok(stashMatches(search(sel({ rarity: ['rare'] }), 'pt').text, PT_8_USES));
+  assert.equal(stashMatches(search(sel({ rarity: ['rare'] }), 'pt').text, 'Classe do Item: Pedras-guia\nRaridade: Raro'), false);
+});
+
 // Real tablet copied from the game (docs/EXEMPLOS_ITENS.md), as the stash search sees it: no headers, no ranges.
 const examples = path.join(root, 'docs', 'EXEMPLOS_ITENS.md');
 const block = (heading) => {

@@ -57,11 +57,13 @@
                 "from": "Renly"
               },
               "en": "The Devourer (Mud Burrow)",
+              "style": "basic",
               "area": "g1_3"
             },
             {
               "text": "Acampamento misterioso",
               "en": "Mysterious Camp",
+              "style": "basic",
               "items": "Uncut Skill Gem"
             }
           ],
@@ -86,11 +88,13 @@
             {
               "text": "The Brambleghast (arena)",
               "en": "The Brambleghast (arena)",
+              "style": "basic",
               "items": "Uncut Skill Gem"
             },
             {
               "text": "Cabana da bruxa",
               "en": "Witch's Hut",
+              "style": "basic",
               "items": "Flasks, Uncut Support Gem"
             }
           ]
@@ -150,6 +154,7 @@
             {
               "text": "The Rotten Druid",
               "en": "The Rotten Druid",
+              "style": "basic",
               "items": "Uncut Support Gem"
             }
           ]
@@ -178,6 +183,7 @@
             {
               "text": "Tesouro do túmulo",
               "en": "Tomb treasure",
+              "style": "basic",
               "items": "Uncut Support Gem"
             }
           ]
@@ -199,6 +205,7 @@
             {
               "text": "Riquezas esquecidas",
               "en": "Forgotten Riches",
+              "style": "basic",
               "items": "Uncut Support Gem"
             }
           ]
@@ -240,6 +247,7 @@
             {
               "text": "Ritual extra",
               "en": "Extra ritual",
+              "style": "basic",
               "items": "Uncut Skill Gem"
             }
           ],
@@ -285,6 +293,7 @@
             {
               "text": "Crop Circle",
               "en": "Crop Circle",
+              "style": "basic",
               "items": "Uncut Skill Gem"
             }
           ],
@@ -349,6 +358,7 @@
             {
               "text": "Raided Camp",
               "en": "Raided Camp",
+              "style": "basic",
               "items": "Uncut Support Gem"
             }
           ]
@@ -502,6 +512,7 @@
             {
               "text": "Túmulo",
               "en": "Tomb",
+              "style": "basic",
               "items": "Uncut Spirit Gem"
             }
           ]
@@ -585,6 +596,7 @@
             {
               "text": "Rootdredge (arena)",
               "en": "Rootdredge (arena)",
+              "style": "basic",
               "items": "Uncut Skill Gem"
             },
             {
@@ -738,7 +750,8 @@
                 "quest": "Treasures of Utzaal",
                 "items": "1000 Gold, Uncut Skill Gem Level 11, Artificer's Orb"
               },
-              "en": "Treasures of Utzaal (optional quest)"
+              "en": "Treasures of Utzaal (optional quest)",
+              "style": "basic"
             }
           ]
         },
@@ -852,7 +865,8 @@
                 "quest": "Whakapanu Island",
                 "items": "Uncut Skill Gem Level 12"
               },
-              "en": "Whakapanu Island quest"
+              "en": "Whakapanu Island quest",
+              "style": "basic"
             }
           ]
         },
@@ -883,7 +897,8 @@
                 "quest": "Abandoned Prison",
                 "items": "Amber Amulet, Uncut Skill Gem Level 12"
               },
-              "en": "Abandoned Prison quest"
+              "en": "Abandoned Prison quest",
+              "style": "basic"
             }
           ]
         },
@@ -1023,7 +1038,8 @@
                 "quest": "Restoring the Supply",
                 "items": "+5% increased maximum Life"
               },
-              "en": "Restoring the Supply: destroy the Roach Nests on the waterwheel and turn in to Elwynian"
+              "en": "Restoring the Supply: destroy the Roach Nests on the waterwheel and turn in to Elwynian",
+              "style": "rush"
             }
           ]
         },
@@ -1041,6 +1057,7 @@
                 "items": "2 Weapon Set Passive Skill Points"
               },
               "en": "Thrax, Cyclops of Trarthus (The Grand Arena)",
+              "style": "rush",
               "area": "g5_6"
             },
             {
@@ -1073,6 +1090,7 @@
                 "items": "+40 Spirit"
               },
               "en": "Heart of the Blight (Blighted Crypt)",
+              "style": "rush",
               "area": "g5_8_2"
             }
           ]
@@ -1101,6 +1119,7 @@
                 "items": "2 Weapon Set Passive Skill Points"
               },
               "en": "Armando, the Showman (Den of Pleasure)",
+              "style": "rush",
               "area": "g5_4"
             }
           ]
@@ -1115,6 +1134,7 @@
             {
               "text": "Gemling Apparatus",
               "en": "Gemling Apparatus",
+              "style": "basic",
               "items": "Gemcutter's Prism"
             }
           ]
@@ -1132,7 +1152,8 @@
                 "quest": "The Rat Eater",
                 "items": "Uncut Spirit Gem"
               },
-              "en": "Rescue Rafe in the Makeshift Prison"
+              "en": "Rescue Rafe in the Makeshift Prison",
+              "style": "basic"
             }
           ]
         },

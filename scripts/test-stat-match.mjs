@@ -7,7 +7,7 @@ registerHooks({
   resolve: (spec, ctx, next) => (spec.startsWith('.') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
-const { statCandidates, findStat, tradeKey } = await import('../renderer/src/web/price-check/trade/stat-match.ts');
+const { statCandidates, findStat, lookupStat, tradeKey } = await import('../renderer/src/web/price-check/trade/stat-match.ts');
 const { typesFor, lineText } = await import('../renderer/src/web/price-check/filters/util.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -37,8 +37,10 @@ if (!fs.existsSync(dataFile)) {
   console.log('Sem as listas do trade salvas pelo app: parte com o site pulada (abra uma checagem de preço e rode de novo).');
 } else {
   const index = new Map();
+  const textById = new Map();
   for (const g of JSON.parse(fs.readFileSync(dataFile, 'utf8')).stats) {
     for (const e of g.entries) {
+      textById.set(e.id, e.text);
       const k = tradeKey(e.text);
       if (!index.has(k)) index.set(k, new Map());
       if (!index.get(k).has(g.id)) index.get(k).set(g.id, { id: e.id, text: e.text });
@@ -47,6 +49,11 @@ if (!fs.existsSync(dataFile)) {
   const match = (text, types) => {
     for (const c of statCandidates(text)) {
       const hit = findStat(index, c.key, types);
+      if (hit) return { id: hit.id, values: c.values };
+    }
+    // The game's own wordings (EE2 matchers, e.g. the two-line Ritual Dagger implicit), like the app.
+    for (const c of statCandidates(text)) {
+      const hit = lookupStat(index, (id) => textById.get(id), c.key, types);
       if (hit) return { id: hit.id, values: c.values };
     }
     return null;

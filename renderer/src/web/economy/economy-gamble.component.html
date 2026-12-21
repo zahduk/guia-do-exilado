@@ -1,0 +1,71 @@
+<div class="warnbox">{{ 'eco2.gamble.note' | t }}</div>
+
+<div class="filters">
+  <input class="srch" type="search" [placeholder]="'eco.search' | t" [value]="text()" (input)="text.set($any($event.target).value)" />
+</div>
+
+@if (loading()) {
+  <p class="empty">{{ 'eco2.loading' | t }}</p>
+} @else if (failed()) {
+  <p class="empty">{{ 'eco2.gamble.failed' | t }}</p>
+} @else {
+  <div class="panel">
+    <table class="t">
+      <thead>
+        <tr>
+          <th>{{ 'eco2.gamble.base' | t }}</th>
+          <th>{{ 'eco2.gamble.becomes' | t }}</th>
+          <th class="num">{{ 'eco2.gamble.unique' | t }}</th>
+          <th class="num">{{ 'eco2.gamble.cost' | t }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of rows(); track r.base) {
+          @let c = costs()[r.base];
+          <tr>
+            <td>{{ baseName(r.base) }}</td>
+            <td>
+              <span class="nm">
+                @if (r.uniques[0].icon) {
+                  <img [src]="r.uniques[0].icon" alt="" loading="lazy" />
+                }
+                {{ eco.nm(r.uniques[0].name) }}
+                @if (r.uniques.length > 1) {
+                  <span class="muted small">{{ 'eco2.gamble.others' | t: { n: r.uniques.length - 1 } }}</span>
+                }
+              </span>
+            </td>
+            <td class="num">
+              <b>{{ eco.fmt(r.best) }}</b>
+              @if (divIcon()) {
+                <img class="cur" [src]="divIcon()" [alt]="eco.nm('Divine Orb')" />
+              }
+            </td>
+            <td class="num">
+              @if (c?.price; as p) {
+                {{ eco.fmt(p.amount) }}
+                @if (curIcon(p.currency); as src) {
+                  <img class="cur" [src]="src" [alt]="curName(p.currency)" [title]="curName(p.currency)" />
+                } @else {
+                  {{ curName(p.currency) }}
+                }
+              } @else if (c?.error; as err) {
+                <span class="muted small">{{ err }}</span>
+                <button class="btn small ghost" (click)="cost(r.base)">{{ 'eco2.gamble.retry' | t }}</button>
+              } @else {
+                <button class="btn small ghost" (click)="cost(r.base)" [disabled]="c?.busy">{{ (c?.busy ? 'eco2.loading' : 'eco2.gamble.see') | t }}</button>
+              }
+            </td>
+            <td class="num"><button class="btn small ghost" (click)="openBase(r.base)">{{ 'eco2.trade' | t }}</button></td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="empty">{{ 'eco.none' | t }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">{{ 'eco2.gamble.foot' | t }}</p>
+}

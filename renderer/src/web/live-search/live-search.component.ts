@@ -40,7 +40,7 @@ export class LiveSearchComponent {
     return key ? liveTip(this.st().found.find((f) => f.key === key), this.game) : null;
   });
 
-  protected readonly st = signal<LiveState>({ searches: [], found: [], max: 10, runMs: 60 * 60 * 1000, warnMs: 2 * 60 * 1000 });
+  protected readonly st = signal<LiveState>({ searches: [], found: [], max: 10, maxSaved: 30, runMs: 60 * 60 * 1000, warnMs: 2 * 60 * 1000 });
   protected readonly auth = signal<TradeAuthState | null>(null);
   protected readonly authBusy = signal(false);
   protected readonly url = signal('');
@@ -51,10 +51,11 @@ export class LiveSearchComponent {
   protected readonly now = signal(Date.now());
   protected readonly filter = signal('');
 
-  protected readonly full = computed(() => this.st().searches.length >= this.st().max);
+  protected readonly activeN = computed(() => this.st().searches.filter((s) => s.status !== 'paused').length);
+  protected readonly offN = computed(() => this.st().searches.length - this.activeN());
+  protected readonly full = computed(() => this.st().searches.length >= this.st().maxSaved || this.activeN() >= this.st().max);
   protected readonly live = computed(() => this.cfg.config().live);
   protected readonly key = computed(() => keyLabel(this.cfg.config().hotkeys.liveSearch));
-  protected readonly activeN = computed(() => this.st().searches.filter((s) => s.status !== 'paused').length);
   // A removed search falls back to all, in the list and in the select.
   protected readonly filterId = computed(() => (this.st().searches.some((s) => s.id === this.filter()) ? this.filter() : ''));
   protected readonly shown = computed(() => {
@@ -152,6 +153,30 @@ export class LiveSearchComponent {
       const r = await bridge.live.renew(s.id);
       if (r.ok) this.st.set(r.data);
       else this.flash(s.id, r.error, true);
+    } finally {
+      this.busy.set('');
+    }
+  }
+
+  protected async start(s: LiveSearchInfo): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(s.id);
+    try {
+      const r = await bridge.live.start(s.id);
+      if (r.ok) this.st.set(r.data);
+      else this.flash(s.id, r.error, true);
+    } finally {
+      this.busy.set('');
+    }
+  }
+
+  protected async startAll(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set('all');
+    try {
+      const r = await bridge.live.startAll();
+      if (r.ok) this.st.set(r.data);
+      else this.flash('all', r.error, true);
     } finally {
       this.busy.set('');
     }

@@ -1,0 +1,116 @@
+<div class="bar">
+  @if (selected(); as s) {
+    @if (s.character) {
+      <span class="muted">{{ s.character }}@if (s.level) { ({{ 'sess.lv' | t }} {{ s.level }})}</span>
+    }
+  }
+  <span class="grow"></span>
+  @if (svc.lastCsv() && csvDone()) {
+    <span class="muted small">{{ 'sess.csv.done' | t }}</span>
+  }
+  @if (svc.csvFailed()) {
+    <span class="bad small">{{ 'sess.csv.fail' | t }}</span>
+  }
+  <button class="btn ghost small" [disabled]="!list().length" (click)="exportCsv()"><app-icon name="download" [size]="15" /> {{ 'sess.csv' | t }}</button>
+</div>
+
+@if (list().length) {
+  <div class="sess">
+    <section class="slist" [attr.aria-label]="'sess.list' | t">
+      @for (s of list(); track s.id) {
+        <button class="s" [class.on]="selected()?.id === s.id" (click)="pick(s.id)">
+          <b>{{ label(s) }}</b>
+          @if (svc.isOpen(s)) {
+            <span class="live">{{ 'sess.live' | t }}</span>
+          }
+          <span class="d">{{ dur(svc.summaryOf(s).played) }} · {{ 'sess.mapsN' | t: { n: mapCount(s) } }}</span>
+        </button>
+      }
+      <p class="xs muted">{{ 'sess.keep' | t }}</p>
+      <button class="link" (click)="clear()">{{ 'sess.clear' | t }}</button>
+    </section>
+
+    @if (selected(); as s) {
+      @if (sum(); as m) {
+        <section class="detail">
+          <div class="stats">
+            <div class="stat"><span class="k">{{ 'sess.played' | t }}</span><b class="v">{{ dur(m.played) }}</b></div>
+            <div class="stat"><span class="k">{{ 'sess.maps' | t }}</span><b class="v">{{ m.maps }}</b></div>
+            <div class="stat"><span class="k">{{ 'sess.perHour' | t }}</span><b class="v">{{ perHour(m.perHour) }}</b></div>
+            <div class="stat"><span class="k">{{ 'sess.avg' | t }}</span><b class="v">{{ m.avgSecs ? dur(m.avgSecs) : '–' }}</b></div>
+            <div class="stat"><span class="k">{{ 'sess.deaths' | t }}</span><b class="v" [class.bad]="s.deaths > 0">{{ s.deaths }}</b></div>
+            <div class="stat"><span class="k">{{ 'sess.levels' | t }}</span><b class="v" [class.ok]="s.levels > 0">+{{ s.levels }}</b></div>
+          </div>
+
+          @if (shares(); as sh) {
+            <div class="panel">
+              <b>{{ 'sess.where' | t }}</b>
+              <div class="timebar" role="img" [attr.aria-label]="'sess.where' | t">
+                @for (k of kinds; track k) {
+                  @if (sh[k] > 0) {
+                    <span [class]="'c-' + k" [style.width.%]="sh[k]"></span>
+                  }
+                }
+              </div>
+              <div class="leg">
+                @for (k of kinds; track k) {
+                  @if (timeOf(s, k) >= 1 || k !== 'other') {
+                    <span><i [class]="'c-' + k"></i>{{ 'sess.time.' + k | t }} {{ dur(timeOf(s, k)) }}</span>
+                  }
+                }
+              </div>
+            </div>
+          }
+
+          <div class="panel table">
+            @if (rows().length) {
+              <table class="t">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>{{ 'sess.col.map' | t }}</th>
+                    <th class="num">{{ 'sess.col.level' | t }}</th>
+                    <th class="num">{{ 'sess.col.time' | t }}</th>
+                    <th class="num">{{ 'sess.deaths' | t }}</th>
+                    <th>{{ 'sess.col.hour' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of shownRows(); track r.m.at) {
+                    <tr>
+                      <td class="muted">{{ r.n }}</td>
+                      <td>{{ name(r.m) }}</td>
+                      <td class="num">{{ r.m.level }}</td>
+                      <td class="num">{{ dur(r.m.secs) }}</td>
+                      <td class="num">
+                        @if (r.m.deaths) {
+                          <span class="bad">{{ r.m.deaths }}</span>
+                        } @else {
+                          0
+                        }
+                      </td>
+                      <td class="muted">{{ hour(r.m.at) }}</td>
+                    </tr>
+                  }
+                  @if (hiddenRows()) {
+                    <tr>
+                      <td colspan="6" class="more"><button class="link" (click)="allMaps.set(true)">{{ 'sess.moreMaps' | t: { n: hiddenRows() } }}</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            } @else {
+              <p class="muted pad">{{ 'sess.noMaps' | t }}</p>
+            }
+          </div>
+          @if (m.fastest && m.slowest) {
+            <p class="xs muted">{{ 'sess.fastSlow' | t: { fast: name(m.fastest), fastT: dur(m.fastest.secs), slow: name(m.slowest), slowT: dur(m.slowest.secs) } }}</p>
+          }
+        </section>
+      }
+    }
+  </div>
+} @else {
+  <p class="muted empty">{{ 'sess.none' | t }}</p>
+}
+<p class="note muted">{{ 'sess.note' | t }}</p>

@@ -41,6 +41,8 @@ export class ServicesState {
   readonly creating = signal(false);
 
   readonly kind = computed<ServiceKind>(() => (this.view() === 'market' ? 'sell' : 'service'));
+  // My listings and History show the user's own things, not the league lists.
+  readonly ownView = computed(() => this.view() === 'mine' || this.view() === 'history');
   readonly loggedIn = computed(() => this.me()?.loggedIn === true);
   readonly myIds = computed(() => new Set((this.me()?.services ?? []).map((s) => s.id)));
   // Only verified characters may post.
@@ -61,16 +63,27 @@ export class ServicesState {
   async start(): Promise<void> {
     this.timer = setInterval(() => this.now.set(Date.now()), TICK_MS);
     void this.loadMe();
-    const l = await bridge.price.leagues();
+    await this.loadLeagues();
+    await this.ensure();
+  }
+
+  // Without a league nothing can be listed: the lists show an error and Refresh or Try again asks again.
+  private async loadLeagues(): Promise<void> {
+    const l = await bridge.price.leagues().catch(() => null);
     const wanted = this.cfg.config().price.league;
-    if (l.ok) {
+    if (l?.ok) {
       this.leagues.set(l.data.list.map((x) => ({ value: x.id, label: x.text })));
       this.league.set(wanted && l.data.list.some((x) => x.id === wanted) ? wanted : l.data.suggested);
-    } else {
-      this.league.set(wanted || DEMO_LEAGUE);
+    } else if (wanted) this.league.set(wanted);
+    // Browser preview only: the sample lists need a league name.
+    else if (!bridge.isElectron) this.league.set(DEMO_LEAGUE);
+    if (!this.league()) {
+      const err = this.i18n.t('svc.noLeague');
+      this.errors.set({ service: err, sell: err });
+      return;
     }
+    this.errors.set({ service: '', sell: '' });
     void this.loadRates();
-    await this.ensure();
   }
 
   stop(): void {
@@ -93,13 +106,14 @@ export class ServicesState {
   }
 
   async refresh(): Promise<void> {
-    const mine = this.view() === 'mine';
-    await Promise.all([mine ? null : this.loadList(this.kind(), true), this.loadMe(), mine && this.loggedIn() ? this.loadRequests() : null]);
+    if (!this.league()) await this.loadLeagues();
+    const skipList = this.ownView() || !this.league();
+    await Promise.all([skipList ? null : this.loadList(this.kind(), true), this.loadMe(), this.view() === 'history' && this.loggedIn() ? this.loadRequests() : null]);
   }
 
   // Loads the list of the open screen once per league.
   private async ensure(): Promise<void> {
-    if (this.view() === 'mine' || !this.league()) return;
+    if (this.ownView() || !this.league()) return;
     const kind = this.kind();
     if (!this.lists()[kind] && this.inFlight !== `${this.league()}|${kind}`) await this.loadList(kind, false);
   }
@@ -108,6 +122,7 @@ export class ServicesState {
   private inFlight = '';
 
   async loadList(kind: ServiceKind, force: boolean): Promise<void> {
+    if (!this.league()) await this.loadLeagues();
     const wanted = this.league();
     if (!wanted) return;
     const key = `${wanted}|${kind}`;
@@ -147,7 +162,10 @@ export class ServicesState {
 
   private async loadMe(): Promise<void> {
     const r = await bridge.services.me();
-    if (r.ok) this.me.set(r.data);
+    if (!r.ok) return;
+    this.me.set(r.data);
+    // History opened before the sign-in was known.
+    if (this.view() === 'history' && this.loggedIn() && !this.requests()) void this.loadRequests();
   }
 
   async loadRequests(): Promise<void> {

@@ -109,6 +109,9 @@
   display: flex;
   flex-direction: column;
   b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--fs-md);
     font-weight: 600;
     color: #f1e6d6;
@@ -119,7 +122,12 @@
   }
 }
 .mcmd {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 3px 10px;
   border-radius: 7px;
   background: var(--bg-2);
@@ -225,6 +233,16 @@
   }
 }
 
+// Ready items for the last whisper.
+.ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 4px 0;
+  font-size: var(--fs-sm);
+}
+
 .safety {
   display: flex;
   align-items: center;
@@ -248,7 +266,18 @@
   .menu {
     font-size: var(--fs-md);
   }
+  // overlay-menu.scss uses px for the overlay window; the preview here follows the main-window tokens.
+  .head .t,
+  .head kbd,
+  .foot {
+    font-size: var(--fs-sm);
+  }
   .row {
     cursor: default;
+    font-size: var(--fs-lg);
+  }
+  .num,
+  .right {
+    font-size: var(--fs-md);
   }
 }

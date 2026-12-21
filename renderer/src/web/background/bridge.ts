@@ -1,12 +1,19 @@
 // Access to window.exilado, with a fallback for running in a plain browser. Types: ipc/types.ts.
-import type { ExiladoBridge } from '../../../../ipc/types';
+import type { ExiladoBridge, PatrimonyProgress } from '../../../../ipc/types';
 import type { AppConfig } from './models';
 import type { FollowBuild } from '../../../../ipc/models';
 import { demoFollowBuild } from '../builds/follow/follow-demo';
 import { demoLiveCard, demoLiveState } from '../live-search/live-demo';
 import { demoCastlesCard, demoCastlesState } from '../castles/castles-demo';
+import { DEMO_TIP_EVENT, demoRequestItem, demoRequestsCard } from '../trade-requests/requests-demo';
 import { demoAuthorFilters } from '../lootfilter/lootfilter-author-demo';
+import { demoWhiteboardApi } from '../whiteboard/whiteboard-demo';
 import { demoMe, demoRequests, demoServices } from '../services/services-demo';
+import { demoPatrimonyProgress, demoPatrimonyState } from '../patrimony/patrimony-demo';
+import { demoEconomyHistory } from '../economy/economy-demo';
+import { demoRewardsPayload } from '../rewards-scan/rewards-scan-demo';
+import { demoCharacterData, demoCharacterStage } from '../my-character/character-demo';
+import { demoTree } from '../passive-tree/tree-demo';
 
 export type * from '../../../../ipc/types';
 
@@ -51,6 +58,7 @@ function browserFallback(): ExiladoBridge {
       pick: async () => null,
     },
     env: { onUpdate: noop, keyCapture: () => undefined },
+    sessions: { reveal: () => undefined },
     clipboard: { write: async (t) => (await navigator.clipboard?.writeText(t), true) },
     files: {
       saveExport: async (name) => name,
@@ -111,10 +119,12 @@ function browserFallback(): ExiladoBridge {
       setPreset: async () => ({ ok: false, error: appOnly() }),
       evaluate: async () => ({ ok: false, error: appOnly() }),
       deleteXml: async () => false,
-      buildData: async () => ({ ok: false, error: appOnly(), code: 'APP_ONLY' }),
+      // Browser test: #/meu-personagem?demo=1 reads the sample character (character-demo.ts).
+      buildData: async (profileId) =>
+        profileId === 'character' && /[?&]demo=1/.test(location.hash) ? { ok: true, data: demoCharacterData() } : { ok: false, error: appOnly(), code: 'APP_ONLY' },
     },
     pob2: {
-      tree: async () => ({ ok: false, error: appOnly(), code: 'APP_ONLY' }),
+      tree: async (version) => (version === 'demo' ? { ok: true, data: demoTree() } : { ok: false, error: appOnly(), code: 'APP_ONLY' }),
       anoints: async () => ({ ok: false, error: appOnly(), code: 'APP_ONLY' }),
       gems: async () => ({ ok: false, error: appOnly(), code: 'APP_ONLY' }),
     },
@@ -173,6 +183,9 @@ function browserFallback(): ExiladoBridge {
       resetPosition: () => {},
     },
 
+    // --- slot: whiteboard ---
+    whiteboard: demoWhiteboardApi(),
+
     // --- slot: stash ---
     // Browser test: #/stash-prices?demo=1 draws sample prices over a 1920x1080 frame.
     stash: {
@@ -199,6 +212,24 @@ function browserFallback(): ExiladoBridge {
       resetPosition: () => {},
       focus: async () => true,
       blur: () => {},
+    },
+
+    // --- slot: rewards ---
+    // Browser test: #/rewards?demo=1 (Well of Souls), ?demo=ritual, ?demo=progress, ?demo=items or ?demo=fail; the settings block shows with localStorage gde-rscan = 1.
+    rewardsScan: {
+      available: async () => localStorage.getItem('gde-rscan') === '1',
+      onShow: (cb) => {
+        const demo = /[?&]demo=(\w+)/.exec(location.hash)?.[1];
+        if (demo) setTimeout(() => cb(demoRewardsPayload(demo)), 0);
+        return () => {};
+      },
+      close: () => {},
+    },
+
+    // --- slot: character ---
+    character: {
+      import: async (input) => (input.trim() ? { ok: false, code: 'fetch' } : { ok: false, code: 'empty' }),
+      stage: async () => (/[?&]demo=1/.test(location.hash) ? demoCharacterStage() : null),
     },
 
     // --- slot: follow ---
@@ -260,7 +291,7 @@ function browserFallback(): ExiladoBridge {
     // Browser test: #/ferramentas?tab=live&demo=1 and #/live-card?demo=1 (add &panel=1 for the list) use sample data (live-demo.ts).
     live: ((): ExiladoBridge['live'] => {
       const demo = () => /[?&]demo=1/.test(location.hash);
-      const empty = { searches: [], found: [], max: 10, runMs: 60 * 60 * 1000, warnMs: 2 * 60 * 1000 };
+      const empty = { searches: [], found: [], max: 10, maxSaved: 30, runMs: 60 * 60 * 1000, warnMs: 2 * 60 * 1000 };
       const state = async () => ({ ok: true as const, data: demo() ? demoLiveState() : empty });
       const fail = async () => ({ ok: false as const, error: appOnly() });
       return {
@@ -268,6 +299,8 @@ function browserFallback(): ExiladoBridge {
         addLink: fail,
         addQuery: fail,
         renew: state,
+        start: fail,
+        startAll: fail,
         remove: state,
         clearFound: state,
         travel: fail,
@@ -313,6 +346,24 @@ function browserFallback(): ExiladoBridge {
       };
     })(),
 
+    // --- slot: treq ---
+    // Browser test: #/trade-requests-card?demo=1 uses sample data (requests-demo.ts).
+    treq: {
+      act: async () => ({ ok: false, error: 'no-game' }),
+      onCard: (cb) => {
+        if (/[?&]demo=1/.test(location.hash)) setTimeout(() => cb(demoRequestsCard()), 0);
+        return () => {};
+      },
+      size: () => {},
+      close: () => {},
+      dragStart: () => {},
+      dragEnd: () => {},
+      pin: () => {},
+      item: (id) => demoRequestItem(id),
+      // No tooltip window here: the card draws the box itself (requests-demo.ts).
+      tip: (item, rowTop) => window.dispatchEvent(new CustomEvent(DEMO_TIP_EVENT, { detail: { item, rowTop } })),
+    },
+
     // --- slot: services ---
     // Browser test: #/servicos?demo=1 uses sample data (services-demo.ts).
     services: ((): ExiladoBridge['services'] => {
@@ -339,6 +390,57 @@ function browserFallback(): ExiladoBridge {
         request: fail,
         requests,
         vouch: requests,
+      };
+    })(),
+
+    // --- slot: patrimony ---
+    // Browser test: #/patrimonio?demo=1 (Update simulates a reading, then locks for 30 min; &reading=1 opens in the middle of one, &lock=1 locked).
+    patrimony: ((): ExiladoBridge['patrimony'] => {
+      const demo = () => /[?&]demo=1/.test(location.hash);
+      const listeners = new Set<(p: PatrimonyProgress) => void>();
+      const none = { account: '', league: '', reading: false, progress: null, saved: null, readyAt: 0 };
+      const COOLDOWN_MS = 30 * 60 * 1000;
+      let off: string[] | null = null;
+      let lockAt = 0;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let finish: ((cancelled: boolean) => void) | null = null;
+      const state = () => {
+        if (!demo()) return none;
+        if (!lockAt && /[?&]lock=1/.test(location.hash)) lockAt = Date.now() - 18 * 60 * 1000;
+        const readyAt = lockAt && lockAt + COOLDOWN_MS > Date.now() ? lockAt + COOLDOWN_MS : 0;
+        const s = demoPatrimonyState(/[?&]reading=1/.test(location.hash) && !off && !lockAt, readyAt, /[?&]first=1/.test(location.hash));
+        return s.saved && off ? { ...s, saved: { ...s.saved, off } } : s;
+      };
+      return {
+        state: async () => state(),
+        refresh: () =>
+          new Promise((resolve) => {
+            if (!demo()) return resolve({ ok: false, code: 'offline', error: appOnly(), data: none });
+            const left = state().readyAt - Date.now();
+            if (left > 0) return resolve({ ok: false, code: 'cooldown', error: 'cooldown', retry: Math.ceil(left / 1000), data: state() });
+            let step = 0;
+            finish = (cancelled) => {
+              if (timer) clearTimeout(timer);
+              finish = null;
+              if (!cancelled) lockAt = Date.now();
+              resolve(cancelled ? { ok: false, code: 'cancelled', error: 'cancelled', data: state() } : { ok: true, data: state() });
+            };
+            const tick = () => {
+              if (step > 12) return finish?.(false);
+              listeners.forEach((cb) => cb(demoPatrimonyProgress(step++)));
+              timer = setTimeout(tick, 450);
+            };
+            tick();
+          }),
+        cancel: () => finish?.(true),
+        setTabs: async (list) => {
+          off = [...list];
+          return state();
+        },
+        onProgress: (cb) => {
+          listeners.add(cb);
+          return () => listeners.delete(cb);
+        },
       };
     })(),
 
@@ -391,6 +493,8 @@ function browserFallback(): ExiladoBridge {
       fetch: async () => ({ ok: false, error: appOnly() }),
       exchange: async () => ({ ok: false, error: appOnly() }),
       ninja: async () => ({ ok: false, error: appOnly() }),
+      // Browser test: #/economia?demo=1 uses sample history (economy-demo.ts).
+      history: async (league) => ({ ok: true, data: /[?&]demo=1/.test(location.hash) ? demoEconomyHistory(league) : null }),
       authStatus: async () => ({ ok: true, data: { loggedIn: false, account: '' } }),
       login: async () => ({ ok: false, error: appOnly() }),
       logout: async () => ({ ok: false, error: appOnly() }),

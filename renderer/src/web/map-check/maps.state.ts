@@ -5,21 +5,14 @@ import { I18n } from '../i18n/i18n';
 import { SelectOption } from '../ui/select.component';
 import { MapInfoService, rankOfSkulls, skullsOf } from './map-info.service';
 import { MapModType } from './map-mods-pt';
+import type { MapSearchPrefs } from './map-verdict';
 
-export type View = 'criteria' | 'search' | 'trade' | 'atlas';
+export type View = 'criteria' | 'search' | 'trade' | 'atlas' | 'sessions';
 
-export interface SearchOpts {
-  avoid: boolean;
-  avoidSkulls: number;
-  find: boolean;
-  minStars: number;
-  all: boolean;
-  round: boolean;
-}
+export type SearchOpts = MapSearchPrefs;
 
 export const SEARCH_KEY = 'gde.mapsearch.v2';
 
-const DEFAULT_OPTS: SearchOpts = { avoid: true, avoidSkulls: 3, find: true, minStars: 1, all: false, round: false };
 
 @Injectable()
 export class MapsState {
@@ -28,7 +21,7 @@ export class MapsState {
   private cfg = inject(ConfigService);
   private i18n = inject(I18n);
 
-  readonly view = signal<View>((/[?&]tab=(search|trade|atlas)/.exec(location.hash)?.[1] as View) ?? 'criteria');
+  readonly view = signal<View>((/[?&]tab=(search|trade|atlas|sessions)/.exec(location.hash)?.[1] as View) ?? 'criteria');
   readonly levels = [1, 2, 3];
   readonly toast = signal('');
 
@@ -113,9 +106,9 @@ export class MapsState {
 
   private loadOpts(): SearchOpts {
     try {
-      return { ...DEFAULT_OPTS, ...(JSON.parse(localStorage.getItem(SEARCH_KEY) ?? '{}') as Partial<SearchOpts>) };
+      return { ...this.maps.searchPrefs(), ...(JSON.parse(localStorage.getItem(SEARCH_KEY) ?? '{}') as Partial<SearchOpts>) };
     } catch {
-      return DEFAULT_OPTS;
+      return this.maps.searchPrefs();
     }
   }
 

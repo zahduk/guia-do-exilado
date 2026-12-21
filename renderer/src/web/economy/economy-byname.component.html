@@ -1,0 +1,96 @@
+<p class="muted">{{ 'eco2.byname.note' | t }}</p>
+
+<div class="two">
+  <div>
+    <input class="srch big" type="search" [placeholder]="'eco2.byname.placeholder' | t" [value]="text()" (input)="text.set($any($event.target).value)" />
+    @if (suggestions().length) {
+      <div class="sugg">
+        @for (s of suggestions(); track s.name + s.base + (s.row?.kind ?? '')) {
+          <button (click)="choose(s)">
+            @if (s.row?.icon) {
+              <img class="ico" [src]="s.row!.icon" alt="" loading="lazy" />
+            }
+            <b>{{ eco.nm(s.name) }}</b>
+            <span class="muted small">{{ kindText(s) }}</span>
+            <span class="k">
+              @if (s.row && !s.row.noPrice) {
+                {{ eco.fmt(s.row.div) }}
+                @if (eco.orbIcon('Divine Orb'); as src) {
+                  <img class="cur" [src]="src" [alt]="eco.nm('Divine Orb')" />
+                }
+              } @else {
+                {{ 'eco2.byname.openTrade' | t }}
+              }
+            </span>
+          </button>
+        }
+      </div>
+    } @else if (loading() && text().trim().length >= 2) {
+      <p class="muted small">{{ 'eco2.loading' | t }}</p>
+    } @else if (text().trim().length >= 2) {
+      <p class="muted small">{{ 'eco.none' | t }}</p>
+    }
+  </div>
+
+  @if (picked(); as p) {
+    <div class="card pick">
+      <div class="p-head">
+        @if (p.row?.icon) {
+          <img class="ico" [src]="p.row!.icon" alt="" />
+        }
+        <div>
+          <b class="title">{{ eco.nm(p.name) }}</b>
+          <div class="muted small">{{ kindText(p) }}</div>
+        </div>
+      </div>
+      @if (p.row && !p.row.noPrice) {
+        <div>
+          {{ 'eco2.byname.avg' | t }}:
+          <b>{{ eco.fmt(p.row.div) }}</b>
+          @if (eco.orbIcon('Divine Orb'); as src) {
+            <img class="cur" [src]="src" [alt]="eco.nm('Divine Orb')" />
+          }
+          @if (p.row.ex !== null) {
+            <span class="muted">· {{ eco.fmt(p.row.ex) }}</span>
+            @if (eco.orbIcon('Exalted Orb'); as src) {
+              <img class="cur" [src]="src" [alt]="eco.nm('Exalted Orb')" />
+            }
+          }
+          @if (p.row.change !== null) {
+            <span [class.up]="p.row.change >= 0" [class.down]="p.row.change < 0">({{ p.row.change > 0 ? '+' : '' }}{{ p.row.change.toFixed(0) }}% {{ 'eco2.byname.in7d' | t }})</span>
+          }
+        </div>
+      } @else {
+        <p class="muted">{{ 'eco2.byname.noPrice' | t }}</p>
+      }
+      @if (isUnique(p) || !p.row) {
+        <p class="muted small">{{ 'eco2.byname.rolls' | t }}</p>
+      }
+      <div class="acts">
+        <button class="btn small primary" (click)="openTrade(p)">{{ 'eco2.byname.openTrade' | t }}</button>
+        @if (isUnique(p) || !p.row) {
+          <button class="btn small ghost" [class.on]="watchOpen()" (click)="openWatch(p)">{{ 'live.watch' | t }}</button>
+        }
+      </div>
+      @if (watchOpen()) {
+        <div class="watch">
+          <span class="muted small">{{ 'eco2.byname.maxPrice' | t }}</span>
+          <input class="srch wmax" type="text" inputmode="decimal" [value]="watchMax()" (input)="watchMax.set($any($event.target).value)" (keydown.enter)="startWatch(p)" />
+          @for (c of currencies; track c) {
+            <button class="chip-btn" [class.on]="watchCur() === c" (click)="watchCur.set(c)" [title]="'live.cur.' + c | t">
+              @if (curIcon(c); as src) {
+                <img class="cur" [src]="src" [alt]="'live.cur.' + c | t" />
+              } @else {
+                {{ 'live.cur.' + c | t }}
+              }
+            </button>
+          }
+          <button class="btn small" (click)="startWatch(p)">{{ 'live.start' | t }}</button>
+        </div>
+        @if (watchMsg(); as m) {
+          <p class="small" [class.down]="m.bad" [class.up]="!m.bad">{{ m.text }}</p>
+        }
+      }
+    </div>
+  }
+</div>

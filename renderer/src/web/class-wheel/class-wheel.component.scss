@@ -1,0 +1,232 @@
+:host {
+  display: block;
+}
+
+.wheel-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  gap: var(--space-xl);
+  align-items: start;
+  padding: var(--space-md) 0;
+}
+@media (max-width: 760px) {
+  .wheel-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stage {
+  display: grid;
+  place-items: center;
+  padding: var(--space-lg);
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background:
+    radial-gradient(70% 70% at 50% 45%, rgba(201, 138, 82, 0.14), transparent 70%),
+    linear-gradient(160deg, #221c16, #15120f);
+}
+
+// The wheel grows with the window, capped by the height so it always fits.
+.wheelwrap {
+  position: relative;
+  width: min(100%, 34rem, 70vh);
+  aspect-ratio: 1;
+}
+
+.wheel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.5));
+}
+
+.pin {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 26px solid var(--ember);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+
+.slice {
+  stroke: #1a1612;
+  stroke-width: 1.2;
+}
+.won {
+  fill: rgba(255, 155, 74, 0.12);
+  stroke: var(--ember);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+// SVG user units: the wheel scales as a whole, so these do not use the --fs-* tokens.
+text {
+  fill: #f1ebe0;
+  font-family: var(--font-title);
+  font-size: 8.5px;
+  pointer-events: none;
+  &.small {
+    font-size: 6px;
+  }
+}
+
+.hub {
+  fill: #2b2621;
+  stroke: var(--copper);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.result {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 7rem;
+  padding: var(--space-md);
+  text-align: center;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: var(--glass);
+  .res-main {
+    font-family: var(--font-title);
+    font-size: var(--fs-2xl);
+    color: var(--title);
+    line-height: 1.15;
+  }
+  .res-sub {
+    font-size: var(--fs-md);
+    color: var(--copper-2);
+  }
+}
+
+.pulse {
+  animation: wheel-pulse 1.2s ease-in-out infinite;
+  animation-play-state: var(--loop-play, running);
+}
+@keyframes wheel-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.muted {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.spin {
+  padding: 10px 20px;
+  font-size: var(--fs-lg);
+  font-family: var(--font-title);
+  // aria-disabled instead of disabled keeps keyboard focus on the button while it spins.
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+    pointer-events: none;
+  }
+}
+
+.opts {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: var(--glass);
+  legend {
+    padding: 0 6px;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+}
+
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #15120f;
+  button {
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    cursor: pointer;
+    &.on {
+      background: #3a2a1c;
+      color: var(--title);
+      box-shadow: inset 0 0 0 1px var(--copper-dim);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--copper);
+      outline-offset: 1px;
+    }
+  }
+}
+
+.elim {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  cursor: pointer;
+  span {
+    display: grid;
+    gap: 2px;
+  }
+  b {
+    font-size: var(--fs-sm);
+    color: var(--title);
+  }
+  small {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  .btn {
+    padding: 6px 12px;
+    font-size: var(--fs-xs);
+  }
+}
+
+.out ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  li {
+    padding: 2px 10px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+}

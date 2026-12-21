@@ -9,13 +9,14 @@ import { ServicesCreateComponent } from './services-create.component';
 import { ServicesListComponent } from './services-list.component';
 import { ServicesMarketComponent } from './services-market.component';
 import { ServicesMineComponent } from './services-mine.component';
+import { ServicesRequestsComponent } from './services-requests.component';
 import { ServicesState } from './services.state';
 import { VIEWS, type ServicesView } from './services-view';
 
-// One menu entry; ?tab=services|market|mine picks the screen through the tabs on top. Browser test: #/servicos?demo=1.
+// One menu entry; ?tab=services|market|mine|history picks the screen through the tabs on top. Browser test: #/servicos?demo=1.
 @Component({
   selector: 'app-services',
-  imports: [TPipe, IconComponent, SelectComponent, PageHeadComponent, ServicesCreateComponent, ServicesListComponent, ServicesMarketComponent, ServicesMineComponent],
+  imports: [TPipe, IconComponent, SelectComponent, PageHeadComponent, ServicesCreateComponent, ServicesListComponent, ServicesMarketComponent, ServicesMineComponent, ServicesRequestsComponent],
   providers: [ServicesState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './services.component.html',

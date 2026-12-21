@@ -450,7 +450,6 @@ class CastlesWatcher {
 
 module.exports = {
   CastlesWatcher,
-  CastlesError,
   NotifyOnce,
   castlesUrl,
   parseReply,
@@ -461,7 +460,6 @@ module.exports = {
   nearbyCaptures,
   followedLosses,
   cleanFollowed,
-  ACCOUNT_RE,
   isCastleEvent,
   isMine,
   cleanAccount,
@@ -471,8 +469,6 @@ module.exports = {
   AUTO_MIN_MS,
   MANUAL_MIN_MS,
   NO_WAR_MS,
-  RETRY_MS,
   PROBE_MS,
-  TIMEOUT_MS,
   MAX_BYTES,
 };

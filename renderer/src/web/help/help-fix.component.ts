@@ -7,10 +7,10 @@ import { hotkeyState, type HotkeyId } from '../ui/hotkey-state';
 import { IconComponent } from '../ui/icon.component';
 import { isLayoutKey } from '../ui/key-label';
 import { FIX_FLOWS, FIX_NODES, type FixGo, type FixNode } from './help-fix';
-import { HOTKEY_MOMENTS, hasConflict } from './help-hotkeys';
+import { EXPERIMENTAL_HOTKEYS, HOTKEY_MOMENTS, hasConflict } from './help-hotkeys';
 
 // Keys listed in "Which key?": everything but the ones read inside an overlay.
-const PICK_KEYS: HotkeyId[] = HOTKEY_MOMENTS.filter((m) => !m.single).flatMap((m) => m.keys);
+const PICK_KEYS: HotkeyId[] = HOTKEY_MOMENTS.filter((m) => !m.single).flatMap((m) => m.keys).filter((k) => !EXPERIMENTAL_HOTKEYS.has(k));
 
 interface KeyAnswer {
   text: string;

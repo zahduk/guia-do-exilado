@@ -29,7 +29,13 @@
         <app-icon name="shield" [size]="22" />
         <div class="grow">
           <b>{{ l.character }}</b> <span class="badge off" [title]="'svc.unverified.d' | t">{{ 'svc.unverified' | t }}</span>
-          <p class="small muted">{{ 'svc.verify.how' | t }}</p>
+          <ol class="steps small">
+            <li>{{ 'svc.verify.s1' | t }}</li>
+            <li>{{ 'svc.verify.s2' | t }}</li>
+            <li>{{ 'svc.verify.s3' | t }} <span class="dc-room">{{ 'svc.verify.room' | t }}</span> {{ 'svc.verify.s3End' | t }}</li>
+            <li>{{ 'svc.verify.s4' | t }}</li>
+            <li>{{ 'svc.verify.s5' | t }}</li>
+          </ol>
         </div>
         @if (me()!.verifyUrl) {
           <button class="btn small" (click)="openVerify()"><app-icon name="chat" [size]="14" /> {{ 'svc.verify.btn' | t }}</button>
@@ -58,7 +64,7 @@
           <p class="bad small">{{ state.note()!.text }}</p>
         }
       } @empty {
-        <p class="empty">{{ 'svc.links.empty' | t }}</p>
+        <p class="empty">{{ 'svc.links.empty' | t }}<br />{{ 'svc.links.emptyHint' | t }}</p>
       }
       @if (!full()) {
         <div class="form">
@@ -142,6 +148,4 @@
       <p class="empty">{{ 'svc.mine.empty' | t }}</p>
     }
   </div>
-
-  <app-services-requests />
 }

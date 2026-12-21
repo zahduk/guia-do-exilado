@@ -252,8 +252,11 @@ await test('resposta: me, pedidos e claim', () => {
   assert.deepEqual(me.rep, { count: 0, average: null, tier: 'none' });
   assert.throws(() => m.cleanMe({ user: { id: 'abc' } }), (e) => e.code === 'server');
   const reqs = m.cleanRequests({ requests: [{ id: 3, serviceId: null, character: 'Brasa', title: 't', createdAt: 9, canVouch: 1, vouched: true }, { id: 0 }] });
-  assert.deepEqual(reqs, [{ id: 3, serviceId: null, character: 'Brasa', title: 't', qty: null, createdAt: 9, canVouch: false, vouched: true }]);
+  assert.deepEqual(reqs, [{ id: 3, serviceId: null, character: 'Brasa', title: 't', qty: null, kind: null, createdAt: 9, canVouch: false, vouched: true }]);
   assert.equal(m.cleanRequests({ requests: [{ id: 4, qty: 20 }] })[0].qty, 20);
+  assert.equal(m.cleanRequests({ requests: [{ id: 5, kind: 'sale' }] })[0].kind, 'sale');
+  assert.equal(m.cleanRequests({ requests: [{ id: 6, kind: 'service' }] })[0].kind, 'service');
+  assert.equal(m.cleanRequests({ requests: [{ id: 7, kind: 'buy' }] })[0].kind, null);
   assert.equal(m.cleanClaim({ token: 'A'.repeat(43), user: { id: '1', name: 'n' } }).token, 'A'.repeat(43));
   assert.throws(() => m.cleanClaim({ token: 'curto' }), (e) => e.code === 'server');
   assert.throws(() => m.cleanClaim({ token: 'a b'.repeat(20) }), (e) => e.code === 'server');

@@ -45,6 +45,7 @@ export function statKey(text: string): string {
     .replace(/[+-]?\d+(?:\.\d+)?/g, '#')
     .replace(/\s+/g, ' ')
     .trim()
+    .replace(/\.$/, '')
     .toLowerCase();
 }
 
@@ -58,15 +59,28 @@ export function buildStatMap(ptStats: { entries: { id: string; text: string }[] 
     if (!list.some((c) => c.pt === pt && c.en === en)) list.push({ pt, en });
     out.set(k, list);
   };
+  // The site adds a note the item does not show ("(Pilhas de ouro)", "(Global)").
+  const note = / \((?!local\))[^#()]+\)$/i;
+  const noted = new Map<string, { pt: string; en: string }[]>();
   for (const g of ptStats) {
     for (const e of g.entries) {
       const en = enById.get(e.id);
       if (!en) continue;
       add(e.text, en);
+      if (!e.id.startsWith('pseudo.') && note.test(e.text) && note.test(en)) {
+        const pt = e.text.replace(note, '');
+        noted.set(statKey(pt), [...(noted.get(statKey(pt)) ?? []), { pt, en }]);
+      }
       const pl = e.text.split('\n');
       const el = en.split('\n');
-      if (pl.length > 1 && pl.length === el.length) pl.forEach((l, i) => add(l, el[i]));
+      if (pl.length > 1 && pl.length === el.length) pl.forEach((l, i) => add(l, el[i].trim()));
     }
+  }
+  // Only where no stat has the plain text; one note kept (exact trade match), several dropped (the trade match picks, as in English).
+  for (const [k, list] of noted) {
+    if (out.has(k)) continue;
+    const one = new Set(list.map((c) => c.en)).size === 1;
+    for (const c of list) add(c.pt, one ? c.en : c.en.replace(note, ''));
   }
   return out;
 }
@@ -85,13 +99,14 @@ export function templateRegex(template: string): RegExp {
     .replace(/ㅤ/g, '')
     .replace(/\s+/g, ' ')
     .trim()
+    .replace(/\.$/, '')
     .split('#')
     .map((p) => p.replace(ESCAPE, '\\$&'))
     // A sign glued to "#" is removed, except the "-" between two numbers ("#-#").
     .map((p, i, a) => (i < a.length - 1 && (i === 0 || p.length > 1) ? p.replace(/\\\+$|-$/, '') : p))
     .join(NUM)
     .replace(/ /g, '\\s+');
-  return new RegExp('^' + src + '$', 'i');
+  return new RegExp('^' + src + '\\.?$', 'i');
 }
 
 type Entries = { id?: string; entries?: { id?: string; name?: string; type?: string; text?: string }[] }[];
@@ -123,6 +138,8 @@ export function buildNameMap(enItems: Entries, ptItems: Entries, enStatic: Entri
   const align = (E: E[], P: E[]) => {
     const N = E.length;
     const M = P.length;
+    // A wider band would pair lists of different game versions: tested with 11 days apart, 7% of the pairs came out wrong.
+    // Such a group gets no pair; the main process downloads both lists together instead.
     const BAND = 12;
     const GAP = -0.4;
     const NEG = -1e9;
@@ -177,6 +194,8 @@ export function buildNameMap(enItems: Entries, ptItems: Entries, enStatic: Entri
     }
   }
   pair(enStatic, ptStatic);
+  // Every English name also maps to itself, so the exact-name lookup (apostrophes) does not depend on the alignment.
+  for (const g of enItems) for (const e of g.entries ?? []) for (const a of [e.name, e.type]) if (a && !out.has(a)) out.set(a, a);
   return out;
 }
 
@@ -228,7 +247,12 @@ export const LABELS: Record<string, string> = {
   'Raridade de Itens': 'Item Rarity',
   'Raridade de Monstros': 'Monster Rarity',
   'Efetividade do Monstro': 'Monster Effectiveness',
+  'Efetividade dos Monstros': 'Monster Effectiveness',
+  'Tempo de Recarga': 'Reload Time',
 };
+
+// Classes missing from names-pt.json.
+const CLASSES: Record<string, string> = { Moeda: 'Coin' };
 
 const RARITY: Record<string, string> = { Normal: 'Normal', Mágico: 'Magic', Raro: 'Rare', Único: 'Unique', Gema: 'Gem', Moeda: 'Currency' };
 
@@ -242,6 +266,9 @@ const FLAGS: Record<string, string> = {
   Santificado: 'Sanctified',
   'Não Modificável': 'Unmodifiable',
   'Item Rompido': 'Fractured Item',
+  // Unrevealed desecrated mod (EE2 VEILED_PREFIX/VEILED_SUFFIX).
+  'Prefixo Profanado': 'Desecrated Prefix',
+  'Sufixo Profanado': 'Desecrated Suffix',
 };
 
 const ATTR: Record<string, string> = { For: 'Str', Des: 'Dex', Int: 'Int', Força: 'Strength', Destreza: 'Dexterity', Inteligência: 'Intelligence' };
@@ -332,13 +359,14 @@ function translateProperty(line: string, d: PtDicts): string | null {
   if (!label) return null;
   let value = m[2].replace(/\(aumentado\)/gi, '(augmented)').replace(/\(n[ãa]o atendido\)/gi, '(unmet)');
   if (label === 'Rarity') value = RARITY[value.trim()] ?? value;
-  if (label === 'Item Class') value = d.classes.get(value.trim()) ?? value;
+  if (label === 'Item Class') value = d.classes.get(value.trim()) ?? CLASSES[value.trim()] ?? value;
   return `${label}: ${value}`;
 }
 
 function magicBasePt(line: string, d: PtDicts): string | null {
   let best = '';
-  for (const pt of d.bases.keys()) {
+  // names-pt.json lacks some bases ("Espada Longa Ornada"); the trade list has them all.
+  for (const pt of [...d.bases.keys(), ...d.names.keys()]) {
     if (pt.length <= best.length) continue;
     const at = line.indexOf(pt);
     if (at < 0) continue;
@@ -347,7 +375,7 @@ function magicBasePt(line: string, d: PtDicts): string | null {
     const after = at + pt.length === line.length || line[at + pt.length] === ' ';
     if (before && after) best = pt;
   }
-  return best ? (d.bases.get(best) ?? null) : null;
+  return best ? (d.bases.get(best) ?? d.names.get(best) ?? null) : null;
 }
 
 export function translateItemText(raw: string, d: PtDicts): string {
@@ -355,6 +383,8 @@ export function translateItemText(raw: string, d: PtDicts): string {
   const lines = raw.replace(/\r/g, '').split('\n');
   const out: string[] = [];
   let section = 0;
+  // "Você não pode usar este item" pushes the name and base one section down.
+  let nameSection = 0;
   let rarity = '';
   for (const rawLine of lines) {
     const line = rawLine.trim();
@@ -367,7 +397,12 @@ export function translateItemText(raw: string, d: PtDicts): string {
       out.push(rawLine);
       continue;
     }
-    if (section === 0) {
+    if (section === 0 && CANNOT_USE_PT.test(line)) {
+      nameSection = 1;
+      out.push(line);
+      continue;
+    }
+    if (section === nameSection) {
       const p = translateProperty(line, d);
       if (p) {
         if (p.startsWith('Rarity: ')) rarity = p.slice(8);
@@ -440,6 +475,10 @@ export function translateItemText(raw: string, d: PtDicts): string {
   return out.join('\n');
 }
 
+const CANNOT_USE_PT = /^Você não pode usar este item\. Os efeitos serão ignorados\.?$/;
+
+const ENGLISH_MOD = /^[\x20-\x7e]+$(?<=\b(?:Monsters?|Players?|Area|have|has|to|of|the|on|with|increased|reduced|more|less)\b.*)/;
+
 const TAGGED_MOD = /\s\((implícito|runa|melhoria|implicit|rune|enchant)\)$/i;
 
 // Modifier lines (blocks with a "{ ... }" header, or tagged rune/implicit lines) that came out of translateItemText unchanged.
@@ -455,6 +494,8 @@ export function untranslatedMods(raw: string, translated: string): number {
     for (let j = start; j < i; j++) {
       const line = pt[j].trim();
       if (!line || line.startsWith('{') || line !== en[j].trim() || !/\p{L}{3,}/u.test(line)) continue;
+      // The Portuguese client sends some mods in English ("Monsters have 28% chance to Poison on Hit").
+      if (ENGLISH_MOD.test(line)) continue;
       if (hasHeader || TAGGED_MOD.test(line)) count++;
     }
     start = i + 1;

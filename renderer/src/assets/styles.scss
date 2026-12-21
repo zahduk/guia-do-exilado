@@ -20,6 +20,11 @@
   --ok: #7fd18b;
   --edge: #e8d36a;
   --warn: #f0a04b;
+  // Attribute badges on the passive trees (ATTR_COLOR in passive-tree/tree-attr.ts).
+  --attr-str: #ff8a78;
+  --attr-dex: #8fe39c;
+  --attr-int: #8ab8ff;
+  --attr-plate: #120e0b;
   --danger: #ec6a5a;
   --radius: 10px;
   --page-x: clamp(16px, 2.2vw, 40px);
@@ -554,4 +559,16 @@ code {
       }
     }
   }
+}
+
+// Discord channel name, shown the way Discord draws it so players recognize it.
+.dc-room {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgba(88, 101, 242, 0.22);
+  color: #c9cdf7;
+  font-family: system-ui, sans-serif;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }

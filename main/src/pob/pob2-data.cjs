@@ -3,7 +3,8 @@
  * Without PoB2 every function returns { ok: false, code: 'POB2_MISSING' }. */
 const fs = require('node:fs');
 const path = require('node:path');
-const { validatePobPath, detectCommonPobInstallation } = require('./pob-discovery.cjs');
+const discovery = require('./pob-discovery.cjs');
+const { validatePobPath } = discovery;
 const { parseLuaTable } = require('./lua-table.cjs');
 
 const TREE_VERSION_RE = /^\d+_\d+$/;
@@ -12,27 +13,63 @@ const MAX_GEMS_BYTES = 32 * 1024 * 1024;
 
 let discoveredPath = null;
 let discoveredAt = 0;
-const REDISCOVER_MS = 60 * 1000;
+let discovering = null;
+// Inside the app the sync search would block the main process for ~2 s, so only the async one runs there.
+let backgroundOnly = false;
+// A miss is retried after 10 minutes, so installing PoB2 with the app open works without a restart.
+const REDISCOVER_MS = 10 * 60 * 1000;
 const cache = new Map();
 
 function fail(code, error) {
   return { ok: false, code, error };
 }
 
+function needsDiscovery() {
+  return discoveredPath === null || (!discoveredPath && Date.now() - discoveredAt > REDISCOVER_MS);
+}
+
+function refreshDiscovery() {
+  if (!discovering) {
+    discovering = discovery
+      .detectCommonPobInstallationAsync('')
+      .catch(() => '')
+      .then((found) => {
+        discoveredPath = found || '';
+        discoveredAt = Date.now();
+        discovering = null;
+        return discoveredPath;
+      });
+  }
+  return discovering;
+}
+
+/** Awaited by the app before reading, so the search never runs on the main thread. */
+async function preparePobFolder(pobPath) {
+  if (String(pobPath || '').trim() || !needsDiscovery()) return;
+  await refreshDiscovery();
+}
+
+function setBackgroundDiscovery(on) {
+  backgroundOnly = Boolean(on);
+}
+
 /** Folder holding Data/ and TreeData/, or null. */
 function programFolder(pobPath) {
   let root = String(pobPath || '').trim();
   if (!root) {
-    // A miss is retried after a minute, so installing PoB2 with the app open works without a restart.
-    if (discoveredPath === null || (!discoveredPath && Date.now() - discoveredAt > REDISCOVER_MS)) {
-      try {
-        discoveredPath = detectCommonPobInstallation('') || '';
-      } catch {
-        discoveredPath = '';
+    if (needsDiscovery()) {
+      if (backgroundOnly) {
+        void refreshDiscovery();
+      } else {
+        try {
+          discoveredPath = discovery.detectCommonPobInstallation('') || '';
+        } catch {
+          discoveredPath = '';
+        }
+        discoveredAt = Date.now();
       }
-      discoveredAt = Date.now();
     }
-    root = discoveredPath;
+    root = discoveredPath || '';
   }
   if (!root) return null;
   const val = validatePobPath(root);
@@ -68,7 +105,7 @@ function readText(file, maxBytes) {
   return fs.readFileSync(file, 'utf8');
 }
 
-// PoB2 ships tree.json up to 0_5; from 1_0 on the folder only has tree.lua (same data).
+// PoB2 0.26 shipped 1_0 only as tree.lua; 0.27 ships tree.json too (same data).
 function treeFile(dir) {
   for (const name of ['tree.json', 'tree.lua']) {
     const file = path.join(dir, name);
@@ -104,7 +141,8 @@ function cacheSet(prefix, stamp, value) {
 function trimTree(tree, version) {
   const nodes = {};
   for (const n of Object.values(tree.nodes || {})) {
-    if (!n) continue;
+    // PoB2 0.27 put quest rewards on the tree; they are not passive points, so the app leaves them out as before.
+    if (!n || n.isQuestReward) continue;
     const id = Number(n.skill);
     if (!Number.isInteger(id)) continue;
     const out = {
@@ -115,6 +153,8 @@ function trimTree(tree, version) {
       connections: (n.connections || []).map((c) => ({ id: Number(c.id), orbit: Number(c.orbit) || 0 })),
       name: n.name || '',
     };
+    const stats = Array.isArray(n.stats) ? n.stats.filter((s) => typeof s === 'string' && s) : [];
+    if (stats.length) out.stats = stats;
     if (n.isNotable) out.notable = true;
     if (n.isKeystone) out.keystone = true;
     if (n.isJewelSocket) out.jewel = true;
@@ -280,4 +320,4 @@ function gemsInfo(pobPath) {
   }
 }
 
-Object.assign(exports, { treeJson, anointRecipes, gemsInfo, parseGemsLua });
+Object.assign(exports, { treeJson, anointRecipes, gemsInfo, parseGemsLua, preparePobFolder, setBackgroundDiscovery });

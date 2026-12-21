@@ -12,10 +12,15 @@
     @for (r of state.requests()!; track r.id) {
       <div class="row req">
         <div class="what">
-          <b>{{ r.title }}</b>
+          <b>
+            @if (r.kind) {
+              <span class="chip kind" [class.sale]="r.kind === 'sale'">{{ 'svc.history.' + r.kind | t }}</span>
+            }
+            {{ r.title }}
+          </b>
           <span class="muted small">
             {{ r.character }}
-            @if (r.qty) {
+            @if (r.qty && r.kind !== 'service') {
               · {{ 'svc.unitsN' | t: { n: r.qty ?? 0 } }}
             }
             · {{ 'svc.ago' | t: { t: ago(r) } }}

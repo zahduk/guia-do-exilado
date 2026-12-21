@@ -53,6 +53,13 @@
   p {
     margin: 4px 0 0;
   }
+  .steps {
+    margin: 6px 0 0;
+    padding-left: 20px;
+    li + li {
+      margin-top: 3px;
+    }
+  }
 }
 
 .links {

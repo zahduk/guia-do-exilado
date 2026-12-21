@@ -1,0 +1,171 @@
+@use '../ui/overlay-type' as type;
+
+:host {
+  display: block;
+  padding: 0;
+}
+
+.wb-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  // Not fully clear while drawing: a fully transparent pixel may let the click fall through to the game.
+  &:not(.play) {
+    background: rgba(0, 0, 0, 0.01);
+  }
+}
+
+.wb-board {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.wb-root.erase .wb-board {
+  cursor: cell;
+}
+
+// Play mode: the main process lets every click through except over the toolbar.
+.wb-root.play .wb-board {
+  pointer-events: none;
+  cursor: default;
+}
+
+.wb-bar {
+  @include type.overlay-type-scale;
+  position: absolute;
+  // left: 50% would otherwise wrap the toolbar at half the screen.
+  width: max-content;
+  max-width: calc(100% - 16px);
+  border-color: rgba(201, 138, 82, 0.35);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(34, 27, 21, 0.95), rgba(17, 14, 12, 0.95));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  cursor: default;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--copper), var(--ember), #ffd27a, transparent);
+    pointer-events: none;
+  }
+  &.dragging {
+    border-color: var(--ember);
+  }
+}
+
+.wb-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 4px;
+  flex-wrap: wrap;
+}
+
+.grip {
+  border-color: transparent;
+  background: transparent;
+  fill: var(--copper-dim);
+  &:hover {
+    fill: #e3b277;
+  }
+}
+
+.tb {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #c9bba8;
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    background: #2e261e;
+    color: #fff;
+  }
+  &.on {
+    background: #3a2a1c;
+    border-color: var(--copper);
+    color: var(--title);
+  }
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  &.flip app-icon {
+    transform: scaleX(-1);
+  }
+}
+
+.sw {
+  width: 20px;
+  height: 20px;
+  margin: 0 2px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  &.on {
+    border-color: var(--title);
+  }
+}
+
+.sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: #4a3a2a;
+}
+
+.lbl {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+input[type='range'] {
+  width: 80px;
+  accent-color: var(--copper);
+}
+
+.mode {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(201, 138, 82, 0.55);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #5a3a22, #3a2617);
+  color: #f3ede4;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  &:hover {
+    border-color: var(--ember);
+    color: #fff;
+  }
+  &.on {
+    background: linear-gradient(180deg, #2b3a4a, #1b2530);
+    border-color: rgba(156, 192, 240, 0.6);
+  }
+}
+
+.x {
+  font-size: var(--fs-lg);
+}
+
+.hint {
+  padding: 0 12px 6px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

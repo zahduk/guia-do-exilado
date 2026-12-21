@@ -15,7 +15,7 @@ export function applyRange(plan: PricePlan, percent: number): PricePlan {
     if (s.kind === 'prop' && s.propKey && DECIMAL_PROPS.has(s.propKey))
       return { ...s, ...propRange(s.propKey, s.value, pct) };
     const b = s.lo !== undefined && s.hi !== undefined ? { lo: s.lo, hi: s.hi } : null;
-    const r = unique && s.kind === 'stat' && b && b.hi > b.lo ? uniqueRange(s.value, pct, b) : withRange(s.value, pct, b);
+    const r = unique && s.kind === 'stat' && b && b.hi > b.lo ? uniqueRange(s.value, pct, b, s.lowerBetter) : withRange(s.value, pct, b, s.lowerBetter);
     return { ...s, min: r.min, max: r.max };
   });
   return { ...plan, stats };

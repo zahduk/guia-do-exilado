@@ -107,17 +107,76 @@ const TABLET_SINGULAR = {
   'Expeditions contain # Additional Bosses encased in ice in Map': { en: 'Expeditions contain # Additional Boss encased in ice in Map', pt: 'Expedições contêm # chefe encapsulado no gelo adicional no mapa' },
 };
 
+// Singular the game shows at 1 while the range goes higher (the Portuguese one is not confirmed in game).
+const TABLET_ALT = {
+  'Ritual Altars in Map allow rerolling Favours # additional times': { en: 'Ritual Altars in Map allow rerolling Favours an additional time', pt: 'Altares ritualísticos no mapa permitem recriar favores mais uma vez' },
+};
+// poe2db shows a whole range, the game rolls decimals ("4.91%").
+const TABLET_DECIMAL = ['Favours Rerolled at Ritual Altars in Map have #% chance to cost no Tribute'];
+
 export function fixTablet(data) {
   for (const m of data.mods) {
     const alt = TABLET_SINGULAR[m.en[0]];
-    if (!alt) continue;
-    m.alt = [alt];
-    m.max = 1;
+    if (alt) {
+      m.alt = [alt];
+      m.max = 1;
+    }
+    if (TABLET_ALT[m.en[0]]) m.alt = [...(m.alt ?? []), TABLET_ALT[m.en[0]]];
+    if (TABLET_DECIMAL.includes(m.en[0])) m.dec = [...new Set([...(m.dec ?? []), 0])];
   }
   for (const lang of ['en', 'pt']) data.extra[lang] = [...new Set([...data.extra[lang], ...TABLET_EXTRA[lang]])];
   data.names = TABLET_NAMES;
   return data;
 }
+
+// Words of rare equipment names ("Carrion Slicer"), from the game Words table; the Portuguese ones are not known yet.
+const RARE_FIRST = [
+  'Agony Apocalypse Armageddon Beast Behemoth Blight Blood Bramble Brimstone Brood Carrion Cataclysm Chimeric Corpse Corruption Damnation',
+  'Death Demon Dire Dragon Dread Doom Dusk Eagle Empyrean Fate Foe Gale Ghoul Gloom Glyph Golem Grim Hate Havoc Honour Horror Hypnotic',
+  'Kraken Loath Maelström Maelstrom Mind Miracle Morbid Oblivion Onslaught Pain Pandemonium Phoenix Plague Rage Rapture Rift Rune Skull',
+  'Sol Soul Sorrow Spirit Storm Tempest Torment Vengeance Victory Viper Vortex Woe Wrath',
+].flatMap((l) => l.split(' '));
+const RARE_SECOND = [
+  'Beads Braid Charm Choker Clasp Collar Idol Gorget Heart Locket Medallion Noose Pendant Rosary Scarab Talisman Torc',
+  'Band Circle Coil Eye Finger Grasp Grip Gyre Hold Knot Knuckle Loop Nail Spiral Turn Twirl Whorl',
+  'Bind Bond Buckle Cord Girdle Harness Lash Leash Lock Shackle Snare Strap Tether',
+  'Carapace Cloak Coat Curtain Guardian Hide Jack Keep Mantle Pelt Salvation Sanctuary Shell Shelter Shroud Skin Suit Veil Ward Wrap',
+  'Dash Goad Hoof League March Pace Road Slippers Sole Span Spark Spur Stride Track Trail Tread Urge',
+  'Caress Claw Clutches Fingers Fist Hand Mitts Nails Palm Paw Talons Touch Vise',
+  'Brow Corona Cowl Crest Crown Dome Glance Halo Horn Peak Star Visage Visor',
+  'Aegis Badge Barrier Bastion Bulwark Duty Emblem Fend Guard Mark Refuge Rock Rook Tower Watch Wing',
+  'Arrow Barb Bite Bolt Brand Dart Flight Hail Impaler Needle Quill Rod Shot Skewer Spear Spike Spire Stinger',
+  'Bane Beak Butcher Edge Etcher Gnash Hunger Mangler Rend Roar Sever Slayer Song Spawn Splitter Sunder Thirst',
+  'Batter Blast Blow Blunt Breaker Burst Crack Crusher Grinder Knell Ram Ruin Shatter Smasher Thresher Wreck',
+  'Call Chant Cry Gnarl Spell Weaver Beam Branch Mast Pile Pillar Pole Post',
+  'Fang Gutter Razor Saw Scalpel Scratch Slicer Spiker Hook Cut Wound',
+  'Arch Barrage Breeze Fletch Guide Rain Reach Siege Strike Thunder Twine Volley Wind',
+  'Bliss Delight Gaze Glimmer Glint Hope Joy Light Lustre Prize Gleam Facet',
+  'Core Device Flame Gear Tool Vessel Lure Trap Spring',
+].flatMap((l) => l.split(' '));
+const RARE_NAMES = { en: { first: RARE_FIRST, second: RARE_SECOND }, pt: { first: [], second: [] } };
+
+// The trade site's base list (saved by the app); a base it does not know is not offered. Missing file: every base stays.
+const TRADE_DATA = process.env.TRADE_DATA || path.join(process.env.APPDATA ?? '', 'guia-do-exilado', 'price-data', 'trade-data-en.json');
+const BASE_CATEGORIES = ['accessory', 'armour', 'weapon', 'jewel', 'flask', 'sanctum'];
+// Bases only uniques use: the plain name sits inside most magic and rare names of the class.
+const UNIQUE_ONLY = ['Ring'];
+function tradeBases() {
+  if (!fs.existsSync(TRADE_DATA)) {
+    console.log(`WARN: ${TRADE_DATA} not found, bases are not checked against the trade site`);
+    return null;
+  }
+  const items = JSON.parse(fs.readFileSync(TRADE_DATA, 'utf8')).items ?? [];
+  return new Set(items.filter((c) => BASE_CATEGORIES.includes(c.id)).flatMap((c) => c.entries.filter((e) => !e.flags?.unique).map((e) => e.type)));
+}
+const TRADE_BASES = tradeBases();
+const knownBase = (name) => !UNIQUE_ONLY.includes(name) && (!TRADE_BASES || TRADE_BASES.has(name));
+
+// poe2db shows the plural template; the game (and the trade site) show the line at 1.
+const EQUIP_SINGULAR = {
+  'Warcries Empower # additional Attacks': { en: 'Warcries Empower an additional Attack', pt: 'Clamores fortalecem 1 ataque adicional' },
+  'Grenade Skills have +# Cooldown Uses': { en: 'Grenade Skills have +# Cooldown Use', pt: 'Habilidades de granada têm +# uso de recarga' },
+};
 
 const decimals = (raw) => raw.flatMap((l, i) => (/\d\.\d/.test(l) ? [i] : []));
 
@@ -128,7 +187,8 @@ const SETS = {
   body: variants('Body_Armours', ATTRS),
   gloves: variants('Gloves', ATTRS),
   boots: variants('Boots', ATTRS),
-  shields: variants('Shields', ['str', 'str_dex', 'str_int']),
+  // 1.0 split Shields into three classes (bases); the modifiers by attribute are still on the Tower_Shields_<attr> pages.
+  shields: [['str', 'Tower_Shields', 'Tower_Shields_str'], ['str_dex', 'Targes', 'Tower_Shields_str_dex'], ['str_int', 'Crest_Shields', 'Tower_Shields_str_int']],
   bucklers: single('Bucklers'),
   foci: single('Foci'),
   quivers: single('Quivers'),
@@ -242,14 +302,17 @@ function ptName(en) {
 const implicitOf = (html) => shown(/<div class="implicitMod">.{0,1500}?<div class="separator">/s.exec(html)?.[0] ?? '');
 
 async function build(id, pages) {
+  const dropped = new Set();
   const bases = new Map();
   const mods = new Map();
   const extra = { en: new Set(), pt: new Set() };
-  for (const [sub, slug] of pages) {
+  // Magic items carry these in their name ("Honed Stocky Mitts of the Lynx").
+  const affixes = { en: new Set(), pt: new Set() };
+  for (const [sub, slug, modSlug] of pages) {
     const us = await page('us', slug);
     const pt = await page('pt', slug);
-    const en = modsView(us);
-    const br = modsView(pt);
+    const en = modsView(modSlug ? await page('us', modSlug) : us);
+    const br = modsView(modSlug ? await page('pt', modSlug) : pt);
     const perPage = id === 'tablet' || id === 'relic';
     const title = slug.replace(/_/g, ' ');
     const enCards = perPage ? [{ name: title, extra: implicitOf(us) }] : cards(us);
@@ -257,6 +320,10 @@ async function build(id, pages) {
     if (!enCards.length) throw new Error(`${slug}: no bases found`);
     enCards.forEach((c, i) => {
       const p = ptCards[i];
+      if (!perPage && !knownBase(c.name)) {
+        dropped.add(c.name);
+        return;
+      }
       if (!bases.has(c.name)) bases.set(c.name, { en: c.name, pt: p?.name ?? c.name, sub });
       c.extra.forEach((l) => extra.en.add(template(l)));
       p?.extra.forEach((l) => extra.pt.add(template(l)));
@@ -267,6 +334,8 @@ async function build(id, pages) {
       const gen = Number(r.ModGenerationTypeID);
       if (!(Number(r.DropChance) > 0) || (gen !== 1 && gen !== 2)) return;
       const p = byHover.get(r.hover) ?? br.normal?.[i];
+      if (r.Name) affixes.en.add(text(r.Name));
+      if (p?.Name) affixes.pt.add(text(p.Name));
       const raw = lines(r.str);
       const enLines = raw.map(template);
       // Rows without game text show the internal stat name ("some stat +% [#]").
@@ -280,18 +349,55 @@ async function build(id, pages) {
       mods.set(key, cur);
     });
   }
+  if (dropped.size) console.log(`${id}: not on the trade site, left out: ${[...dropped].join(', ')}`);
   const data = {
     bases: [...bases.values()],
     mods: [...mods.values()].map((m) => ({ ...m, subs: [...m.subs] })),
     extra: { en: [...extra.en], pt: [...extra.pt] },
+    affixes: { en: [...affixes.en].sort(), pt: [...affixes.pt].sort() },
     ...(WORD[id] && { word: WORD[id] }),
+    ...(id !== 'tablet' && id !== 'relic' && { names: RARE_NAMES }),
   };
   await supplement(id, data.mods);
   if (id === 'tablet') fixTablet(data);
-  save(id, data);
+  for (const m of data.mods) if (EQUIP_SINGULAR[m.en[0]]) m.alt = [EQUIP_SINGULAR[m.en[0]]];
+  // Every base left out because the trade site does not list it (Claws) is a real empty list, not a failed read.
+  save(id, data, { noBases: !data.bases.length && dropped.size > 0 });
 }
 
-function save(id, data) {
+// Classes whose modifiers come from poe.re: the PoE2DB pages still give the affix names and the implicit lines ("Used when you become Frozen").
+const NAME_PAGES = {
+  jewels: ['Ruby', 'Emerald', 'Sapphire', 'Diamond', 'Time-Lost_Ruby', 'Time-Lost_Emerald', 'Time-Lost_Sapphire', 'Time-Lost_Diamond'],
+  lflasks: ['Life_Flasks'],
+  mflasks: ['Mana_Flasks'],
+  charms: ['Charms'],
+};
+
+async function pageNames(id, data) {
+  const affixes = { en: new Set(), pt: new Set() };
+  const extra = { en: new Set(data.extra.en), pt: new Set(data.extra.pt) };
+  for (const slug of NAME_PAGES[id] ?? []) {
+    for (const [lang, site] of [['en', 'us'], ['pt', 'pt']]) {
+      const html = await page(site, slug);
+      for (const r of modsView(html).normal ?? []) if (r.Name && ['1', '2'].includes(String(r.ModGenerationTypeID))) affixes[lang].add(text(r.Name));
+      cards(html).forEach((c) => c.extra.forEach((l) => extra[lang].add(template(l).toLowerCase())));
+    }
+  }
+  return {
+    ...data,
+    extra: { en: [...extra.en], pt: [...extra.pt] },
+    affixes: { en: [...affixes.en].sort(), pt: [...affixes.pt].sort() },
+    ...(id === 'jewels' && { names: RARE_NAMES }),
+  };
+}
+
+export function checkRegexData(id, data, { noBases = false } = {}) {
+  if (!data?.mods?.length) throw new Error(`${id}: no mods read, ${id}.json kept as it was`);
+  if (!data.bases?.length && !noBases) throw new Error(`${id}: no bases read, ${id}.json kept as it was`);
+}
+
+function save(id, data, opts) {
+  checkRegexData(id, data, opts);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, `${id}.json`), JSON.stringify(data));
   console.log(`${id}: ${data.bases.length} bases, ${data.mods.length} mods`);
@@ -312,7 +418,7 @@ async function main() {
   for (const id of Object.keys(POERE_CLASSES)) {
     if (want.length && !want.includes(id)) continue;
     try {
-      save(id, await classData(id));
+      save(id, await pageNames(id, await classData(id)));
     } catch (e) {
       failed++;
       console.log(`ERROR ${id}: ${e.message}`);

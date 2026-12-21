@@ -16,6 +16,11 @@
   --vb: rgba(100, 74, 20, 0.55);
 }
 
+.verdict.st-miss {
+  --vc: #d6b46a;
+  --vb: rgba(92, 74, 36, 0.5);
+}
+
 .verdict.st-high {
   --vc: #e8786a;
   --vb: rgba(120, 36, 28, 0.55);
@@ -147,6 +152,14 @@
   color: #f0c25c;
 }
 
+.miss h5 span:first-child {
+  color: #d6b46a;
+}
+
+.miss .stars {
+  color: #8a7a5c;
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -170,6 +183,11 @@
 .r-val {
   margin-left: 6px;
   color: #ee8b7e;
+}
+
+.m-val {
+  margin-left: 6px;
+  color: #9a8c78;
 }
 
 .w-val {

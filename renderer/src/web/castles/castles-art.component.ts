@@ -2,8 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import type { CastleFaction } from '../../../../ipc/types';
 import { factionInfo } from './castles-data';
 
-let uid = 0;
-
 // Our faction glyphs (32x32): Ezomyte tower over the river, Maraketh sun over the dunes, Karui island over the waves.
 @Component({
   selector: 'svg[cwGlyph]',
@@ -30,7 +28,7 @@ let uid = 0;
     }
   `,
 })
-export class CastlesGlyphComponent {
+class CastlesGlyphComponent {
   readonly cwGlyph = input.required<CastleFaction>();
 }
 
@@ -53,39 +51,6 @@ export class CastlesEmblemComponent {
   readonly faction = input.required<CastleFaction>();
   readonly size = input(22);
   protected readonly color = computed(() => factionInfo(this.faction()).medal);
-}
-
-// Our "Castles" crest: stone shield, gold frame and tower.
-@Component({
-  selector: 'app-castles-crest',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { style: 'display: inline-flex; flex: none' },
-  template: `
-    <svg [attr.width]="size()" [attr.height]="size()" viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient [attr.id]="id + 'g'" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#f7df9c" />
-          <stop offset=".45" stop-color="#c99447" />
-          <stop offset="1" stop-color="#6e4a1e" />
-        </linearGradient>
-        <linearGradient [attr.id]="id + 's'" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#3a2f27" />
-          <stop offset="1" stop-color="#15110e" />
-        </linearGradient>
-      </defs>
-      <path d="M8 6h48v34c0 10-10 16-24 22C18 56 8 50 8 40z" [attr.fill]="'url(#' + id + 's)'" [attr.stroke]="'url(#' + id + 'g)'" stroke-width="3" />
-      <path d="M13 11h38v28c0 8-8 13-19 18-11-5-19-10-19-18z" fill="none" stroke="#c99447" stroke-opacity=".45" stroke-width="1" />
-      <path d="M20 44V28h-3v-6h5v3h3v-3h4v3h6v-3h4v3h3v-3h5v6h-3v16z" [attr.fill]="'url(#' + id + 'g)'" />
-      <path d="M29 44v-8a3 3 0 0 1 6 0v8z" fill="#1a130e" />
-      <rect x="22" y="30" width="3" height="4" fill="#1a130e" />
-      <rect x="39" y="30" width="3" height="4" fill="#1a130e" />
-      <path d="M32 9v9M32 9l7 3-7 3" fill="#c94a3a" stroke="#f0d090" stroke-width="1.2" />
-    </svg>
-  `,
-})
-export class CastlesCrestComponent {
-  readonly size = input(22);
-  protected readonly id = 'cw-crest-' + uid++;
 }
 
 export type CastleMark = 'crown' | 'danger' | 'fort' | 'safe' | 'strength' | 'moon' | 'front';

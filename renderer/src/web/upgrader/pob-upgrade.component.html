@@ -170,6 +170,9 @@
           <div class="checks">
             <label class="check"><input type="checkbox" [ngModel]="includeCorrupted()" (ngModelChange)="includeCorrupted.set($event)" /> {{ 'pob.up.o.corrupted' | t }}</label>
             <label class="check"><input type="checkbox" [ngModel]="includeMirrored()" (ngModelChange)="includeMirrored.set($event)" /> {{ 'pob.up.o.mirrored' | t }}</label>
+            @if (slotUnique()) {
+              <label class="check" [title]="itemName(slotUnique())"><input type="checkbox" [ngModel]="onlyUnique()" (ngModelChange)="onlyUnique.set($event)" /> {{ 'pob.up.o.onlyUnique' | t }}</label>
+            }
           </div>
         </div>
 
@@ -205,7 +208,7 @@
         <div class="box wide url">
           <h3>{{ 'pob.up.url.title' | t }}</h3>
           <p class="box-sub">{{ 'pob.up.url.sub' | t }}</p>
-          <input type="url" placeholder="https://www.pathofexile.com/trade2/search/..." [ngModel]="pasteUrl()" (ngModelChange)="pasteUrl.set($event)" [attr.aria-label]="'pob.up.url.title' | t" />
+          <input type="url" placeholder="https://pathofexile2.com/trade/search/..." [ngModel]="pasteUrl()" (ngModelChange)="pasteUrl.set($event)" [attr.aria-label]="'pob.up.url.title' | t" />
           <div class="acts-end">
             <button class="btn small primary" [disabled]="searching() || !pasteUrl().trim()" (click)="runUrlSearch()">{{ 'pob.up.url.run' | t }}</button>
           </div>
@@ -293,10 +296,13 @@
                     }
                   </div>
                 </div>
-                @if (item.card.properties.length || item.card.ilvl) {
+                @if (item.card.properties.length || item.card.ilvl || item.card.req_level) {
                   <div class="i-sec">
                     @for (p of item.card.properties; track p.label) {
                       <div class="i-line"><span>{{ p.label }}</span> <b [class.hl]="p.highlight">{{ p.value }}</b></div>
+                    }
+                    @if (item.card.req_level) {
+                      <div class="i-line"><span>{{ 'pob.up.reqLevel' | t }}</span> <b>{{ item.card.req_level }}</b></div>
                     }
                     @if (item.card.ilvl) {
                       <div class="i-line"><span>{{ 'pob.up.ilvl' | t }}</span> <b>{{ item.card.ilvl }}</b></div>

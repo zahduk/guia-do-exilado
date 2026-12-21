@@ -67,7 +67,7 @@ export const GUIDE_ROAD: readonly GuideMilestone[] = [
 ];
 
 // A line is a run of text pieces; some are bold. Keys: castles.g.<id>.<n>, n from 1.
-export interface GuidePart {
+interface GuidePart {
   readonly key: string;
   readonly bold: boolean;
 }

@@ -88,10 +88,16 @@ for (const lang of ['en', 'pt']) {
   same(bad, 0, 'vendor: over sempre igual a (tamanho > 250) e termos válidos em 3000 sorteios');
 }
 
-// Duplicates: the Portuguese shield classes share one pattern and it is written once.
+// Portuguese shield classes: each 1.0 class finds only its own line ("Tarjas" too); "before 1.0" finds all of them.
 {
-  const r = buildVendorRegex(sel({ lang: 'pt', classes: ['tower', 'crest', 'targes', 'shields'] }));
-  same(r.text, '"m: esc"', 'vendor pt: escudos com o mesmo padrão aparecem uma vez');
+  const r = buildVendorRegex(sel({ lang: 'pt', classes: ['tower', 'crest', 'targes'] }));
+  same(r.text, '"m: escudos t|m: escudos-|m: tarj"', 'vendor pt: os três escudos da 1.0');
+  const ptLine = { tower: 'Classe do Item: Escudos Torreões', crest: 'Classe do Item: Escudos-brasão', targes: 'Classe do Item: Tarjas' };
+  for (const [id, line] of Object.entries(ptLine)) {
+    const one = new RegExp(buildVendorRegex(sel({ lang: 'pt', classes: [id] })).terms[0], 'i');
+    for (const [other, l] of Object.entries(ptLine)) same(one.test(l), other === id, `vendor pt: ${id} ${other === id ? 'acha' : 'não acha'} "${l}"`);
+    ok(new RegExp(buildVendorRegex(sel({ lang: 'pt', classes: ['shields'] })).terms[0], 'i').test(line), `vendor pt: escudos (antes da 1.0) acha "${line}"`);
+  }
   const en = buildVendorRegex(sel({ lang: 'en', classes: ['boots', 'boots'] }));
   same(en.text, '"s: boo"', 'vendor: classe repetida aparece uma vez');
 }
@@ -420,7 +426,7 @@ for (const lang of ['en', 'pt']) {
   }
   same(map.buildMapSearch({ avoid: [], want: [], findMode: 'any', mins: {}, useAvoid: true, useFind: true }, tk).text, '', `mapas ${lang}: nada escolhido = vazio`);
   const unknown = map.buildMapSearch({ avoid: ['zzz', ''], want: ['999x'], findMode: 'any', mins: {}, useAvoid: true, useFind: true }, tk);
-  same([unknown.text, unknown.noToken], ['', ['zzz', '', '999x']], `mapas ${lang}: ids desconhecidos ficam de fora`);
+  same([unknown.text, [...unknown.noToken].sort()], ['', ['', '999x', 'zzz']], `mapas ${lang}: ids desconhecidos ficam de fora`);
   const first = [...tk.keys()][0];
   const dup = map.buildMapSearch({ avoid: [first, first, first], want: [], findMode: 'any', mins: {}, useAvoid: true, useFind: false }, tk);
   ok(dup.text.length <= SEARCH_LIMIT && dup.text.includes(tk.get(first)), `mapas ${lang}: mod repetido não quebra`);

@@ -6,10 +6,11 @@ const { priceZoom, applyZoom, kindZoom } = require('./zoom.cjs');
 const overlays = require('./overlays.cjs');
 const priceWindow = require('./price-window.cjs');
 
-// anchor: the window the tooltip sits beside (the price check, or the live search card).
+// anchor: the window the tooltip sits beside (the price check, the live search card or the trade requests card).
 const priceTip = { rowTop: 0, height: 200, hideTimer: null, shown: false, anchor: 'price' };
 
 function anchorWin() {
+  if (priceTip.anchor === 'treq') return shared.treqWin;
   return priceTip.anchor === 'live' ? shared.liveWin : shared.priceWin;
 }
 
@@ -91,6 +92,10 @@ function registerPriceTipIpc() {
     if (!shared.liveWin || shared.liveWin.isDestroyed() || !shared.liveWin.isVisible()) return;
     showTip('live', item, rowTop, kindZoom('live'));
   });
+  ipcMain.on('treq:tip', (e, item, rowTop) => {
+    if (!shared.treqWin || shared.treqWin.isDestroyed() || e.sender !== shared.treqWin.webContents || !shared.treqWin.isVisible()) return;
+    showTip('treq', item, rowTop, kindZoom('treq'));
+  });
   ipcMain.on('price:tip-size', (_e, height) => {
     priceTip.height = Math.max(60, Math.min(1400, Math.round(Number(height) || 200)));
     if (priceTip.shown) placePriceTip();
@@ -101,4 +106,8 @@ function hideLiveTip() {
   if (priceTip.anchor === 'live') hidePriceTip();
 }
 
-Object.assign(exports, { createPriceTipWindow, hidePriceTip, hideLiveTip, registerPriceTipIpc });
+function hideTreqTip() {
+  if (priceTip.anchor === 'treq') hidePriceTip();
+}
+
+Object.assign(exports, { createPriceTipWindow, hidePriceTip, hideLiveTip, hideTreqTip, registerPriceTipIpc });

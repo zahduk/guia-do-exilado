@@ -104,6 +104,12 @@ export class MapTrackerService {
     this.open = { run, since: now };
   }
 
+  // Game closed inside a map: the log says nothing more, so the trip ends now.
+  flush(): void {
+    this.closeOpen();
+    this.current.set(null);
+  }
+
   private closeOpen(): void {
     if (!this.open) return;
     const { run, since } = this.open;

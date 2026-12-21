@@ -102,6 +102,7 @@ export class CompareOverlayComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.endDrag?.();
     this.unsub?.();
     this.ro?.disconnect();
   }
@@ -114,12 +115,16 @@ export class CompareOverlayComponent implements AfterViewInit, OnDestroy {
     bridge.compare.close();
   }
 
+  private endDrag: (() => void) | null = null;
+
   // A click without moving is still a click.
   protected barDown(e: MouseEvent): void {
     const t = e.target as HTMLElement | null;
     if (e.button !== 0 || t?.closest('.tb-btn')) return;
     e.preventDefault();
+    this.endDrag?.();
     const onUp = () => {
+      this.endDrag = null;
       window.removeEventListener('mouseup', onUp, true);
       window.removeEventListener('mousemove', onMove, true);
       window.removeEventListener('blur', onUp);
@@ -133,6 +138,7 @@ export class CompareOverlayComponent implements AfterViewInit, OnDestroy {
     window.addEventListener('mouseup', onUp, true);
     window.addEventListener('mousemove', onMove, true);
     window.addEventListener('blur', onUp);
+    this.endDrag = onUp;
     this.dragging.set(true);
     bridge.compare.dragStart();
   }

@@ -1,7 +1,11 @@
 // Usage: node --no-warnings scripts/test-guide-engine.mjs
 // Campaign guide (GuideEngine) driven by log events, with the real guide.json/areas.json and some small made-up guides.
 import assert from 'node:assert/strict';
-import { createApp, clock, defaultConfig } from './leveling-harness.mjs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createApp, clock, defaultConfig, realGuide } from './leveling-harness.mjs';
+
+const { guideStyleOf, optionalShown, showsLeague, visibleOptionals } = await import(pathToFileURL(path.resolve('renderer/src/web/leveling/guide-style.ts')).href);
 
 let checked = 0;
 let errors = 0;
@@ -420,7 +424,12 @@ const tagged = {
     { act: 2, steps: [{ id: 'a2-01', area: 'g2_1', kind: 'quest', title: '' }] },
   ],
 };
-const optionalsOff = defaultConfig({ guide: { showOptionals: false } });
+const optionalsOff = defaultConfig({ guide: { style: 'rush' } });
+
+test('optional-tagged steps are hidden in Basic too (no style tag = Complete only)', () => {
+  const { e } = open({ guide: tagged, areas: AREAS, config: defaultConfig({ guide: { style: 'basic' } }) });
+  assert.deepEqual(e.steps().map((s) => s.id), ['a1-01', 'a1-02', 'a1-04', 'a1-05', 'a2-01']);
+});
 
 test('optional-tagged steps are hidden when optionals are off', () => {
   const { e } = open({ guide: tagged, areas: AREAS, config: optionalsOff });
@@ -467,6 +476,49 @@ test('guide not loaded yet: no current step and area events do nothing', () => {
   assert.equal(e.index(), -1);
   go('g1_town', 'g2_1');
   assert.equal(e.current(), null);
+});
+
+// ---------- guide style: which optionals of the real guide show ----------
+
+const realSteps = realGuide.acts.flatMap((a) => a.steps.map((s) => ({ ...s, act: a.act, draft: false })));
+const shownEn = (style) => realSteps.flatMap((s) => visibleOptionals(s, style).map((o) => `${s.id} ${typeof o === 'string' ? o : o.en}`));
+const RUSH = ['a5-04 Restoring the Supply', 'a5-05 Thrax, Cyclops of Trarthus (The Grand Arena)', 'a5-07 Heart of the Blight (Blighted Crypt)', 'a5-09 Armando, the Showman (Den of Pleasure)'];
+const BASIC_ONLY = [
+  'a1-05 The Devourer (Mud Burrow)', 'a1-05 Mysterious Camp', "a1-06 The Brambleghast (arena)", "a1-06 Witch's Hut", 'a1-11 The Rotten Druid', 'a1-13 Tomb treasure',
+  'a1-15 Forgotten Riches', 'a1-18 Extra ritual', 'a1-20 Crop Circle', 'a2-01 Raided Camp', 'a2-17 Tomb', 'a3-01 Rootdredge (arena)',
+  'a3-17 Treasures of Utzaal (optional quest)', 'a4-09 Whakapanu Island quest', 'a4-12 Abandoned Prison quest', 'a5-10 Gemling Apparatus', 'a5-11 Rescue Rafe in the Makeshift Prison',
+];
+const total = realSteps.reduce((n, s) => n + (s.optionals?.length ?? 0), 0);
+const startsWithAny = (list) => (x) => list.some((p) => x.startsWith(p));
+
+test('style Complete: every optional of the guide shows', () => {
+  assert.equal(shownEn('complete').length, total);
+});
+
+test('style Rush: only the four permanent-bonus optionals', () => {
+  const got = shownEn('rush');
+  assert.equal(got.length, RUSH.length);
+  assert.ok(got.every(startsWithAny(RUSH)), got.join(' | '));
+});
+
+test('style Basic: the Rush ones plus the gem/bonus extras', () => {
+  const got = shownEn('basic');
+  assert.equal(got.length, RUSH.length + BASIC_ONLY.length);
+  assert.ok(got.every(startsWithAny([...RUSH, ...BASIC_ONLY])), got.join(' | '));
+  assert.ok(!got.some((x) => /Refined Arms|Venom Crypts|Fair Marylene|Profane Colossus|Discarded Prototype/.test(x)));
+});
+
+test('style: untagged optionals and plain strings show only in Complete', () => {
+  assert.equal(optionalShown('Some text', 'complete'), true);
+  assert.equal(optionalShown('Some text', 'basic'), false);
+  assert.equal(optionalShown({ text: 'x' }, 'rush'), false);
+  assert.equal(optionalShown({ text: 'x', style: 'basic' }, 'rush'), false);
+  assert.equal(optionalShown({ text: 'x', style: 'rush' }, 'basic'), true);
+});
+
+test('style: league rewards hidden only in Rush; unknown values act as Complete', () => {
+  assert.deepEqual(['complete', 'basic', 'rush'].map(showsLeague), [true, true, false]);
+  assert.deepEqual([guideStyleOf('rush'), guideStyleOf('fast'), guideStyleOf(undefined), guideStyleOf(true)], ['rush', 'complete', 'complete', 'complete']);
 });
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `guia da campanha: ${checked} testes OK`);

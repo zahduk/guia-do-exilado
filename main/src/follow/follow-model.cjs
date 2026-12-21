@@ -23,7 +23,7 @@ function cleanTitle(title) {
     .trim();
 }
 
-const RE_ACT = /\b(?:act|ato)\s*(\d)\b/;
+const RE_ACT = /\b(?:acts?|atos?)\s*(\d)\b/;
 const RE_RANGE = /(?:^|[^\d])(\d{1,3})\s*(?:-|–|ao|a|to)\s*(\d{1,3})(?!\d)/;
 const RE_UP_TO = /\b(?:ate|up to|until|till)\s+(?:o\s+)?(?:level|lvl|lv|nivel|nv)?\.?\s*\d{1,3}\b/;
 const RE_LABELED = /\b(?:level|lvl|lv|nivel|nv)\.?\s*(\d{1,3})\b/;
@@ -33,8 +33,8 @@ const RE_PLUS = /(?:^|[^\d])(\d{1,3})\s*\+/;
 function levelHints(title) {
   const t = fold(cleanTitle(title));
   const act = RE_ACT.exec(t);
-  // "Act 4+" names an act, not level 4.
-  const lv = t.replace(/\b(?:act|ato)\s*\d\s*\+?/g, ' ');
+  // "Act 4+" and "Acts 4-6" name acts, not levels.
+  const lv = t.replace(/\b(?:acts?|atos?)\s*\d(?:\s*(?:-|–|ao|a|to)\s*\d\b)?\s*\+?/g, ' ');
   const range = RE_RANGE.exec(lv);
   const labeled = RE_LABELED.exec(lv);
   const plus = RE_PLUS.exec(lv);
@@ -74,15 +74,19 @@ function slotOf(name) {
   return extra ? `${extra[1]}${extra[2]}` : null;
 }
 
-// Weapon set 1 and 2 points (they are in "nodes" too), kept only when present.
+// Weapon set 1/2 points and the attribute picked on attribute points (all in "nodes" too), kept only when present.
 function treeSets(t) {
   const out = {};
-  for (const k of ['set1', 'set2']) {
+  for (const k of ['set1', 'set2', 'str', 'dex', 'int']) {
     const ids = Array.isArray(t?.[k]) ? t[k].filter((n) => Number.isInteger(n) && n > 0) : [];
     if (ids.length) out[k] = ids;
   }
   return out;
 }
+
+// Item and gem art the source gives (poe.ninja): only GGG's image host, same as the window CSP.
+const RE_GAME_ICON = /^https:\/\/web\.poecdn\.com\/[^\s"'<>()\\]{1,400}$/;
+const gameIcon = (v) => (typeof v === 'string' && RE_GAME_ICON.test(v) ? v : '');
 
 function makeStage(fields) {
   const hints = levelHints(fields.title);
@@ -122,4 +126,4 @@ function makeBuild(fields) {
   };
 }
 
-Object.assign(exports, { FOLLOW_FORMAT, fold, cleanTitle, levelHints, slotOf, SLOT_ORDER, treeSets, makeStage, makeBuild });
+Object.assign(exports, { FOLLOW_FORMAT, fold, cleanTitle, levelHints, slotOf, SLOT_ORDER, treeSets, gameIcon, makeStage, makeBuild });

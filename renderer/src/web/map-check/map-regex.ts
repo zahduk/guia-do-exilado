@@ -43,12 +43,17 @@ const COMMON = [
 // Portuguese client text, only so tokens do not hit these lines by mistake.
 const COMMON_PT = [
   'nível da pedra-guia',
+  'pedra-guia (nível #)',
+  'nível dos monstros',
   'chance de obtenção de pedra-guia',
   'quantidade de itens',
   'raridade de itens',
   'tamanho de grupos de monstros',
   'raridade de monstros',
   'efetividade do monstro',
+  'efetividade dos monstros',
+  'sem identificação',
+  'pode ser usada em um dispositivo de mapas para acessar um mapa. pedras-guia só podem ser usadas uma vez.',
   'renascimentos disponíveis',
   'nível do item',
   'corrompido',
@@ -225,15 +230,20 @@ export const MAP_PROPS: { key: string; label: string; prefix: string; ptPrefix: 
   { key: 'pack', label: 'Monster Pack Size', prefix: 'k s.*', ptPrefix: 'grupos de monstros: .*' },
   { key: 'monsterRarity', label: 'Monster Rarity', prefix: 'r rar.*', ptPrefix: 'raridade de monstros: .*' },
   { key: 'waystones', label: 'Waystone Drop Chance', prefix: 'p c.*', ptPrefix: 'o de pedra-guia: .*' },
-  { key: 'effectiveness', label: 'Monster Effectiveness', prefix: 'r ef.*', ptPrefix: 'efetividade do monstro: .*' },
+  { key: 'effectiveness', label: 'Monster Effectiveness', prefix: 'r ef.*', ptPrefix: 'efetividade dos? monstros?: .*' },
 ];
 
 const range = (a: number, b = 9) => (a === b ? String(a) : `[${a}-${b}]`);
 
+// The minimum the search really uses (the card compares with the same number).
+export function effectiveMin(n: number, round10 = false): number {
+  n = Math.max(1, Math.min(199, Math.floor(n) || 0));
+  return round10 && n >= 10 ? n - (n % 10) : n;
+}
+
 /** Integers >= n (1..199); the first digit is a digit so the "+" cannot stand in for one: 25 → "(2[5-9]|[3-9].|\d..)". */
 export function atLeastNum(n: number, round10 = false): string {
-  n = Math.max(1, Math.min(199, Math.floor(n)));
-  if (round10 && n >= 10) n -= n % 10;
+  n = effectiveMin(n, round10);
   if (n < 10) return `(${range(n)}|\\d..?)`;
   const t = Math.floor((n % 100) / 10);
   const u = n % 10;
@@ -290,6 +300,27 @@ export function buildMapSearch(input: MapSearchInput, tokens: Map<string, string
     }
   }
 
+  // The wanted part takes its room first: a long avoid list loses its mildest mods, not everything the player looks for.
+  const findTerms: string[] = [];
+  if (input.useFind) {
+    const parts: string[] = [];
+    const termsOf = (cand: string[]) => (input.findMode === 'all' ? cand.map((p) => `"${p}"`) : cand.length ? ['"' + joinAny(cand) + '"'] : []);
+    for (const id of input.want) {
+      const tok = tokens.get(id);
+      if (!tok) {
+        res.noToken.push(id);
+        continue;
+      }
+      if (total(termsOf([...parts, tok])) > SEARCH_LIMIT) {
+        res.cut.push(id);
+        continue;
+      }
+      parts.push(tok);
+      res.wantUsed.push(id);
+    }
+    findTerms.push(...termsOf(parts));
+  }
+
   if (input.useAvoid) {
     const parts: string[] = [];
     for (const id of input.avoid) {
@@ -299,7 +330,7 @@ export function buildMapSearch(input: MapSearchInput, tokens: Map<string, string
         continue;
       }
       const next = '"!' + [...parts, tok].join('|') + '"';
-      if (total([next]) > SEARCH_LIMIT) {
+      if (total([next, ...findTerms]) > SEARCH_LIMIT) {
         res.cut.push(id);
         continue;
       }
@@ -308,31 +339,7 @@ export function buildMapSearch(input: MapSearchInput, tokens: Map<string, string
     }
     if (parts.length) terms.push('"!' + parts.join('|') + '"');
   }
-
-  if (input.useFind) {
-    const parts: string[] = [];
-    const fits = (cand: string[]) => {
-      const t = input.findMode === 'all' ? cand.map((p) => `"${p}"`) : cand.length ? ['"' + joinAny(cand) + '"'] : [];
-      return total(t) <= SEARCH_LIMIT;
-    };
-    for (const id of input.want) {
-      const tok = tokens.get(id);
-      if (!tok) {
-        res.noToken.push(id);
-        continue;
-      }
-      if (!fits([...parts, tok])) {
-        res.cut.push(id);
-        continue;
-      }
-      parts.push(tok);
-      res.wantUsed.push(id);
-    }
-    if (parts.length) {
-      if (input.findMode === 'all') terms.push(...parts.map((p) => `"${p}"`));
-      else terms.push('"' + joinAny(parts) + '"');
-    }
-  }
+  terms.push(...findTerms);
 
   res.text = terms.join(' ');
   return res;

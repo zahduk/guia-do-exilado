@@ -97,10 +97,14 @@ export class PriceCheckState {
 
   private async loadExtraction(it: ParsedItem): Promise<void> {
     if (!it.mods.some((m) => m.kind === 'rune')) return;
-    if (!this.augAll().length) this.augAll.set(await this.data.augments());
-    const league = this.svc.league();
-    const prices = await this.svc.loadAugmentPrices();
-    if (league === this.svc.league()) this.augPrices.set(prices);
+    try {
+      if (!this.augAll().length) this.augAll.set(await this.data.augments());
+      const league = this.svc.league();
+      const prices = await this.svc.loadAugmentPrices();
+      if (league === this.svc.league()) this.augPrices.set(prices);
+    } catch {
+      // Optional extra: the check works without the rune extraction hint.
+    }
   }
 
   readonly broadPct = computed(() => 10);
@@ -178,7 +182,10 @@ export class PriceCheckState {
     if (fresh.length) bridge.price.logUnmatched(fresh.map((text) => ({ id: parsed.itemClass, text })));
     void this.loadExtraction(parsed);
     if (plan.stats.some((s) => s.tag === 'enchant')) {
-      void this.data.anoints().then((a) => this.anoints.set(a));
+      this.data.anoints().then(
+        (a) => this.anoints.set(a),
+        () => undefined,
+      );
       void this.svc.loadOils();
     }
     if (plan.mode === 'unsupported') {

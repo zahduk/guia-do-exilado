@@ -6,11 +6,12 @@ import { I18n } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { ItemInfoState } from './item-info.state';
 import { ItemLangService } from './item-lang.service';
+import { ItemTiersComponent } from './item-tiers.component';
 
 @Component({
   selector: 'app-item-tiles',
   host: { style: 'display: contents' },
-  imports: [IconComponent],
+  imports: [IconComponent, ItemTiersComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './item-tiles.component.html',
   styleUrls: ['./shared.scss', './item-tiles.component.scss'],

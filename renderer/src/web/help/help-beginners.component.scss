@@ -1,0 +1,209 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.lead {
+  margin: var(--space-sm) 0 0;
+  font-size: var(--fs-md);
+  color: var(--text-2);
+}
+
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  border-radius: 14px;
+  outline: none;
+  &:focus-visible .slide {
+    border-color: var(--copper-dim);
+  }
+}
+
+.slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  min-height: 26rem;
+  // Points sit at the bottom, so they stay in the same place from slide to slide.
+  align-content: space-between;
+  padding: var(--space-xl) 2.2rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background:
+    radial-gradient(80% 90% at 80% 20%, rgba(201, 138, 82, 0.18), transparent 60%),
+    linear-gradient(160deg, #221c16, #15120f);
+  animation: ui-rise 0.28s ease-out;
+  &.has-art {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 30%);
+    .pts {
+      grid-column: 1 / -1;
+    }
+  }
+}
+@media (max-width: 760px) {
+  .slide.has-art {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.copy {
+  display: grid;
+  align-content: start;
+  gap: var(--space-sm);
+  h2 {
+    margin: 0;
+    font-family: var(--font-title);
+    font-size: var(--fs-2xl);
+    color: var(--title);
+    line-height: 1.15;
+  }
+}
+.where {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+.text {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--fs-md);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.art {
+  display: grid;
+  align-self: start;
+  img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border: 1px solid var(--line-2);
+    border-radius: 10px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+  // Several portraits overlap like cards on a table.
+  &.strip {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    img {
+      aspect-ratio: 3 / 4;
+      margin-left: -18%;
+      &:first-child {
+        margin-left: 0;
+      }
+    }
+  }
+}
+
+.pts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: var(--space-md);
+}
+.pt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  div {
+    display: grid;
+    gap: 4px;
+  }
+  b {
+    font-size: var(--fs-md);
+    color: var(--copper-2);
+  }
+  span {
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+    line-height: 1.45;
+  }
+}
+.ico {
+  flex: none;
+  width: 3.4rem;
+  height: 3.4rem;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5));
+  &.cur {
+    width: 2.8rem;
+    height: 2.8rem;
+    padding: 4px;
+    border: 1px solid var(--line-2);
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(201, 138, 82, 0.16), rgba(0, 0, 0, 0.3));
+  }
+}
+
+.goto {
+  justify-self: start;
+  padding: 6px 14px;
+  border: 1px solid var(--copper-dim);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--copper-2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  i {
+    font-style: normal;
+  }
+  &:hover {
+    background: rgba(201, 138, 82, 0.1);
+  }
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  .btn {
+    padding: 6px 14px;
+    font-size: var(--fs-sm);
+  }
+}
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  button {
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #3a332b;
+    cursor: pointer;
+    &.on {
+      background: var(--copper);
+    }
+    &:hover:not(.on) {
+      background: var(--copper-dim);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--copper);
+      outline-offset: 2px;
+    }
+  }
+}
+.hint {
+  align-self: center;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -42,6 +42,8 @@ export class LogWatcherService {
   readonly login$ = new Subject<void>();
   // The next area is the respawn, not a route advance.
   readonly death$ = new Subject<void>();
+  // The area finished loading.
+  readonly sceneLoaded$ = new Subject<void>();
 
   private started = false;
   private seeded = false;
@@ -83,6 +85,9 @@ export class LogWatcherService {
         this.level.set(ev.level);
         this.saveLevel(ev);
         if (!ev.initial) this.levelUp$.next(ev);
+        break;
+      case 'scene':
+        if (!ev.initial) this.sceneLoaded$.next();
         break;
       case 'death':
         // Ignores deaths of other characters (party) once we know which one is ours.

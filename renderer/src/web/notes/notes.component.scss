@@ -215,6 +215,15 @@
     color: var(--copper-2);
     background: rgba(194, 122, 67, 0.2);
   }
+  &.sure {
+    display: flex;
+    gap: 6px;
+    width: auto;
+    padding: 0 12px;
+    color: var(--danger);
+    background: rgba(236, 106, 90, 0.12);
+    font-size: var(--fs-sm);
+  }
 }
 .title,
 .area,

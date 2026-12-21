@@ -20,7 +20,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.98rem;
+    font-size: 16.7px;
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -28,7 +28,7 @@
   kbd {
     flex: none;
     font: inherit;
-    font-size: 0.95rem;
+    font-size: 16.2px;
     color: var(--text-2);
     border: 1px solid #4a3b2b;
     border-radius: 7px;
@@ -54,7 +54,7 @@
   color: #ead9c3;
   cursor: pointer;
   text-align: left;
-  font-size: 1.22rem;
+  font-size: 20.7px;
   font-weight: 500;
   &.on {
     background: #35261a;
@@ -72,7 +72,7 @@
   border-radius: 8px;
   background: #241b13;
   color: #c9a06a;
-  font-size: 1.08rem;
+  font-size: 18.4px;
   font-weight: 600;
   .on & {
     background: #c79a60;
@@ -93,15 +93,20 @@
   text-overflow: ellipsis;
   &.code {
     font-family: Consolas, monospace;
-    font-size: 1.02rem;
+    font-size: 17.3px;
     font-weight: 400;
   }
 }
 
 .right {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
-  font-size: 1.02rem;
+  font-size: 17.3px;
   font-family: Consolas, ui-monospace, monospace;
 }
 
@@ -113,12 +118,12 @@
   margin-top: 6px;
   border-top: 1px solid #3a2e22;
   color: var(--muted);
-  font-size: 0.98rem;
+  font-size: 16.7px;
 }
 
 .empty {
   padding: 16px 8px;
   text-align: center;
   color: var(--muted);
-  font-size: 1.05rem;
+  font-size: 17.9px;
 }

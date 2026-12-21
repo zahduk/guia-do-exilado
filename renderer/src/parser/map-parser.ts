@@ -1,5 +1,5 @@
 import type { ParsedItem } from './item-parser';
-import { MAP_MOD_LABELS, MapModType } from '../web/map-check/map-mods-pt';
+import { MAP_MOD_LABELS, type MapModType } from '../web/map-check/map-mods-pt';
 
 export interface MapModDef {
   id: string;
@@ -25,6 +25,8 @@ export interface MapInfo {
   tier?: number;
   summary: { value: string; prop: string; ok?: boolean }[];
   mods: MapModHit[];
+  // Every mod found, hidden ones included (the search still sees them).
+  ids: string[];
   unknown: string[];
   corrupted: boolean;
   sanctified: boolean;
@@ -62,6 +64,13 @@ function lineMatches(norm: string, pattern: string): boolean {
   return norm === p || (!p.includes('#') && norm.includes(p));
 }
 
+const OPPOSITE: Record<string, string> = { less: 'more', more: 'less', reduced: 'increased', increased: 'reduced' };
+
+// The trade site (and so a translated Portuguese copy) keeps some stats in the opposite form: "-20% more" = "20% less".
+function flippedNorm(line: string): string {
+  return /(^|\s)-\d/.test(line) ? normalizeModLine(line).replace(/\b(less|more|reduced|increased)\b/g, (w) => OPPOSITE[w]) : '';
+}
+
 // ranks: rating of each ID (0-4); hidden: IDs the player chose to hide.
 export function parseMap(
   item: ParsedItem,
@@ -77,6 +86,7 @@ export function parseMap(
     tier: tierProp ? parseInt(tierProp.value, 10) : tierMatch ? Number(tierMatch[1]) : undefined,
     summary: item.properties.filter((p) => SUMMARY.has(p.label)).map((p) => ({ value: p.value, prop: p.label })),
     mods: [],
+    ids: [],
     unknown: [],
     corrupted: item.corrupted,
     sanctified: item.sanctified,
@@ -88,28 +98,33 @@ export function parseMap(
     if (mod.kind === 'implicit') continue;
     const lines = mod.lines.map((parts) => parts.map((p) => p.text ?? p.shown ?? '').join(''));
     const norms = lines.map(normalizeModLine);
-    let matched = false;
+    const flipped = lines.map(flippedNorm);
+    const at = (part: string) => norms.findIndex((n, i) => lineMatches(n, part) || (!!flipped[i] && lineMatches(flipped[i], part)));
+    // The definition that explains the most lines wins: "Area contains # additional Abysses" alone is 302, but it is also the last line of 304.
+    let best: { def: MapModDef; idx: number[] } | null = null;
     for (const def of defs) {
       for (const pat of def.patterns) {
-        const idx = pat.map((part) => norms.findIndex((n) => lineMatches(n, part)));
+        if (best && pat.length <= best.idx.length) continue;
+        const idx = pat.map(at);
         if (idx.some((i) => i < 0)) continue;
-        const value = idx.map((i) => numbers(lines[i])[0] ?? '').filter(Boolean).join('/');
-        if (!hidden(def.id)) {
-          const prev = found.get(def.id);
-          found.set(def.id, {
-            id: def.id,
-            type: def.type,
-            label: label(def.id),
-            value: prev?.value && value ? prev.value + ' + ' + value : value || prev?.value || '',
-            rank: ranks(def.id),
-          });
-        }
-        matched = true;
-        break;
+        best = { def, idx };
       }
-      if (matched) break;
     }
-    if (!matched && lines.length) info.unknown.push(lines.join(' / '));
+    if (best) {
+      const { def, idx } = best;
+      const value = idx.map((i) => numbers(lines[i])[0] ?? '').filter(Boolean).join('/');
+      if (!info.ids.includes(def.id)) info.ids.push(def.id);
+      if (!hidden(def.id)) {
+        const prev = found.get(def.id);
+        found.set(def.id, {
+          id: def.id,
+          type: def.type,
+          label: label(def.id),
+          value: prev?.value && value ? prev.value + ' + ' + value : value || prev?.value || '',
+          rank: ranks(def.id),
+        });
+      }
+    } else if (lines.length) info.unknown.push(lines.join(' / '));
   }
 
   info.mods = [...found.values()].sort((a, b) => b.rank - a.rank || a.label.localeCompare(b.label));

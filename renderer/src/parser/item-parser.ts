@@ -54,11 +54,13 @@ export interface ParsedItem {
   prefixes: number;
   suffixes: number;
   maxAffixes: number;
+  // Unrevealed desecrated mods ("Desecrated Prefix"): no text to search, only how many.
+  veiled?: number;
 }
 
 const SEP = /^-{8}$/;
 const CANNOT_USE = /^(You cannot use this item\. Its stats will be ignored\.?|Você não pode usar este item\. Os efeitos serão ignorados\.?)$/;
-const HEADER = /^\{\s*([A-Za-z ]*?)\s*Modifier(?:\s+"([^"]+)")?(?:\s*\((?:Tier|Rank):\s*(\d+)\))?(?:\s*—\s*(.+?))?\s*\}$/i;
+const HEADER = /^\{\s*([A-Za-z ]*?)\s*Modifier(?:\s+"([^"]*)")?(?:\s*\((?:Tier|Rank):\s*(\d+)\))?(?:\s*—\s*(.+?))?\s*\}$/i;
 
 function headerKind(words: string): { kind: ModKind; origin: ModOrigin } {
   const w = words.toLowerCase();
@@ -128,6 +130,7 @@ function parseLine(line: string): { parts: ModPart[]; rolls: number[] } {
 }
 
 const UNSCALABLE = /\s+—\s+Unscalable Value$/;
+const VEILED = /^Desecrated (Prefix|Suffix)$/;
 
 // Like EE2: reminder text in parentheses may span several lines.
 function dropReminders(lines: string[]): string[] {
@@ -268,6 +271,10 @@ export function parseItem(raw: string): ParsedItem | null {
           cur = { kind: 'explicit', lines: [] };
           item.mods.push(cur);
         }
+        if (VEILED.test(l)) {
+          item.veiled = (item.veiled ?? 0) + 1;
+          continue;
+        }
         const unscalable = UNSCALABLE.test(l);
         const { text: t } = cleanSuffix(l.replace(UNSCALABLE, '').replace(LEGACY_RANGE, ''));
         const { parts, rolls } = parseLine(t);
@@ -304,8 +311,16 @@ export function parseItem(raw: string): ParsedItem | null {
     }
 
     const modLines = dropReminders(sec);
-    if (modLines.length && modLines.every((l) => /\d|\(implicit\)|\(rune\)|\(enchant\)/.test(l))) {
+    // Plain copy: a mod section has numbers; flavour and usage text do not. Rare and magic items have no flavour text,
+    // so there one line with a number is enough ("Area has patches of Chilled Ground" on a waystone).
+    const isMod = (l: string) => /\d|\(implicit\)|\(rune\)|\(enchant\)/.test(l) || VEILED.test(l);
+    const loose = /^(Normal|Magic|Rare)$/.test(item.rarity);
+    if (modLines.length && (loose ? modLines.some(isMod) : modLines.every(isMod))) {
       for (const l of modLines) {
+        if (VEILED.test(l)) {
+          item.veiled = (item.veiled ?? 0) + 1;
+          continue;
+        }
         const { text: t, kind } = cleanSuffix(l.replace(LEGACY_RANGE, ''));
         const { parts } = parseLine(t);
         item.mods.push({ kind: kind ?? (item.rarity === 'Unique' ? 'unique' : 'explicit'), lines: [parts] });

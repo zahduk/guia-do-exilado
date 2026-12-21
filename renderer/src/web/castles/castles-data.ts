@@ -25,8 +25,8 @@ export const FACTIONS: readonly FactionInfo[] = [
 export const factionInfo = (f: CastleFaction): FactionInfo => FACTIONS.find((x) => x.id === f) ?? FACTIONS[0];
 
 // Commanders that turn an outpost into a castle and a castle into a fortress on the map.
-export const CASTLE_COMMANDERS = 20;
-export const FORTRESS_COMMANDERS = 300;
+const CASTLE_COMMANDERS = 20;
+const FORTRESS_COMMANDERS = 300;
 
 export type CastleTier = 0 | 1 | 2;
 export const castleTier = (commanders: number): CastleTier => (commanders >= FORTRESS_COMMANDERS ? 2 : commanders >= CASTLE_COMMANDERS ? 1 : 0);
@@ -80,7 +80,7 @@ export function lords(castles: Castle[], account: string): Lord[] {
   return [...by.values()].sort((a, b) => b.castles - a.castles || b.commanders - a.commanders).slice(0, RANKING_SIZE);
 }
 
-export const HOUR_MS = 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
 
 // Neighbours come by official index: the API skips numbers, so a list position would point at the wrong castle.
@@ -222,7 +222,7 @@ export function defaultFaction(picked: string, mine: readonly Castle[], scores: 
   return scores[0]?.info.id ?? 'Ezomyte';
 }
 
-export const MAX_FOLLOWED = 20;
+const MAX_FOLLOWED = 20;
 
 export type FollowError = '' | 'bad' | 'dupe' | 'self' | 'full';
 

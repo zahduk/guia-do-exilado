@@ -48,7 +48,9 @@ CREATE TABLE IF NOT EXISTS services (
   details       TEXT NOT NULL DEFAULT '',
   league        TEXT NOT NULL,
   created_at    INTEGER NOT NULL,
-  expires_at    INTEGER NOT NULL
+  expires_at    INTEGER NOT NULL,
+  post_channel  TEXT,                           -- Discord card of the ad, deleted with it by staff
+  post_message  TEXT
 );
 CREATE INDEX IF NOT EXISTS services_list ON services(league, kind, expires_at);
 -- The list sorts by newest: lets it stop after LIST_MAX rows instead of reading every ad.
@@ -82,6 +84,8 @@ CREATE TABLE IF NOT EXISTS vouches (
 CREATE INDEX IF NOT EXISTS vouches_provider ON vouches(provider_id);
 CREATE INDEX IF NOT EXISTS vouches_voter ON vouches(provider_id, voter_id, created_at);
 CREATE INDEX IF NOT EXISTS vouches_by ON vouches(voter_id);
+-- Daily vouch cap per provider.
+CREATE INDEX IF NOT EXISTS vouches_recent ON vouches(provider_id, created_at);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash    TEXT PRIMARY KEY,
@@ -102,7 +106,9 @@ CREATE TABLE IF NOT EXISTS verify_codes (
   code          TEXT PRIMARY KEY,
   link_id       INTEGER NOT NULL,
   staff_id      TEXT NOT NULL,
-  expires_at    INTEGER NOT NULL
+  expires_at    INTEGER NOT NULL,
+  claimant_id   TEXT,                           -- set when the check hands someone else's unverified link to this person
+  account       TEXT
 );
 
 CREATE TABLE IF NOT EXISTS limits (

@@ -14,14 +14,18 @@ export interface HotkeyMoment {
 export const HOTKEY_MOMENTS: HotkeyMoment[] = [
   { id: 'items', keys: ['priceCheck', 'priceLocked', 'omnikey', 'pobCompare', 'regexMenu', 'macroMenu', 'hideout'] },
   { id: 'campaign', keys: ['toggleHud', 'openGuide', 'guideHold', 'zoneLayouts', 'next', 'prev', 'pause'] },
-  { id: 'build', keys: ['passiveTree', 'followBuild', 'runeshape'] },
-  { id: 'trade', keys: ['stashPrices', 'liveSearch'] },
+  { id: 'build', keys: ['passiveTree', 'followBuild', 'runeshape', 'rewardsScan'] },
+  { id: 'trade', keys: ['stashPrices', 'liveSearch', 'lastWhisperInvite', 'lastWhisperTrade', 'lastWhisperHideout', 'lastWhisperThanks'] },
+  { id: 'stream', keys: ['whiteboard'] },
   {
     id: 'overlay',
     single: true,
     keys: ['gemSetPrev', 'gemSetNext', 'treePrev', 'treeNext', 'treeZoomIn', 'treeZoomOut', 'treeUp', 'treeDown', 'treeLeft', 'treeRight'],
   },
 ];
+
+// Listed only when experimental.json turns the feature on (bridge.rewardsScan.available).
+export const EXPERIMENTAL_HOTKEYS: ReadonlySet<HotkeyId> = new Set<HotkeyId>(['rewardsScan']);
 
 // Windows reports a refused key the way Electron names it; the config may differ in case.
 export function hasConflict(key: string, conflicts: readonly string[]): boolean {

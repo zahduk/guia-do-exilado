@@ -1,6 +1,8 @@
 // Usage: node dataParser/import-poe2db-craft.mjs [slug ...] (no arguments = every class; pages cached in dataParser/.cache-poe2db/)
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { downloadImage } from './lib/safe-download.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const cacheDir = path.join(import.meta.dirname, '.cache-poe2db');
@@ -354,11 +356,11 @@ async function localImage(url) {
     try {
       fs.mkdirSync(imgDir, { recursive: true });
       await sleep(150);
-      const res = await fetch(url, { headers: { 'User-Agent': UA } });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
-    } catch {
-      return url;
+      fs.writeFileSync(dest, await downloadImage(url, { hosts: ['poe2db.tw'], headers: { 'User-Agent': UA } }));
+    } catch (err) {
+      // The app only shows local pictures: a refused or failed one is left empty.
+      console.log(`imagem não baixada: ${err.message}`);
+      return '';
     }
   }
   return 'icons/bases/' + file;
@@ -395,7 +397,8 @@ async function coeWeights(cls, title) {
   const name = cls.attr ? `${title} (${cls.attr.toUpperCase().replace(/_/g, '/')})` : title;
   const list = (x) => x.entries ?? x;
   const c = list(d.classes).find((x) => lang[x.label] === name);
-  if (!c) return new Map();
+  // Without the class every PoE2DB placeholder weight would be flagged as unknown.
+  if (!c) throw new Error(`classe ${name} não encontrada no Craft of Exile ${COE_VERSION}`);
   const weights = d.classmods[c.id] ?? {};
   const side = new Map(list(d.modgroups).map((g) => [g.id, g.type]));
   const out = new Map();
@@ -409,6 +412,11 @@ async function coeWeights(cls, title) {
     out.set(key, out.has(key) && out.get(key) !== w ? null : w);
   }
   return out;
+}
+
+export function checkCraftData(data) {
+  if (!data?.mods?.length) throw new Error(`${data?.slug}: nenhum modificador lido, arquivo mantido como estava`);
+  if (!data.bases?.length) throw new Error(`${data.slug}: nenhuma base lida, arquivo mantido como estava`);
 }
 
 async function build(cls) {
@@ -452,26 +460,33 @@ async function build(cls) {
   data.alloys = ess.filter((r) => r.alloy);
   data.sockets = [...data.sockets, ...(await missingAugments(cls.kind, data.sockets))];
   for (const b of data.bases) b.img = await localImage(b.img);
+  checkCraftData(data);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, `${cls.slug}.json`), JSON.stringify(data));
   console.log(`${cls.slug}: ${data.bases.length} bases, ${data.mods.length} tiers (${filled} pesos do Craft of Exile, ${data.mods.filter((r) => r.unk).length} sem peso), ${data.essences.length} essências, ${data.desecrated.length} profanados, ${data.sockets.length} augments`);
   return { slug: cls.slug, group: cls.group, kind: cls.kind, attr: cls.attr ?? '', title: data.title, bases: data.bases.length };
 }
 
-const want = process.argv.slice(2);
-const list = want.length ? CLASSES.filter((c) => want.includes(c.slug)) : CLASSES;
-const index = [];
-const failed = [];
-for (const c of list) {
-  try {
-    index.push(await build(c));
-  } catch (e) {
-    failed.push(c.slug);
-    console.log(`ERRO ${c.slug}: ${e.message}`);
+async function main() {
+  const want = process.argv.slice(2);
+  const list = want.length ? CLASSES.filter((c) => want.includes(c.slug)) : CLASSES;
+  const index = [];
+  const failed = [];
+  for (const c of list) {
+    try {
+      index.push(await build(c));
+    } catch (e) {
+      failed.push(c.slug);
+      console.log(`ERRO ${c.slug}: ${e.message}`);
+    }
   }
+  // A class that failed would vanish from the Craft tab: keep the old index instead.
+  if (failed.length) {
+    console.log(`index.json não foi regravado (falharam: ${failed.join(', ')})`);
+    process.exitCode = 1;
+  } else if (!want.length) fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ source: 'poe2db.tw', generated: new Date().toISOString().slice(0, 10), classes: index }));
 }
-// A class that failed would vanish from the Craft tab: keep the old index instead.
-if (failed.length) {
-  console.log(`index.json não foi regravado (falharam: ${failed.join(', ')})`);
-  process.exitCode = 1;
-} else if (!want.length) fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ source: 'poe2db.tw', generated: new Date().toISOString().slice(0, 10), classes: index }));
+
+// Importable without running, for checkCraftData.
+const real = (p) => fs.realpathSync.native(p).toLowerCase();
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1])) await main();

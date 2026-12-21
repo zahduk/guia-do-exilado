@@ -31,6 +31,31 @@ dt {
   display: block;
 }
 
+.b-char {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--copper-2);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--title);
+  }
+}
+
+.b-note {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+
+  &.warn {
+    max-width: 22rem;
+    color: var(--warn);
+  }
+}
+
 .b-stats {
   flex: 1;
   display: flex;

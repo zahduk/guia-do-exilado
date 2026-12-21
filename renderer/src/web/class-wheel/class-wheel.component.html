@@ -1,0 +1,80 @@
+<div class="wheel-page">
+  <div class="stage">
+    <div class="wheelwrap">
+      <div class="pin" aria-hidden="true"></div>
+      <svg #wheelSvg class="wheel" viewBox="-110 -110 220 220" role="img" [attr.aria-label]="'tools.tab.wheel' | t" [style.transform]="'rotate(' + wheel.rotation() + 'deg)'">
+        @for (s of slices(); track s.entry.id) {
+          <path [attr.d]="s.d" [attr.fill]="s.fill" class="slice" />
+          <text
+            [attr.x]="s.x"
+            [attr.y]="s.y"
+            [attr.transform]="'rotate(' + s.angle + ' ' + s.x + ' ' + s.y + ')'"
+            [class.small]="many()"
+            text-anchor="middle"
+            dominant-baseline="middle"
+          >{{ s.label }}</text>
+        }
+        @if (wonSlice(); as w) {
+          <path [attr.d]="w.d" class="won" />
+        }
+        <circle r="12" class="hub" />
+      </svg>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="result" aria-live="polite">
+      @if (spinning()) {
+        <span class="res-main pulse">{{ 'wheel.spinning' | t }}</span>
+      } @else if (wheel.result(); as r) {
+        <small class="muted">{{ 'wheel.result' | t }}</small>
+        <span class="res-main">{{ name(r.name) }}</span>
+        @if (wheel.mode() === 'ascendancy') {
+          <span class="res-sub">{{ name(r.className) }}</span>
+        }
+      } @else if (wheel.failed()) {
+        <span class="res-sub">{{ 'wheel.loadFail' | t }}</span>
+      } @else if (!wheel.entries().length && wheel.classes().length) {
+        <span class="res-sub">{{ 'wheel.empty' | t }}</span>
+      } @else {
+        <span class="res-sub">{{ 'wheel.idle' | t }}</span>
+      }
+    </div>
+
+    <button type="button" class="btn primary spin" (click)="spin()" [attr.aria-disabled]="spinning() || !wheel.entries().length">
+      {{ (spinning() ? 'wheel.spinning' : 'wheel.spin') | t }}
+    </button>
+
+    <fieldset class="opts" [disabled]="spinning()">
+      <legend>{{ 'wheel.what' | t }}</legend>
+      <div class="seg">
+        <button type="button" [attr.aria-pressed]="wheel.mode() === 'class'" [class.on]="wheel.mode() === 'class'" (click)="setMode('class')">{{ 'wheel.mode.class' | t }}</button>
+        <button type="button" [attr.aria-pressed]="wheel.mode() === 'ascendancy'" [class.on]="wheel.mode() === 'ascendancy'" (click)="setMode('ascendancy')">{{ 'wheel.mode.ascendancy' | t }}</button>
+      </div>
+      <label class="elim">
+        <span>
+          <b>{{ 'wheel.eliminate' | t }}</b>
+          <small>{{ 'wheel.eliminate.d' | t }}</small>
+        </span>
+        <input type="checkbox" class="toggle" [checked]="wheel.eliminateMode()" (change)="toggleEliminate($event)" />
+      </label>
+    </fieldset>
+
+    @if (wheel.eliminateMode()) {
+      <div class="left">
+        <span>{{ 'wheel.left' | t: { n: wheel.entries().length, total: wheel.all().length } }}</span>
+        <button type="button" class="btn" (click)="reset()" [disabled]="spinning() || (!eliminatedList().length && !wheel.result())">{{ 'wheel.reset' | t }}</button>
+      </div>
+      @if (eliminatedList().length) {
+        <div class="out">
+          <small class="muted">{{ 'wheel.out' | t }}</small>
+          <ul>
+            @for (e of eliminatedList(); track e.id) {
+              <li>{{ name(e.name) }}</li>
+            }
+          </ul>
+        </div>
+      }
+    }
+  </aside>
+</div>

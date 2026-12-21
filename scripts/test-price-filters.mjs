@@ -3,6 +3,7 @@
 // Usage: node --no-warnings scripts/test-price-filters.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { EMPTY_DATA, fixtureText, loadFixtures, loadTradeData, makePriceData, ptTranslator, runner } from './item-fixtures.mjs';
 
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
@@ -10,7 +11,7 @@ const { buildPlan } = await import('../renderer/src/web/price-check/filters/crea
 const { createStatFilters } = await import('../renderer/src/web/price-check/filters/create-stat-filters.ts');
 const { createBasePlan } = await import('../renderer/src/web/price-check/filters/create-item-filters.ts');
 const { applyRange } = await import('../renderer/src/web/price-check/filters/adjust-filters.ts');
-const { withRange, propRange, value, bounds, num, avgRange, nf, typesFor } = await import('../renderer/src/web/price-check/filters/util.ts');
+const { withRange, uniqueRange, propRange, value, bounds, num, avgRange, nf, typesFor } = await import('../renderer/src/web/price-check/filters/util.ts');
 const { pseudoFilters } = await import('../renderer/src/web/price-check/filters/pseudo/pseudo-mods.ts');
 const { emptyModifierFilter } = await import('../renderer/src/web/price-check/filters/pseudo/empty-modifiers.ts');
 const { propertyFilters, applyQuality } = await import('../renderer/src/web/price-check/filters/pseudo/item-property.ts');
@@ -30,7 +31,9 @@ function checkRanges(label, plan, range) {
     for (const k of ['value', 'min', 'max']) if (s[k] !== null && s[k] !== undefined) assert.ok(Number.isFinite(s[k]), `${label}: ${s.text}.${k} = ${s[k]}`);
     if (s.min !== null && s.max !== null) assert.ok(s.min <= s.max, `${label}: ${s.text} min ${s.min} > max ${s.max}`);
     if (s.value === null || s.option !== undefined) continue;
-    if (s.propKey === 'reload_time') {
+    // Lower is better (EE2 "better": -1): a maximum at or above the value, no minimum.
+    if (s.propKey === 'reload_time' || s.lowerBetter) {
+      if (s.lowerBetter) assert.equal(s.min, null, `${label}: ${s.text} menor é melhor com mínimo`);
       assert.ok(s.max >= s.value, `${label}: recarga ${s.max} < ${s.value}`);
       continue;
     }
@@ -59,6 +62,29 @@ test('withRange: exato mantém o valor; amplo baixa 10% arredondando para baixo 
   assert.deepEqual(withRange(-50, BROAD), { min: -55, max: null });
   assert.deepEqual(withRange(0, BROAD), { min: 0, max: null });
   assert.equal(withRange(1.23456, EXACT).min, 1.23); // the game shows at most two decimals
+});
+
+test('withRange e uniqueRange: menor é melhor (EE2 better -1) vira máximo, subindo a porcentagem', () => {
+  assert.deepEqual(withRange(-30, EXACT, null, true), { min: null, max: -30 });
+  assert.deepEqual(withRange(-30, BROAD, null, true), { min: null, max: -27 });
+  assert.deepEqual(withRange(-25, BROAD, null, true), { min: null, max: -22 }); // frasco "25% reduced Charges per use", como o EE2
+  assert.deepEqual(withRange(50, BROAD, null, true), { min: null, max: 55 });
+  assert.deepEqual(uniqueRange(-30, BROAD, { lo: -30, hi: -20 }, true), { min: null, max: -30 });
+  assert.deepEqual(uniqueRange(-25, BROAD, { lo: -30, hi: -20 }, true), { min: null, max: -24 });
+  assert.deepEqual(uniqueRange(-21, 50, { lo: -30, hi: -20 }, true), { min: null, max: -20 });
+});
+
+test('bounds: parte fixa entra na média e rolagem fora da faixa amplia a faixa (EE2)', () => {
+  // Wake of Destruction: "Adds 1 to 30(30-50)" = média 15.5, faixa 15.5 a 25.5.
+  const wake = [{ text: 'Adds 1 to ' }, { value: 30, min: 30, max: 50, shown: '30' }, { text: ' Lightning damage to Attacks' }];
+  assert.deepEqual(bounds(wake, [1, 30]), { lo: 15.5, hi: 25.5 });
+  // Morior Invictus: 265(300-400) is an old roll below the range.
+  assert.deepEqual(bounds([{ value: 265, min: 300, max: 400, shown: '265' }, { text: '% increased Armour' }], [265]), { lo: 265, hi: 400 });
+  // A number the site keeps fixed ("per 10 Strength") is not a value.
+  assert.deepEqual(bounds([{ value: 3, min: 2, max: 4, shown: '3' }, { text: '% increased Damage per 10 Strength' }], [3]), { lo: 2, hi: 4 });
+  assert.equal(bounds([{ text: 'Adds 1 to 30 Lightning damage' }], [1, 30]), null);
+  assert.deepEqual(uniqueRange(15.5, BROAD, { lo: 15.5, hi: 25.5 }), { min: 15.5, max: null });
+  assert.ok(uniqueRange(265, BROAD, { lo: 265, hi: 400 }).min <= 265);
 });
 
 test('propRange: recarga só com máximo (menor é melhor), o resto só com mínimo', () => {
@@ -118,9 +144,19 @@ test('pseudoFilters: resistências somadas, vida com força x2, mods somados vã
   assert.ok(!out.some((s) => s.tradeId === 'pseudo.pseudo_total_strength'), 'força já usada na vida');
 });
 
-test('pseudoFilters: runas, valores nulos e lista vazia não somam', () => {
+test('pseudoFilters: valores nulos e lista vazia não somam', () => {
   assert.deepEqual(pseudoFilters([], BROAD), []);
-  assert.deepEqual(pseudoFilters([stat('#% to fire resistance', 30, { tag: 'rune' }), stat('# to maximum life', null)], BROAD), []);
+  assert.deepEqual(pseudoFilters([stat('# to maximum life', null)], BROAD), []);
+});
+
+// Like EE2 (pseudo sources include augments): Behemoth Suit, debug log #286, 32% + 36% from the rune.
+test('pseudoFilters: runas entram na soma; resistência ao caos só de uma runa fica oculta e desligada', () => {
+  const out = pseudoFilters([stat('#% to lightning resistance', 32), stat('#% to cold resistance', 36, { tag: 'rune' })], EXACT);
+  assert.equal(out.find((s) => s.tradeId === 'pseudo.pseudo_total_elemental_resistance').value, 68);
+  const chaos = pseudoFilters([stat('#% to chaos resistance', 13, { tag: 'rune' })], EXACT)[0];
+  assert.deepEqual([chaos.tradeId, chaos.enabled, chaos.hidden], ['pseudo.pseudo_total_chaos_resistance', false, true]);
+  const mixed = pseudoFilters([stat('#% to chaos resistance', 13, { tag: 'rune' }), stat('#% to chaos resistance', 20)], EXACT)[0];
+  assert.deepEqual([mixed.value, mixed.enabled, mixed.hidden], [33, true, undefined]);
 });
 
 test('pseudoFilters: movimento só do implícito não vira pseudo; empate de elementos não gera "maior elemento"', () => {
@@ -141,6 +177,21 @@ test('emptyModifierFilter: anel raro com 2 prefixos = 1 prefixo vazio; cheio, co
   assert.equal(emptyModifierFilter(ring, [], true, false), null);
   assert.equal(emptyModifierFilter(parseItem(byName('gemas-emocoes-reliquias#9')), [], false, false), null);
   assert.equal(emptyModifierFilter(parseItem(byName('EXEMPLOS_ITENS#1')), [], false, false), null);
+});
+
+// Site texts of "+# to maximum Life" (/api/trade/data/stats, 21/12/2026): English and Portuguese share the URL since 18/12.
+test('listas do site: idioma trocado (cache do HTTP) é recusado; o certo passa', () => {
+  const { siteDataLang } = createRequire(import.meta.url)('../main/src/trade/trade-site.cjs');
+  const lists = (text) => ({ stats: [{ id: 'explicit', entries: [{ id: 'explicit.stat_3299347043', text, type: 'explicit' }] }] });
+  const en = lists('# to maximum Life');
+  const pt = lists('# de vida máxima');
+  assert.equal(siteDataLang(en, 'en'), true);
+  assert.equal(siteDataLang(pt, 'pt'), true);
+  assert.equal(siteDataLang(pt, 'en'), false, 'português salvo como inglês');
+  assert.equal(siteDataLang(en, 'pt'), false, 'inglês salvo como português');
+  assert.equal(siteDataLang({ stats: [] }, 'en'), false, 'lista vazia');
+  const trade = loadTradeData();
+  if (trade?.en) assert.equal(siteDataLang(trade.en, 'en'), true, 'trade-data-en.json salvo pelo app está em inglês');
 });
 
 test('emptyModifierFilter: runa "+1 Suffix Modifier allowed" abre um sufixo a mais', () => {
@@ -370,10 +421,12 @@ if (!trade) {
     assert.equal(by(buildPlan(parseItem(hh.replace('+55(40-60)', '+41(40-60)')), data, BROAD), '+41 to maximum Life'), 40);
   });
 
-  test('Pilar (único com DPS): sem filtros de propriedade como no EE2; só o mod com faixa (corrupção) ligado', () => {
+  // "2(1)%" is an old roll above today's value: like EE2 (legacy roll), it widens the range and counts as variable.
+  test('Pilar (único com DPS): sem filtros de propriedade como no EE2; ligados a corrupção e as duas rolagens antigas', () => {
     const p = plan('items/pillar-of-the-caged-god.txt');
     assert.deepEqual(p.stats.filter((s) => s.kind === 'prop'), []);
-    assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => s.tag), ['enchant']);
+    assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => s.tag), ['enchant', 'explicit', 'explicit']);
+    assert.deepEqual(p.stats.filter((s) => /per 10 (Dexterity|Intelligence)/.test(s.text)).map((s) => [s.lo, s.hi, s.min]), [[1, 2, 2], [1, 2, 2]]);
   });
 
   test('relíquias como no EE2: mods exatos (mesmo no amplo) e nível do item ligado até 80', () => {
@@ -599,6 +652,24 @@ if (!trade) {
       }
       assert.deepEqual([...plan('itens-pt#4').unmatched, ...plan('itens-pt#5').unmatched], []);
     });
+
+    // itens-pt-21-12: copied on the Portuguese client (21/12/2026).
+    test('itens PT de 21/12: todos os mods acham id do site (tábua com ouro, Pragmatismo, moeda, pedras)', () => {
+      for (const f of usable.filter((x) => x.name.startsWith('itens-pt-21-12#'))) assert.deepEqual(plan(f.name).unmatched, [], f.name);
+      assert.ok(plan('itens-pt-21-12#10').stats.some((s) => s.tradeId === 'explicit.stat_554899692' && s.value === 3), 'Pragmatismo: +3 espaços de patuá');
+      assert.ok(plan('itens-pt-21-12#6').stats.some((s) => s.tradeId === 'explicit.stat_1276056105' && s.value === 32), 'tábua: ouro no mapa');
+    });
+
+    test('arco PT com "Sufixo Profanado": pseudo de mod não revelado; único PT com "reduzida" negativo', () => {
+      assert.ok(plan('itens-pt-21-12#1').stats.some((s) => s.tradeId === 'pseudo.pseudo_number_of_unrevealed_mods' && s.value === 1));
+      const aspd = plan('itens-pt-21-12#4').stats.find((s) => s.tradeId === 'explicit.stat_681332047');
+      assert.deepEqual([aspd?.value, aspd?.text], [-10, '10% reduced Attack Speed']);
+    });
+
+    test('mágicos PT: espada pela base do trade e moeda de Prospero pelo tipo', () => {
+      assert.equal(buildSearchQuery(plan('itens-pt-21-12#11'), 'online').query.type, 'Ornate Longsword');
+      assert.equal(buildSearchQuery(plan('itens-pt-21-12#12'), 'online').query.type, "Prospero's Coin");
+    });
   }
 
   test('variações quebradas dos itens reais: plano criado sem erro e com faixas válidas', () => {
@@ -670,6 +741,62 @@ if (!trade) {
     assert.ok(!coin.unmatched.length && coin.stats.filter((s) => s.enabled).length === 2);
     const shield = q('tower-shield-unique-unidentified.txt');
     assert.deepEqual([shield.type, shield.filters.misc_filters.filters.identified, shield.filters.type_filters.filters.rarity], ['Braced Tower Shield', { option: 'false' }, { option: 'unique' }]);
+  });
+
+  // Tests of 21/12/2026, real items from the debug log.
+  const statOf = (n, re, range = BROAD) => plan('items/' + n, range).stats.find((s) => re.test(s.text));
+
+  test('menor é melhor (EE2 better -1): tábua, arco e frasco buscam com máximo, no sentido certo', () => {
+    const defer = statOf('ritual-tablet-reduced-tribute.txt', /^Deferring/);
+    const reroll = statOf('ritual-tablet-reduced-tribute.txt', /^Rerolling/);
+    assert.deepEqual([defer.tradeId, defer.min, defer.max, defer.enabled], ['explicit.stat_1345835998', null, -30, true]);
+    assert.deepEqual([reroll.min, reroll.max], [null, -27]);
+    const attr = statOf('warmonger-bow-reduced-attr.txt', /Attribute Requirements/);
+    assert.deepEqual([attr.tradeId, attr.value, attr.min, attr.max], ['explicit.stat_3639275092', -35, null, -31]);
+    assert.deepEqual([applyRange(plan('items/warmonger-bow-reduced-attr.txt'), EXACT).stats.find((s) => s === attr || s.key === attr.key).max], [-35]);
+    const q = buildSearchQuery(plan('items/ritual-tablet-reduced-tribute.txt'), 'online').query;
+    assert.deepEqual(q.stats[0].filters.find((f) => f.id === 'explicit.stat_1345835998').value, { max: -30 });
+    // "+# to maximum Life" stays a minimum.
+    assert.equal(statOf('behemoth-suit-rune-res.txt', /maximum Life/).lowerBetter, undefined);
+  });
+
+  test('único com "Adds 1 to 30(30-50)": mínimo pela média com a parte fixa (Wake of Destruction, Brain Rattler)', () => {
+    const wake = statOf('wake-of-destruction-fixed-part.txt', /^Adds/);
+    assert.deepEqual([wake.value, wake.lo, wake.hi, wake.ranged], [15.5, 15.5, 25.5, true]);
+    assert.ok(wake.min <= wake.value, `Wake: min ${wake.min}`);
+    const brain = statOf('brain-rattler-fixed-part.txt', /^Adds/);
+    assert.deepEqual([brain.value, brain.lo, brain.hi], [56.5, 55.5, 58]);
+    assert.ok(brain.min <= 56.5 && brain.min >= 55.5, `Brain Rattler: min ${brain.min}`);
+  });
+
+  test('rolagem antiga fora da faixa (Morior Invictus 265(300-400)): mínimo não passa do próprio item', () => {
+    const armour = statOf('morior-invictus-legacy-roll.txt', /Armour, Evasion and Energy Shield/);
+    assert.deepEqual([armour.lo, armour.hi], [265, 400]);
+    assert.ok(armour.min <= 265, `min ${armour.min}`);
+  });
+
+  test('pseudo de resistência soma a runa (Behemoth Suit: 32 + 36 = 68, como o EE2)', () => {
+    const res = plan('items/behemoth-suit-rune-res.txt', EXACT).stats.find((s) => s.tradeId === 'pseudo.pseudo_total_elemental_resistance');
+    assert.equal(res.value, 68);
+  });
+
+  test('implícito de duas linhas da Ritual Dagger casa com implicit.stat_435806025 (EE2)', () => {
+    const p = plan('items/ritual-dagger-corrupted-blood.txt');
+    assert.deepEqual(p.unmatched, []);
+    const s = p.stats.find((x) => x.tradeId === 'implicit.stat_435806025');
+    assert.deepEqual([s?.value, s?.text.split('\n').length], [23, 2]);
+  });
+
+  test('mods não revelados (Heart of the Well): contagem de "Unrevealed" ligada e filtro "veiled" na busca, como o EE2', () => {
+    const p = plan('items/heart-of-the-well-unrevealed.txt');
+    assert.deepEqual(p.unmatched, []);
+    const u = p.stats.find((s) => s.tradeId === 'pseudo.pseudo_number_of_unrevealed_mods');
+    assert.deepEqual([u?.value, u?.min, u?.enabled], [4, 4, true]);
+    const q = buildSearchQuery(p, 'online').query;
+    assert.deepEqual(q.filters.misc_filters.filters.veiled, { option: 'true' });
+    assert.deepEqual(q.stats[0].filters.find((f) => f.id === u.tradeId).value, { min: 4 });
+    const off = { ...p, stats: p.stats.map((s) => ({ ...s, enabled: false })) };
+    assert.equal(buildSearchQuery(off, 'online').query.filters.misc_filters?.filters?.veiled, undefined);
   });
 
   done();

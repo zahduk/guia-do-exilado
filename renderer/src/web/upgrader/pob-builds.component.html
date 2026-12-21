@@ -94,7 +94,7 @@
 
         <div class="prof-list">
           @for (prof of pob.profiles(); track prof.id) {
-            <div class="prof" [class.on]="pob.activeProfile()?.id === prof.id">
+            <div class="prof" [class.on]="pob.followedProfile()?.id === prof.id">
               @if (editingId() === prof.id) {
                 <input class="rename-inp" [ngModel]="editingName()" (ngModelChange)="editingName.set($event)" (keydown.enter)="saveRename(prof.id)" (keydown.escape)="editingId.set('')" />
                 <button class="icon-btn" (click)="saveRename(prof.id)" [attr.aria-label]="'pob.profiles.rename' | t"><app-icon name="check" [size]="14" /></button>
@@ -102,7 +102,7 @@
                 <button class="prof-main" (click)="useProfile(prof.id)">
                   <span class="pname">
                     {{ prof.name }}
-                    @if (pob.activeProfile()?.id === prof.id) {
+                    @if (pob.followedProfile()?.id === prof.id) {
                       <span class="following">{{ 'pob.follow.tag' | t }}</span>
                     }
                   </span>
@@ -164,7 +164,7 @@
         <section class="card sheet">
           <span class="lbl">{{ 'pob.sheet.label' | t }}</span>
           <header class="s-head">
-            <h2 class="s-name">{{ active.name }}</h2>
+            <h2 class="s-name">{{ pob.profileLabel(active) }}</h2>
             <small>{{ buildLine() }}</small>
           </header>
 

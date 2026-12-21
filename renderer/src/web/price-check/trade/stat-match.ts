@@ -1,5 +1,6 @@
 import { FIXED_STATS, LOCAL_TWINS } from './fixed-stats';
 import { STAT_WORDINGS, type StatWording, type StatWordingOption } from './stat-wordings';
+import { MULTILINE_WORDINGS } from './stat-extra';
 import { isEe2Category } from '../filters/item-classes';
 
 // Ways an item line can be written on the trade site: numbers as "#", fixed numbers kept, and the game's alternate wordings.
@@ -155,9 +156,11 @@ function pickOption(w: StatWording, opts: StatWordingOption[], type: string, ctx
   return first((o) => typeof o.test === 'string' && isEe2Category(cls, o.test), any);
 }
 
+const wordingOf = (key: string): StatWording | undefined => STAT_WORDINGS.get(key) ?? MULTILINE_WORDINGS.get(key);
+
 // Like EE2 (stats.ndjson matchers): the game's own wording and, when the site has the text on several ids, the one for this item.
 function findWording(key: string, types: string[], ctx: StatContext | undefined, siteText: (id: string) => string | undefined): StatHit | null {
-  const w = STAT_WORDINGS.get(key);
+  const w = wordingOf(key);
   if (!w) return null;
   for (const type of types) {
     const opts = w.opts.filter((o) => o.ids[type]?.some((id) => siteText(id) !== undefined));
@@ -182,7 +185,7 @@ export function matchLine(index: StatIndex, siteText: (id: string) => string | u
     if (!hit) continue;
     const values = c.values.length || hit.value === undefined ? c.values : [hit.value];
     // A game wording is keyed by the site's text, as the pseudo mods and the summing of equal mods expect.
-    const key = STAT_WORDINGS.has(c.key) ? tradeKey(hit.text) : c.key;
+    const key = wordingOf(c.key) ? tradeKey(hit.text) : c.key;
     return { hit, key, values: hit.negate ? values.map((v) => -v) : values };
   }
   return null;

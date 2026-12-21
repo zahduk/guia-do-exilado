@@ -9,6 +9,7 @@ const { applyZoom, kindZoom } = require('./zoom.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { uiWorkArea } = require('./game-place.cjs');
 
 // Content size in page pixels; the window is this times the zoom.
 const layoutState = { visible: false, booting: false, width: 320, height: 130 };
@@ -52,8 +53,8 @@ function placeLayoutWindow() {
   const { width, height } = windowSize();
   const saved = overlayDrag.savedPos('layouts');
   if (saved) return shared.layoutWin.setBounds(overlayDrag.clampToScreen(saved.x, saved.y, width, height));
-  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  shared.layoutWin.setBounds(overlayDrag.clampToScreen(workArea.x + workArea.width - width - EDGE, workArea.y + EDGE * 4, width, height));
+  const ui = uiWorkArea(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()));
+  shared.layoutWin.setBounds(overlayDrag.clampToScreen(ui.x + ui.width - width - EDGE, ui.y + EDGE * 4, width, height));
 }
 
 function currentArea() {

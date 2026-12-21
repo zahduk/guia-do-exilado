@@ -55,5 +55,23 @@ await test('a host that really crashes still fails its request', async () => {
   stopIdle(w);
 });
 
+const { deflateFor, inflateAny } = require('../main/src/pob/pob-zip.cjs');
+// Search id as the trade site returns it (20/12/2026): gzip of the bare query, base64url without padding.
+const SITE_ID = 'H4sIAAAAAAAAA1WPQQqEMAxF75K1zAF6FZEh1jgUnKaTpIhI7z5VN-0uIe-_8E9Yw2YkCu6Eb1D_bvYlKM4bLeBW3JSGnhVhuW4ncLLAERzcGJRSBrAjUetqRo9GH5aji-6EieNr5h1qWlCC9UDkmGP45dtfETW0qhsb9Tg9fyuNcYEyPVTWTqTks1y9qugP_fenCf8AAAA';
+
+await test('Inflate reads the gzip search id of the new trade site', async () => {
+  const q = JSON.parse(inflateAny(Buffer.from(SITE_ID, 'base64url')).toString('utf8'));
+  assert.equal(q.status.option, 'securable');
+  assert.equal(q.filters.type_filters.filters.category.option, 'weapon.bow');
+});
+
+await test('Deflate(str, true) makes gzip like the site; without the flag build codes stay zlib', async () => {
+  const raw = Buffer.from('{"status":{"option":"any"}}');
+  assert.ok(deflateFor(raw, true).toString('base64url').startsWith('H4sI'));
+  assert.ok(deflateFor(raw).toString('base64url').startsWith('eJ'));
+  assert.deepEqual(inflateAny(deflateFor(raw, true)), raw);
+  assert.deepEqual(inflateAny(deflateFor(raw)), raw);
+});
+
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `motor do PoB2: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);

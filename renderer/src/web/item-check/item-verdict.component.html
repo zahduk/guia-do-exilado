@@ -10,6 +10,8 @@
     <span class="ic" aria-hidden="true">
       @if (st.kind === 'good') {
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4 8-9" /></svg>
+      } @else if (st.kind === 'miss') {
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" /></svg>
       } @else if (st.kind === 'high') {
         <app-icon name="skull" [size]="20" [stroke]="1.8" />
       } @else {
@@ -18,12 +20,12 @@
     </span>
     <div class="vtitle">
       <b class="vt">{{ st.title }}</b>
-      <small class="why">{{ v.key.length ? ('map.v.why' | t: { n: v.key.length }) : ('map.v.whyNone' | t) }}</small>
+      <small class="why">{{ v.key.length ? ('map.v.why' | t: { n: v.key.length }) : v.missing.length ? ('map.v.whyMiss' | t) : ('map.v.whyNone' | t) }}</small>
     </div>
   </header>
 
   @if (stats().length) {
-    <div class="stats">
+    <div class="stats" [style.grid-template-columns]="statCols()">
       @for (x of stats(); track x.label) {
         <div class="st" [class.low]="x.ok === false">
           <b>{{ x.value }}</b>
@@ -45,6 +47,18 @@
               <i [class.on]="i <= sk + 1"></i>
             }
           </span>
+        </div>
+      }
+    </section>
+  }
+
+  @if (v.missing.length) {
+    <section class="sec miss">
+      <h5><span>{{ (state.allWanted() || v.missing.length === 1 ? 'map.v.missing' : 'map.v.missingAny') | t }}</span><span>{{ v.missing.length }}</span></h5>
+      @for (m of v.missing; track m.id) {
+        <div class="row">
+          <span class="lb">{{ m.label }}@if (m.value) { <span class="m-val">{{ m.value }}</span> }</span>
+          <span class="stars">{{ stars(m.interest) }}</span>
         </div>
       }
     </section>

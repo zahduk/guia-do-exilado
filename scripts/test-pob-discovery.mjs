@@ -1,4 +1,4 @@
-// Usage: npm run test:pob-discovery
+// Usage: npm run test:pob-linux
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

@@ -1,5 +1,5 @@
 // Usage: npm run test:hotkeys
-const { assignHotkey, hotkeyGroup } = await import('../renderer/src/web/ui/hotkey-swap.ts');
+const { assignHotkey, hotkeyGroup, swappedActions } = await import('../renderer/src/web/ui/hotkey-swap.ts');
 
 let errors = 0;
 let checked = 0;
@@ -27,6 +27,10 @@ same(assignHotkey({ guideHold: 'Escape', hideout: 'F5' }, 'guideHold', 'F5'), { 
 same(assignHotkey({ guideHold: 'F5', hideout: 'Ctrl+H' }, 'hideout', 'F5'), { guideHold: 'Ctrl+H', hideout: 'F5' }, 'combinação também serve para a tecla de segurar');
 same(assignHotkey({ guideHold: 'F5', hideout: 'Ctrl+/' }, 'hideout', 'F5'), { guideHold: '', hideout: 'F5' }, 'tecla que não dá para segurar não vai para o guia');
 same(assignHotkey({ guideHold: 'F6', hideout: 'F5' }, 'hideout', 'F6'), { guideHold: 'F5', hideout: 'F6' }, 'tecla F troca com a de segurar');
+same(swappedActions({ priceCheck: 'Ctrl+D', next: '' }, 'next', 'Ctrl+D'), [{ id: 'priceCheck', key: '' }], 'aviso: o Ver preço ficou sem tecla');
+same(swappedActions(keys, 'passiveTree', 'Alt+B'), [{ id: 'followBuild', key: 'Alt+T' }], 'aviso: a outra ação ganhou a tecla antiga');
+same(swappedActions(keys, 'passiveTree', 'Alt+K'), [], 'tecla livre: nenhum aviso');
+same(swappedActions(keys, 'passiveTree', 'Alt+T'), [], 'mesma tecla: nenhum aviso');
 same([hotkeyGroup('passiveTree'), hotkeyGroup('treeZoomIn'), hotkeyGroup('gemSetPrev')], ['global', 'tree', 'gem'], 'grupos');
 
 console.log(errors ? `\n${errors} de ${checked} conferências falharam.` : `atalhos: ${checked} conferências OK`);

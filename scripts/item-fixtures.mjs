@@ -26,6 +26,7 @@ export function loadFixtures() {
   for (const file of fs.readdirSync(path.join(root, 'scripts', 'fixtures', 'items'))) add('items/' + file, read('scripts', 'fixtures', 'items', file).trim());
   blocks(read('scripts', 'fixtures', 'itens-gemas-emocoes-reliquias.txt')).forEach((t, i) => add(`gemas-emocoes-reliquias#${i + 1}`, t));
   blocks(read('scripts', 'fixtures', 'itens-pt.txt')).forEach((t, i) => add(`itens-pt#${i + 1}`, t));
+  blocks(read('scripts', 'fixtures', 'itens-pt-21-12.txt')).forEach((t, i) => add(`itens-pt-21-12#${i + 1}`, t));
   if (hasLocalExamples) [...read('docs', 'EXEMPLOS_ITENS.md').matchAll(/```\n([\s\S]*?)```/g)].forEach((m, i) => add(`EXEMPLOS_ITENS#${i + 1}`, m[1].trim()));
   return out;
 }

@@ -76,6 +76,7 @@ class HostState {
   ensureHost(pobPath = '') {
     let candidate = String(pobPath || this.pobPath || '').trim();
     if (!candidate) {
+      // Without a trust gate (tests, CLI); the app pins pob_path in PobWorker.request first.
       candidate = detectCommonPobInstallation();
       if (!candidate) {
         throw new PobError(

@@ -93,4 +93,4 @@ class CastlesHistory {
   }
 }
 
-module.exports = { CastlesHistory, localDay, DAY_MS, MAX_EVENTS };
+module.exports = { CastlesHistory, localDay, DAY_MS };

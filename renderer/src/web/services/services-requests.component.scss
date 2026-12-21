@@ -54,3 +54,13 @@
   align-items: center;
   gap: 5px;
 }
+
+.chip.kind {
+  margin-right: 6px;
+  padding: 1px 8px;
+  vertical-align: middle;
+  &.sale {
+    border-color: var(--copper-dim);
+    color: var(--copper-2);
+  }
+}

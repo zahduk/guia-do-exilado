@@ -12,7 +12,7 @@
         <app-icon name="reset" [size]="18" />
       </button>
       <!-- My listings has its own button next to the count. -->
-      @if (state.view() !== 'mine') {
+      @if (!state.ownView()) {
         <button class="btn primary" (click)="state.creating.set(true)"><app-icon name="plus" [size]="15" /> {{ 'svc.new' | t }}</button>
       }
     </div>
@@ -25,12 +25,15 @@
     @case ('mine') {
       <app-services-mine />
     }
+    @case ('history') {
+      <app-services-requests />
+    }
     @default {
       <app-services-list />
     }
   }
 
-  @if (state.view() !== 'mine' && !state.loggedIn() && state.me()) {
+  @if (!state.ownView() && !state.loggedIn() && state.me()) {
     <p class="muted small"><app-icon name="info" [size]="13" /> {{ 'svc.readOnly' | t }}</p>
   }
 </div>

@@ -22,13 +22,13 @@
 
 <div class="all">
   <nav class="moments" [attr.aria-label]="'help.all' | t" appSlideInd=".on" slideAxis="y">
-    @for (m of moments; track m.id) {
+    @for (m of moments(); track m.id) {
       <button type="button" [class.on]="activeMoment() === m.id" (click)="goMoment(m.id)">{{ 'help.mo.' + m.id | t }}</button>
     }
   </nav>
 
   <div class="groups">
-    @for (m of moments; track m.id) {
+    @for (m of moments(); track m.id) {
       <section class="group" [id]="'hk-group-' + m.id">
         <h3>
           {{ 'help.mo.' + m.id | t }}

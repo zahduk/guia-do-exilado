@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, output, signal } from '@angular/core';
-import { tradeSiteUrl, travelSpent } from '../background/trade-site';
+import { TRADE_SEARCH_LINK_RE, tradeSiteUrl, travelSpent } from '../background/trade-site';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -81,6 +81,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
   protected readonly minSockets = this.store.minSockets;
   protected readonly includeCorrupted = this.store.includeCorrupted;
   protected readonly includeMirrored = this.store.includeMirrored;
+  protected readonly onlyUnique = this.store.onlyUnique;
   protected readonly augmentBehaviour = this.store.augmentBehaviour;
   protected readonly anointBehaviour = this.store.anointBehaviour;
   protected readonly jewelType = this.store.jewelType;
@@ -102,6 +103,12 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     if (nid !== null) return slots.find((s) => s.node_id === nid) ?? null;
     const name = this.selectedSlot();
     return slots.find((s) => s.slot_name === name && !s.node_id) ?? slots.find((s) => s.supported) ?? null;
+  });
+
+  // A pasted temporary item replaces the slot's item in the search, so the option only follows the equipped unique.
+  protected readonly slotUnique = computed(() => {
+    const eq = this.activeSlot()?.equipped;
+    return !this.tempBaselineRaw() && eq && /^unique$/i.test(eq.rarity) && eq.name ? eq.name : '';
   });
 
   protected readonly slotOptions = computed<SelectOption[]>(() =>
@@ -562,6 +569,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
         maxPriceType: this.maxPriceType() || null,
         maxLevel: positive(this.maxLevel()),
         sockets: positive(this.minSockets()),
+        onlyUnique: this.onlyUnique() && !!this.slotUnique(),
         minWeight: this.minWeight(),
         requiredMods: this.requiredMods(),
         blockedMods: this.blockedMods(),
@@ -574,7 +582,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     const slot = this.activeSlot();
     const url = this.pasteUrl().trim();
     if (!this.pob.activeProfile()?.xmlPath || !slot || !url || this.searching()) return;
-    if (!/^https:\/\/(www\.|br\.)?pathofexile\.com\/trade2\/search\//i.test(url)) {
+    if (!TRADE_SEARCH_LINK_RE.test(url)) {
       this.error.set(this.i18n.t('pob.up.url.invalid'));
       return;
     }

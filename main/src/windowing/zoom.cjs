@@ -116,6 +116,8 @@ function zoomOf(win) {
   if (win === shared.liveWin) return kindZoom('live');
   // --- slot: castles ---
   if (win === shared.castlesWin) return kindZoom('castles');
+  // --- slot: treq ---
+  if (win === shared.treqWin) return kindZoom('treq');
   if (win === shared.widgetWins?.alarm) return kindZoom('alarm');
   if (win === shared.widgetWins?.note) return kindZoom('note');
   return overlayZoom();

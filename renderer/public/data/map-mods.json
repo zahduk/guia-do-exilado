@@ -464,7 +464,7 @@
    ],
    "ptPatterns": [
     [
-     "Monstros têm uma chance de envenenar ao atingir"
+     "Monsters have # chance to Poison on Hit"
     ]
    ]
   },
@@ -894,6 +894,9 @@
    "patterns": [
     [
      "Abysses spawn # increased Monsters"
+    ],
+    [
+     "Abysses in Map spawn # increased Monsters"
     ]
    ],
    "ptPatterns": [
@@ -913,6 +916,11 @@
     ],
     [
      "# additional Rare Monsters are spawned from Abysses",
+     "Map is overrun by the Abyssal",
+     "Map contains # additional Abysses"
+    ],
+    [
+     "# additional Rare Monsters are spawned from Abysses in Map",
      "Map is overrun by the Abyssal",
      "Map contains # additional Abysses"
     ]
@@ -948,6 +956,12 @@
     ],
     [
      "Map contains # additional Incubator Queens"
+    ],
+    [
+     "Area contains an additional Incubator Queen"
+    ],
+    [
+     "Map contains an additional Incubator Queen"
     ]
    ]
   },
@@ -987,6 +1001,9 @@
    "patterns": [
     [
      "Abyssal Monsters have increased Difficulty and Reward for each closed Pit"
+    ],
+    [
+     "Abyssal Monsters in Map have increased Difficulty and Reward for each closed Pit"
     ]
    ],
    "ptPatterns": [
@@ -1016,6 +1033,12 @@
     ],
     [
      "Natural Rare Monsters in Map have # extra Abyssal Modifiers"
+    ],
+    [
+     "Natural Rare Monsters in Area have # extra Abyssal Modifier"
+    ],
+    [
+     "Natural Rare Monsters in Map have # extra Abyssal Modifier"
     ]
    ]
   },
@@ -1070,6 +1093,10 @@
    "id": "316",
    "type": "abyss",
    "patterns": [
+    [
+     "Players are Marked for Death for # seconds",
+     "after killing a Rare or Unique monster"
+    ],
     [
      "Players are Marked for Death for # seconds after killing a Rare or Unique monster"
     ]

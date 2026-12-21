@@ -58,6 +58,13 @@
         <p class="muted pad">{{ 'macros.empty' | t }}</p>
       }
 
+      <div class="ready">
+        <span class="muted">{{ 'treq.macro.ready' | t }}</span>
+        @for (r of ready; track r.command) {
+          <button class="btn small" [disabled]="items().length >= max || hasReady(r.command)" (click)="addReady(r)"><app-icon name="plus" [size]="14" /> {{ r.label | t }}</button>
+        }
+      </div>
+
       <p class="safety"><app-icon name="shield" [size]="16" /> {{ 'macros.safetyShort' | t }}</p>
     </section>
 
@@ -93,7 +100,7 @@
       <input [ngModel]="draft().label" (ngModelChange)="patch('label', $event)" maxlength="60" />
     </label>
     <label>{{ 'macros.command' | t }}
-      <input [ngModel]="draft().command" (ngModelChange)="patch('command', $event)" spellcheck="false" />
+      <input [ngModel]="draft().command" (ngModelChange)="patch('command', $event)" maxlength="200" spellcheck="false" />
     </label>
   </div>
   <label>{{ 'macros.descLabel' | t }}
@@ -108,10 +115,10 @@
   </div>
   <div class="f-actions">
     @if (editing() !== 'new') {
-      <button class="btn small danger" (click)="remove(draft().id)"><app-icon name="trash" [size]="15" /> {{ 'macros.remove' | t }}</button>
+      <button class="btn small danger" (click)="remove(draft().id)"><app-icon name="trash" [size]="15" /> {{ (sureId() === draft().id ? 'tools.removeSure' : 'macros.remove') | t }}</button>
     }
     <span class="grow"></span>
     <button class="btn small" (click)="editing.set(null)">{{ 'regex.saved.cancel' | t }}</button>
-    <button class="btn small primary" (click)="commit()" [disabled]="!draft().label.trim() || !draft().command.trim().startsWith('/')">{{ 'regex.saved.save' | t }}</button>
+    <button class="btn small primary" (click)="commit()" [disabled]="!canSave()">{{ 'regex.saved.save' | t }}</button>
   </div>
 </ng-template>

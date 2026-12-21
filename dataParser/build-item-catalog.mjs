@@ -54,19 +54,19 @@ function parseUniqueBases() {
   return bases;
 }
 
+// A missing file means a PoB2 layout change: stop instead of writing a catalog without its mods.
 const mods = {};
 for (const file of MOD_FILES) {
-  try {
-    Object.assign(mods, parseMods(read(file)));
-  } catch (err) {
-    console.warn(`Skipped ${file}: ${err.message}`);
-  }
+  const found = parseMods(read(file));
+  if (!Object.keys(found).length) throw new Error(`${file}: no mods read, item-catalog.json kept as it was`);
+  Object.assign(mods, found);
 }
 const baseOf = parseUniqueBases();
 const uniques = {};
 for (const [id, name] of Object.entries(parseUniqueIds(read('FlavourText.lua')))) {
   uniques[id] = { name, base: baseOf[name] || '' };
 }
+if (!Object.keys(uniques).length) throw new Error('FlavourText.lua: no uniques read, item-catalog.json kept as it was');
 
 fs.writeFileSync(
   out,

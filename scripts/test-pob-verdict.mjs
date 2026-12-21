@@ -109,6 +109,22 @@ test('item level above the character: not viable', () => {
   assert.equal(r.warnings[0].metric, 'level');
 });
 
+test('the item itself lacks Strength: one warning, not also "other items" (ExileLens)', () => {
+  const r = judgeSlot({
+    buildInfo: BUILD,
+    baselineRaw: base({ Str: 100, StrReq: 90 }),
+    candidateRaw: base({ Str: 95, StrReq: 120 }),
+    item: { req_str: 120 },
+  });
+  assert.equal(r.verdict, 'NOT_VIABLE');
+  assert.deepEqual(r.warnings.map((w) => w.code), ['EQUIP_REQUIREMENT_NOT_MET']);
+});
+
+test('another equipped item loses its Strength: the "other items" warning stays', () => {
+  const r = judgeSlot({ buildInfo: BUILD, baselineRaw: base({ Str: 100, StrReq: 90 }), candidateRaw: base({ Str: 80, StrReq: 90 }), item: {} });
+  assert.deepEqual(r.warnings.map((w) => w.code), ['ATTRIBUTE_REQUIREMENT_LOST']);
+});
+
 test('missing effective HP: uncertain, never a guess', () => {
   const r = judge({ TotalEHP: null, CombinedDPS: 1300, TotalDPS: 1300 });
   assert.equal(r.verdict, 'UNCERTAIN');
@@ -136,6 +152,43 @@ test('damage metric: ignite-dominant build uses IgniteDPS', () => {
 test('damage metric: minion build reads the minion table', () => {
   const minion = { main_skill_identity: { skill_id: 'x', damage_owner: 'MINION' } };
   assert.equal(resolvePrimaryMetric(minion, { 'Minion.CombinedDPS': 500 }).field, 'Minion.CombinedDPS');
+});
+
+// Viper Strike (per-use, showAverage): the scored hit barely moves while the poison drops 11% (real PoB2 numbers).
+const viper = (hit, combined, poison, dotTotal, over = {}) =>
+  base({ TotalDPS: hit, CombinedDPS: combined, AverageDamage: combined, PoisonDPS: poison, TotalDotDPS: dotTotal, TotalDot: 0, ...over });
+const VIPER = { main_skill_identity: { skill_id: 'ViperStrikePlayer', skill_name: 'Viper Strike', damage_owner: 'PLAYER' }, full_dps_skills: [] };
+
+test('per-use skill: poison down while the hit stays is UNCERTAIN, not an upgrade (ExileLens)', () => {
+  const r = judgeSlot({
+    buildInfo: VIPER,
+    baselineRaw: viper(13044.83, 3973.21, 192897.98, 199511.45, { FireResist: 60 }),
+    candidateRaw: viper(13044.83, 3973.21, 171545.72, 177133.55, { FireResist: 75 }),
+    item: {},
+  });
+  assert.equal(r.primaryField, 'TotalDPS');
+  assert.equal(r.verdict, 'UNCERTAIN');
+});
+
+test('per-use skill: hit and poison moving together keeps the verdict', () => {
+  const r = judgeSlot({
+    buildInfo: VIPER,
+    baselineRaw: viper(13044.83, 3973.21, 192897.98, 199511.45),
+    candidateRaw: viper(13676.82, 4165.7, 197356.81, 204117.94),
+    item: {},
+  });
+  assert.equal(r.verdict, 'MINOR_UPGRADE');
+});
+
+test('ailment-scored build: a material hit moving the other way is UNCERTAIN (ExileLens)', () => {
+  const r = judgeSlot({
+    buildInfo: BUILD,
+    baselineRaw: base({ CombinedDPS: 1100, TotalDPS: 100, IgniteDPS: 1000 }),
+    candidateRaw: base({ CombinedDPS: 1350, TotalDPS: 400, IgniteDPS: 950 }),
+    item: {},
+  });
+  assert.equal(r.primaryField, 'IgniteDPS');
+  assert.equal(r.verdict, 'UNCERTAIN');
 });
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `veredito do comparador: ${checked} testes OK`);

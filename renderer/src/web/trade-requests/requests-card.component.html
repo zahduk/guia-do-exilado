@@ -1,0 +1,66 @@
+<div class="treq-card card" [class.pinned]="pinned()">
+  <app-overlay-topbar
+    icon="coins"
+    [title]="'treq.title' | t"
+    [pinned]="pinned()"
+    (pinChange)="setPinned($event)"
+    (closed)="close()"
+    (dragStart)="dragStart()"
+    (dragEnd)="dragEnd()"
+  >
+    @if (requests().length) {
+      <span class="count">{{ requests().length }}</span>
+    }
+  </app-overlay-topbar>
+
+  <div class="rows">
+    @for (r of requests(); track r.id; let first = $first) {
+      <div class="row" [class.new]="first" (mouseenter)="enter(r, $event)" (mouseleave)="leave()">
+        <b class="who" [title]="r.guild ? r.player + ' <' + r.guild + '>' : r.player">{{ r.player }}</b>
+        <span class="it">
+          <span class="nm">{{ r.item }}</span>
+          @if (r.note) {
+            <span class="mk" [title]="r.note" [attr.aria-label]="'treq.msg' | t: { note: r.note }">💬</span>
+          }
+          @if (!r.checked) {
+            <span class="mk warn" [title]="'treq.unchecked' | t" [attr.aria-label]="'treq.unchecked' | t">!</span>
+          }
+        </span>
+        @if (r.price) {
+          <span class="pr" [title]="r.priceText">
+            {{ r.price.amount }}
+            @if (icon(r); as img) {
+              <img class="cur" [src]="img" [alt]="r.price.currency" />
+            } @else {
+              <small>{{ r.price.currency }}</small>
+            }
+          </span>
+        } @else {
+          <span class="pr" [title]="r.priceText">{{ r.priceText }}</span>
+        }
+        <span class="age">{{ age(r) }}</span>
+        <div class="acts">
+          @for (a of actions; track a.id) {
+            <button
+              class="ib"
+              [class.pri]="a.primary"
+              [disabled]="busy() === r.id"
+              (click)="act(r, a.id)"
+              [title]="('treq.act.' + a.id | t) + ' · ' + ('treq.act.' + a.id + '.d' | t)"
+              [attr.aria-label]="'treq.act.' + a.id | t"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="a.d" /></svg>
+            </button>
+          }
+        </div>
+      </div>
+      @if (note()?.id === r.id) {
+        <p class="note">{{ note()!.text }}</p>
+      }
+    }
+  </div>
+</div>
+
+@if (demoTip(); as d) {
+  <app-item-box class="demo-tip" [tip]="d.tip" [style.top.px]="d.top" />
+}

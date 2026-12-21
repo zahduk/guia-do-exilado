@@ -24,6 +24,7 @@
             min="0"
             [ngModel]="stock()[e]"
             (ngModelChange)="setCount(e, $event)"
+            (blur)="showCount($any($event.target), e)"
             (wheel)="wheel($event, e)"
             [attr.aria-label]="emotionName(e)"
           />

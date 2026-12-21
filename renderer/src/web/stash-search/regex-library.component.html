@@ -1,4 +1,4 @@
-<div class="page lib">
+<div class="page lib" (scroll)="closeMenu()">
   <div class="lib-h">
     <label class="search">
       <app-icon name="search" [size]="16" />
@@ -113,10 +113,10 @@
           @if (c.editable) {
             <button class="btn" (click)="edit(c)" [title]="'regex.saved.customizeHint' | t"><app-icon name="sliders" [size]="15" /> {{ 'regex.saved.edit' | t }}</button>
           }
-          <div class="more-wrap" (appClickOutside)="menuFor() === c.s.id && menuFor.set(null)">
-            <button class="btn more" [class.on]="menuFor() === c.s.id" (click)="toggleMenu(c.s.id)" [title]="'rxl.more' | t" [attr.aria-label]="'rxl.more' | t" [attr.aria-expanded]="menuFor() === c.s.id">⋯</button>
+          <div #moreWrap class="more-wrap" (appClickOutside)="menuFor() === c.s.id && menuFor.set(null)" (keydown.escape)="closeMenuByKey(moreWrap)">
+            <button class="btn more" [class.on]="menuFor() === c.s.id" (click)="toggleMenu(c.s.id, $event)" [title]="'rxl.more' | t" [attr.aria-label]="'rxl.more' | t" [attr.aria-expanded]="menuFor() === c.s.id">⋯</button>
             @if (menuFor() === c.s.id) {
-              <div class="menu" role="menu">
+              <div class="menu" role="menu" [style.top.px]="menuPos().top" [style.bottom.px]="menuPos().bottom" [style.left.px]="menuPos().left" [style.max-height.px]="menuPos().maxH">
                 <button role="menuitem" (click)="startRename(c.s.id)"><app-icon name="edit" [size]="15" /> {{ 'regex.saved.rename' | t }}</button>
                 <button role="menuitem" (click)="duplicate(c.s.id)"><app-icon name="copy" [size]="15" /> {{ 'rxl.duplicate' | t }}</button>
                 <button role="menuitem" (click)="editText(c.s)"><app-icon name="type" [size]="15" /> {{ 'regex.saved.editText' | t }}</button>

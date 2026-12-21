@@ -10,7 +10,7 @@
       <p class="empty">{{ 'svc.new.login' | t }}</p>
       <div class="m-foot"><button class="btn primary" (click)="closed.emit(true)">{{ 'svc.new.goMine' | t }}</button></div>
     } @else if (!links().length) {
-      <p class="empty">{{ 'svc.create.needVerified' | t }}</p>
+      <p class="empty">{{ 'svc.create.needVerified' | t }} <span class="dc-room">{{ 'svc.verify.room' | t }}</span> {{ 'svc.create.needVerifiedEnd' | t }}</p>
       <div class="m-foot"><button class="btn primary" (click)="closed.emit(true)">{{ 'svc.new.goMine' | t }}</button></div>
     } @else {
       <div class="seg kinds" role="tablist">

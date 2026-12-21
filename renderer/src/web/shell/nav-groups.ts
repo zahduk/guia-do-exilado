@@ -1,13 +1,13 @@
 // Side menu: every screen is always visible, under its group's caption.
-export type NavGroupId = 'featured' | 'progress' | 'items' | 'market' | 'more';
+type NavGroupId = 'featured' | 'progress' | 'items' | 'market' | 'more';
 // Featured entries carry their own colour.
-export type NavTone = 'war' | 'market' | 'help';
+type NavTone = 'war' | 'market' | 'help';
 
 export interface NavLink {
   readonly path: string;
   // Screens that live inside /ferramentas or /servicos are picked by ?tab=.
   readonly tab?: string;
-  // Other ?tab= values shown as tabs inside the same screen (Tools: Alarms and Notes; Services: Market and My listings).
+  // Other ?tab= values shown as tabs inside the same screen (Tools: Alarms and Notes; Services: Market, My listings and History).
   readonly alsoTabs?: readonly string[];
   readonly icon: string;
   readonly label: string;
@@ -20,22 +20,23 @@ export interface NavGroup {
   readonly links: readonly NavLink[];
 }
 
-export const TOOLS = '/ferramentas';
+const TOOLS = '/ferramentas';
 const SERVICES = '/servicos';
 export const CASTLES = '/castelos';
 // The screen each tabbed page opens with no (or an unknown) ?tab=.
 const DEFAULT_TAB: Readonly<Record<string, string>> = { [TOOLS]: 'macros', [SERVICES]: 'services' };
 // The tabs shown inside the Tools screen; Craft, Anoints and Live search have their own menu entries.
-export const TOOLS_PAGE_TABS: readonly string[] = ['macros', 'alarm', 'notes'];
+export const TOOLS_PAGE_TABS: readonly string[] = ['macros', 'alarm', 'notes', 'wheel'];
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'featured',
     label: 'nav.group.featured',
     links: [
-      { path: CASTLES, icon: 'castle', label: 'nav.castles', tone: 'war' },
-      { path: SERVICES, tab: 'services', alsoTabs: ['market', 'mine'], icon: 'scale', label: 'nav.group.services', tone: 'market' },
       { path: '/ajuda', icon: 'help', label: 'nav.help', tone: 'help' },
+      { path: CASTLES, icon: 'castle', label: 'nav.castles', tone: 'war' },
+      { path: SERVICES, tab: 'services', alsoTabs: ['market', 'mine', 'history'], icon: 'scale', label: 'nav.group.services', tone: 'market' },
+      { path: '/patrimonio', icon: 'bag', label: 'nav.patrimony', tone: 'market' },
     ],
   },
   {
@@ -44,6 +45,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     links: [
       { path: '/campanha', icon: 'map', label: 'nav.campaign' },
       { path: '/minha-build', icon: 'route', label: 'nav.myBuild' },
+      { path: '/meu-personagem', icon: 'hood', label: 'nav.myCharacter' },
       { path: '/builds', icon: 'swords', label: 'nav.builds' },
       { path: '/guias', icon: 'book', label: 'nav.guides' },
     ],
@@ -71,7 +73,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     id: 'more',
     label: 'nav.group.more',
     links: [
-      { path: TOOLS, tab: 'macros', alsoTabs: ['alarm', 'notes'], icon: 'wrench', label: 'nav.tools' },
+      { path: TOOLS, tab: 'macros', alsoTabs: ['alarm', 'notes', 'wheel'], icon: 'wrench', label: 'nav.tools' },
     ],
   },
 ];

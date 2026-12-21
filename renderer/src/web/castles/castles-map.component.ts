@@ -38,7 +38,7 @@ const TAG_MIN_PX = 19;
 const TAG_ROOM = 150;
 
 export type MapLayer = 'all' | 'fac' | 'new' | 'weak';
-export const MAP_LAYERS: readonly MapLayer[] = ['all', 'fac', 'new', 'weak'];
+const MAP_LAYERS: readonly MapLayer[] = ['all', 'fac', 'new', 'weak'];
 
 export type MapTag = 'attack' | 'moon';
 

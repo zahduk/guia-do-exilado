@@ -1,6 +1,7 @@
 'use strict';
 // Discord sign-in for Services in an app window: the app never sees the Discord password or token, only our own session token.
-const { BrowserWindow, session, shell } = require('electron');
+const { BrowserWindow, session } = require('electron');
+const { openExternalHttps } = require('../app/security.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
@@ -49,7 +50,7 @@ function setVerifierCookie(ses, verifier) {
 }
 
 function openOutside(url) {
-  if (/^https:/i.test(url)) void shell.openExternal(url);
+  openExternalHttps(url);
 }
 
 // → { token, user } after the player finishes on Discord; ServiceError('cancelled') when the window is closed first.

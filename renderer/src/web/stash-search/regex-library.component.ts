@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { ConfigService } from '../background/config.service';
 import type { SavedString } from '../background/models';
 import { COPY_NOTE_MS } from '../background/trade-regex-copy';
@@ -14,7 +14,19 @@ import { LibFilter, RegexState } from './regex.state';
 import { isModSel } from './saved-sel';
 
 const F6_SLOTS = 9;
+const MENU_GAP = 6;
+const EDGE = 8;
+// Four rows of the card menu, used before it is measured.
+const MENU_H_GUESS = 160;
 const FILTERS: readonly LibFilter[] = ['all', 'vendor', 'tablet', 'relic', 'base'];
+
+interface MenuPos {
+  top: number | null;
+  bottom: number | null;
+  left: number;
+  // Room left on the chosen side, so a short window scrolls the menu instead of cutting it.
+  maxH: number;
+}
 
 interface TradeNote {
   id: string;
@@ -51,6 +63,7 @@ export class RegexLibraryComponent {
   protected readonly filters = FILTERS;
   protected readonly query = signal('');
   protected readonly menuFor = signal<string | null>(null);
+  protected readonly menuPos = signal<MenuPos>({ top: 0, bottom: null, left: 0, maxH: 0 });
   protected readonly renaming = signal<string | null>(null);
   protected readonly editing = signal<SavedString | null>(null);
   protected readonly editVariants = signal('');
@@ -140,8 +153,40 @@ export class RegexLibraryComponent {
     this.noteTimer = setTimeout(() => this.tradeNote.set(null), COPY_NOTE_MS);
   }
 
-  protected toggleMenu(id: string): void {
-    this.menuFor.set(this.menuFor() === id ? null : id);
+  // Fixed to the window like app-select: inside the scrolling column it was cut off by the edge and the fade mask.
+  protected toggleMenu(id: string, ev: MouseEvent): void {
+    if (this.menuFor() === id) return this.menuFor.set(null);
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const above = r.top - MENU_GAP - EDGE;
+    const below = window.innerHeight - r.bottom - MENU_GAP - EDGE;
+    const up = above >= MENU_H_GUESS || above > below;
+    const minW = 12 * parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
+    this.menuPos.set({ top: up ? null : r.bottom + MENU_GAP, bottom: up ? window.innerHeight - r.top + MENU_GAP : null, left: this.clampLeft(r.right - minW, minW), maxH: Math.max(0, up ? above : below) });
+    this.menuFor.set(id);
+    // The real width is known only after it shows: keep it inside the window.
+    afterNextRender(
+      () => {
+        const menu = this.host.nativeElement.querySelector<HTMLElement>('.menu');
+        if (menu) this.menuPos.update((p) => ({ ...p, left: this.clampLeft(r.right - menu.offsetWidth, menu.offsetWidth) }));
+      },
+      { injector: this.injector },
+    );
+  }
+
+  // Esc closes the menu and gives the focus back to its button.
+  protected closeMenuByKey(wrap: HTMLElement): void {
+    if (!this.menuFor()) return;
+    this.menuFor.set(null);
+    wrap.querySelector<HTMLElement>('.btn.more')?.focus();
+  }
+
+  private clampLeft(left: number, width: number): number {
+    return Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE));
+  }
+
+  @HostListener('window:resize')
+  protected closeMenu(): void {
+    if (this.menuFor()) this.menuFor.set(null);
   }
 
   protected startRename(id: string): void {

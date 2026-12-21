@@ -32,6 +32,12 @@ module.exports = {
   // --- slot: castles ---
   castlesWin: null,
 
+  // --- slot: treq ---
+  treqWin: null,
+
+  // --- slot: whiteboard ---
+  whiteboardWin: null,
+
   exclusiveOverlays: new Map(),
 
   widgetWins: {},

@@ -1,0 +1,182 @@
+@use '../ui/overlay-type' as type;
+
+:host {
+  display: inline-block;
+  position: relative;
+  --row-h: 26px;
+}
+
+.treq-card {
+  @include type.overlay-type-scale;
+  display: flex;
+  flex-direction: column;
+  width: 470px;
+  max-height: calc(100vh - 6px);
+  font-size: var(--fs-sm);
+  // Copper line on top, as in the app's cards.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    opacity: 0.85;
+    background: linear-gradient(90deg, transparent, var(--copper) 20%, var(--ember) 50%, var(--copper) 80%, transparent);
+    pointer-events: none;
+  }
+}
+
+.card.pinned {
+  border-color: var(--copper-dim);
+}
+
+.count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #3a2a1c;
+  color: var(--copper-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+}
+
+// Five requests in view, the rest scroll.
+.rows {
+  max-height: calc(var(--row-h) * 5 + 4px);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) auto 38px auto;
+  align-items: center;
+  gap: 6px;
+  height: var(--row-h);
+  padding: 0 6px 0 9px;
+  border-bottom: 1px solid rgba(58, 47, 37, 0.55);
+  &:last-of-type {
+    border-bottom: 0;
+  }
+  &:hover {
+    background: rgba(201, 138, 82, 0.08);
+  }
+  // The newest request.
+  &.new {
+    box-shadow: inset 2px 0 0 var(--ember);
+  }
+}
+
+.who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f1e6d4;
+  font-size: var(--fs-xs);
+}
+
+.it {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: #d9b26a;
+  white-space: nowrap;
+  cursor: help;
+  .nm {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.mk {
+  flex: none;
+  margin-left: 4px;
+  font-size: var(--fs-xs);
+  &.warn {
+    color: var(--warn);
+    font-weight: 700;
+  }
+}
+
+.pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--copper-2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  small {
+    color: var(--muted);
+    font-weight: 400;
+    font-size: var(--fs-xs);
+  }
+}
+
+.cur {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.age {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.acts {
+  display: flex;
+  gap: 2px;
+}
+
+.ib {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 19px;
+  padding: 0;
+  border: 1px solid var(--line-2, #3b3026);
+  border-radius: 5px;
+  background: #221c17;
+  color: var(--text-2, #cfc3b1);
+  cursor: pointer;
+  svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  &:hover:not(:disabled) {
+    border-color: var(--copper);
+    color: #f1e6d4;
+  }
+  &.pri {
+    border-color: var(--copper-dim);
+    background: linear-gradient(180deg, #3a2a1c, #2a1f16);
+    color: #f1e6d4;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.note {
+  margin: 0;
+  padding: 2px 9px 4px;
+  color: var(--warn);
+  font-size: var(--fs-xs);
+}
+
+// Browser preview only; in the app the box opens in its own window beside the card.
+.demo-tip {
+  position: absolute;
+  left: calc(100% + 8px);
+  width: 340px;
+}

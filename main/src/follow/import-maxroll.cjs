@@ -132,24 +132,18 @@ function profileNotes(profile) {
 }
 
 function stagesOfProfile(profile, index, items) {
-  const steps = arr(profile?.skills?.steps).map((s) => ({ ...s, title: String(s?.name || '') }));
-  const trees = arr(profile?.passives?.variants).map((v) => ({
-    ...v,
-    title: String(v?.name || ''),
-  }));
-  const gear = arr(profile?.equipment?.variants).map((v) => ({
-    ...v,
-    title: String(v?.name || ''),
-  }));
+  const row = (v) => ({ ...v, title: String(v?.name || ''), level: minLevel(v) });
+  const steps = arr(profile?.skills?.steps).map(row);
+  const trees = arr(profile?.passives?.variants).map(row);
+  const gear = arr(profile?.equipment?.variants).map(row);
   const pairs =
     steps.length || trees.length || gear.length ? pairStages(steps, trees, gear) : [{ title: '' }];
   const name = String(profile?.name || '');
   return pairs.map((p, i) => {
-    // The profile's level starts its first sub-step; the others use the equipment or skill step level.
-    const level =
-      i === 0
-        ? (minLevel(profile) ?? minLevel(p.itemSet) ?? minLevel(p.skills))
-        : (minLevel(p.itemSet) ?? minLevel(p.skills));
+    // The profile's level starts its first sub-step; the others use the skill step level, then the equipment's
+    // (a gear set shared with the stage before says nothing about this stage).
+    const ownGear = pairs[i - 1]?.itemSet !== p.itemSet ? minLevel(p.itemSet) : null;
+    const level = (i === 0 ? minLevel(profile) : null) ?? minLevel(p.skills) ?? ownGear;
     const sub = pairs.length > 1 ? p.title : '';
     return model.makeStage({
       id: `${index + 1}.${i + 1}`,
@@ -163,10 +157,45 @@ function stagesOfProfile(profile, index, items) {
   });
 }
 
-// "Druid1" → "Druid": the planner keeps the class in its ascendancy code.
+// The planner keeps class and ascendancy in the game's ascendancy code ("Huntress1"); internal ids from PoB2's tree 1_0.
+const ASCENDANCIES = {
+  Witch1: 'Infernalist',
+  Witch2: 'Blood Mage',
+  Witch3: 'Lich',
+  Witch3b: 'Abyssal Lich',
+  Ranger1: 'Deadeye',
+  Ranger3: 'Pathfinder',
+  Duelist1: 'Master at Arms',
+  Duelist2: 'Knight',
+  Shadow1: 'Assassin',
+  Shadow2: 'Infiltrator',
+  Warrior1: 'Titan',
+  Warrior2: 'Warbringer',
+  Warrior3: 'Smith of Kitava',
+  Sorceress1: 'Stormweaver',
+  Sorceress2: 'Chronomancer',
+  Sorceress3: 'Disciple of Varashta',
+  Huntress1: 'Amazon',
+  Huntress2: 'Spirit Walker',
+  Huntress3: 'Ritualist',
+  Mercenary1: 'Tactician',
+  Mercenary2: 'Witchhunter',
+  Mercenary3: 'Gemling Legionnaire',
+  Monk1: 'Martial Artist',
+  Monk2: 'Invoker',
+  Monk3: 'Acolyte of Chayula',
+  Druid1: 'Oracle',
+  Druid2: 'Shaman',
+};
+
 function classOf(profile) {
-  const m = /^([A-Za-z]+)\d*$/.exec(String(profile?.ascendancy || ''));
+  const m = /^([A-Za-z]+)\d*[a-z]?$/.exec(String(profile?.ascendancy || ''));
   return m ? m[1] : '';
+}
+
+function ascendancyOf(profile) {
+  const code = String(profile?.ascendancy || '');
+  return Object.hasOwn(ASCENDANCIES, code) ? ASCENDANCIES[code] : '';
 }
 
 // planner = the JSON from planners.maxroll.gg (its "data" is JSON text).
@@ -186,7 +215,7 @@ function buildFromMaxrollPlanner(planner, opts = {}) {
     id: opts.id,
     name: model.cleanTitle(planner?.name) || String(profiles[0]?.name || ''),
     className: classOf(profiles[0]),
-    ascendancy: '',
+    ascendancy: ascendancyOf(profiles[0]),
     sourceKind: 'maxroll',
     sourceUrl: opts.sourceUrl,
     importedAt: opts.importedAt,
@@ -200,7 +229,7 @@ function plannerIdFromGuide(html) {
   return RE_GUIDE_PROFILE.exec(text)?.[1] || null;
 }
 
-// Only on the player's request (Maxroll's terms forbid automated collection): one guide page and one planner per import.
+// One guide page and one planner per import: when the player follows a build, and once at app start for the followed one.
 async function importMaxroll(target, opts, deps) {
   let id = target.id;
   let sourceUrl = target.url;

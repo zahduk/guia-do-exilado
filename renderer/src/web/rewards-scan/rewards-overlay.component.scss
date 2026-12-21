@@ -1,0 +1,287 @@
+@use '../ui/overlay-type' as type;
+
+// Covers the game window; everything is placed in fractions of it.
+:host {
+  position: fixed;
+  inset: 0;
+}
+
+.rs {
+  @include type.overlay-type-scale;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--font-body);
+  color: var(--text);
+}
+
+.cur {
+  width: 1.15em;
+  height: 1.15em;
+  margin-left: 2px;
+  vertical-align: -0.2em;
+}
+
+// Well of Souls: label next to each modifier line.
+.pill {
+  position: absolute;
+  transform: translate(18px, -50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+  padding: 4px 12px 4px 5px;
+  border: 1px solid #4a3a2a;
+  border-radius: 999px;
+  background: var(--overlay-bg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  .rk {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #2b2621;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+  }
+  .t {
+    font-family: var(--font-title);
+    font-size: var(--fs-sm);
+    color: var(--copper-2);
+  }
+  .rv {
+    font-size: var(--fs-sm);
+    color: var(--title);
+    font-variant-numeric: tabular-nums;
+    small {
+      color: var(--muted);
+      font-size: var(--fs-xs);
+    }
+  }
+  &.best {
+    border-color: rgba(127, 209, 139, 0.6);
+    .rk {
+      background: var(--ok);
+      color: #10140f;
+    }
+    .t {
+      color: var(--ok);
+    }
+    .rb i {
+      background: linear-gradient(90deg, #3f6b46, var(--ok));
+    }
+  }
+  &.low .t {
+    color: var(--muted);
+  }
+}
+
+.rb {
+  position: relative;
+  display: inline-block;
+  width: 84px;
+  height: 6px;
+  border-radius: 3px;
+  background: #2b2621;
+  i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--copper-dim), var(--copper-2));
+  }
+  b {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 12px;
+    border-radius: 1px;
+    background: var(--title);
+    transform: translateX(-1px);
+  }
+}
+
+// Ritual: price under each reward that was recognised.
+.chip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0 6px;
+  border: 1px solid var(--copper-dim);
+  border-radius: 999px;
+  background: #0e0b09;
+  color: var(--copper-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  &.hot {
+    border-color: var(--edge);
+    color: var(--edge);
+    font-weight: 700;
+    box-shadow: 0 0 12px rgba(232, 211, 106, 0.45);
+  }
+}
+
+.card {
+  border: 1px solid #5a4733;
+  border-radius: 10px;
+  background: var(--overlay-bg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+}
+
+.side {
+  position: absolute;
+  right: 2.5%;
+  top: 12%;
+  width: 24%;
+  min-width: 300px;
+  .hd {
+    padding: 8px 12px;
+    border-bottom: 1px solid #3a2f25;
+    font-family: var(--font-title);
+    font-size: var(--fs-md);
+    color: var(--copper-2);
+  }
+  .bd {
+    padding: 10px 12px;
+    font-size: var(--fs-sm);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--fs-sm);
+  }
+  td {
+    padding: 4px 2px;
+    border-bottom: 1px solid #3a2f25;
+  }
+  tr.hot td {
+    color: var(--edge);
+    font-weight: 700;
+  }
+  .nm {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ic {
+    width: 22px;
+    height: 22px;
+  }
+  .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.wcard {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  border-color: rgba(127, 209, 139, 0.45);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  b {
+    display: block;
+    color: var(--ok);
+    font-size: var(--fs-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .star {
+    color: var(--ok);
+    font-size: var(--fs-xl);
+  }
+  .why {
+    display: block;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+}
+
+// One key press: the step being read now, or why it did not work.
+.prog {
+  position: absolute;
+  top: 2.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  border: 1px solid #4a3a2a;
+  border-radius: 999px;
+  background: var(--overlay-bg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  &.bad {
+    border-color: var(--danger);
+  }
+  .x {
+    color: var(--danger);
+    font-weight: 700;
+  }
+  .busy {
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+}
+
+.spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #4a3a2a;
+  border-top-color: var(--copper-2);
+  border-radius: 50%;
+  animation: rs-spin 0.8s linear infinite;
+}
+
+@keyframes rs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 2.4s;
+  }
+}
+
+.steps {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  .on {
+    color: var(--title);
+    font-weight: 600;
+  }
+  .done {
+    color: var(--ok);
+  }
+}
+
+.msg {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.note,
+.muted {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.hint {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}

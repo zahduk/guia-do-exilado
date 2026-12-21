@@ -18,7 +18,8 @@ local BASE_SLOTS = {
 	"Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap",
 	"Helmet", "Body Armour", "Gloves", "Boots",
 	"Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt",
-	"Charm 1", "Charm 2", "Charm 3", "Flask 1", "Flask 2",
+	-- PoB2 0.27 has up to six charm slots; slots the loaded PoB2 lacks are skipped.
+	"Charm 1", "Charm 2", "Charm 3", "Charm 4", "Charm 5", "Charm 6", "Flask 1", "Flask 2",
 }
 
 local AUGMENTABLE_SLOTS = {
@@ -63,6 +64,22 @@ local function num(v, fallback)
 		return v
 	end
 	return fallback or 0
+end
+
+-- A per-use skill's CombinedDPS is its damage per hit (showAverage), so its rate is the hit DPS plus its DoT (poison, ignite).
+local function dps_of(output)
+	local full = num(output.FullDPS)
+	if full > 0 then
+		return full
+	end
+	local combined = num(output.CombinedDPS)
+	local hit = num(output.TotalDPS)
+	local average = num(output.AverageDamage)
+	if combined > 0 and hit > 0 and m_abs(hit - combined) > m_max(1e-6, combined * 1e-6)
+		and m_abs(combined - average) <= m_max(1e-6, average * 1e-6) then
+		return hit + num(output.TotalDotDPS)
+	end
+	return combined > 0 and combined or hit
 end
 
 local function sanitize_number(v)
@@ -299,13 +316,15 @@ local function encode_trade_url(league, query_table)
 		return s_format("%%%02X", string.byte(c))
 	end):gsub(" ", "+")
 	local json_str = dkjson.encode(query_table)
-	if tradeHelpers and type(tradeHelpers.B64GzipEncode) == "function" then
-		local encoded_q = tradeHelpers.B64GzipEncode(json_str)
+	-- The site's own search ids are gzip of the query alone, base64url without padding (checked 20/12/2026).
+	local inner = type(query_table) == "table" and query_table.query or nil
+	if type(inner) == "table" and tradeHelpers and type(tradeHelpers.B64GzipEncode) == "function" then
+		local encoded_q = tradeHelpers.B64GzipEncode(dkjson.encode(inner))
 		if encoded_q then
-			return "https://www.pathofexile.com/trade2/search/poe2/" .. encoded_league .. "/" .. encoded_q
+			return "https://pathofexile2.com/trade/search/poe2/" .. encoded_league .. "/" .. encoded_q:gsub("=+$", "")
 		end
 	end
-	return "https://www.pathofexile.com/trade2/search/poe2/" .. encoded_league .. "?q=" .. url_encode_str(json_str)
+	return "https://pathofexile2.com/trade/search/poe2/" .. encoded_league .. "?q=" .. url_encode_str(json_str)
 end
 
 local function parse_trade_color_tone(line)
@@ -334,6 +353,33 @@ local function build_item_summary(item)
 		raw = item.raw or "",
 	}
 end
+
+-- unique search: begin
+-- Only when the slot's own item is a unique: a rare in the slot has no copy to look for.
+local function unique_search_target(only_unique, item)
+	if only_unique ~= true or not item or item.rarity ~= "UNIQUE" then
+		return nil
+	end
+	if type(item.title) ~= "string" or item.title == "" then
+		return nil
+	end
+	return { name = item.title, type = item.baseName }
+end
+
+local function search_rarity(target)
+	return target and "unique" or "nonunique"
+end
+
+local function apply_unique_target(query, target)
+	if not target or type(query) ~= "table" then
+		return
+	end
+	query.name = target.name
+	if type(target.type) == "string" and target.type ~= "" then
+		query.type = target.type
+	end
+end
+-- unique search: end
 
 local function normalize_ws(s)
 	return tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""):lower()
@@ -892,16 +938,21 @@ function M.generate_query(params)
 		local required_mods = type(params.required_mods) == "table" and params.required_mods or {}
 		local blocked_mods = type(params.blocked_mods) == "table" and params.blocked_mods or {}
 
+		local unique_target = unique_search_target(params.only_unique, active_item)
+
 		local function build_base_filters()
 			local filters = {
 				type_filters = {
 					filters = {
 						category = { option = item_category_q },
-						rarity = { option = "nonunique" },
+						rarity = { option = search_rarity(unique_target) },
 					},
 				},
 			}
 			local budget = 200 - 54 - 4 - 4
+			if unique_target then
+				budget = budget - 4
+			end
 			if params.include_mirrored ~= true then
 				budget = budget - 3
 				filters.misc_filters = {
@@ -1084,6 +1135,9 @@ function M.generate_query(params)
 			}
 			anon_sort = top_sort_id and { ["stat." .. top_sort_id] = "desc" } or { price = "asc" }
 		end
+
+		apply_unique_target(full_query, unique_target)
+		apply_unique_target(anon_query, unique_target)
 
 		local preview_weights = {}
 		local full_limit = #weight_filters
@@ -1298,6 +1352,24 @@ local function tiers_by_text(api_item)
 end
 -- card tiers: end
 
+-- requirement level: begin
+-- The site tags the level requirement with type 62 in every language; the name check covers listings without a type.
+local function requirement_level(api_item)
+	if type(api_item) ~= "table" or type(api_item.requirements) ~= "table" then
+		return nil
+	end
+	for _, r in ipairs(api_item.requirements) do
+		if type(r) == "table" and (r.type == 62 or r.name == "Level") then
+			local v = tonumber(r.values and r.values[1] and r.values[1][1])
+			if v and v > 0 then
+				return m_floor(v)
+			end
+		end
+	end
+	return nil
+end
+-- requirement level: end
+
 local function build_item_card(parsed_item, api_item)
 	local props = {}
 	local wd = parsed_item.weaponData and parsed_item.weaponData[1]
@@ -1391,6 +1463,7 @@ local function build_item_card(parsed_item, api_item)
 		rarity = tostring(parsed_item.rarity or "RARE"):lower(),
 		icon = icon,
 		ilvl = api_item.ilvl or parsed_item.itemLevel or nil,
+		req_level = requirement_level(api_item),
 		sockets = sockets_count,
 		properties = props,
 		requirements = table.concat(reqs, ", "),
@@ -1405,7 +1478,7 @@ local function build_item_card(parsed_item, api_item)
 end
 
 local function build_exact_search_url(entry, parsed_item, last_query, league)
-	-- The site's ?q= wants the whole search body ({ query = ..., sort = ... }), like PoB's own "Search" button.
+	-- Built as the whole search body ({ query = ..., sort = ... }); encode_trade_url packs the query into the link path.
 	local body = nil
 	if type(last_query) == "table" then
 		body = copyTable(last_query, true)
@@ -1488,13 +1561,7 @@ function M.evaluate_results(params)
 		local rates = type(params.currency_rates) == "table" and params.currency_rates or nil
 
 		local calc_func, base_output = build.calcsTab:GetMiscCalculator()
-		local base_dps = num(base_output.FullDPS)
-		if base_dps == 0 then
-			base_dps = num(base_output.CombinedDPS)
-		end
-		if base_dps == 0 then
-			base_dps = num(base_output.TotalDPS)
-		end
+		local base_dps = dps_of(base_output)
 		local base_ehp = num(base_output.TotalEHP)
 
 		local evaluated = {}
@@ -1553,9 +1620,7 @@ function M.evaluate_results(params)
 					local stat_details = compute_stat_details(base_output, new_output, stat_weights)
 					local score_percent = get_result_score_percent(stat_details)
 
-					local new_dps = num(new_output.FullDPS)
-					if new_dps == 0 then new_dps = num(new_output.CombinedDPS) end
-					if new_dps == 0 then new_dps = num(new_output.TotalDPS) end
+					local new_dps = dps_of(new_output)
 					local dps_delta = sanitize_number(new_dps - base_dps)
 					local dps_pct = base_dps > 0 and sanitize_number((new_dps / base_dps - 1) * 100) or 0
 
@@ -1636,7 +1701,7 @@ end
 
 function M.parse_url(params)
 	local url = tostring(params.url or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local subpath = url:match("https?://[^/]+/trade2/search/(.+)$")
+	local subpath = url:match("https?://[^/]+/trade2?/search/(.+)$") or url:match("https?://[^/]+/%a%a/trade/search/(.+)$")
 	if not subpath then
 		error({ code = "INVALID_URL", message = "Invalid PoE2 trade search URL." })
 	end
@@ -1647,6 +1712,10 @@ function M.parse_url(params)
 	local paths = {}
 	for p in path_only:gmatch("[^/]+") do
 		t_insert(paths, p)
+	end
+	-- A link copied from a live search tab ends in "/live".
+	if #paths > 0 and paths[#paths]:lower() == "live" then
+		paths[#paths] = nil
 	end
 	local league
 	local json_str
@@ -1668,11 +1737,15 @@ function M.parse_url(params)
 		end
 	end
 	if not json_str or json_str == "" then
-		error({ code = "INVALID_URL", message = "URL query payload could not be decoded (paste a ?q= or encoded query URL)." })
+		error({ code = "INVALID_URL", message = "URL search code could not be decoded." })
 	end
 	local decoded = dkjson.decode(json_str)
 	if type(decoded) == "table" and type(decoded.query) == "table" then
 		decoded = decoded.query
+	end
+	-- Searches with no stat filter may leave "stats" out of the site's packed id.
+	if type(decoded) == "table" and (decoded.stats == nil or (type(decoded.stats) == "table" and decoded.stats[1] == nil)) then
+		decoded.stats = { { type = "and", filters = {} } }
 	end
 	if type(decoded) ~= "table" or type(decoded.stats) ~= "table" or type(decoded.stats[1]) ~= "table" then
 		error({ code = "INVALID_URL", message = "Decoded URL query is malformed." })

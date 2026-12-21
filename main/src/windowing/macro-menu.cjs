@@ -126,7 +126,11 @@ async function runMacro(index) {
   if (!macroState.visible) return;
   const item = macroItems()[index];
   closeMacroMenu();
-  if (item) await chat.sendChatCommand(item.command);
+  if (!item) return;
+  // "{last}" = the player who whispered last (trade requests); lazy: that module loads windows this menu does not need.
+  const command = require('../trade/trade-requests-ipc.cjs').withLastWhisper(item.command);
+  if (command === null) return dlog('macro: ninguém sussurrou ainda');
+  await chat.sendChatCommand(command);
 }
 
 function registerMacroIpc() {

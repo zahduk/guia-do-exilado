@@ -2,6 +2,8 @@
 // Fractions of the game window's inside (fx/fy 0..1), so it lands next to the game's panels at any resolution.
 const { screen } = require('electron');
 const { gameClientRect } = require('../app/win32.cjs');
+const shared = require('../app/shared.cjs');
+const { uiRect, uiRectIn, ultrawideMode } = require('./ultrawide.cjs');
 
 // e.g. 'top-right' puts the overlay's top right corner at (fx, fy).
 const ANCHORS = {
@@ -43,6 +45,16 @@ function gameBounds() {
   }
 }
 
+// Where the game draws its panels: the centred 16:9 area on an ultrawide screen (Settings > Overlays).
+function uiArea(rect) {
+  return uiRect(rect, ultrawideMode(shared.config));
+}
+
+// The same 16:9 area inside the display's work area (no taskbar).
+function uiWorkArea(display) {
+  return uiRectIn(display.bounds, display.workArea, ultrawideMode(shared.config));
+}
+
 // Returns true when the game window was found (false = placed on the screen under the mouse).
 function placeOnGame(win, opts = {}) {
   if (!win || win.isDestroyed()) return false;
@@ -50,9 +62,9 @@ function placeOnGame(win, opts = {}) {
   const size = { width: opts.width ?? cur.width, height: opts.height ?? cur.height };
   const game = gameBounds();
   const display = game ? screen.getDisplayMatching(game) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const ref = game || display.bounds;
+  const ref = uiArea(game || display.bounds);
   win.setBounds(placementRect(ref, size, opts, display.bounds));
   return !!game;
 }
 
-Object.assign(exports, { placeOnGame, gameBounds });
+Object.assign(exports, { placeOnGame, gameBounds, uiArea, uiWorkArea });

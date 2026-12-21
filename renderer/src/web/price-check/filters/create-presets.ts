@@ -32,7 +32,7 @@ export function applyPreset(item: ParsedItem, plan: PricePlan, stats: StatFilter
   const pseudo = isWaystone || isUnique || baseMode || magicByBase || isFlask || item.itemClass === 'Tablets' ? [] : pseudoFilters(stats, range);
   // Like EE2: a unique's defences and damage come with its name, so they are not filters.
   const props = isWaystone ? [...mapFilters(item, range), ...mapModCountFilter(item, data)] : baseMode || isUnique ? [] : propertyFilters(item, range);
-  plan.stats = [...tabletUses(item, stats, data), ...pseudo, ...props, ...stats];
+  plan.stats = [...tabletUses(item, stats, data), ...unrevealedMods(item, data), ...pseudo, ...props, ...stats];
   const empty = emptyModifierFilter(item, stats, isWaystone, baseMode);
   if (empty) plan.stats.push(empty);
   if (baseMode) {
@@ -66,7 +66,7 @@ export function applyPreset(item: ParsedItem, plan: PricePlan, stats: StatFilter
     const visible = plan.stats.filter((s) => !s.hidden && s.kind === 'stat' && s.tag !== 'rune' && s.tag !== 'skill');
     const variable = visible.filter((s) => s.ranged || s.variant);
     const pick = variable.length ? variable : visible;
-    for (const s of visible) s.enabled = pick.length <= 3 && pick.includes(s);
+    for (const s of visible) s.enabled = (pick.length <= 3 && pick.includes(s)) || s.tradeId === UNREVEALED;
   }
   plan.stats = applyAnointRules(item, plan.stats, (text) => data.oilsOf(text));
   // Corruption enhancement is part of the price.
@@ -86,6 +86,15 @@ export function applyPreset(item: ParsedItem, plan: PricePlan, stats: StatFilter
     return applyQuality(plan, item, 20, range);
   }
   return plan;
+}
+
+// Like EE2: unrevealed desecrated mods are searched by how many there are (checked on uniques); the query adds "veiled".
+const UNREVEALED = 'pseudo.pseudo_number_of_unrevealed_mods';
+
+function unrevealedMods(item: ParsedItem, data: Pick<PriceDataService, 'statId'>): StatFilter[] {
+  const n = item.veiled ?? 0;
+  if (!n || !data.statId('# unrevealed modifiers', ['pseudo'])) return [];
+  return [{ key: UNREVEALED, kind: 'stat', tradeId: UNREVEALED, tag: 'pseudo', text: `${n} Unrevealed Modifiers`, value: n, enabled: item.rarity === 'Unique', min: n, max: null }];
 }
 
 // The site's tablet implicit carries the uses ("Adds ... to a Map\n# use remaining"): like EE2, the uses also become the pseudo, checked.

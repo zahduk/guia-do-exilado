@@ -41,6 +41,9 @@ const hints = {
   'Medium Budget Step 2': { level: null, act: null },
   'Early Endgame (Grenades)': { level: null, act: null },
   'Lvl 40-60': { level: 40, act: null },
+  'Acts 4-6': { level: null, act: 4 },
+  'Atos 1 a 3': { level: null, act: 1 },
+  'Acts 4 to 6 (lvl 42)': { level: 42, act: 4 },
   '': { level: null, act: null },
 };
 for (const [t, want] of Object.entries(hints)) same(model.levelHints(t), want, `nível no título "${t}"`);
@@ -114,6 +117,73 @@ same(
   'sem título igual, junta pela posição',
 );
 same(pobFollow.pairStages([{ title: 'A' }], [{ title: '1' }, { title: '2' }, { title: '3' }], []).length, 3, 'a lista mais longa manda');
+// Maxroll Ice Shot Amazon: 5 skill steps, 3 trees and one gear set, titles that never match.
+same(
+  pobFollow
+    .pairStages(
+      [1, 6, 15, 31, 55].map((level) => ({ title: `Level ${level}`, level })),
+      [
+        { title: 'Early Campaign', level: 1 },
+        { title: 'Campaign', level: 48 },
+        { title: 'Endgame', level: 65 },
+      ],
+      [{ title: 'Campaign', level: 1 }],
+    )
+    .map((p) => [p.spec?.title, p.itemSet?.title]),
+  [
+    ['Early Campaign', 'Campaign'],
+    ['Early Campaign', 'Campaign'],
+    ['Early Campaign', 'Campaign'],
+    ['Early Campaign', 'Campaign'],
+    ['Campaign', 'Campaign'],
+  ],
+  'contagens diferentes: árvore pelo nível da etapa',
+);
+// Maxroll Lightning Arrow leveling: 5 acts, 2 trees with other names, gear only for Act 1 and Act 3.
+same(
+  pobFollow
+    .pairStages(
+      ['Act 1', 'Act 2', 'Act 3', 'Act 4', 'Act 5 / End of Campaign'].map((title) => ({ title })),
+      [{ title: 'Damage First' }, { title: 'Movement Speed Early' }],
+      [{ title: 'Act 1' }, { title: 'Act 3' }],
+    )
+    .map((p) => [p.spec?.title, p.itemSet?.title]),
+  [
+    ['Damage First', 'Act 1'],
+    ['Damage First', 'Act 1'],
+    ['Damage First', 'Act 3'],
+    ['Damage First', 'Act 3'],
+    ['Damage First', 'Act 3'],
+  ],
+  'contagens diferentes sem nível: a etapa repete a árvore e os itens da anterior',
+);
+// PoB: 4 skill sets, 2 trees, 3 item sets; only "Endgame" has the same title everywhere.
+same(
+  pobFollow
+    .pairStages(
+      [{ title: 'Act 1' }, { title: 'Act 2' }, { title: 'Act 3' }, { title: 'Endgame' }],
+      [{ title: 'Endgame' }, { title: 'Leveling' }],
+      [{ title: 'Early' }, { title: 'Mid' }, { title: 'Endgame' }],
+    )
+    .map((p) => [p.spec?.title, p.itemSet?.title]),
+  [
+    ['Leveling', 'Early'],
+    ['Leveling', 'Early'],
+    ['Leveling', 'Early'],
+    ['Endgame', 'Endgame'],
+  ],
+  'PoB com contagens diferentes: começa no primeiro conjunto sem dono e não usa o do endgame antes',
+);
+
+// --- Portuguese names of uniques and bases with an apostrophe (PoE2DB addresses drop it) ---
+{
+  const names = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/names-pt.json'), 'utf8'));
+  const catalog = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/item-catalog.json'), 'utf8'));
+  const withApostrophe = [...new Set(Object.values(catalog.uniques).map((u) => u.name))].filter((n) => n.includes("'"));
+  const missing = withApostrophe.filter((n) => !names.uniques[n]);
+  ok(missing.length <= 1, `únicos com apóstrofo sem nome em português: ${missing.length} (${missing.slice(0, 5).join(', ')})`);
+  same([names.uniques["Alpha's Howl"], names.bases["Scout's Vest"]], ['Uivo do Alfa', 'Colete do Batedor'], 'chave com apóstrofo, como o jogo escreve');
+}
 
 // --- current stage by level ---
 const areas = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/areas.json'), 'utf8')).areas;

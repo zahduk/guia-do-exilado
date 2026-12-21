@@ -78,6 +78,7 @@ const runesWindow = require('./windowing/runes-window.cjs');
 const followWindow = require('./windowing/follow-window.cjs');
 const noticeWindow = require('./windowing/notice-window.cjs');
 const followIpc = require('./follow/follow-ipc.cjs');
+const characterIpc = require('./character/character-ipc.cjs');
 const followPages = require('./follow/page-window.cjs');
 
 // --- slot: live ---
@@ -86,8 +87,20 @@ const tradeLiveIpc = require('./trade/trade-live-ipc.cjs');
 // --- slot: castles ---
 const castlesIpc = require('./castles/castles-ipc.cjs');
 
+// --- slot: treq ---
+const tradeRequestsIpc = require('./trade/trade-requests-ipc.cjs');
+
 // --- slot: services ---
 const servicesIpc = require('./services/services-ipc.cjs');
+
+// --- slot: patrimony ---
+const patrimonyIpc = require('./patrimony/patrimony-ipc.cjs');
+
+// --- slot: whiteboard ---
+const whiteboardWindow = require('./windowing/whiteboard-window.cjs');
+
+// --- slot: rewards ---
+const rewardsScan = require('./rewards-scan/rewards-scan.cjs');
 
 // Test-only switches that loosen the focus and clipboard checks never apply to a release build.
 if (app.isPackaged) security.stripTestEnv(process.env);
@@ -153,6 +166,7 @@ function registerIpc() {
 
   // --- slot: follow ---
   followIpc.registerFollowIpc();
+  characterIpc.registerCharacterIpc();
   followWindow.registerFollowWindowIpc();
   noticeWindow.registerNoticeIpc();
 
@@ -162,8 +176,20 @@ function registerIpc() {
   // --- slot: castles ---
   castlesIpc.registerCastlesIpc();
 
+  // --- slot: treq ---
+  tradeRequestsIpc.registerTradeRequestsIpc();
+
   // --- slot: services ---
   servicesIpc.registerServicesIpc();
+
+  // --- slot: patrimony ---
+  patrimonyIpc.registerPatrimonyIpc();
+
+  // --- slot: whiteboard ---
+  whiteboardWindow.registerWhiteboardIpc();
+
+  // --- slot: rewards ---
+  rewardsScan.registerRewardsIpc();
 }
 
 app.on('second-instance', () => mainWindow.showMain());
@@ -208,49 +234,69 @@ function safeTick(name, fn) {
 process.on('uncaughtException', (err) => dlog('erro não tratado', { msg: String(err?.message || err), at: String(err?.stack || '').split(/\r?\n/)[1]?.trim() || '' }));
 process.on('unhandledRejection', (err) => dlog('promessa rejeitada sem tratamento', { msg: String(err?.message || err) }));
 
+const errorAt = (err) => String(err?.stack || '').split(/\r?\n/)[1]?.trim() || '';
+
+// One broken start step is logged and the next ones still run (hotkeys, timers, updater).
+function safeStep(name, fn) {
+  try {
+    fn();
+  } catch (err) {
+    dlog('erro ao iniciar', { etapa: name, msg: String(err?.message || err), at: errorAt(err) });
+  }
+}
+
 app.whenReady().then(() => {
+  // Config, IPC and the main window are what every later step builds on: a failure there still stops the start.
   splashWindow.showSplash();
   const dataDir = app.getPath('userData');
   shared.configStore = new JsonStore(dataDir, 'config', storeProblem.report);
   shared.stateStore = new JsonStore(dataDir, 'state', storeProblem.report);
   widgets.loadWidgetPositions(dataDir);
-  shared.config = shared.configStore.read() || {};
+  shared.config = security.sanitizeStoredConfig(shared.configStore.read());
   trayMenu.applyLang();
   storeProblem.ready();
   dlog('inicio', { version: app.getVersion(), focus: foregroundInfo().available });
 
-  logSession.createWatcher();
+  safeStep('logWatcher', () => logSession.createWatcher());
 
   registerIpc();
   overlays.registerOverlayProtocol();
   mainWindow.createMainWindow();
-  trayMenu.createTray();
-  hudWindow.createHudWindow();
-  pobIpc.initPobWorker();
-  shared.trade = new TradeClient(dlog);
-  if (shared.config?.price?.enabled !== false) setTimeout(() => shared.trade.warmUp(shared.config?.price?.league || '', shared.config?.ui?.gameNames === 'pt').catch((err) => dlog('preço: aquecimento falhou', { msg: err.message })), 4000);
-  hotkeys.registerHotkeys();
+  safeStep('tray', () => trayMenu.createTray());
+  safeStep('hud', () => hudWindow.createHudWindow());
+  safeStep('pobWorker', () => pobIpc.initPobWorker());
+  safeStep('trade', () => {
+    shared.trade = new TradeClient(dlog);
+    if (shared.config?.price?.enabled !== false) setTimeout(() => shared.trade.warmUp(shared.config?.price?.league || '', shared.config?.ui?.gameNames === 'pt').catch((err) => dlog('preço: aquecimento falhou', { msg: err.message })), 4000);
+  });
+  safeStep('hotkeys', () => hotkeys.registerHotkeys());
   // --- slot: castles ---
-  castlesIpc.startCastles();
+  safeStep('castles', () => castlesIpc.startCastles());
 
-  shared.updater = new Updater((st) => overlays.send(shared.mainWin, 'update:status', st), dlog);
-  const autoCheck = () => {
-    if (shared.config?.updates?.autoCheck !== false) void shared.updater.check();
-  };
-  setTimeout(autoCheck, 8000);
-  updateTimer = setInterval(autoCheck, 6 * 60 * 60 * 1000);
-  shared.channel = new ChannelWatcher((st) => overlays.send(shared.mainWin, 'channel:status', st), dlog, () => true);
-  shared.channel.start();
-  obsMirror.startObs();
-  clipboardWatch.startClipboardWatch();
+  safeStep('updater', () => {
+    shared.updater = new Updater((st) => overlays.send(shared.mainWin, 'update:status', st), dlog);
+    const autoCheck = () => {
+      if (shared.config?.updates?.autoCheck !== false) void shared.updater.check();
+    };
+    setTimeout(autoCheck, 8000);
+    updateTimer = setInterval(autoCheck, 6 * 60 * 60 * 1000);
+  });
+  safeStep('channel', () => {
+    shared.channel = new ChannelWatcher((st) => overlays.send(shared.mainWin, 'channel:status', st), dlog, () => true);
+    shared.channel.start();
+  });
+  safeStep('obs', () => obsMirror.startObs());
+  safeStep('clipboardWatch', () => clipboardWatch.startClipboardWatch());
 
   // Log reading starts when the UI calls `log:restart` (ready to receive events).
-  envTimer = setInterval(safeTick('pollEnv', () => gameFocus.pollEnv()), 1000);
-  focusTimer = setInterval(safeTick('syncHotkeys', () => gameFocus.syncHotkeys()), 250);
-  // Instant foreground-change notice; the two timers above stay as a fallback.
-  dlog('aviso de troca de janela', { ativo: watchForeground(safeTick('foreground', () => gameFocus.syncHotkeys())) });
+  safeStep('focusTimers', () => {
+    envTimer = setInterval(safeTick('pollEnv', () => gameFocus.pollEnv()), 1000);
+    focusTimer = setInterval(safeTick('syncHotkeys', () => gameFocus.syncHotkeys()), 250);
+    // Instant foreground-change notice; the two timers above stay as a fallback.
+    dlog('aviso de troca de janela', { ativo: watchForeground(safeTick('foreground', () => gameFocus.syncHotkeys())) });
+  });
 
-  if (process.env.GDE_SNAPSHOT_DIR) snapshot.runSnapshot();
+  if (process.env.GDE_SNAPSHOT_DIR) safeStep('snapshot', () => snapshot.runSnapshot());
 });
 
 app.on('will-quit', () => {
@@ -265,6 +311,7 @@ app.on('will-quit', () => {
   tradeLiveIpc.stopTradeLive();
   castlesIpc.stopCastles();
   logSession.stopWatcher();
+  rewardsScan.stopRewardsScan();
 });
 
 app.on('window-all-closed', () => app.quit());

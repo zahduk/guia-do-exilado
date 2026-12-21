@@ -106,6 +106,21 @@ for (const [text, want] of [
 checked++;
 if (g.names.get('Chaos Orb') !== 'Orbe do Caos') fail(`moeda Chaos Orb → ${g.names.get('Chaos Orb')}`);
 
+// Lists from different days (21/12/2026 tests): a group that does not align gets no pair, but the apostrophe of a unique
+// ("Runeseekers Call" in names-pt.json) still comes back from the English list, and no wrong pair appears.
+{
+  const fill = (n, f) => Array.from({ length: n }, (_, i) => ({ type: f(i) }));
+  const enG = [{ id: 'weapon', entries: [{ name: "Runeseeker's Call", type: 'Runic Fork', flags: { unique: true } }, ...fill(30, (i) => `Base ${i}`)] }];
+  const ptG = [{ id: 'weapon', entries: [{ name: 'Vocação do Caça-runas', type: 'Forcado Rúnico', flags: { unique: true } }, ...fill(10, (i) => `Base pt ${i}`)] }];
+  const map = lang.buildNameMap(enG, ptG, [], []);
+  const d = lang.buildDicts({ uniques: { 'Runeseekers Call': 'Vocação do Caça-runas' } }, new Map(), map);
+  checked += 3;
+  if (d.exact.get('runeseekers call') !== "Runeseeker's Call") fail(`nome exato do único: ${d.exact.get('runeseekers call')}`);
+  if (map.has('Base pt 3') || map.has('Forcado Rúnico')) fail('listas de dias diferentes geraram par');
+  const out = lang.translateItemText('Classe do Item: Varinhas\nRaridade: Único\nVocação do Caça-runas\nForcado Rúnico', d);
+  if (!out.includes("Runeseeker's Call")) fail(`único traduzido sem apóstrofo: ${out.split('\n')[2]}`);
+}
+
 if (notRead.length) console.log(`Ficam em inglês (sem par no trade em português), ${notRead.length}:\n  ` + notRead.join('\n  '));
 console.log(`${checked} textos conferidos, ${errors} erro(s).`);
 process.exit(errors ? 1 : 0);

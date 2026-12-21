@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { I18n, TPipe } from '../i18n/i18n';
 import { NoteTemplate, Note, ToolsService, noteTemplates } from '../tools/tools.service';
@@ -7,6 +7,7 @@ import { PageHeadComponent } from '../ui/page-head.component';
 import { ClickOutsideDirective } from '../ui/click-outside.directive';
 import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
 
+const REMOVE_CONFIRM_MS = 4000;
 const NOTE_ICONS = ['target', 'shield', 'map', 'hammer', 'edit', 'gem', 'skull', 'swords', 'flame', 'star', 'book', 'bag'];
 
 @Component({
@@ -27,6 +28,13 @@ export class NotesComponent {
   protected readonly menu = signal(false);
   protected readonly iconMenu = signal(false);
   protected readonly newTask = signal('');
+  // First click on the trash asks; a second click within a few seconds deletes.
+  protected readonly sureId = signal<string | null>(null);
+  private sureTimer = 0;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.sureTimer));
+  }
 
   private readonly filtered = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -60,6 +68,13 @@ export class NotesComponent {
   }
 
   protected remove(n: Note): void {
+    clearTimeout(this.sureTimer);
+    if (this.sureId() !== n.id) {
+      this.sureId.set(n.id);
+      this.sureTimer = window.setTimeout(() => this.sureId.set(null), REMOVE_CONFIRM_MS);
+      return;
+    }
+    this.sureId.set(null);
     this.tools.removeNote(n.id);
     if (this.selected() === n.id) this.selected.set(null);
   }

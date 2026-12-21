@@ -10,6 +10,7 @@ import { SceneComponent } from '../ui/scene.component';
 import { ENDGAME_ACT } from './campaign-acts';
 import { CampaignState } from './campaign.state';
 import { GuideEngine } from './guide-engine.service';
+import { guideStyleOf, showsLeague, visibleOptionals } from './guide-style';
 import { RewardsService } from './rewards.service';
 import { TimerService } from './timer.service';
 import { normalizeAreaId } from './zone-layouts';
@@ -36,6 +37,13 @@ export class CampaignDetailComponent {
   protected readonly state = inject(CampaignState);
 
   protected readonly step = this.guide.current;
+
+  private readonly guideStyle = computed(() => guideStyleOf(this.cfg.config().guide.style));
+  protected readonly optionals = computed(() => visibleOptionals(this.step(), this.guideStyle()));
+  protected readonly leagueLines = computed(() => {
+    const s = this.step();
+    return s && showsLeague(this.guideStyle()) ? this.rewards.leagueLinesOf(s, this.optionals()) : [];
+  });
 
   protected readonly hasLayouts = computed(() => !!this.layouts.of(normalizeAreaId(this.step()?.area)));
   // Resets only when the step moves to another area: the step is rebuilt on every config save.

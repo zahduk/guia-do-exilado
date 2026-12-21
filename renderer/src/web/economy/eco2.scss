@@ -1,0 +1,306 @@
+// Shared look of the history, league start, flip, by-name and gamble tabs.
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.warnbox {
+  border: 1px dashed var(--line-2);
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.filters .grow {
+  margin-left: auto;
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.chip-btn:hover {
+  border-color: var(--copper-dim);
+  color: var(--text);
+}
+
+.chip-btn.on {
+  border-color: var(--copper);
+  color: var(--title);
+  background: #3a2a1c;
+}
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.seg button {
+  padding: 5px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.seg button.on {
+  background: #3a2a1c;
+  color: var(--title);
+}
+
+.srch {
+  min-width: 14rem;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.srch:focus {
+  outline: none;
+  border-color: var(--copper-dim);
+}
+
+.panel {
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: #130f0b;
+  padding: 6px 6px 0;
+  overflow-x: auto;
+}
+
+table.t {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+table.t th {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+table.t th.sort {
+  cursor: pointer;
+}
+
+table.t th.sort:hover,
+table.t th.on {
+  color: var(--copper-2);
+}
+
+table.t td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  vertical-align: middle;
+}
+
+table.t tr:last-child td {
+  border-bottom: none;
+}
+
+table.t tr.click {
+  cursor: pointer;
+}
+
+table.t tr.click:hover td,
+table.t tr.sel td {
+  background: rgba(201, 138, 82, 0.07);
+}
+
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.nm img,
+img.ico {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  flex: none;
+}
+
+img.cur {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  vertical-align: -5px;
+  margin-left: 3px;
+}
+
+.up {
+  color: var(--ok);
+}
+
+.down {
+  color: var(--danger);
+}
+
+.muted {
+  color: var(--muted);
+  margin: 0;
+}
+
+.small {
+  font-size: var(--fs-xs);
+}
+
+.conf {
+  white-space: nowrap;
+}
+
+.conf i {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  margin-right: 2px;
+  border-radius: 1px;
+  background: #3a332b;
+  vertical-align: -1px;
+}
+
+.conf i.f {
+  background: var(--copper-2);
+}
+
+.score {
+  display: inline-block;
+  min-width: 44px;
+  text-align: center;
+  font-family: var(--font-title);
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--copper-dim);
+  color: var(--copper-2);
+}
+
+.score.hi {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.score.lo {
+  border-color: #5a5249;
+  color: var(--muted);
+}
+
+.verdict {
+  font-size: var(--fs-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  white-space: nowrap;
+}
+
+.v-strong {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.v-watch {
+  border-color: var(--copper-dim);
+  color: var(--copper-2);
+}
+
+.v-risky,
+.v-falling {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.sect {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: var(--space-sm);
+}
+
+.sect h3 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  color: var(--title);
+}
+
+.empty {
+  padding: var(--space-xl) var(--space-lg);
+  text-align: center;
+  color: var(--muted);
+}
+
+.more {
+  align-self: center;
+}
+
+.loops {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--space-md) var(--space-lg);
+}
+
+.route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+
+.route b {
+  color: var(--title);
+  font-weight: 600;
+}
+
+.route .ar {
+  color: var(--copper-2);
+  margin: 0 4px;
+}
+
+.route .conf {
+  margin-left: 8px;
+}

@@ -183,28 +183,40 @@ export class PriceService {
     const lg = this.league();
     const out = new Map<string, number>();
     for (const type of ['Runes', 'SoulCores']) {
-      const r = await bridge.price.ninja(lg, type);
-      if (!r.ok || !r.data) continue;
-      for (const l of Object.values(r.data.lines)) out.set(l.name.toLowerCase(), l.value);
+      try {
+        const r = await bridge.price.ninja(lg, type);
+        if (!r.ok || !r.data) continue;
+        for (const l of Object.values(r.data.lines)) out.set(l.name.toLowerCase(), l.value);
+      } catch {
+        // Optional extra: the check goes on without these prices.
+      }
     }
     return out;
   }
 
   async loadCatalystPrices(): Promise<Map<string, number>> {
     const out = new Map<string, number>();
-    const r = await bridge.price.ninja(this.league(), 'Breach');
-    if (r.ok && r.data) for (const [id, l] of Object.entries(r.data.lines)) out.set(id, l.value);
+    try {
+      const r = await bridge.price.ninja(this.league(), 'Breach');
+      if (r.ok && r.data) for (const [id, l] of Object.entries(r.data.lines)) out.set(id, l.value);
+    } catch {
+      // Optional extra: the catalyst list shows without prices.
+    }
     return out;
   }
 
   async loadOils(): Promise<void> {
     const lg = this.league();
     if (!lg) return;
-    const r = await bridge.price.ninja(lg, 'Delirium');
-    if (!r.ok || !r.data || lg !== this.league()) return;
-    const out: Record<string, number> = {};
-    for (const [id, l] of Object.entries(r.data.lines)) out[id] = l.value;
-    this.oilValues.set(out);
+    try {
+      const r = await bridge.price.ninja(lg, 'Delirium');
+      if (!r.ok || !r.data || lg !== this.league()) return;
+      const out: Record<string, number> = {};
+      for (const [id, l] of Object.entries(r.data.lines)) out[id] = l.value;
+      this.oilValues.set(out);
+    } catch {
+      // Optional extra: anoints show without oil prices.
+    }
   }
 
   toDiv(id: string, amount: number): number | null {

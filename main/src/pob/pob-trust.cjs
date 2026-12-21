@@ -6,6 +6,17 @@ const path = require('node:path');
 
 const key = (p) => path.resolve(String(p || '').trim()).toLowerCase();
 
+const AUTO_SOURCES = new Set(['registry', 'app_paths']);
+const INSTALL_ROOTS = ['APPDATA', 'LOCALAPPDATA', 'ProgramFiles', 'ProgramFiles(x86)'];
+
+function underInstallRoot(folder, env) {
+  const k = key(folder);
+  return INSTALL_ROOTS.some((v) => {
+    const base = String(env[v] || '').trim();
+    return !!base && k.startsWith(key(base) + path.sep);
+  });
+}
+
 class PobTrust {
   // store: a main-process-only file (not the config the page writes); confirm: asks the player, true = allow.
   constructor(store, confirm) {
@@ -28,19 +39,17 @@ class PobTrust {
     this.store?.write({ paths: [...this.paths] });
   }
 
-  // Discovery reply: folders it found on its own are trusted; the "saved" one came from the page, so it is not.
-  trustDiscovery(data) {
-    if (!data || typeof data !== 'object') return;
-    const found = (c) => c?.path && c.source !== 'saved' && c.source !== 'explicit';
-    if (found(data.selected)) this.trust(data.selected.path);
-    for (const list of [data.candidates, data.ambiguous]) {
-      if (Array.isArray(list)) for (const c of list) if (found(c)) this.trust(c.path);
-    }
+  // Discovery reply: only a verified pick from the installer's places; a manifest is easy to forge, so a folder in
+  // Downloads, Desktop, Documents or found by the scan still asks.
+  trustDiscovery(data, env = process.env) {
+    const sel = data && typeof data === 'object' ? data.selected : null;
+    if (!sel?.path || sel.identity_status !== 'verified') return;
+    if (AUTO_SOURCES.has(sel.source) || (sel.source === 'standard' && underInstallRoot(sel.path, env))) this.trust(sel.path);
   }
 
   // Asks once per folder: parallel calls share the same question.
   async allow(folder) {
-    if (!String(folder || '').trim()) return true; // the host falls back to its own discovery
+    if (!String(folder || '').trim()) return false;
     if (this.isTrusted(folder)) return true;
     const k = key(folder);
     if (!this.asking.has(k)) {

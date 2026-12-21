@@ -15,6 +15,12 @@
   color: var(--danger);
 }
 
+.stale-note {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+
 .main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -59,4 +65,16 @@
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }
+}
+
+.empty-note {
+  margin: 0;
+  padding: var(--space-xl) var(--space-lg);
+  text-align: center;
+  color: var(--muted);
+}
+
+// The category menu belongs to Prices; the other tabs use the whole width.
+.side-shell.solo {
+  grid-template-columns: minmax(0, 1fr);
 }

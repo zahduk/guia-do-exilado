@@ -168,6 +168,19 @@ test('evaluateItem: no compatible slot gives ITEM_UNSUPPORTED (English) or the l
   throwsCode(() => evaluate(fakeHost({ compatible: [] }), { item_raw: PT_BOOTS }), 'UNSUPPORTED_GAME_LANGUAGE');
 });
 
+test('evaluateItem: a weapon PoB cannot swap back (bow in a dagger build) gets its own code; other items keep RESTORE_FAILED', () => {
+  const restoreFails = (item) => {
+    const host = fakeHost({ item, slots: [{ slot: 'Weapon 1', candidate: {} }] });
+    host.dispatchBridge = ((orig) => (cmd, args) => {
+      if (cmd === 'evaluate_item_slots') throw new PobError('RESTORE_FAILED', 'restored state does not match baseline');
+      return orig(cmd, args);
+    })(host.dispatchBridge);
+    return host;
+  };
+  throwsCode(() => evaluate(restoreFails({ name: 'x', base_name: 'Gemini Bow', rarity: 'RARE', type: 'Bow', weapon: true, two_hand: true }), { item_raw: BOW }), 'WEAPON_SWAP_UNSUPPORTED');
+  throwsCode(() => evaluate(restoreFails({ name: 'x', base_name: 'Breach Ring', rarity: 'RARE', type: 'Ring' })), 'RESTORE_FAILED');
+});
+
 test('evaluateItem: slots missing from parse_item are asked to resolve_compatible_slots', () => {
   const host = fakeHost({ compatible: [], resolved: ['Ring 1'], slots: [{ slot: 'Ring 1', candidate: {} }] });
   host.dispatchBridge = ((orig) => (cmd, args) => (cmd === 'evaluate_item_slots' ? { baseline: { metrics: base() }, slots: [{ slot: 'Ring 1', candidate: { metrics: base() } }] } : orig(cmd, args)))(host.dispatchBridge);
@@ -207,6 +220,20 @@ test('same verdict: the higher score wins; same score: the bigger damage gain wi
   const b = evaluate(fakeHost({ slots: [{ slot: 'Ring 1', candidate: { CombinedDPS: 1003, TotalDPS: 1003 } }, { slot: 'Ring 2', candidate: { CombinedDPS: 1006, TotalDPS: 1006 } }] }));
   assert.equal(b.slots[0].presentation.score, b.slots[1].presentation.score);
   assert.equal(b.recommended_slot, 'Ring 2');
+});
+
+test('a slot that worsens a resistance below the cap loses to a clean one, even with a higher score (ExileLens)', () => {
+  const out = evaluate(
+    fakeHost({
+      baseline: base({ FireResist: 72 }),
+      slots: [
+        { slot: 'Ring 1', candidate: { CombinedDPS: 1600, TotalDPS: 1600, FireResist: 71 } },
+        { slot: 'Ring 2', candidate: { CombinedDPS: 1060, TotalDPS: 1060, FireResist: 72 } },
+      ],
+    }),
+  );
+  assert.ok(out.slots[0].presentation.score > out.slots[1].presentation.score);
+  assert.equal(out.recommended_slot, 'Ring 2');
 });
 
 test('an upgrade beats a downgrade even when the downgrade is listed first', () => {

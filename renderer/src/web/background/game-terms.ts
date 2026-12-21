@@ -12,6 +12,16 @@ export interface GameTerm {
 }
 
 export const GAME_TERMS: Record<string, GameTerm> = {
+  'def.armour': { en: 'Armour', pt: 'Armadura', g: 'f' },
+  'def.evasion': { en: 'Evasion', pt: 'Evasão', g: 'f' },
+  'def.es': { en: 'Energy Shield', pt: 'Escudo de Energia' },
+  'def.life': { en: 'Life', pt: 'Vida', g: 'f' },
+  'def.mana': { en: 'Mana', pt: 'Mana', g: 'f' },
+  'flask.life': { en: 'Life Flask', pt: 'Frasco de Vida', enPl: 'Life Flasks', ptPl: 'Frascos de Vida' },
+  'flask.mana': { en: 'Mana Flask', pt: 'Frasco de Mana', enPl: 'Mana Flasks', ptPl: 'Frascos de Mana' },
+  'gem.skill': { en: 'Skill Gem', pt: 'Gema de Habilidade', enPl: 'Skill Gems', ptPl: 'Gemas de Habilidade', g: 'f' },
+  'gem.support': { en: 'Support Gem', pt: 'Gema de Reforço', enPl: 'Support Gems', ptPl: 'Gemas de Reforço', g: 'f' },
+  'gem.spirit': { en: 'Spirit Gem', pt: 'Gema Espiritual', enPl: 'Spirit Gems', ptPl: 'Gemas Espirituais', g: 'f' },
   'rarity.normal': { en: 'Normal', pt: 'Normal', ptF: 'Normal', ptPl: 'Normais', ptFPl: 'Normais', enPl: 'Normal' },
   'rarity.magic': { en: 'Magic', pt: 'Mágico', ptF: 'Mágica', ptPl: 'Mágicos', ptFPl: 'Mágicas', enPl: 'Magic' },
   'rarity.rare': { en: 'Rare', pt: 'Raro', ptF: 'Rara', ptPl: 'Raros', ptFPl: 'Raras', enPl: 'Rares' },

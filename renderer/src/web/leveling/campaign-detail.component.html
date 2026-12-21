@@ -75,8 +75,9 @@
         </div>
       }
 
-      @let league = rewards.leagueLinesOf(s);
-      @if (cfg.config().guide.showOptionals && (s.optionals?.length || league.length)) {
+      @let league = leagueLines();
+      @let opts = optionals();
+      @if (opts.length || league.length) {
         <div class="blk rise" style="--i: 4">
           <span class="k"><app-icon name="plus" [size]="15" /> {{ 'camp.optionals' | t }}</span>
           <ul class="optionals">
@@ -86,7 +87,7 @@
                 <span class="opt-rw"><app-reward-line [items]="l.reward" [iconSize]="20" /></span>
               </li>
             }
-            @for (o of s.optionals; track $index) {
+            @for (o of opts; track $index) {
               @let op = rewards.optionalOf(s, o);
               <li>
                 <app-guide-text [text]="op.text" />

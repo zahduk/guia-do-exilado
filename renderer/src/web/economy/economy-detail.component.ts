@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, Input, computed, inject } from '@an
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { gapPath } from './economy-history';
 import { EconomyState, KINDS, Row } from './economy.state';
 import { ninjaLeagueSlug } from '../background/ninja-slug';
 
@@ -20,23 +21,26 @@ export class EconomyDetailComponent {
 
   protected readonly chart = computed(() => {
     const r = this.state.detail();
-    if (!r || r.series.length < 2) return null;
+    const known = r ? r.series.filter((v): v is number => v !== null) : [];
+    if (!r || known.length < 2) return null;
     const W = 520;
     const H = 190;
     const padL = 8;
     const padR = 54;
     const padT = 12;
     const padB = 8;
-    const lo = Math.min(...r.series);
-    const hi = Math.max(...r.series);
+    const lo = Math.min(...known);
+    const hi = Math.max(...known);
     const span = hi - lo || hi * 0.02 || 1;
     const min = lo - span * 0.15;
     const max = hi + span * 0.15;
     const x = (i: number) => padL + (i / (r.series.length - 1)) * (W - padL - padR);
     const y = (v: number) => padT + (1 - (v - min) / (max - min)) * (H - padT - padB);
-    const pts = r.series.map((v, i) => [x(i), y(v)] as const);
-    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
-    const area = `${line} L${pts[pts.length - 1][0].toFixed(1)} ${H - padB} L${pts[0][0].toFixed(1)} ${H - padB} Z`;
+    // The line breaks on a day without data; the shaded area just joins the known days.
+    const pts = r.series.flatMap((v, i) => (v === null ? [] : [[x(i), y(v)] as const]));
+    const line = gapPath(r.series, x, y);
+    const joined = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    const area = `${joined} L${pts[pts.length - 1][0].toFixed(1)} ${H - padB} L${pts[0][0].toFixed(1)} ${H - padB} Z`;
     const grid = [0, 1, 2, 3].map((g) => {
       const v = max - ((max - min) * g) / 3;
       return { y: y(v), label: this.state.fmt(v) };

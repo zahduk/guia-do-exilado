@@ -153,8 +153,9 @@ export class DataService {
   ptName(en: string, kind?: 'classes' | 'bases' | 'uniques' | 'areas' | 'items' | 'monsters'): string | undefined {
     const n = this.namesPt();
     if (!en) return undefined;
-    if (kind) return n[kind][en];
-    return n.uniques[en] ?? n.items[en] ?? n.monsters[en] ?? n.bases[en] ?? n.classes[en] ?? n.areas[en];
+    const find = (name: string) => (kind ? n[kind][name] : (n.uniques[name] ?? n.items[name] ?? n.monsters[name] ?? n.bases[name] ?? n.classes[name] ?? n.areas[name]));
+    // A name newer than the app's catalogs keeps the key of its PoE2DB address, which has no apostrophe.
+    return find(en) ?? (en.includes("'") ? find(en.replace(/'/g, '')) : undefined);
   }
 
   gameName(en: string, kind?: 'classes' | 'bases' | 'uniques' | 'areas' | 'items' | 'monsters'): string {

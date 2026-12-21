@@ -134,6 +134,11 @@ export class AnointsComponent {
     this.cfg.patch('anoints', { stock });
   }
 
+  // A clamped value equal to the saved one leaves the typed text (-3) in the field; show the real count on leave.
+  protected showCount(field: HTMLInputElement, e: string): void {
+    field.value = String(this.stock()[e] ?? 0);
+  }
+
   protected step(e: string, by: number): void {
     this.setCount(e, (this.stock()[e] ?? 0) + by);
   }

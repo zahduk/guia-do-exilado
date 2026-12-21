@@ -9,17 +9,7 @@ import { IconComponent } from '../ui/icon.component';
 import { ItemInfoState } from './item-info.state';
 import { ItemMapModsComponent } from './item-map-mods.component';
 
-// The first four found are used.
-const STAT_TILES: [prop: string, term: string][] = [
-  ['Item Quantity', 'stat.quantity'],
-  ['Item Rarity', 'stat.rarity'],
-  ['Waystone Drop Chance', 'stat.waystones'],
-  ['Monster Effectiveness', 'stat.effect'],
-  ['Monster Rarity', 'stat.rares'],
-  ['Monster Pack Size', 'stat.pack'],
-  ['Pack Size', 'stat.pack'],
-];
-const MAX_TILES = 4;
+const MIN_TILE_COLS = 4;
 // Segment 1 is always lit for listed mods, so 3 skulls fill all 4.
 const METER_SLOTS = [1, 2, 3, 4];
 
@@ -64,19 +54,10 @@ export class ItemVerdictComponent {
     }));
   });
 
-  protected readonly stats = computed(() => {
-    const mp = this.state.mapInfo();
-    if (!mp) return [];
-    const seen = new Set<string>();
-    const out: { label: string; value: string; ok?: boolean }[] = [];
-    for (const [prop, term] of STAT_TILES) {
-      const s = mp.summary.find((x) => x.prop === prop);
-      if (!s || seen.has(term) || out.length >= MAX_TILES) continue;
-      seen.add(term);
-      out.push({ label: this.data.term(term), value: s.value, ok: s.ok });
-    }
-    return out;
-  });
+  protected readonly stats = computed(() => this.state.tiles().map((x) => ({ label: this.data.term(x.term), value: x.value, ok: x.ok })));
+
+  // Four columns as before; more only when starred properties need them.
+  protected readonly statCols = computed(() => `repeat(${Math.max(MIN_TILE_COLS, this.stats().length)}, minmax(0, 1fr))`);
 
   protected skulls(rank: number): number {
     return skullsOf(rank);

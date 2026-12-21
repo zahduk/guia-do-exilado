@@ -35,6 +35,11 @@ const OVERRIDE = {
 const [ptStats, enStats] = await Promise.all([get('br.pathofexile.com'), get('www.pathofexile.com')]);
 const pt = flat(ptStats);
 const en = flat(enStats);
+// An empty answer would delete every ptPatterns below.
+if (!pt.size || !en.size) {
+  console.error(`site de trade sem estatísticas (pt ${pt.size}, en ${en.size}): map-mods.json mantido como estava`);
+  process.exit(1);
+}
 const index = new Map();
 for (const [id, text] of en) {
   const k = norm(text);
@@ -64,6 +69,10 @@ for (const m of data.mods) {
       console.log(`sem texto em português: ${m.id} ${JSON.stringify(m.patterns[0])}`);
     }
   }
+}
+if (!ok) {
+  console.error('nenhum modificador com texto em português: map-mods.json mantido como estava');
+  process.exit(1);
 }
 data._sourcePt = 'ptPatterns: texto em português dos modificadores, do site de trade br.pathofexile.com (mesmos ids do inglês).';
 fs.writeFileSync(file, JSON.stringify(data, null, 1) + '\n', 'utf8');

@@ -310,12 +310,7 @@ export class ModRegexComponent {
     return [...keys].map((k) => this.keyName(k));
   });
 
-  protected readonly warnings = computed(() => {
-    const list = needsBothSides(this.sel(), this.picked()) ? [this.i18n.t('regex.mod.needBoth')] : [];
-    // The trade site has no filter for uses left, so only the stash search applies it.
-    if (this.kind() === 'tablet' && this.sel().minUses > 0) list.push(this.i18n.t('rxb.warn.uses'));
-    return list;
-  });
+  protected readonly warnings = computed(() => (needsBothSides(this.sel(), this.picked()) ? [this.i18n.t('regex.mod.needBoth')] : []));
 
   protected readonly hasSelection = computed(() => {
     const s = this.sel();

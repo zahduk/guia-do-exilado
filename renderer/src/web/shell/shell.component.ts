@@ -12,6 +12,7 @@ import { LevelService } from '../leveling/level.service';
 import { LogWatcherService } from '../background/log-watcher.service';
 import { TimerService } from '../leveling/timer.service';
 import { MapTrackerService } from '../map-check/map-tracker.service';
+import { SessionRecapComponent } from '../map-check/session-recap.component';
 import { LootfilterNoticeService } from '../lootfilter/lootfilter-notice.service';
 import { ToolsService } from '../tools/tools.service';
 import { UpdateService } from '../background/update.service';
@@ -36,7 +37,7 @@ const LONE_PAGES: Readonly<Record<string, string>> = { '/configuracoes': 'nav.se
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, IconComponent, EmblemComponent, ChannelBadgeComponent, PartnerBadgeComponent, IntroComponent, SlideIndicatorDirective],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, IconComponent, EmblemComponent, ChannelBadgeComponent, PartnerBadgeComponent, IntroComponent, SlideIndicatorDirective, SessionRecapComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',

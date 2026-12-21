@@ -88,7 +88,7 @@ function resolvePrimaryMetric(buildInfo, metrics) {
   const fullSkills = Array.isArray(info.full_dps_skills) ? info.full_dps_skills.filter((s) => String(s).trim()) : [];
   const o = offenseOutputs(metrics, prefix, fullSkills.length > 0);
   const identified = known ? 'high' : 'low';
-  const pick = (field, confidence, unresolved = false) => ({ field: prefix + field, confidence, unresolved });
+  const pick = (field, confidence, unresolved = false, extra = {}) => ({ field: prefix + field, confidence, unresolved, owner, ...extra });
 
   if (owner === 'PLAYER' && fullSkills.length && metrics && 'FullDPS' in metrics) return pick('FullDPS', identified);
   if (owner === 'MINION') return o.combined > 0 ? pick('CombinedDPS', identified) : pick('CombinedDPS', 'low', true);
@@ -105,14 +105,15 @@ function resolveByComposition(o, id, owner, known, identified, pick) {
   // PoB's showAverage CombinedDPS is damage per hit, not per second.
   const differs = (a, b) => Math.abs(a - b) > Math.max(1e-6, b * 1e-6);
   if ((id.show_average || (o.combined > 0 && o.hit > 0 && differs(o.hit, o.combined))) && o.combined > 0 && !differs(o.combined, o.average)) {
-    return pick('TotalDPS', identified);
+    return pick('TotalDPS', identified, false, { perUse: true });
   }
   if (o.ailmentTotal > 0 && o.dot > 0 && owner === 'PLAYER') return pick('CombinedDPS', 'low', true);
   if (o.ailmentTotal > 0 && owner === 'PLAYER') {
     const dominant = Object.keys(o.ailments).reduce((a, b) => (o.ailments[b] > o.ailments[a] ? b : a));
-    if (id.stat_set_no_hit_damage && o.ailments[dominant] > OFFENSE_EPS) return pick(`${dominant}DPS`, identified);
+    const noHit = Boolean(id.stat_set_no_hit_damage);
+    if (noHit && o.ailments[dominant] > OFFENSE_EPS) return pick(`${dominant}DPS`, identified, false, { ailment: dominant, noHit });
     const materialHit = o.combined > 0 && o.hit >= o.combined * MATERIAL_HIT_SHARE;
-    if (o.ailments[dominant] > o.hit && !materialHit) return pick(`${dominant}DPS`, identified);
+    if (o.ailments[dominant] > o.hit && !materialHit) return pick(`${dominant}DPS`, identified, false, { ailment: dominant, noHit });
     if (o.combined > 0) return pick('CombinedDPS', identified);
   }
   const dot = Math.max(o.dot, o.fullDot);
@@ -270,7 +271,7 @@ function equipWarnings(item, rawCur, rawCand) {
   }
   if (!failed.length) return [];
   const f = failed[0];
-  return [{ code: 'EQUIP_REQUIREMENT_NOT_MET', severity: 'critical', metric: f.metric, values: { cand: f.have, cap: f.need } }];
+  return [{ code: 'EQUIP_REQUIREMENT_NOT_MET', severity: 'critical', metric: f.metric, values: { cand: f.have, cap: f.need }, explains: failed.map((x) => x.metric) }];
 }
 
 function manaSustainLost(rawCur, rawCand) {
@@ -298,7 +299,13 @@ function buildWarnings(profile, resist, rawCur, rawCand, item) {
   }
   const mana = manaSustainLost(rawCur, rawCand);
   if (mana) warnings.push({ code: 'RESOURCE_FAILURE', severity: 'critical', metric: 'mana', values: mana });
-  warnings.push(...attributeWarnings(rawCur, rawCand), ...equipWarnings(item, rawCur, rawCand));
+  // An attribute the item itself lacks is its own warning, not "other items" too (ExileLens).
+  const equip = equipWarnings(item, rawCur, rawCand);
+  const explained = new Set(equip.flatMap((w) => w.explains));
+  warnings.push(
+    ...attributeWarnings(rawCur, rawCand).filter((w) => !explained.has(w.metric)),
+    ...equip.map(({ explains, ...w }) => w),
+  );
   const floor = num(rawCur, 'RequiredEHP') ?? num(rawCand, 'RequiredEHP');
   const ehp = profile.ehp;
   if (floor !== null && ehp.current !== null && ehp.candidate !== null && ehp.candidate < floor - 0.5 && floor - 0.5 <= ehp.current) {
@@ -429,8 +436,34 @@ function bandOf(score) {
   return 'MEANINGFUL_DOWNGRADE';
 }
 
+const DIRECTION_PCT = 1.0;
+const AILMENTS = ['Poison', 'Ignite', 'Bleed'];
+const pctChange = (before, after) => (before === null || after === null || Math.abs(before) <= OFFENSE_EPS ? null : (after / before - 1) * 100);
+const dotRate = (raw) => num(raw, 'TotalDotDPS') ?? AILMENTS.reduce((s, a) => s + zero(raw, `${a}DPS`), 0);
+
+// ExileLens ailment checks: the scored number alone does not show which way the total damage went.
+function ailmentDisagrees(primary, rawCur, rawCand) {
+  if (primary.owner !== 'PLAYER') return false;
+  if (!AILMENTS.some((a) => zero(rawCur, `${a}DPS`) > OFFENSE_EPS || zero(rawCand, `${a}DPS`) > OFFENSE_EPS)) return false;
+  const hitPct = pctChange(zero(rawCur, 'TotalDPS'), zero(rawCand, 'TotalDPS'));
+  const moved = (pct) => pct !== null && Math.abs(pct) >= DIRECTION_PCT;
+  if (primary.perUse) {
+    // Per-use (showAverage) skills score the hit rate, which leaves the ailment/DoT rate out.
+    const totalPct = pctChange(zero(rawCur, 'TotalDPS') + dotRate(rawCur), zero(rawCand, 'TotalDPS') + dotRate(rawCand));
+    if (moved(totalPct) && (!moved(hitPct) || hitPct > 0 !== totalPct > 0)) return true;
+  }
+  if (primary.ailment && !primary.noHit) {
+    const share = (raw) => (zero(raw, 'CombinedDPS') > OFFENSE_EPS ? zero(raw, 'TotalDPS') / zero(raw, 'CombinedDPS') : 0);
+    const ailmentPct = pctChange(num(rawCur, `${primary.ailment}DPS`), num(rawCand, `${primary.ailment}DPS`));
+    const material = Math.max(share(rawCur), share(rawCand)) >= MATERIAL_HIT_SHARE;
+    if (material && moved(hitPct) && moved(ailmentPct) && hitPct > 0 !== ailmentPct > 0) return true;
+  }
+  return false;
+}
+
 function isPartial(profile, primary, rawCur, rawCand) {
   if (primary.unresolved || primary.confidence === 'low' || profile.primary_offense.missing) return true;
+  if (ailmentDisagrees(primary, rawCur, rawCand)) return true;
   if (profile.ehp.missing || profile.worst_max_hit.missing) return true;
   const totems = [num(rawCur, 'GroupTotemLimit'), num(rawCand, 'GroupTotemLimit')];
   return totems[0] !== null && totems[1] !== null && totems[0] !== totems[1];

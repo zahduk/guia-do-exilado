@@ -2,6 +2,11 @@ import type { ChatMacro } from '../background/models';
 
 export const MACRO_ICONS = ['house', 'logout', 'bellOff', 'moon', 'timer', 'skull', 'chat', 'star', 'sword', 'heart', 'gem', 'compass'] as const;
 
+// A chat command needs something after the slash ("/" alone sends nothing useful).
+export function isMacroCommand(command: string): boolean {
+  return /^\/\S/.test(command.trim());
+}
+
 export function macroIcon(m: Pick<ChatMacro, 'command' | 'icon'>): string {
   if (m.icon) return m.icon;
   const c = (m.command || '').trim().toLowerCase();

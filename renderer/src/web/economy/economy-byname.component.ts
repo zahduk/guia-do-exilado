@@ -1,0 +1,126 @@
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import type { LiveCurrency } from '../../../../ipc/types';
+import { bridge } from '../background/bridge';
+import { DataService } from '../background/data.service';
+import { tradeSiteUrl } from '../background/trade-site';
+import { I18n, TPipe } from '../i18n/i18n';
+import { EconomyState, KINDS, Row } from './economy.state';
+import { fold } from './economy-history';
+import { TradeSearch, amountText, baseSearch, exchangeUrl, parseAmount, searchUrl, uniqueSearch } from './economy-trade';
+
+const MAX_SUGGESTIONS = 8;
+
+interface Pick {
+  name: string;
+  base: string;
+  row: Row | null;
+}
+
+// "Pelo nome": price of a unique, gem or currency without having it, plus a trade search.
+@Component({
+  selector: 'app-economy-byname',
+  imports: [TPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './economy-byname.component.html',
+  styleUrls: ['./eco2.scss', './economy-byname.component.scss'],
+})
+export class EconomyBynameComponent implements OnInit {
+  protected readonly eco = inject(EconomyState);
+  private game = inject(DataService);
+  private i18n = inject(I18n);
+
+  protected readonly text = signal('');
+  protected readonly picked = signal<Pick | null>(null);
+  protected readonly loading = signal(true);
+  private readonly bases = signal<string[]>([]);
+
+  protected readonly watchOpen = signal(false);
+  protected readonly watchMax = signal('');
+  protected readonly watchCur = signal<LiveCurrency>('divine');
+  protected readonly watchMsg = signal<{ text: string; bad: boolean } | null>(null);
+  protected readonly currencies: readonly LiveCurrency[] = ['exalted', 'divine', 'chaos'];
+
+  protected readonly suggestions = computed<Pick[]>(() => {
+    const q = fold(this.text());
+    if (q.length < 2) return [];
+    const hit = (s: string) => fold(s).includes(q) || fold(this.game.gameName(s)).includes(q);
+    const out: Pick[] = [];
+    for (const rows of Object.values(this.eco.data())) for (const r of rows) if (hit(r.name)) out.push({ name: r.name, base: r.base ?? '', row: r });
+    for (const b of this.bases()) if (hit(b)) out.push({ name: b, base: b, row: null });
+    // Names that start with the text first, then the dearest.
+    const starts = (p: Pick) => (fold(p.name).startsWith(q) || fold(this.game.gameName(p.name)).startsWith(q) ? 0 : 1);
+    return out.sort((a, b) => starts(a) - starts(b) || (b.row?.div ?? 0) - (a.row?.div ?? 0)).slice(0, MAX_SUGGESTIONS);
+  });
+
+  constructor() {
+    // Runs when the tab opens and again on a league change, which empties the prices.
+    effect(() => {
+      if (this.eco.league()) untracked(() => void this.loadKinds());
+    });
+  }
+
+  async ngOnInit(): Promise<void> {
+    const r = await fetch('data/item-catalog.json').catch(() => null);
+    if (!r?.ok) return;
+    const j = (await r.json().catch(() => ({}))) as { uniques?: Record<string, { base: string }> };
+    this.bases.set([...new Set(Object.values(j.uniques ?? {}).map((u) => u.base))].filter(Boolean).sort());
+  }
+
+  private async loadKinds(): Promise<void> {
+    this.loading.set(true);
+    try {
+      await Promise.all(KINDS.filter((k) => !this.eco.data()[k.id]).map((k) => this.eco.loadKind(k.id).catch(() => undefined)));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected choose(p: Pick): void {
+    this.picked.set(p);
+    this.text.set('');
+    this.watchOpen.set(false);
+    this.watchMsg.set(null);
+  }
+
+  protected kindText(p: Pick): string {
+    if (!p.row) return this.i18n.t('eco2.byname.base');
+    return (p.row.base ? this.game.gameName(p.row.base) + ' · ' : '') + this.eco.kindLabel(p.row.kind);
+  }
+
+  protected curIcon(c: LiveCurrency): string {
+    return this.eco.orbIcon(c === 'exalted' ? 'Exalted Orb' : c === 'divine' ? 'Divine Orb' : 'Chaos Orb');
+  }
+
+  protected isUnique(p: Pick): boolean {
+    return !!p.row?.base;
+  }
+
+  // Exchange items open on the exchange page; uniques and bases on the item search.
+  // The item search carries English names, which the Portuguese site refuses, so only the exchange page follows the game language.
+  protected openTrade(p: Pick): void {
+    const league = this.eco.league();
+    if (!this.isUnique(p) && p.row) return void bridge.files.openExternal(tradeSiteUrl(exchangeUrl(league, p.row.id), this.game.namesMode()));
+    const url = this.isUnique(p) ? searchUrl(league, uniqueSearch(p.name, p.base)) : searchUrl(league, baseSearch(p.base));
+    void bridge.files.openExternal(url);
+  }
+
+  protected openWatch(p: Pick): void {
+    const div = p.row?.div ?? 0;
+    const ex = p.row?.ex ?? 0;
+    const inDiv = div >= 1;
+    this.watchCur.set(inDiv ? 'divine' : 'exalted');
+    this.watchMax.set(p.row ? amountText(Math.round((inDiv ? div : ex) * 100) / 100, this.i18n.locale()) : '');
+    this.watchMsg.set(null);
+    this.watchOpen.set(true);
+  }
+
+  protected async startWatch(p: Pick): Promise<void> {
+    const amount = parseAmount(this.watchMax(), this.i18n.locale());
+    if (!(amount > 0)) return this.watchMsg.set({ text: this.i18n.t('live.badPrice'), bad: true });
+    const q: TradeSearch = this.isUnique(p) ? uniqueSearch(p.name, p.base) : baseSearch(p.base);
+    const filters = q.query['filters'] as Record<string, { filters: Record<string, unknown> }>;
+    filters['trade_filters'] = { filters: { price: { option: this.watchCur(), max: amount } } };
+    const r = await bridge.live.addQuery(this.eco.league(), q, p.name, { amount, currency: this.watchCur() });
+    this.watchMsg.set(r.ok ? { text: this.i18n.t('live.started'), bad: false } : { text: r.error, bad: true });
+  }
+}

@@ -33,6 +33,16 @@ const followWindow = require('../windowing/follow-window.cjs');
 // --- slot: live ---
 const liveWindow = require('../windowing/live-window.cjs');
 
+// --- slot: treq ---
+const tradeRequestsIpc = require('../trade/trade-requests-ipc.cjs');
+
+// --- slot: whiteboard ---
+const whiteboardWindow = require('../windowing/whiteboard-window.cjs');
+
+// --- slot: rewards ---
+const rewardsScan = require('../rewards-scan/rewards-scan.cjs');
+const rewardsWindow = require('../rewards-scan/rewards-window.cjs');
+
 // Windows repeats a held hotkey: each one runs once per press (ESC has its own hold logic).
 const pressGuard = createPressGuard({ isKeyDown, vkOf, repeatDelayMs: keyRepeatDelayMs });
 
@@ -139,6 +149,20 @@ function registerHotkeys() {
 
   // --- slot: live ---
   bindFn(hk.liveSearch ?? 'F8', () => liveWindow.toggleLivePanel());
+
+  // --- slot: whiteboard ---
+  if (shared.config?.whiteboard?.enabled === false) whiteboardWindow.closeWhiteboard();
+  else bindFn(hk.whiteboard, () => whiteboardWindow.toggleWhiteboard());
+
+  // --- slot: treq --- (empty by default; the held key is passed so the paste is not mixed with it)
+  bindFn(hk.lastWhisperInvite, () => tradeRequestsIpc.lastWhisperAction('invite', hk.lastWhisperInvite));
+  bindFn(hk.lastWhisperTrade, () => tradeRequestsIpc.lastWhisperAction('trade', hk.lastWhisperTrade));
+  bindFn(hk.lastWhisperHideout, () => tradeRequestsIpc.lastWhisperAction('hideout', hk.lastWhisperHideout));
+  bindFn(hk.lastWhisperThanks, () => tradeRequestsIpc.lastWhisperAction('thanks', hk.lastWhisperThanks));
+
+  // --- slot: rewards --- (experimental.json only; empty by default; one press = one capture)
+  if (rewardsScan.rewardsScanOn()) bindFn(hk.rewardsScan, () => rewardsScan.scanOnce());
+  else rewardsWindow.hideRewards();
 
   if (shared.config?.price?.enabled !== false) {
     if (hk.priceLocked && hk.priceLocked === hk.priceCheck) dlog('atalhos de preço iguais: só o primeiro vale', { key: hk.priceLocked });

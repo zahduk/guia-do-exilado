@@ -345,6 +345,17 @@ function resistRows(resists) {
   return rows;
 }
 
+// ExileLens best_slot: a slot that breaks resistances, mana or the main skill is never the recommended one.
+function guardrailPenalty(warnings) {
+  const codes = new Set(warnings.map((w) => w.code));
+  let penalty = 0;
+  if (codes.has('RES_CAP_LOST')) penalty += 1000;
+  if (codes.has('RESOURCE_FAILURE')) penalty += 500;
+  if (codes.has('MAIN_SKILL_INVALID') || codes.has('BUILD_INVALID')) penalty += 2000;
+  if (codes.has('RES_DEFICIT_WORSENED')) penalty += 200;
+  return penalty;
+}
+
 function evaluateSlotEntry({ parsedItem, pobSlot, productSlot, displayLabel, baselineRaw, candidateRaw, slotItem, buildInfo }) {
   const judged = judgeSlot({ buildInfo, baselineRaw, candidateRaw, item: parsedItem });
   const head = headlineRows(baselineRaw, candidateRaw, judged.primaryField);
@@ -370,6 +381,7 @@ function evaluateSlotEntry({ parsedItem, pobSlot, productSlot, displayLabel, bas
     is_recommended: false,
     presentation,
     _rankKey: [
+      guardrailPenalty(judged.warnings),
       PUBLIC_VERDICT_ORDER[judged.verdict] ?? 99,
       -judged.score,
       -((head.dpsRow?.absolute_delta ?? 0) + (head.ehpRow?.absolute_delta ?? 0) * 0.001),
@@ -488,6 +500,19 @@ function rankSlots(slots) {
   return { slots: clean, recommended: clean[bestIdx] };
 }
 
+// PoB rebuilds weapon-granted skills when a weapon of another kind goes in (a bow in a dagger build) and the build
+// does not come back the same, so the bridge refuses the result; the player gets a message for that case.
+function evaluateSlots(host, slots, itemRaw, context, itemSummary) {
+  try {
+    return host.dispatchBridge('evaluate_item_slots', { slots, item_raw: itemRaw, context });
+  } catch (err) {
+    if (err?.code === 'RESTORE_FAILED' && itemSummary.weapon) {
+      throw new PobError('WEAPON_SWAP_UNSUPPORTED', 'This weapon cannot be compared against the build weapons.', err.details ?? null);
+    }
+    throw err;
+  }
+}
+
 function evaluateItem(host, buildMeta, params = {}, cache = null) {
   const started = Date.now();
   const itemRaw = String(params.item_raw || '');
@@ -505,8 +530,8 @@ function evaluateItem(host, buildMeta, params = {}, cache = null) {
   const parsed = parseItem(host, itemRaw);
   const parseMs = Date.now() - tParse0;
   const compatibleSlots = compatibleSlotsFor(host, parsed, itemRaw);
-  const evalRes = host.dispatchBridge('evaluate_item_slots', { slots: compatibleSlots, item_raw: itemRaw, context });
   const itemSummary = parsed?.item || {};
+  const evalRes = evaluateSlots(host, compatibleSlots, itemRaw, context, itemSummary);
   const itemType = String(itemSummary.type || parsed?.category || '');
   const { slots, recommended } = rankSlots(slotEntries(evalRes, itemSummary, itemType, buildMeta));
 

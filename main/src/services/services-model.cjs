@@ -300,6 +300,8 @@ function cleanService(s) {
   };
 }
 
+const REQUEST_KINDS = ['service', 'sale'];
+
 function cleanRequest(r) {
   if (!isObj(r)) return null;
   const id = cleanId(r.id);
@@ -311,6 +313,8 @@ function cleanRequest(r) {
     character: CHARACTER_RE.test(character) ? character : '',
     title: cleanText(r.title, LIMITS.title[1]),
     qty: intOrNull(r.qty, 1, MAX_QTY),
+    // Missing on an older Worker: the screen then shows no label.
+    kind: REQUEST_KINDS.includes(r.kind) ? r.kind : null,
     createdAt: time(r.createdAt),
     canVouch: bool(r.canVouch),
     vouched: bool(r.vouched),

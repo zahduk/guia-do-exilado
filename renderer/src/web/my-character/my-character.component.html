@@ -1,0 +1,161 @@
+<div class="page">
+  <aside class="side">
+    @if (active()) {
+      <div class="who">
+        <h2 [title]="classTitle()">{{ classTitle() }}</h2>
+        <div class="lvl">
+          @if (levelText()) {
+            <b>{{ levelText() }}</b> ·
+          }
+          {{ 'character.pastedAt' | t: { date: pastedDate() } }}
+        </div>
+        @if (confirmRemove()) {
+          <p class="ask">{{ 'character.removeAsk' | t }}</p>
+          <div class="btns">
+            <button type="button" class="btn small danger" (click)="remove()">{{ 'character.remove' | t }}</button>
+            <button type="button" class="btn small ghost" (click)="confirmRemove.set(false)">{{ 'character.keep' | t }}</button>
+          </div>
+        } @else {
+          <div class="btns">
+            <button type="button" class="btn small" [attr.aria-expanded]="pasting()" aria-controls="char-paste" (click)="togglePaste()">
+              <app-icon name="paste" [size]="14" /> {{ 'character.pasteAgain' | t }}
+            </button>
+            <button type="button" class="btn small ghost danger" [disabled]="pob.busy()" (click)="confirmRemove.set(true)">
+              <app-icon name="trash" [size]="14" /> {{ 'character.remove' | t }}
+            </button>
+          </div>
+        }
+      </div>
+      @if (character.stale(); as st) {
+        <p class="warn"><app-icon name="info" [size]="15" /> {{ 'character.stale' | t: { now: st.now, code: st.code } }}</p>
+      }
+    } @else {
+      <header class="head">
+        <app-icon name="hood" [size]="20" />
+        <h2>{{ 'nav.myCharacter' | t }}</h2>
+      </header>
+      <p class="intro">{{ 'character.intro' | t }}</p>
+    }
+
+    @if (!active() || pasting()) {
+      <div class="paste" id="char-paste">
+        <label class="lbl" for="char-code">{{ (active() ? 'character.pasteAgain' : 'character.paste') | t }}</label>
+        <textarea #pasteBox id="char-code" rows="4" [ngModel]="code()" (ngModelChange)="code.set($event)" [placeholder]="'character.placeholder' | t"></textarea>
+        @if (error()) {
+          <p class="err" role="alert">{{ error() }}</p>
+        }
+        <button type="button" class="btn primary small" [disabled]="saving() || !code().trim()" (click)="save()">
+          @if (saving()) {
+            <span class="spin"></span>
+          }
+          {{ 'character.save' | t }}
+        </button>
+      </div>
+    }
+
+    @if (active()) {
+      <section class="cmp" aria-labelledby="char-cmp">
+        <h3 id="char-cmp" class="sec">{{ 'character.side.compared' | t }}</h3>
+
+        @if (!follow.build()) {
+          <p class="muted">
+            <span>
+              {{ 'character.diff.noBuild' | t }}
+              <a routerLink="/minha-build">{{ 'nav.myBuild' | t }}</a>
+            </span>
+          </p>
+        } @else if (diffLoading() && !diff()) {
+          <p class="muted"><span class="spin"></span> {{ 'character.diff.loading' | t }}</p>
+        } @else if (diff(); as d) {
+          @if (diffEmpty()) {
+            <p class="ok"><app-icon name="circleCheck" [size]="16" /> {{ 'character.diff.none' | t }}</p>
+          } @else {
+            <ul class="rows">
+              @for (r of rows(); track r.id) {
+                <li>
+                  @if (r.count && r.id !== 'small') {
+                    <button type="button" class="row" [attr.aria-expanded]="isOpen(r.id)" [attr.aria-controls]="'char-cmp-' + r.id" (click)="toggle(r.id)">
+                      <span>{{ r.label | t }}</span>
+                      <b [class.bad]="r.bad">{{ r.count }}</b>
+                      <app-icon [name]="isOpen(r.id) ? 'chevronUp' : 'chevronDown'" [size]="14" />
+                    </button>
+                  } @else {
+                    <div class="row">
+                      <span>{{ r.label | t }}</span>
+                      <b [class.bad]="r.bad && r.count > 0">{{ r.count }}</b>
+                      <span class="pad"></span>
+                    </div>
+                  }
+                  @if (isOpen(r.id) && r.count) {
+                    <div class="det" [id]="'char-cmp-' + r.id">
+                      @switch (r.id) {
+                        @case ('gems') {
+                          @if (d.missingSkills.length) {
+                            <ul class="chips">
+                              @for (s of d.missingSkills; track s) {
+                                <li class="chip">{{ s }}</li>
+                              }
+                            </ul>
+                          }
+                          @if (d.missingSupports.length) {
+                            <h4>{{ 'character.diff.supports' | t }}</h4>
+                            <ul class="sup">
+                              @for (s of d.missingSupports; track s.skill) {
+                                <li>
+                                  <b>{{ s.skill }}</b>
+                                  <span>{{ s.supports.join(', ') }}</span>
+                                </li>
+                              }
+                            </ul>
+                          }
+                        }
+                        @case ('notables') {
+                          <ul class="chips">
+                            @for (n of d.missingNotables; track n) {
+                              <li class="chip">{{ n }}</li>
+                            }
+                          </ul>
+                        }
+                        @case ('extra') {
+                          @if (d.extraNotables.length) {
+                            <ul class="chips extra">
+                              @for (n of d.extraNotables; track n) {
+                                <li class="chip">{{ n }}</li>
+                              }
+                            </ul>
+                          }
+                          @if (d.extraSmall) {
+                            <p class="muted">{{ 'character.diff.small' | t: { n: d.extraSmall } }}</p>
+                          }
+                        }
+                      }
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          }
+          @if (d.partial) {
+            <p class="note"><app-icon name="info" [size]="15" /> {{ 'character.diff.partial' | t }}</p>
+          }
+        } @else {
+          <p class="muted">{{ 'character.diff.failed' | t }}</p>
+        }
+      </section>
+    }
+  </aside>
+
+  <div class="flow">
+    @if (mine(); as m) {
+      @if (m.items.length) {
+        <app-follow-doll [stage]="m" [title]="'character.yours' | t" />
+      }
+      @if (mineGems()) {
+        <app-follow-gems [stage]="m" />
+      }
+      @if (mineTree(); as tr) {
+        <app-follow-tree [tree]="tr" [own]="true" />
+      }
+    }
+  </div>
+</div>

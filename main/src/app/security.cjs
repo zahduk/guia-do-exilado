@@ -2,6 +2,7 @@
 // Pure security rules (no Electron here, so the tests run them in plain Node).
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
+const { cleanWhiteboard } = require('../whiteboard/whiteboard-data.cjs');
 
 // --- navigation ---------------------------------------------------------------------------------
 
@@ -45,9 +46,9 @@ function stripTestEnv(env) {
 
 // Channels only the main window uses: sign-in to the trade site, folder pickers and the ones that type into the game.
 const MAIN_WINDOW_ONLY = new Set([
-  'trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports',
+  'trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports', 'sessions:reveal',
   'lootfilter:apply', 'lootfilter:fetch-update', 'anoints:search',
-  'services:login', 'services:logout', 'services:request',
+  'services:login', 'services:logout', 'services:request', 'update:install',
 ]);
 
 // IPC only from the top frame of an app page (same rule as navigation); a few channels only from the main window.
@@ -68,6 +69,15 @@ const OBS_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 // A network path (\\server\share) makes Windows send the player's login hash to that server.
 const isNetworkPath = (p) => /^[\\/]{2}/.test(p);
 
+// Any window whose title contains this counts as the game (hotkeys type into it): too short matches everything.
+const GAME_TITLE_MIN = 4;
+const GAME_TITLE_MAX = 100;
+function isValidGameTitle(text) {
+  if (typeof text !== 'string') return false;
+  const t = text.trim();
+  return t.length >= GAME_TITLE_MIN && t.length <= GAME_TITLE_MAX && !/[\u0000-\u001f\u007f-\u009f]/.test(t);
+}
+
 // Fields the main process acts on: a bad one falls back to the previous value; null refuses the whole config.
 function sanitizeConfig(next, prev) {
   if (!isObj(next)) return null;
@@ -78,9 +88,26 @@ function sanitizeConfig(next, prev) {
     return null;
   }
   if (size > MAX_CONFIG_BYTES) return null;
-  const out = { ...next };
-  const before = isObj(prev) ? prev : {};
+  return cleanFields({ ...next }, isObj(prev) ? prev : {});
+}
 
+// config.json from disk gets the same field rules; a file that is not an object starts empty.
+function sanitizeStoredConfig(raw) {
+  return isObj(raw) ? cleanFields({ ...raw }, {}) : {};
+}
+
+// Trade request replies are typed into the game chat: one plain short line.
+const TREQ_TEXT_MAX = 120;
+const TREQ_FLAGS = ['card', 'notify', 'sound'];
+const TREQ_TEXTS = ['waitText', 'thanksText'];
+function cleanTradeRequests(v, prev) {
+  const p = isObj(prev) ? prev : {};
+  const flags = Object.fromEntries(TREQ_FLAGS.map((k) => [k, typeof v?.[k] === 'boolean' ? v[k] : typeof p[k] === 'boolean' ? p[k] : true]));
+  const texts = Object.fromEntries(TREQ_TEXTS.map((k) => [k, typeof v?.[k] === 'string' ? v[k].replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, TREQ_TEXT_MAX) : '']));
+  return { ...(isObj(v) ? v : {}), ...flags, ...texts };
+}
+
+function cleanFields(out, before) {
   // Log file: only a Client.txt (the picker and the auto-detection only find those).
   if (out.log !== undefined) {
     if (!isObj(out.log)) out.log = before.log;
@@ -113,6 +140,25 @@ function sanitizeConfig(next, prev) {
     };
     out.pob = { ...out.pob, profiles: out.pob.profiles.flatMap(keep) };
   }
+
+  // --- slot: whiteboard --- (palette colour, width and toolbar place only)
+  if (out.whiteboard !== undefined) out.whiteboard = cleanWhiteboard(out.whiteboard);
+
+  // --- slot: display --- (ultrawide mode moves where the overlays open)
+  if (out.display !== undefined) {
+    const mode = isObj(out.display) ? out.display.ultrawide : undefined;
+    const ok = mode === 'auto' || mode === 'always' || mode === 'never';
+    out.display = { ...(isObj(out.display) ? out.display : {}), ultrawide: ok ? mode : 'auto' };
+  }
+
+  // --- slot: tradeRequests --- (bad flag keeps the previous one; replies lose control characters)
+  if (out.tradeRequests !== undefined) out.tradeRequests = cleanTradeRequests(out.tradeRequests, before.tradeRequests);
+
+  // Empty means automatic detection.
+  if (isObj(out.window) && out.window.gameTitle !== undefined && out.window.gameTitle !== '' && !isValidGameTitle(out.window.gameTitle)) {
+    const old = before.window?.gameTitle;
+    out.window = { ...out.window, gameTitle: isValidGameTitle(old) ? old : '' };
+  }
   return out;
 }
 
@@ -127,7 +173,7 @@ const REDACTIONS = [
   // Raw headers.
   [/\b((?:set-)?cookie|authorization)(\s*:\s*)[^\r\n"]+/gi, '$1$2[redacted]'],
   // Signed one-shot tokens in trade URLs (live fetch batches, hideout travel).
-  [/(\/api\/trade2\/(?:fetch|whisper)\/)[A-Za-z0-9._~+/=-]{40,}/gi, '$1[redacted]'],
+  [/(\/api\/trade2?\/(?:fetch|whisper)\/)[A-Za-z0-9._~+/=-]{40,}/gi, '$1[redacted]'],
 ];
 
 // Players send the log for support: it must never carry the session.
@@ -139,8 +185,7 @@ function redactSecrets(line) {
 
 // --- live search socket -------------------------------------------------------------------------
 
-const LIVE_ORIGIN = 'wss://www.pathofexile.com';
-const LIVE_PATH = '/api/trade2/live/';
+const { LIVE_ORIGIN, LIVE_PATH } = require('../trade/trade-site.cjs');
 // Only what the site needs on the socket: the session and Cloudflare's cookies.
 const isLiveCookie = (name) => name === 'POESESSID' || /^(cf_|__cf|_cf)/i.test(name);
 
@@ -162,13 +207,36 @@ function liveCookieHeader(cookies, now = Date.now()) {
     .join('; ');
 }
 
+// --- links opened in the browser ----------------------------------------------------------------
+
+/** Normalized https address, or '' (other schemes and addresses with a user or password are refused). */
+function externalHttpsUrl(raw) {
+  if (typeof raw !== 'string' || !raw) return '';
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    return '';
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname) return '';
+  return u.href;
+}
+
+function openExternalHttps(raw) {
+  const href = externalHttpsUrl(raw);
+  if (href) void require('electron').shell.openExternal(href);
+  return Boolean(href);
+}
+
 module.exports = {
+  externalHttpsUrl,
+  openExternalHttps,
   isAllowedNavigation,
   isTrustedSender,
-  MAIN_WINDOW_ONLY,
   sanitizeConfig,
+  sanitizeStoredConfig,
+  isValidGameTitle,
   stripTestEnv,
-  TEST_ENV,
   redactSecrets,
   assertLiveSocketUrl,
   liveCookieHeader,

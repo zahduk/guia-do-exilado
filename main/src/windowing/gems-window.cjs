@@ -8,7 +8,7 @@ const { escHandledByGuide } = require('../shortcuts/guide-keys.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
 const { applyZoom, kindZoom } = require('./zoom.cjs');
-const { placeOnGame, gameBounds } = require('./game-place.cjs');
+const { placeOnGame, gameBounds, uiArea } = require('./game-place.cjs');
 const { watchClickOutside } = require('./click-outside.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
@@ -119,7 +119,7 @@ function placeByCursor(size) {
 }
 
 function placeByGemcutting(size) {
-  const ref = gameBounds() || screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+  const ref = uiArea(gameBounds() || screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds);
   const fx = ref.width > 0 ? 0.5 - (CUT_X_PER_HEIGHT * ref.height) / ref.width : 0.5;
   placeOnGame(shared.gemsWin, { fx, fy: CUT_Y, anchor: 'top-right', ...size });
 }

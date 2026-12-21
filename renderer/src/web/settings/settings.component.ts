@@ -52,6 +52,7 @@ export class SettingsComponent {
   protected readonly sections = SECTIONS;
   protected readonly support = SUPPORT_SECTION;
   protected readonly community = COMMUNITY_SECTION;
+  protected readonly searchSections = [...SECTIONS, SUPPORT_SECTION, COMMUNITY_SECTION];
   // -1 while not searching.
   protected readonly found = signal(-1);
   private router = inject(Router);

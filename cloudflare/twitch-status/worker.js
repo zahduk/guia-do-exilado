@@ -1,11 +1,29 @@
-// Every 15 min (cron) asks Twitch if the channel is live and writes twitch.json to the repo's "status" branch.
+// Every 15 min (cron) asks Twitch if the channel is live and writes twitch.json to a separate status repo.
 // The app reads that file from GitHub only, so app users never hit this Worker (the free plan's 100k/day is account-wide).
-// Dashboard secrets: TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, GITHUB_TOKEN (fine-grained, Contents read/write on one repo).
+// Dashboard secrets: TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, GITHUB_TOKEN (fine-grained, Contents read/write on the status repo only).
+// Optional vars: STATUS_REPO, STATUS_BRANCH, TWITCH_CHANNEL.
 
 const DEFAULT_CHANNEL = 'zahduk';
-const DEFAULT_REPO = 'zahduk/guia-do-exilado';
-const STATUS_BRANCH = 'status';
+// A repo of its own, so a leaked token can only touch this one file.
+const DEFAULT_REPO = 'zahduk/guia-do-exilado-status';
+const DEFAULT_BRANCH = 'main';
 const STATUS_FILE = 'twitch.json';
+const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const BRANCH_RE = /^[A-Za-z0-9_./-]{1,100}$/;
+
+class GitHubError extends Error {
+  constructor(status) {
+    super(`github HTTP ${status}`);
+    this.status = status;
+  }
+}
+
+function target(env) {
+  const repo = env.STATUS_REPO || DEFAULT_REPO;
+  const branch = env.STATUS_BRANCH || DEFAULT_BRANCH;
+  if (!REPO_RE.test(repo) || !BRANCH_RE.test(branch) || branch.includes('..')) throw new Error('STATUS_REPO ou STATUS_BRANCH invalido');
+  return { repo, branch };
+}
 
 let token = { value: '', expires: 0 };
 
@@ -47,8 +65,7 @@ async function queryStatus(env) {
   };
 }
 
-async function github(env, method, path, body) {
-  const repo = env.GITHUB_REPO || DEFAULT_REPO;
+async function github(env, repo, method, path, body) {
   const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
     method,
     headers: {
@@ -60,17 +77,18 @@ async function github(env, method, path, body) {
     },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`github ${method} ${path} HTTP ${res.status}`);
+  if (!res.ok) throw new GitHubError(res.status);
   return res.json();
 }
 
 // One parentless commit, force-pushed: the branch never grows a history.
 async function publish(env, status) {
-  const tree = await github(env, 'POST', '/git/trees', {
+  const { repo, branch } = target(env);
+  const tree = await github(env, repo, 'POST', '/git/trees', {
     tree: [{ path: STATUS_FILE, mode: '100644', type: 'blob', content: JSON.stringify(status) + '\n' }],
   });
-  const commit = await github(env, 'POST', '/git/commits', { message: 'Twitch status', tree: tree.sha, parents: [] });
-  await github(env, 'PATCH', `/git/refs/heads/${STATUS_BRANCH}`, { sha: commit.sha, force: true });
+  const commit = await github(env, repo, 'POST', '/git/commits', { message: 'Twitch status', tree: tree.sha, parents: [] });
+  await github(env, repo, 'PATCH', `/git/refs/heads/${branch}`, { sha: commit.sha, force: true });
 }
 
 export default {
@@ -81,8 +99,15 @@ export default {
 
   async scheduled(event, env) {
     if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET || !env.GITHUB_TOKEN) throw new Error('segredos nao configurados');
-    await publish(env, await queryStatus(env));
+    const status = await queryStatus(env);
+    try {
+      await publish(env, status);
+    } catch (err) {
+      // Shows in the Worker's logs; 401/403 usually means the token expired or lost access to the repo.
+      console.error(`twitch status: GitHub write failed (${err instanceof GitHubError ? err.status : 'network'})`);
+      throw err;
+    }
   },
 };
 
-export { queryStatus };
+export { queryStatus, publish };

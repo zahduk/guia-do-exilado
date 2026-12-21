@@ -2,10 +2,10 @@ import type { Castle, CastleFaction } from '../../../../ipc/types';
 import { FACTIONS, castleTier } from './castles-data';
 
 // Painted map: territories grow from each castle's block_x/block_y on a fine grid (pure, so the test runs it in Node).
-export const CELL = 30;
+const CELL = 30;
 const PAD = 62;
 const PAD_TOP = 78;
-export const STEP = 6;
+const STEP = 6;
 // A connected area smaller than this (grid points) gets no faction name.
 const LABEL_MIN_POINTS = 190;
 // Label sizes in map units; the template turns them into em of a --fs-* token.
@@ -18,7 +18,7 @@ export interface PaintPoint {
   y: number;
 }
 
-export interface PaintLabel {
+interface PaintLabel {
   faction: CastleFaction;
   x: number;
   y: number;
@@ -37,7 +37,7 @@ export interface PaintGeo {
 }
 
 // Stable pseudo-random 0..1 per number, so territories do not jump between readings.
-export const hash = (n: number): number => {
+const hash = (n: number): number => {
   const x = Math.sin(n * 127.1 + 11.7) * 43758.5453;
   return x - Math.floor(x);
 };

@@ -42,7 +42,7 @@
   color: #d49a5c;
   .title {
     flex: 1;
-    font-size: 0.82rem;
+    font-size: 13.9px;
     letter-spacing: 0.16em;
     text-transform: uppercase;
     color: #b4a899;
@@ -123,7 +123,7 @@
     }
   }
   .big-time {
-    font-size: 3rem;
+    font-size: 51px;
     line-height: 1.1;
     font-weight: 500;
     color: #f1e6d4;
@@ -171,7 +171,7 @@
       flex-direction: column;
       min-width: 0;
       b {
-        font-size: 1.55rem;
+        font-size: 26.4px;
         font-weight: 600;
         line-height: 1.15;
         color: #f1e6d4;
@@ -181,7 +181,7 @@
       }
       span {
         color: #b4a899;
-        font-size: 0.95rem;
+        font-size: 16.2px;
       }
     }
     .r-btns {
@@ -199,7 +199,7 @@
         background: rgba(255, 255, 255, 0.04);
         color: #ead9bf;
         font: inherit;
-        font-size: 1rem;
+        font-size: 17px;
         cursor: pointer;
         &:hover {
           border-color: #a9784a;
@@ -251,7 +251,7 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 1.55rem;
+    font-size: 26.4px;
     font-weight: 500;
     color: #f1e6d4;
     overflow: hidden;
@@ -324,7 +324,7 @@
   }
   span {
     color: #b4a899;
-    font-size: 0.9rem;
+    font-size: 15.3px;
   }
 }
 

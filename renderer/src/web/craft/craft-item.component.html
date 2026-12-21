@@ -18,7 +18,7 @@
   </div>
   <label class="rep">
     <span>{{ 'craft.repeat' | t }}</span>
-    <input type="number" min="1" max="500" [value]="state.repeat()" (change)="setRepeat($any($event.target).value)" />
+    <input type="number" min="1" max="500" [value]="state.repeat()" (change)="setRepeat($any($event.target))" />
     <small>{{ 'craft.repeatHint' | t }}</small>
   </label>
   <div class="acts">

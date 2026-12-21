@@ -72,7 +72,12 @@
         </div>
         <span class="spacer"></span>
         <button class="ic pin" [class.on]="n.pinned" (click)="tools.togglePin(n.id)" [title]="(n.pinned ? 'tools.unpin' : 'tools.pin') | t"><app-icon name="pin" [size]="18" /></button>
-        <button class="ic" (click)="remove(n)" [title]="'tools.remove' | t"><app-icon name="trash" [size]="18" /></button>
+        <button class="ic" [class.sure]="sureId() === n.id" (click)="remove(n)" [title]="'tools.remove' | t" [attr.aria-label]="(sureId() === n.id ? 'tools.removeSure' : 'tools.remove') | t">
+          <app-icon name="trash" [size]="18" />
+          @if (sureId() === n.id) {
+            <span>{{ 'tools.removeSure' | t }}</span>
+          }
+        </button>
       </div>
 
       <input class="title" type="text" maxlength="60" [placeholder]="'tools.titlePh' | t" [ngModel]="n.title" (input)="tools.updateNote(n.id, { title: value($event) })" />

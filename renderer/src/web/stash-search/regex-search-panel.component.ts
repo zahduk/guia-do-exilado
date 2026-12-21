@@ -7,7 +7,7 @@ import { SelectComponent, SelectOption } from '../ui/select.component';
 import { SEARCH_LIMIT } from './regex';
 import { ModTradeService } from './mod-trade.service';
 
-export type PanelChipState = 'base' | 'want' | 'avoid';
+type PanelChipState = 'base' | 'want' | 'avoid';
 
 export interface PanelChip {
   id: string;

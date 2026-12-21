@@ -4,7 +4,7 @@ import { type ModKind, type ModSelection, type RegexCategory, emptySelection, pr
 import type { SavedModSel } from '../background/models';
 
 export type { ModKind, ModSelection, RegexCategory } from './mod-selection';
-export { emptySelection, pruneSelection, selectionFromSaved } from './mod-selection';
+export { emptySelection, selectionFromSaved } from './mod-selection';
 
 @Injectable({ providedIn: 'root' })
 export class ModRegexStore {

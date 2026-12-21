@@ -101,8 +101,8 @@ export function demoMe(): ServicesMe {
 export function demoRequests(): ServiceRequest[] {
   const now = Date.now();
   return [
-    { id: 1, serviceId: 1, character: 'BrasaViva', title: '4ª Ascensão (Trial of the Sekhemas)', qty: null, createdAt: now - 3 * HOUR, canVouch: true, vouched: false },
-    { id: 2, serviceId: 101, character: 'BrasaViva', title: "Greater Jeweller's Orb", qty: 20, createdAt: now - 20 * MIN, canVouch: false, vouched: false },
-    { id: 3, serviceId: 2, character: 'MarteloDeCobre', title: 'Arbiter of Ash', qty: null, createdAt: now - 2 * DAY, canVouch: false, vouched: true },
+    { id: 1, serviceId: 1, character: 'BrasaViva', title: '4ª Ascensão (Trial of the Sekhemas)', qty: null, kind: 'service', createdAt: now - 3 * HOUR, canVouch: true, vouched: false },
+    { id: 2, serviceId: 101, character: 'BrasaViva', title: "Greater Jeweller's Orb", qty: 20, kind: 'sale', createdAt: now - 20 * MIN, canVouch: false, vouched: false },
+    { id: 3, serviceId: 2, character: 'MarteloDeCobre', title: 'Arbiter of Ash', qty: null, kind: 'service', createdAt: now - 2 * DAY, canVouch: false, vouched: true },
   ];
 }

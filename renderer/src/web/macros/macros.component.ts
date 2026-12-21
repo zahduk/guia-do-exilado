@@ -1,14 +1,20 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfigService } from '../background/config.service';
 import { I18n, TPipe } from '../i18n/i18n';
-import { MACRO_ICONS, macroIcon } from './macro-icons';
+import { MACRO_ICONS, isMacroCommand, macroIcon } from './macro-icons';
 import type { ChatMacro } from '../background/models';
 import { HotkeyFieldComponent } from '../ui/hotkey-field.component';
 import { IconComponent } from '../ui/icon.component';
 
 const MAX = 9;
+const REMOVE_CONFIRM_MS = 4000;
+const READY = [
+  { command: '/invite {last}', label: 'treq.macro.invite' },
+  { command: '/tradewith {last}', label: 'treq.macro.trade' },
+  { command: '/hideout {last}', label: 'treq.macro.hideout' },
+] as const;
 
 @Component({
   selector: 'app-macros',
@@ -29,6 +35,14 @@ export class MacrosComponent {
 
   protected readonly editing = signal<string | null>(null);
   protected readonly draft = signal<ChatMacro>({ id: '', label: '', command: '/', desc: '' });
+  protected readonly canSave = computed(() => !!this.draft().label.trim() && isMacroCommand(this.draft().command));
+  // First click on Remove asks; a second click within a few seconds deletes.
+  protected readonly sureId = signal<string | null>(null);
+  private sureTimer = 0;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.sureTimer));
+  }
 
   protected icon(m: Pick<ChatMacro, 'command' | 'icon'>): string {
     return macroIcon(m);
@@ -62,7 +76,7 @@ export class MacrosComponent {
 
   protected commit(): void {
     const d = this.draft();
-    if (!d.command.trim().startsWith('/') || !d.label.trim()) return;
+    if (!this.canSave()) return;
     const desc = d.desc?.trim() || undefined;
     const base: ChatMacro = { ...d, label: d.label.trim(), command: d.command.trim(), desc: undefined };
     // The built-in text is not saved, so it keeps following the interface language.
@@ -72,7 +86,26 @@ export class MacrosComponent {
     this.editing.set(null);
   }
 
+  // Ready items for the player who whispered last; main swaps {last} for the name (nothing is sent before a whisper).
+  protected readonly ready = READY;
+
+  protected hasReady(command: string): boolean {
+    return this.items().some((m) => m.command === command);
+  }
+
+  protected addReady(r: (typeof READY)[number]): void {
+    if (this.items().length >= MAX || this.hasReady(r.command)) return;
+    this.save([...this.items(), { id: crypto.randomUUID(), label: this.i18n.t(r.label), command: r.command }]);
+  }
+
   protected remove(id: string): void {
+    clearTimeout(this.sureTimer);
+    if (this.sureId() !== id) {
+      this.sureId.set(id);
+      this.sureTimer = window.setTimeout(() => this.sureId.set(null), REMOVE_CONFIRM_MS);
+      return;
+    }
+    this.sureId.set(null);
     this.save(this.items().filter((m) => m.id !== id));
     this.editing.set(null);
   }

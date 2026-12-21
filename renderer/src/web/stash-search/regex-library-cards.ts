@@ -8,7 +8,7 @@ import { CLASS_ICON, savedIcon } from './regex';
 import { isModSel } from './saved-sel';
 import { MOVE_SPEED_NAME, VENDOR_CLASSES, VENDOR_GROUPS } from './vendor-regex';
 
-export interface LibChip {
+interface LibChip {
   // b = base/type/rarity/uses, w = wanted, x = avoided.
   type: 'b' | 'w' | 'x';
   text: string;

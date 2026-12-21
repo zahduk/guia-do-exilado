@@ -5,6 +5,7 @@ const { dlog } = require('../app/debug-log.cjs');
 const chat = require('../shortcuts/chat.cjs');
 const tradeAuth = require('./trade-auth.cjs');
 const checkWindow = require('./trade-check-window.cjs');
+const { economyHistory } = require('./economy-history.cjs');
 
 // One message per player click, only with PoE2 focused; only the '@account ...' text the site provides, never '/' commands.
 let lastWhisperAt = 0;
@@ -63,6 +64,7 @@ function registerTradeIpc() {
     }),
   );
   ipcMain.handle('price:ninja', priceCall((league, type, force) => shared.trade.ninja(String(league), String(type), force === true)));
+  ipcMain.handle('price:history', priceCall((league, force) => economyHistory(String(league), force === true)));
 }
 
 Object.assign(exports, { registerTradeIpc, sendWhisper });

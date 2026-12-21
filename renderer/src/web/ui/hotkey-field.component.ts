@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal, type OnDestroy } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
-import { TPipe } from '../i18n/i18n';
+import { I18n, TPipe } from '../i18n/i18n';
 import type { AppConfig } from '../background/models';
-import { isLayoutKey, singleKeyName } from './key-label';
-import { assignHotkey } from './hotkey-swap';
+import { isLayoutKey, keyLabel, singleKeyName } from './key-label';
+import { assignHotkey, swappedActions } from './hotkey-swap';
+import { isOverlayKey } from './overlay-keys';
 
 export type HotkeyName = keyof AppConfig['hotkeys'];
 
 // `single`: a key read inside an open overlay (one key, no modifiers, saved as Windows names it; see singleKeyName).
 const RESERVED = new Set(['Ctrl+Alt+C', 'Ctrl+C', 'Ctrl+V', 'Ctrl+F', 'Ctrl+A']);
+const MOVED_NOTE_MS = 8000;
 // Key names Electron's globalShortcut understands; dead keys, Ç, AltGraph and symbols (see isLayoutKey) would never fire.
 // Keys whose held state main can read (win32 vkOf): the Guide's hold key must be one of them.
 const HOLD_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|Capslock|Escape|=|-)$/;
@@ -32,10 +34,30 @@ const ELECTRON_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Capslock|NumLock|
     (keydown)="capture($event)"
     [title]="'settings.hk.hint' | t"
     [attr.aria-label]="label() || null"
-  />`,
+  />
+  @if (overlayClash()) {
+    <small class="warn" role="note">{{ 'settings.hk.overlay' | t }}</small>
+  }
+  @for (m of moved(); track m) {
+    <small class="moved" role="status">{{ m }}</small>
+  }`,
   styles: `
     :host {
-      display: inline-block;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .warn,
+    .moved {
+      max-width: 220px;
+      color: var(--warn);
+      font-size: var(--fs-xs);
+      line-height: 1.3;
+      text-align: center;
+    }
+    .moved {
+      color: var(--copper-2);
     }
     .hk {
       width: 150px;
@@ -74,6 +96,7 @@ const ELECTRON_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Capslock|NumLock|
 })
 export class HotkeyFieldComponent implements OnDestroy {
   private cfg = inject(ConfigService);
+  private i18n = inject(I18n);
   readonly name = input.required<HotkeyName>();
   readonly single = input(false);
   readonly big = input(false);
@@ -81,9 +104,13 @@ export class HotkeyFieldComponent implements OnDestroy {
   protected readonly waiting = signal(false);
   // The last key pressed was a symbol: the field asks for a letter or number instead.
   protected readonly refused = signal(false);
+  // Which other actions lost or swapped their key on the last change.
+  protected readonly moved = signal<string[]>([]);
+  private movedTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Leaving the page while the field waits fires no blur.
   ngOnDestroy(): void {
+    clearTimeout(this.movedTimer);
     if (this.waiting()) bridge.env.keyCapture(false);
   }
 
@@ -95,6 +122,8 @@ export class HotkeyFieldComponent implements OnDestroy {
     bridge.env.keyCapture(on);
   }
   protected readonly value = computed(() => this.cfg.config().hotkeys[this.name()]);
+  // Keys inside an open overlay are read by that window, so the graphics card overlay cannot take them.
+  protected readonly overlayClash = computed(() => !this.single() && !this.waiting() && isOverlayKey(this.value()));
 
   protected capture(ev: KeyboardEvent): void {
     if (ev.key === 'Tab') return; // Tab / Shift+Tab move between fields (never captured)
@@ -149,8 +178,19 @@ export class HotkeyFieldComponent implements OnDestroy {
 
   private assign(key: string, ev: KeyboardEvent): void {
     const hotkeys = this.cfg.config().hotkeys as unknown as Record<string, string>;
+    this.showMoved(swappedActions(hotkeys, this.name(), key));
     this.cfg.patch('hotkeys', assignHotkey(hotkeys, this.name(), key) as never);
     // Done: the field shows the new key instead of "press a key".
     (ev.target as HTMLElement | null)?.blur?.();
+  }
+
+  private showMoved(list: { id: string; key: string }[]): void {
+    clearTimeout(this.movedTimer);
+    this.moved.set(
+      list.map((m) =>
+        this.i18n.t(m.key ? 'help.hk.movedTo' : 'help.hk.movedNone', { what: this.i18n.t('help.hk.' + m.id), key: keyLabel(m.key) }),
+      ),
+    );
+    if (list.length) this.movedTimer = setTimeout(() => this.moved.set([]), MOVED_NOTE_MS);
   }
 }

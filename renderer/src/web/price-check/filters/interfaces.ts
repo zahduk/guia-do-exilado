@@ -50,6 +50,8 @@ export interface StatFilter {
   hi?: number;
   // No number: it only exists or not.
   variant?: boolean;
+  // A lower number is better (EE2 "better": -1): searched with a maximum.
+  lowerBetter?: boolean;
 }
 
 export interface NumFilter {
