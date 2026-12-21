@@ -8,6 +8,7 @@ let x = null;
 
 const PROP_MAX = 1024;
 const EVENT_SIZE = 192; // sizeof(XEvent) on 64-bit
+const MAPPING_NOTIFY = 34;
 const ACTIVATE_MASK = 0x180000; // SubstructureRedirectMask | SubstructureNotifyMask
 const MOD_KEYSYMS = [[0xffe1, 1], [0xffe2, 1], [0xffe3, 4], [0xffe4, 4], [0xffe9, 8], [0xffea, 8]]; // Shift, Ctrl, Alt -> state bit
 const KEY_SEQUENCE_MS = 500;
@@ -37,6 +38,7 @@ function load() {
       XSync: lib.func('int XSync(void*, int)'),
       XPending: lib.func('int XPending(void*)'),
       XNextEvent: lib.func('int XNextEvent(void*, void*)'),
+      XRefreshKeyboardMapping: lib.func('int XRefreshKeyboardMapping(void*)'),
       XkbGetAutoRepeatRate: lib.func('int XkbGetAutoRepeatRate(void*, unsigned int, _Out_ unsigned int*, _Out_ unsigned int*)'),
     };
     // The default Xlib error handler exits the process (BadWindow on a window that just closed).
@@ -197,7 +199,13 @@ const api = {
     a.f.XQueryPointer(a.d, a.root, [0], [0], [0], [0], [0], [0], mask);
     return mask[0];
   },
+  // Xlib keeps the first keyboard map it read: after a layout change the same letter sits on another key.
   keycode(a, keysym) {
+    const ev = Buffer.alloc(EVENT_SIZE);
+    while (a.f.XPending(a.d) > 0) {
+      a.f.XNextEvent(a.d, ev);
+      if (ev.readInt32LE(0) === MAPPING_NOTIFY) a.f.XRefreshKeyboardMapping(ev);
+    }
     return a.f.XKeysymToKeycode(a.d, keysym);
   },
   sendKey(a, keycode, down) {

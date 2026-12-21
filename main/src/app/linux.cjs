@@ -294,12 +294,8 @@ const VK_KEYSYMS = new Map([
 // VK_LBUTTON, VK_RBUTTON, VK_MBUTTON -> X pointer button masks.
 const VK_BUTTON_MASK = new Map([[0x01, 1 << 8], [0x02, 1 << 10], [0x04, 1 << 9]]);
 
-const keycodes = new Map();
 function keycodesOf(vk) {
-  if (keycodes.has(vk)) return keycodes.get(vk);
-  const codes = (VK_KEYSYMS.get(vk) || []).map((ks) => x11.call('keycode', ks) || 0).filter(Boolean);
-  if (codes.length) keycodes.set(vk, codes);
-  return codes;
+  return (VK_KEYSYMS.get(vk) || []).map((ks) => x11.call('keycode', ks) || 0).filter(Boolean);
 }
 
 // Only reads the key state; the game still receives the key.

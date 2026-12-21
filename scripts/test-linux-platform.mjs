@@ -153,6 +153,16 @@ await test('VK codes read the right keys and mouse buttons', () => {
   assert.equal(linux.isKeyDown(0x02), true);
 });
 
+await test('keyboard layout changed: the letter goes out on its new key', () => {
+  linux.sendCtrlTap(0x43);
+  const [c, d] = [codeOf(KS.c), codeOf(KS.d)];
+  codes.set(KS.c, d).set(KS.d, c);
+  x.sent.length = 0;
+  linux.sendCtrlTap(0x43);
+  codes.set(KS.c, c).set(KS.d, d);
+  assert.deepEqual(x.sent, ['+ctrl', '+c', '-c', '-ctrl']);
+});
+
 await test('Esc tap and Ctrl taps send the matching keys', () => {
   linux.sendKeyTap(0x1b);
   linux.sendCtrlTap(0x46);
