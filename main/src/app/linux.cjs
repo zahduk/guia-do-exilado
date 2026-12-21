@@ -5,14 +5,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const x11 = require('./linux-x11.cjs');
+const { isValidGameTitle } = require('./security.cjs');
 
 let extraTitle = '';
 function setExtraTitle(text) {
-  extraTitle = String(text || '').trim().toLowerCase();
+  extraTitle = isValidGameTitle(text) ? text.trim().toLowerCase() : '';
 }
 
 // Browser and chat windows whose title may name the game.
 const BROWSER_TITLE = /(google chrome|microsoft.{0,2}edge|mozilla firefox|brave|opera|vivaldi|chromium|\barc\b|youtube|twitch|discord|reddit|\bpáginas?\b|\bpages?\b)/i;
+// Editors and note apps showing a file named after the game ("Path of Exile 2 build.md - Visual Studio Code").
+const DOCUMENT_TITLE = /\.[a-z0-9]{1,5}\b|\s[-–—]\s*(visual studio|code|word|excel|powerpoint|obsidian|notion|onenote|notepad|sublime|libreoffice|google docs)\b/i;
 // Steam runs the game through Proton under its appid; plain Wine names the class after the executable.
 const STEAM_CLASS = 'steam_app_2694490';
 const POE_EXE = /^pathofexile(_x64)?(steam|egs)?(_kg)?\.exe$/i;
@@ -22,12 +25,13 @@ function isPoeClass(className) {
   return c === STEAM_CLASS || POE_EXE.test(c);
 }
 
-function matchGame(className, title) {
+// isOwn: the Guide's own windows never count as the game, whatever title the player typed.
+function matchGame(className, title, isOwn = () => false) {
   const t = String(title || '');
   const poeClass = isPoeClass(className);
   if (poeClass && /path of exile 2/i.test(t)) return 'classe+título';
-  if (extraTitle && t.toLowerCase().includes(extraTitle) && !BROWSER_TITLE.test(t)) return 'título do jogador';
-  if (/^path of exile 2\b/i.test(t.trim()) && t.length <= 60 && !BROWSER_TITLE.test(t)) return 'só título';
+  if (extraTitle && t.toLowerCase().includes(extraTitle) && !BROWSER_TITLE.test(t) && !isOwn()) return 'título do jogador';
+  if (/^path of exile 2\b/i.test(t.trim()) && t.length <= 60 && !BROWSER_TITLE.test(t) && !DOCUMENT_TITLE.test(t)) return 'só título';
   // PoE1 is called just "Path of Exile".
   if (poeClass && !/^path of exile\s*$/i.test(t.trim())) return 'só classe';
   return '';
@@ -37,9 +41,12 @@ function describe(win) {
   return { className: x11.call('windowClass', win) || '', title: x11.call('windowTitle', win) || '' };
 }
 
+function matchWindow(win, { className, title } = describe(win)) {
+  return matchGame(className, title, () => x11.call('windowPid', win) === process.pid);
+}
+
 function isGameWindow(win) {
-  const { className, title } = describe(win);
-  return !!matchGame(className, title);
+  return !!matchWindow(win);
 }
 
 function findGameWindow() {
@@ -104,7 +111,7 @@ function foregroundInfo() {
   // 0 = a native Wayland window (or none) is in front.
   if (!win) return { available: true, poeFocused: false, title: '', className: '' };
   const { className, title } = describe(win);
-  const via = matchGame(className, title);
+  const via = matchWindow(win, { className, title });
   return { available: true, poeFocused: !!via, via, title, className };
 }
 
@@ -587,4 +594,4 @@ function sendCtrlTap(vk) {
   return true;
 }
 
-module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendItemCopy, clipboardSequence, clipboardHasFiles, disableWindowTransitions, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };
+module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendItemCopy, clipboardSequence, clipboardHasFiles, disableWindowTransitions, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap, matchGame };

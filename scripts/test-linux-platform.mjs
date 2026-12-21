@@ -103,6 +103,19 @@ await test('game recognized by Proton class, Wine executable class or title; nev
   assert.equal(linux.foregroundInfo().via, 'título do jogador');
 });
 
+await test("the player's title never turns the Guide's own window or a document into the game", () => {
+  x.active = window(1, 'guia-do-exilado', 'Guia do Exilado', { pid: process.pid });
+  linux.setExtraTitle('Guia do Exilado');
+  assert.equal(linux.foregroundInfo().poeFocused, false);
+  assert.equal(linux.gameWindowExists(), false);
+  x.windows.get(1).pid = process.pid + 1;
+  assert.equal(linux.foregroundInfo().via, 'título do jogador');
+  linux.setExtraTitle('Gui'); // too short to be a title
+  assert.equal(linux.foregroundInfo().poeFocused, false);
+  x.active = window(2, 'code', 'Path of Exile 2 build.md - Visual Studio Code');
+  assert.equal(linux.foregroundInfo().poeFocused, false);
+});
+
 await test('a native Wayland window in front (no active X window) is not the game', () => {
   window(1, 'steam_app_2694490', 'Path of Exile 2');
   x.active = 0;
