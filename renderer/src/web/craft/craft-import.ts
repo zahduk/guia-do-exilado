@@ -1,5 +1,5 @@
 import type { ItemMod, ModPart, ParsedItem } from '../../parser/item-parser';
-import { defaultSockets, newUid, rareCap, tierMap, tierOf, variantOf } from './craft-engine';
+import { defaultSockets, newUid, rareCap, sideMax, tierMap, tierOf, variantOf } from './craft-engine';
 import type { CraftClassData, CraftItem, CraftMod, CraftRow, Rarity } from './craft-types';
 
 const RANGE = /\(([+-]?\d+(?:\.\d+)?)[—–-]([+-]?\d+(?:\.\d+)?)\)/g;
@@ -70,13 +70,15 @@ export function importItem(p: ParsedItem, data: CraftClassData): ImportResult | 
   const ilvl = p.itemLevel ?? 82;
   const tm = tierMap(data);
   const cap = rareCap(data);
+  // Some bases hold more on one side ("+2 Prefix Modifiers allowed").
+  const sideCap = (gen: 1 | 2): number => sideMax({ slug: data.slug, base, ilvl, rarity: 'rare', mods: [], sockets: 0, socketed: [], cap }, gen);
   const mods: CraftMod[] = [];
   let missed = 0;
   for (const m of p.mods) {
     if (m.kind !== 'prefix' && m.kind !== 'suffix') continue;
     const row = pickRow(m, data, ilvl, tm);
     // Never more modifiers on a side than a rare item holds.
-    if (!row || mods.some((x) => x.row.fam === row.fam) || mods.filter((x) => x.row.gen === row.gen).length >= cap) {
+    if (!row || mods.some((x) => x.row.fam === row.fam) || mods.filter((x) => x.row.gen === row.gen).length >= sideCap(row.gen)) {
       missed++;
       continue;
     }

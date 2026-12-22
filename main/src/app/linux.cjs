@@ -255,7 +255,7 @@ function clipboardSequence() {
   return x11.call('clipboardCount');
 }
 
-// Copied files show up in Electron's own format list on Linux (text/uri-list).
+// Linux file managers offer copied files with their path as plain text, and that text can be put back.
 function clipboardHasFiles() {
   return false;
 }

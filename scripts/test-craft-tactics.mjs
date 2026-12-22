@@ -333,6 +333,15 @@ test('Putrefaction: até 6 ocultos, corrompe e trava o item', () => {
   }
 });
 
+test('Putrefaction: o mod fraturado fica e ocupa um dos 6 lugares', () => {
+  const S = 'Bows';
+  const it = ok(apply(fresh(S), S, cur('alchemy')), 'alchemy');
+  const locked = { ...it, mods: it.mods.map((m, i) => ({ ...m, fractured: i === 0 })) };
+  const r = ok(apply(locked, S, E.boneMaterials(load(S)).at(-1), om('om-putre')), 'putrefaction');
+  assert.equal(r.mods.length, 6);
+  assert.deepEqual(r.mods.filter((m) => !m.unrevealed).map((m) => m.row), [locked.mods[0].row]);
+});
+
 test('Altered Collarbone pode oferecer modificador Otherworldly no anel', () => {
   const S = 'Rings';
   const alt = E.boneMaterials(load(S)).find((b) => b.altered);

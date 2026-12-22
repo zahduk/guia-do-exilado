@@ -335,13 +335,13 @@ if (!trade) {
     assert.deepEqual(ids, ['explicit.stat_2375316951']);
   });
 
-  test('Headhunter: nome + tipo, raridade única, mods desligados (mais de 3, EE2)', () => {
+  test('Headhunter: nome + tipo, raridade única, vida total ligada e mods desligados (mais de 3, EE2)', () => {
     const q = buildSearchQuery(buildPlan(parseItem(byName('items/headhunter.txt')), data, 10), 'online');
     assert.deepEqual([q.query.name, q.query.type], ['Headhunter', 'Heavy Belt']);
     const f = q.query.stats[0].filters;
-    // More than 3 variable mods: all go disabled (EE2); life 55 (40-60) at 10% of the roll spread.
-    assert.ok(f.every((x) => x.disabled));
-    assert.deepEqual(f.find((x) => x.id === 'explicit.stat_3299347043').value, { min: 53 });
+    // The site adds 2 life per strength too: 55 + 34 x 2 = 123 (80-140), at 10% of the roll spread.
+    assert.deepEqual(f.filter((x) => !x.disabled), [{ id: 'pseudo.pseudo_total_life', value: { min: 117 }, disabled: false }]);
+    assert.deepEqual(f.find((x) => x.id === 'explicit.stat_3261801346').value, { min: 31 });
   });
 }
 

@@ -248,24 +248,25 @@ export const HELP_PT: HelpSection[] = [
     blocks: [
       {
         t: 'p',
-        text: 'Para funcionar, ele usa o Path of Building 2 instalado no seu computador. Você só precisa importar a build uma vez.',
+        text: 'Para funcionar, ele usa o Path of Building 2 instalado no seu computador. Cole o código do seu personagem uma vez e atualize quando ele mudar.',
       },
       { t: 'h', text: 'Como usar' },
       {
         t: 'steps',
         items: [
           'Instale o Path of Building 2. O Guia do Exilado encontra o programa sozinho; se não encontrar, indique a pasta em **Configurações → Integrações**.',
-          'Em **Minhas builds**, importe a sua build pelo arquivo do Path of Building, pelo código da build ou por um link do pobb.in. Antes, deixe a sua habilidade principal de dano selecionada no Path of Building.',
+          'No Path of Building 2, importe o seu personagem e selecione a sua habilidade principal de dano. Depois cole o código no **Upgrader** (também vale link do pobb.in ou o arquivo).',
           'No jogo, passe o mouse em cima de um item e aperte [[hk:pobCompare]]. Um card mostra uma nota e o que melhora ou piora.',
         ],
       },
       { t: 'demo', demo: 'upgrader', caption: 'Card de um arco com a build "Pathfinder ice shot".' },
-      { t: 'p', text: 'Dentro do app, a ferramenta tem mais duas seções:' },
+      { t: 'p', text: 'Dentro do app, a ferramenta tem três abas:' },
       {
         t: 'list',
         items: [
+          '**Equipamento**: mostra os números do seu personagem e o que ele usa. Clique no item que quer melhorar.',
           '**Comparar item**: mostra a comparação completa, linha por linha, entre o item novo e o que você está usando.',
-          '**Buscar upgrades**: procura no trade itens que melhoram a sua build e mostra a nota de cada um.',
+          '**Buscar upgrades**: procura no trade itens que melhoram o seu personagem e mostra a nota de cada um.',
         ],
       },
       { t: 'h', text: 'Como ler a nota' },
@@ -276,7 +277,7 @@ export const HELP_PT: HelpSection[] = [
       { t: 'h', text: 'Meu personagem' },
       {
         t: 'p',
-        text: 'Para comparar com o que você está usando de verdade, importe seu personagem no Path of Building 2, copie o código e cole em **Meu personagem**. O Upgrader passa a usar ele; cole de novo sempre que o personagem mudar. Sem ele, vale a **Build do guia**.',
+        text: 'O Upgrader compara sempre com o **seu personagem**. Importe ele no Path of Building 2, copie o código e cole no **Upgrader** ou em **Meu personagem**: é o mesmo nos dois. Cole de novo quando subir de nível ou trocar de item.',
       },
       { t: 'tip', text: '**Dica:** a tela **Meu personagem** também mostra o que falta para chegar na etapa atual da build que você segue. Na barra de cima do Upgrader você escolhe se quer avaliar o item para **Mapa** ou para **Chefe**.' },
       { t: 'goto', label: 'Abrir o Upgrader', route: '/upgrader' },
@@ -305,7 +306,7 @@ export const HELP_PT: HelpSection[] = [
       {
         t: 'list',
         items: [
-          '**Valor estimado**: para itens raros, uma faixa de preço calculada a partir dos anúncios mais baratos e parecidos.',
+          '**Valor estimado**: uma faixa de preço calculada a partir dos anúncios mais baratos e parecidos, com o quanto dá para confiar nela.',
           '**Anúncios**: preço, nível do item, vendedor e há quanto tempo o item está à venda. O ícone de olho mostra o item do anúncio.',
           '**Sussurro**: envia a mensagem pronta para o vendedor com um clique.',
           '**Moedas**: preço atual do poe.ninja, valor da pilha inteira e preço por unidade.',
@@ -418,7 +419,7 @@ export const HELP_PT: HelpSection[] = [
       },
       {
         t: 'tip',
-        text: '**Uma build só:** a sua build é a mesma do Upgrader, das gemas e da árvore ([[hk:passiveTree]]). Se ela não tiver Path of Building (Maxroll e a maioria do Mobalytics), o Upgrader fica sem build.',
+        text: '**Build do guia e Meu personagem:** a build que você segue aparece nas gemas e na árvore ([[hk:passiveTree]]). O Upgrader usa só o **seu personagem**.',
       },
       { t: 'goto', label: 'Abrir os Guias', route: '/guias' },
       { t: 'goto', label: 'Abrir Build do guia', route: '/minha-build' },

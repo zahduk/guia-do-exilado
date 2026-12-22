@@ -15,6 +15,29 @@
   color: var(--danger);
 }
 
+// Result and age on two lines: in the smallest window one long line pushed the tabs to a second row.
+.upd {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.2;
+  text-align: right;
+  white-space: pre;
+}
+
+.upd.ok {
+  color: #7bd88f;
+}
+
+.upd.bad {
+  color: var(--danger);
+}
+
+.refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .stale-note {
   margin: 0;
   color: var(--warn);

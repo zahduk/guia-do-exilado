@@ -1,7 +1,7 @@
 'use strict';
 // Anti-cheat: reads only Client.txt and the foreground window; no memory reads, injection or screen capture.
 // Keys and clipboard reads only come from ONE player action with PoE2 focused.
-const { app, protocol, globalShortcut } = require('electron');
+const { app, protocol, globalShortcut, Menu } = require('electron');
 
 // Native Wayland ignores window positions and global shortcuts, and the game itself runs under XWayland.
 // Electron picks the platform before this file runs (an appended switch reaches only the child processes and
@@ -127,6 +127,9 @@ try {
 
 // One process fewer (~55 MB).
 app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
+
+// Electron's default menu brings Ctrl+R, and a reload leaves the main window blank (its address no longer has the file name).
+if (app.isPackaged) Menu.setApplicationMenu(null);
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 

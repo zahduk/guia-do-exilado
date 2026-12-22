@@ -80,18 +80,18 @@ function ask(w, msg, transfer) {
   });
 }
 
-// bitmap = BGRA Buffer of the capture. Resolves { items, templates }.
-async function findIconsOffThread({ bitmap, imgW, imgH, region, cellSizes, rendererDir, log }) {
+// bitmap = BGRA Buffer of the panel, or null to only prepare the icons. Resolves { items, templates }.
+async function findIconsOffThread({ bitmap, imgW, imgH, grid, rendererDir, log }) {
   const w = ensureWorker(log);
   const icons = iconsSent ? null : await readIcons(rendererDir);
   if (icons && !icons.length) throw new Error('no icons');
   if (worker !== w) throw new Error('worker restarted');
   // Own copy: Electron's buffers cannot always be moved to another thread.
-  const bgra = new Uint8Array(bitmap).buffer;
-  const msg = { id: ++nextId, bgra, imgW, imgH, region, cellSizes, icons };
+  const bgra = bitmap ? new Uint8Array(bitmap).buffer : null;
+  const msg = { id: ++nextId, bgra, imgW, imgH, grid, icons };
   if (icons) iconsSent = true;
   // An error or an empty template set means the icons must be sent again next time.
-  return ask(w, msg, [bgra]).then(
+  return ask(w, msg, bgra ? [bgra] : []).then(
     (r) => {
       if (!r?.templates) iconsSent = false;
       return r;

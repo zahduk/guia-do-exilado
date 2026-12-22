@@ -2,6 +2,7 @@
 // Trade requests: whisper lines from the Client.txt, the trade site formats and the chat lines each button sends.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -111,7 +112,15 @@ test('names with combining marks (Thai) are read', () => {
   assert.equal(parseWhisperLine(LINE(`@From ไม่ หมี: ${ITEM}`)), null, 'espaço continua recusado');
 });
 
-test('Portuguese whisper is read but marked as not confirmed', () => {
+test('Portuguese whisper copied from a real log', () => {
+  const real = parseTradeMessage('Olá, eu gostaria de comprar seu Penacho Gigante, Arco Belicista listado por 1 exalted na Conquerors of Wraeclast (aba do baú: "~price 1 exalted"; posição: esquerda 22, topo 13)');
+  assert.deepEqual([real?.item, real?.price, real?.league, real?.tab, real?.left, real?.top, real?.checked], ['Penacho Gigante, Arco Belicista', { amount: 1, currency: 'exalted' }, 'Conquerors of Wraeclast', '~price 1 exalted', 22, 13, true]);
+  assert.deepEqual(parseWhisperLine(LINE('@De Lumen: oi')), { player: 'Lumen', guild: '', text: 'oi' });
+});
+
+test('Portuguese shapes never seen in a real log are read but marked as not confirmed', () => {
+  const free = parseTradeMessage('Olá, eu gostaria de comprar seu Tabula Rasa na Standard (aba do baú: "Venda"; posição: esquerda 2, topo 4)');
+  assert.deepEqual([free?.item, free?.price, free?.league, free?.checked], ['Tabula Rasa', null, 'Standard', false]);
   const r = parseTradeMessage('Olá, eu gostaria de comprar o seu item Tabula Rasa listado por 3 divine na Standard (aba do baú: "Venda"; posição: esquerda 2, topo 4)');
   assert.equal(r.lang, 'pt');
   assert.equal(r.checked, false);
@@ -217,10 +226,22 @@ await test('item text splits into name and base', () => {
 });
 
 await test('search asks by base and account only', () => {
-  const q = reqItem.buildItemQuery(REQ, 'Seller#1234');
+  const q = reqItem.buildItemQuery(reqItem.searchTypes(REQ)[0], 'Seller#1234');
   assert.equal(q.query.type, 'Warmonger Bow');
   assert.equal(q.query.name, undefined);
   assert.equal(q.query.filters.trade_filters.filters.account.input, 'Seller#1234');
+});
+
+await test('search type: magic items, coins and Portuguese names give the English base', () => {
+  const bases = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/names-pt.json'), 'utf8')).bases;
+  const type = (item, lang = 'en') => reqItem.searchTypes({ item, lang }, bases).join(' | ');
+  assert.equal(type('Cruel Obliterator Bow of Unmaking'), 'Obliterator Bow');
+  assert.equal(type('Virile Sapphire Ring of Tzteosh'), 'Sapphire Ring');
+  assert.equal(type("Prospero's Coin - Unbound Avatar"), "Prospero's Coin");
+  assert.equal(type('Penacho Gigante, Arco Belicista', 'pt'), 'Warmonger Bow');
+  assert.equal(type('Moeda de Prospero  - Lidere a Cruzada', 'pt'), "Prospero's Coin");
+  assert.equal(type('Something New'), 'Something New');
+  assert.equal(type('Nome Raro, Cota de Malha', 'pt').split(' | ').sort().join(' | '), 'Chain Mail | Ring Mail');
 });
 
 await test('listing match: stash tab and position (whisper counts from 1)', () => {
@@ -257,6 +278,18 @@ await test('reading: one search and one fetch, with slots kept for Ctrl+D', asyn
   assert.equal(trade.calls[0][1], 'Standard');
   assert.ok(trade.calls[0][2].reserve >= 1);
   assert.equal(trade.calls[0][2].anonRetry, false);
+});
+
+await test('reading: a Portuguese name of two bases tries the second one', async () => {
+  const bases = { 'Chain Mail': 'Cota de Malha', 'Ring Mail': 'Cota de Malha' };
+  const asked = [];
+  const trade = {
+    search: async (_l, q) => (asked.push(q.query.type), { id: 'Q', result: q.query.type === 'Ring Mail' ? ['a'] : [] }),
+    fetchListings: async () => [row('Nome Raro', '~price 1 exalted', 21, 16)],
+  };
+  const res = await reqItem.readRequestItem({ trade, req: { ...REQ, lang: 'pt', item: 'Nome Raro, Cota de Malha' }, account: 'Seller#1234', bases });
+  assert.equal(res.ok, true);
+  assert.deepEqual(asked, ['Chain Mail', 'Ring Mail']);
 });
 
 await test('reading: no account or a bulk request sends nothing', async () => {

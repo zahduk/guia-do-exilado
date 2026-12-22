@@ -2,11 +2,10 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, s
 import { bridge } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { I18n, TPipe } from '../i18n/i18n';
-import { EconomyState, KINDS } from './economy.state';
+import { EconomyState, UNIQUE_KINDS } from './economy.state';
 import { fold } from './economy-history';
 import { GambleRow, ListingPrice, baseSearch, currencyPicture, fillBases, firstPricedListing, gambleRows, searchUrl, uniquePrice } from './economy-trade';
 
-const UNIQUE_KINDS = KINDS.filter((k) => k.section === 'eco.uniques').map((k) => k.id);
 const TOP = 60;
 const FETCH_LISTINGS = 10;
 
@@ -31,7 +30,9 @@ export class EconomyGambleComponent implements OnInit {
 
   private readonly catalog = signal<{ name: string; base: string }[]>([]);
   protected readonly loading = signal(true);
-  protected readonly failed = signal(false);
+  private readonly catalogFailed = signal(false);
+  // Derived, so a Refresh that brings the prices also clears it.
+  protected readonly failed = computed(() => this.catalogFailed() || !UNIQUE_KINDS.some((k) => this.eco.data()[k]?.length));
   protected readonly costs = signal<Record<string, BaseCost>>({});
   protected readonly text = signal('');
 
@@ -49,12 +50,14 @@ export class EconomyGambleComponent implements OnInit {
 
   protected readonly divIcon = computed(() => currencyPicture('divine', (n) => this.eco.orbIcon(n)).icon);
 
-  private catalogOk = true;
-
   constructor() {
     // Runs when the tab opens and again on a league change, which empties the prices.
     effect(() => {
-      if (this.eco.league()) untracked(() => void this.loadUniques());
+      if (!this.eco.league()) return;
+      untracked(() => {
+        this.costs.set({});
+        void this.loadUniques();
+      });
     });
   }
 
@@ -65,16 +68,14 @@ export class EconomyGambleComponent implements OnInit {
       const j = (await r.json()) as { uniques?: Record<string, { name: string; base: string }> };
       this.catalog.set(Object.values(j.uniques ?? {}));
     } catch {
-      this.catalogOk = false;
-      this.failed.set(true);
+      this.catalogFailed.set(true);
     }
   }
 
   private async loadUniques(): Promise<void> {
     this.loading.set(true);
     try {
-      await Promise.all(UNIQUE_KINDS.filter((k) => !this.eco.data()[k]).map((k) => this.eco.loadKind(k).catch(() => undefined)));
-      this.failed.set(!this.catalogOk || !UNIQUE_KINDS.some((k) => this.eco.data()[k]?.length));
+      await this.eco.loadKinds(UNIQUE_KINDS);
     } finally {
       this.loading.set(false);
     }
@@ -88,18 +89,23 @@ export class EconomyGambleComponent implements OnInit {
   // One search per click, like the price check.
   protected async cost(base: string): Promise<void> {
     if (this.costs()[base]?.busy) return;
-    this.setCost(base, { busy: true });
+    const league = this.eco.league();
+    // An answer for the league left behind is dropped.
+    const set = (c: BaseCost): void => {
+      if (league === this.eco.league()) this.setCost(base, c);
+    };
+    set({ busy: true });
     try {
-      const s = await bridge.price.search(this.eco.league(), baseSearch(base));
+      const s = await bridge.price.search(league, baseSearch(base));
       if (!s.ok) throw new Error(s.error);
       const ids = s.data.result.slice(0, FETCH_LISTINGS);
-      if (!ids.length) return this.setCost(base, { busy: false, error: this.i18n.t('eco2.gamble.noListing') });
+      if (!ids.length) return set({ busy: false, error: this.i18n.t('eco2.gamble.noListing') });
       const f = await bridge.price.fetch(ids, s.data.id);
       if (!f.ok) throw new Error(f.error);
       const price = firstPricedListing(f.data);
-      this.setCost(base, price ? { busy: false, price } : { busy: false, error: this.i18n.t('eco2.gamble.noListing') });
+      set(price ? { busy: false, price } : { busy: false, error: this.i18n.t('eco2.gamble.noListing') });
     } catch (e) {
-      this.setCost(base, { busy: false, error: e instanceof Error ? e.message : String(e) });
+      set({ busy: false, error: e instanceof Error ? e.message : String(e) });
     }
   }
 

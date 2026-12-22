@@ -23,6 +23,16 @@ export function baseSearch(base: string): TradeSearch {
   };
 }
 
+// Items the exchange page does not list, found by their own name.
+export function typeSearch(type: string): TradeSearch {
+  return { query: { status: { option: 'online' }, type, stats: [{ type: 'and', filters: [] }] }, sort: { price: 'asc' } };
+}
+
+// Lineage gems are priced by poe.ninja but left the site's exchange list: there the exchange page opens empty, with an error.
+export function onExchange(id: string, kind: string, siteIds: ReadonlySet<string>): boolean {
+  return siteIds.size ? siteIds.has(id) : kind !== 'LineageSupportGems';
+}
+
 export const searchUrl = (league: string, body: TradeSearch): string => searchSiteUrl(league, '', body);
 
 // Currency Exchange items open on the exchange page, paid in Exalted (Divine for the Exalted itself).

@@ -4,7 +4,7 @@ import { ConfigService } from '../../background/config.service';
 import { I18n, TPipe } from '../../i18n/i18n';
 import { applyRange } from '../filters/adjust-filters';
 import { NumFieldComponent } from '../filters/num-field.component';
-import { applyQuality } from '../filters/pseudo/item-property';
+import { applyQuality, qualityCounts } from '../filters/pseudo/item-property';
 import { PriceCheckState } from '../price-check.state';
 import { buildSearchQuery } from '../trade/pathofexile-trade';
 import { startTyping, stopTyping } from '../text-focus';
@@ -34,7 +34,10 @@ export class ActionBarComponent {
   protected readonly watchMsg = signal<{ text: string; bad: boolean } | null>(null);
 
   // Only defence and physical DPS change with quality.
-  protected readonly canQuality = computed(() => !!this.state.plan()?.stats.some((s) => s.kind === 'prop' && ['ar', 'ev', 'es', 'pdps'].includes(s.propKey ?? '')));
+  protected readonly canQuality = computed(() => {
+    const item = this.state.item();
+    return !!item && qualityCounts(this.state.plan()?.stats ?? [], item);
+  });
 
   protected setSimQuality(v: number | null): void {
     const p = this.state.plan();

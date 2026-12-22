@@ -21,6 +21,12 @@ function clampHudX(x, width, near) {
   return Math.max(area.x, Math.min(x, area.x + area.width - width));
 }
 
+// The whole screen, taskbar included: the HUD may sit over it.
+function clampHudY(y, height, near) {
+  const { bounds } = screen.getDisplayMatching(near);
+  return Math.max(bounds.y, Math.min(y, bounds.y + bounds.height - height));
+}
+
 function saveHudPosition() {
   if (!shared.hudWin) return;
   const [x, y] = shared.hudWin.getPosition();
@@ -36,7 +42,8 @@ function createHudWindow() {
     // Keeps the center when the width changed (new bar width).
     const savedW = savedHudWidth(shared.config.hud);
     if (savedW !== hudSize().width) pos = { x: pos.x + Math.round((savedW - hudSize().width) / 2), y: pos.y };
-    pos = { x: clampHudX(pos.x, hudSize().width, { ...pos, ...hudSize() }), y: pos.y };
+    const near = { ...pos, ...hudSize() };
+    pos = { x: clampHudX(pos.x, near.width, near), y: clampHudY(pos.y, near.height, near) };
   }
   shared.hudWin = new BrowserWindow({
     ...hudSize(),

@@ -41,6 +41,8 @@ export function statKey(text: string): string {
   return text
     .replace(/ㅤ/g, '')
     .replace(/\(([+-]?\d+(?:\.\d+)?)[-–]([+-]?\d+(?:\.\d+)?)\)/g, '')
+    // "50(40)": a roll with a single base value.
+    .replace(/(?<=\d)\([+-]?\d+(?:\.\d+)?\)/g, '')
     .replace(/#/g, '0')
     .replace(/[+-]?\d+(?:\.\d+)?/g, '#')
     .replace(/\s+/g, ' ')
@@ -289,7 +291,21 @@ const SUFFIX_KIND: Record<string, string> = {
   fractured: 'fractured',
 };
 
-function translateHeader(line: string): string {
+// Mod tags in the Portuguese client, seen in copied items.
+const TAGS_PT: Record<string, string> = {
+  dano: 'Damage', físico: 'Physical', ataque: 'Attack', atributo: 'Attribute', vida: 'Life', crítico: 'Critical', fogo: 'Fire', frio: 'Cold', eletricidade: 'Lightning',
+  caos: 'Chaos', velocidade: 'Speed', armadura: 'Armour', evasão: 'Evasion', 'escudo de energia': 'Energy Shield', resistência: 'Resistance', afecção: 'Ailment', patuá: 'Charm',
+  lacaio: 'Minion', conjurador: 'Caster', gema: 'Gem',
+};
+const translateTags = (tags: string): string => tags.replace(/[^,—]+/g, (t) => t.replace(t.trim(), TAGS_PT[t.trim().toLowerCase()] ?? t.trim()));
+
+// Longer than any real one. The header expressions never finish on long runs of spaces, so those are cut too.
+const MAX_HEADER = 300;
+export const modHeader = (line: string): string => (line.startsWith('{') && line.length <= MAX_HEADER ? line.replace(/\s+/g, ' ') : '');
+
+function translateHeader(raw: string): string {
+  const line = modHeader(raw);
+  if (!line) return raw;
   // Without the word "Modificador" (Corruption Enhancement / Enhancement).
   const enh = /^\{\s*Melhoria(\s+de\s+Corrup[çc][ãa]o)?\s*(?:—\s*(.+?))?\s*\}$/i.exec(line);
   if (enh) return `{ ${enh[1] ? 'Corruption Enhancement' : 'Enhancement'}${enh[2] ? ` — ${enh[2]}` : ''} }`;
@@ -300,11 +316,14 @@ function translateHeader(line: string): string {
   const kind = /prefixo/.test(words) ? 'Prefix Modifier' : /sufixo/.test(words) ? 'Suffix Modifier' : /impl[íi]cito/.test(words) ? 'Implicit Modifier' : /[úu]nico/.test(words) ? 'Unique Modifier' : /runa/.test(words) ? 'Rune Modifier' : /melhoria/.test(words) ? 'Enchant Modifier' : 'Modifier';
   const name = m[2] ? ` "${m[2]}"` : '';
   const tier = m[3] ? ` (Tier: ${m[3]})` : '';
-  const tags = m[4] ? ` — ${m[4]}` : '';
+  const tags = m[4] ? ` — ${translateTags(m[4])}` : '';
   return `{ ${origin ? origin + ' ' : ''}${kind}${name}${tier}${tags} }`;
 }
 
-function translateModLine(line: string, d: PtDicts): string {
+const WEAPON_CLASS = /^Item Class: (Bows|Crossbows|Spears|Flails|Daggers|Claws|Quarterstaves|Talismans|(One|Two) Hand (Maces|Swords|Axes))$/;
+const WEAPON_LEECH = /^Leeches #% of Physical Damage as /;
+
+function translateModLine(line: string, d: PtDicts, weapon = false): string {
   const clean = line.replace(/ㅤ/g, '').trim();
   let body = clean;
   let suffix = '';
@@ -322,8 +341,11 @@ function translateModLine(line: string, d: PtDicts): string {
     unscal = ' — Unscalable Value';
   }
   const tryBody = (text: string): string => {
-  const cands = d.statPtToEn.get(statKey(text));
-  if (!cands) return '';
+  const found = d.statPtToEn.get(statKey(text));
+  if (!found) return '';
+  // The same Portuguese text is one mod on weapons and another on rings and gloves.
+  const onWeapon = weapon ? found.filter((c) => WEAPON_LEECH.test(c.en)) : [];
+  const cands = onWeapon.length ? onWeapon : found;
   let filled = '';
   for (const c of cands) {
     const m = candRegex(c).exec(text.trim());
@@ -386,6 +408,7 @@ export function translateItemText(raw: string, d: PtDicts): string {
   // "Você não pode usar este item" pushes the name and base one section down.
   let nameSection = 0;
   let rarity = '';
+  let weapon = false;
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (/^-{8}$/.test(line)) {
@@ -406,6 +429,7 @@ export function translateItemText(raw: string, d: PtDicts): string {
       const p = translateProperty(line, d);
       if (p) {
         if (p.startsWith('Rarity: ')) rarity = p.slice(8);
+        if (p.startsWith('Item Class: ')) weapon = WEAPON_CLASS.test(p);
         out.push(p);
         continue;
       }
@@ -470,7 +494,7 @@ export function translateItemText(raw: string, d: PtDicts): string {
       out.push('Sockets: ' + line.slice(10));
       continue;
     }
-    out.push(translateModLine(line, d));
+    out.push(translateModLine(line, d, weapon));
   }
   return out.join('\n');
 }

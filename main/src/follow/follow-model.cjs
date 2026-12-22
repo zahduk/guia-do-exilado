@@ -18,7 +18,7 @@ function validLevel(n) {
 // Mobalytics adds "{3}" ordering marks to titles ("Act 1 {1}").
 function cleanTitle(title) {
   return String(title || '')
-    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/\{[^{}]*\}/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

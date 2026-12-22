@@ -8,7 +8,7 @@ import type { FollowBuild } from '../../background/models';
 import { actStarts, areaAct, currentStageIndex, diffStages, enteredStage, nextStageStart, noticeGroups, previousStage, stageStart, type StageProgress } from './follow-stage';
 
 // The followed build lives in the main window (the level only reaches it); the Alt+B card and the notice get what it publishes.
-// It is also the Upgrader build: this service keeps Upgrader › Minhas builds pointing at it (none when it has no PoB).
+// Its PoB, when it has one, joins the saved builds and is marked there as the followed one.
 // Time to switch back to the game: the notice only shows with PoE2 in front.
 const TEST_DELAY_MS = 5000;
 // Furthest act each character entered (act stages and the endgame stage follow it across restarts).
@@ -35,15 +35,11 @@ export class FollowService {
   // Level before the latest level-up, to tell when a stage starts.
   private lastLevel: number | null = null;
   private lastCharacter = '';
-  private syncedMtime = 0;
-  private syncing: Promise<void> = Promise.resolve();
-  // The followed build could not be read: the Upgrader keeps its build until one is followed.
-  private keepUpgrader = false;
+  // The followed build could not be read: the mark on the saved build stays until one is followed.
+  private keepMark = false;
 
   readonly build = signal<FollowBuild | null>(null);
   readonly loaded = signal(false);
-  // Followed build with no PoB (Maxroll, most of Mobalytics): the Upgrader has no build and says why.
-  readonly withoutPob = computed(() => !!this.build() && !this.build()?.pob);
 
   readonly acts = computed(() => actStarts(this.data.areas()));
   readonly level = computed(() => this.log.level());
@@ -72,9 +68,9 @@ export class FollowService {
     effect(() => {
       const b = this.build();
       if (!this.loaded() || !bridge.isElectron) return;
-      if (b) this.keepUpgrader = false;
-      if (!b && this.keepUpgrader) return;
-      this.syncing = this.syncing.then(() => untracked(() => this.syncUpgrader(b))).catch(() => undefined);
+      if (b) this.keepMark = false;
+      if (!b && this.keepMark) return;
+      untracked(() => this.syncSaved(b));
     });
     // The saved or first logged level (not a level-up) is the starting point.
     effect(() => {
@@ -110,10 +106,10 @@ export class FollowService {
     this.started = true;
     void this.reload();
     bridge.follow.onChanged((b) => {
-      const kept = this.keepUpgrader;
-      this.keepUpgrader = false;
+      const kept = this.keepMark;
+      this.keepMark = false;
       this.build.set(b);
-      if (!b && kept) this.syncing = this.syncing.then(() => this.syncUpgrader(null)).catch(() => undefined);
+      if (!b && kept) this.syncSaved(null);
     });
     this.log.levelUp$.subscribe((ev) => this.onLevelUp(ev.level, ev.character));
     this.log.area$.subscribe((ev) => this.onArea(ev.areaId, !ev.initial));
@@ -128,8 +124,8 @@ export class FollowService {
   async reload(): Promise<void> {
     const r = await bridge.follow.active().catch(() => ({ ok: false as const, data: null }));
     let build = r.ok ? r.data : null;
-    this.keepUpgrader = !r.ok;
-    // Before builds were one: the Upgrader build chosen then becomes the followed one, so nothing disappears.
+    this.keepMark = !r.ok;
+    // Before builds were one: the build chosen in the Upgrader then becomes the followed one, so nothing disappears.
     const upgrader = this.cfg.config().pob.activeProfileId;
     if (r.ok && !build && upgrader && bridge.isElectron && this.pob.profiles().some((p) => p.id === upgrader && p.xmlPath)) {
       const m = await bridge.follow.fromProfile(upgrader);
@@ -139,28 +135,25 @@ export class FollowService {
     this.loaded.set(true);
   }
 
-  // Upgrader = followed build: its PoB listed in Minhas builds and active, or no Upgrader build.
-  private async syncUpgrader(b: FollowBuild | null): Promise<void> {
+  private syncSaved(b: FollowBuild | null): void {
     const link = b?.pob ?? null;
     if (b && link) {
       this.pob.addLinkedProfile({ id: link.profileId, name: b.name, xmlPath: link.xmlPath, sourceUrl: b.source.url, className: b.className, ascendClassName: b.ascendancy });
     }
-    const id = link?.profileId ?? '';
-    // Same Upgrader build with a newer PoB file (imported again, edited in PoB2): the Upgrader reads it again.
-    const reload = !!link && this.pob.followedProfile()?.id === id && !this.pob.characterProfile() && this.syncedMtime !== link.mtimeMs;
-    this.syncedMtime = link?.mtimeMs ?? 0;
-    if (reload) await this.pob.loadActiveProfile();
-    else await this.pob.setActive(id);
+    this.pob.setFollowed(link?.profileId ?? '');
   }
 
-  // Upgrader › Minhas builds: picking a build follows it.
+  // Saved builds: picking one follows it.
   async followProfile(profileId: string): Promise<FollowReply<FollowBuild>> {
     const r = await bridge.follow.fromProfile(profileId);
-    if (r.ok) this.build.set(r.data);
+    if (r.ok) {
+      this.build.set(r.data);
+      this.pob.fillClass(profileId, r.data.className, r.data.ascendancy);
+    }
     return r;
   }
 
-  // Deleting the followed build's PoB in Minhas builds also stops following it.
+  // Deleting the followed build's PoB also stops following it.
   async removeProfile(profileId: string): Promise<void> {
     const followed = this.build()?.pob?.profileId === profileId;
     await this.pob.deleteProfile(profileId);
@@ -193,7 +186,7 @@ export class FollowService {
   }
 
   async stop(): Promise<void> {
-    this.keepUpgrader = false;
+    this.keepMark = false;
     await bridge.follow.stop();
     this.build.set(null);
   }

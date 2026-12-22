@@ -32,9 +32,21 @@ let lockUntil = 0;
 let expiryTimer = null;
 // A Notification that is garbage collected loses its click handler.
 const liveNotices = new Set();
+// English base -> Portuguese, from the app's own data. Without it only names that are already an English base are found.
+let bases = null;
+function baseNames() {
+  if (bases) return bases;
+  try {
+    bases = JSON.parse(fs.readFileSync(path.join(RENDERER_DIR, 'data', 'names-pt.json'), 'utf8')).bases ?? {};
+  } catch (err) {
+    dlog('pedidos de compra: bases não lidas', { msg: err.message });
+    bases = {};
+  }
+  return bases;
+}
 // The hover box reads the seller's listing once per request.
 const items = createItemCache((req, account) =>
-  readRequestItem({ trade: shared.trade, req, account }).catch((err) => {
+  readRequestItem({ trade: shared.trade, req, account, bases: baseNames() }).catch((err) => {
     dlog('pedidos de compra: item não lido', { msg: err.message });
     return { ok: false, error: 'failed' };
   }),

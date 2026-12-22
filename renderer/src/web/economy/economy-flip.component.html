@@ -7,7 +7,6 @@
       <button [class.on]="minVol() === v" (click)="minVol.set(v)">{{ v ? v + '/h' : ('eco2.any' | t) }}</button>
     }
   </span>
-  <button class="btn small grow" (click)="h.load(true)" [disabled]="h.busy()">{{ 'eco.refresh' | t }}</button>
 </div>
 
 <div class="sect">

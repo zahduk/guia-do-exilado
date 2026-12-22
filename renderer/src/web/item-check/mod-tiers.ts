@@ -47,7 +47,7 @@ export function lineValues(text: string): number[] {
 // Every number of the line in text order; a fixed number ("Adds 1 to (4—6)") is a range of one value.
 const SLOT = /\(([+-]?\d+(?:\.\d+)?)[—–-]([+-]?\d+(?:\.\d+)?)\)|([+-]?\d+(?:\.\d+)?)/g;
 
-function slotsOf(line: string): [number, number][] {
+export function slotsOf(line: string): [number, number][] {
   return [...line.matchAll(SLOT)].map((m) => {
     if (m[3] !== undefined) return [parseFloat(m[3]), parseFloat(m[3])];
     const a = parseFloat(m[1]);
@@ -92,7 +92,7 @@ export function buildIndex(classes: CraftRow[][], lang: 'en' | 'pt' = 'en'): Tie
   return index;
 }
 
-const inside = (v: number, [a, b]: [number, number]): boolean => Math.abs(v) >= Math.abs(a) - 1e-9 && Math.abs(v) <= Math.abs(b) + 1e-9;
+export const inside = (v: number, [a, b]: [number, number]): boolean => Math.abs(v) >= Math.abs(a) - 1e-9 && Math.abs(v) <= Math.abs(b) + 1e-9;
 
 export function rollOf(value: number, min: number, max: number): number {
   if (max === min) return 1;
@@ -157,12 +157,6 @@ export function affixRoom(prefixes: number, suffixes: number, max: number): Affi
   return { prefixes, suffixes, openPrefixes: Math.max(0, max - prefixes), openSuffixes: Math.max(0, max - suffixes) };
 }
 
-// 0..1: tier first (the bigger step), then where the value fell inside it.
-export function choiceScore(info: TierInfo): number {
-  const tierPart = info.tiers > 1 ? 1 - (info.tier - 1) / (info.tiers - 1) : 1;
-  return 0.9 * tierPart + 0.1 * info.roll;
-}
-
 // Edit distance, for text read from the screen with a wrong letter here and there.
 export function editDistance(a: string, b: string, cap = Infinity): number {
   if (Math.abs(a.length - b.length) > cap) return cap + 1;
@@ -183,7 +177,7 @@ export function editDistance(a: string, b: string, cap = Infinity): number {
 const FUZZY_SHARE = 0.12;
 
 // Exact key first, else the closest known line within about one wrong letter in eight.
-export function closestKey(index: TierIndex, key: string): string | null {
+export function closestKey(index: ReadonlyMap<string, unknown>, key: string): string | null {
   if (index.has(key)) return key;
   if (key.replace(/[^a-z]/g, '').length < 6) return null;
   const cap = Math.floor(key.length * FUZZY_SHARE);

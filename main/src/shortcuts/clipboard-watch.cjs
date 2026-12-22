@@ -85,9 +85,11 @@ function ctrlPressedRecently() {
 }
 
 let clipBusy = false;
+// Our own writes on the way: a check now would read them as a new copy.
+let ownWrites = 0;
 
 async function clipboardTick() {
-  if (clipBusy) return;
+  if (clipBusy || ownWrites) return;
   clipBusy = true;
   try {
     await clipboardTickInner();
@@ -131,14 +133,14 @@ async function clipboardTickInner() {
   if (changed) {
     lastClip = text;
     const isItem = looksLikeItem(text);
-    if (isItem && !priceWindow.hasPendingPrice() && !compareWindow.hasPendingCompare() && noteOwnWrite(clipRestore.takeLateCopy(text))) return;
+    if (isItem && !priceWindow.hasPendingPrice() && !compareWindow.hasPendingCompare() && (await noteOwnWrite(clipRestore.takeLateCopy(text)))) return;
     // No item copied: a pending price/compare request must not pick up some later copy.
     if (!isItem) {
       const pricePend = priceWindow.takePendingPrice();
       const comparePend = compareWindow.takePendingCompare();
       // Only the fact is logged, never the copied text.
       if (pricePend || comparePend) dlog('cópia sem item (cursor fora do item?)', { preco: !!pricePend, comparar: !!comparePend });
-      if (pricePend || comparePend) noteOwnWrite(clipRestore.afterNoItem());
+      if (pricePend || comparePend) await noteOwnWrite(clipRestore.afterNoItem());
     }
     if (isItem) {
       const fg = foregroundInfo();
@@ -151,16 +153,16 @@ async function clipboardTickInner() {
         const pend = priceWindow.takePendingPrice();
         if (pend && Date.now() < pend.until) {
           priceWindow.showPrice(text, pend.locked);
-          noteOwnWrite(clipRestore.afterItem(seq, text));
+          await noteOwnWrite(clipRestore.afterItem(seq, text));
           return;
         }
         const comparePend = compareWindow.takePendingCompare();
         if (comparePend && Date.now() < comparePend.until) {
           void compareWindow.showCompare(text);
-          noteOwnWrite(clipRestore.afterItem(seq, text));
+          await noteOwnWrite(clipRestore.afterItem(seq, text));
           return;
         }
-        if (pend || comparePend) noteOwnWrite(clipRestore.afterNoItem());
+        if (pend || comparePend) await noteOwnWrite(clipRestore.afterNoItem());
         if (routeToFeature(text)) return;
         if (shared.config?.itemInfo?.enabled !== false) {
           itemWindow.showItem(text);
@@ -173,17 +175,24 @@ async function clipboardTickInner() {
 }
 
 // What we wrote back is never read again as a new copy.
-function noteOwnWrite(written) {
-  if (!written) return false;
-  lastSeq = written.seq;
-  lastClip = written.text;
-  return true;
+async function noteOwnWrite(writing) {
+  if (!writing) return false;
+  ownWrites++;
+  try {
+    const written = await writing;
+    if (!written) return false;
+    lastSeq = written.seq;
+    lastClip = written.text;
+    return true;
+  } finally {
+    ownWrites--;
+  }
 }
 
 // Called when a price/compare wait gives up, once no other wait is left.
 function copyWaitEnded() {
   if (priceWindow.hasPendingPrice() || compareWindow.hasPendingCompare()) return;
-  noteOwnWrite(clipRestore.afterNoItem());
+  void noteOwnWrite(clipRestore.afterNoItem());
 }
 
 function stopClipboardWatch() {

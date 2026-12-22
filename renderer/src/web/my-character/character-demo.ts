@@ -1,7 +1,7 @@
 // Browser test only: #/meu-personagem?demo=1. Items and gems read from scripts/fixtures/follow/pob-zahduk.xml (active sets);
 // the tree uses ids of passive-tree/tree-demo.ts, since the browser has no PoB2 tree.
 import type { PobBuildData } from '../background/bridge';
-import type { FollowGem, FollowGroup, FollowItem, FollowStage } from '../../../../ipc/models';
+import type { FollowGem, FollowGroup, CharacterStage, FollowItem } from '../../../../ipc/models';
 
 const gem = (name: string, support = false, level: number | null = support ? 1 : 20): FollowGem => ({ name, support, level, gameId: '' });
 const group = (...gems: FollowGem[]): FollowGroup => ({ label: '', enabled: true, gems });
@@ -221,7 +221,13 @@ const TREE = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 100, 101, 102, 103, 10
 
 export const DEMO_CHARACTER = { className: 'Sorceress', ascendancy: 'Stormweaver', level: 92 };
 
-export function demoCharacterStage(): FollowStage {
+const DEMO_JEWEL: CharacterStage['jewels'][number] = {
+  slotName: 'Jewel 7960',
+  nodeId: 7960,
+  item: { slot: 'jewel', name: 'Demo Eye', base: 'Sapphire', rarity: 'rare', implicitCount: 0, mods: ['14% increased Spell Damage', '9% increased maximum Mana'] } as never,
+};
+
+export function demoCharacterStage(): CharacterStage {
   return {
     id: 'character',
     title: '',
@@ -232,6 +238,8 @@ export function demoCharacterStage(): FollowStage {
     groups: GROUPS,
     tree: { version: 'demo', classId: 2, ascendClassId: 1, nodes: TREE, int: [101] },
     items: ITEMS,
+    jewels: [DEMO_JEWEL],
+    otherWeapons: [],
     notes: '',
   };
 }

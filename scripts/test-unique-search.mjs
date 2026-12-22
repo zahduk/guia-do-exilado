@@ -34,6 +34,14 @@ local function run(flag, item)
   apply_unique_target(q, target)
   return search_rarity(target) .. "|" .. tostring(q.name) .. "|" .. tostring(q.type)
 end
+local target = unique_search_target(true, unique)
+local function groups(stats, keep_min)
+  local q = { stats = stats }
+  local dropped = apply_unique_target(q, target, keep_min)
+  local out = {}
+  for _, g in ipairs(q.stats) do out[#out + 1] = g.type .. tostring(g.value and g.value.min) end
+  return table.concat(out, ",") .. "|" .. tostring(dropped)
+end
 TEST_OUT = table.concat({
   run(true, unique),
   run(false, unique),
@@ -42,6 +50,10 @@ TEST_OUT = table.concat({
   run(true, nil),
   run(true, { rarity = "UNIQUE", title = "", baseName = "Siphoning Wand" }),
   run(true, { rarity = "UNIQUE", title = "Adonia's Ego" }),
+  groups({ { type = "count", value = { min = 3 }, filters = {} }, { type = "not", filters = {} } }),
+  groups({ { type = "count", value = { min = 3 }, filters = {} } }),
+  groups({ { type = "weight", value = { min = 3.7 }, filters = {} } }),
+  groups({ { type = "weight", value = { min = 3.7 }, filters = {} } }, true),
 }, ";")
 `;
 
@@ -60,6 +72,11 @@ const want = [
   'nonunique|nil|nil',
   'nonunique|nil|nil',
   "unique|Adonia's Ego|nil",
+  // The unique may have none of the heaviest mods: nothing may be demanded of it (Headhunter gave 0 of 617).
+  'notnil|true',
+  'andnil|true',
+  'weight0|false',
+  'weight3.7|false',
 ];
 let errors = 0;
 want.forEach((w, i) => {
@@ -68,5 +85,13 @@ want.forEach((w, i) => {
     console.error(`ERRO: caso ${i + 1}\n  veio:     ${got[i]}\n  esperado: ${w}`);
   }
 });
+const { normalizeAnonymousQuery } = require('../main/src/pob/pob-trader.cjs');
+const signedOut = (name) => normalizeAnonymousQuery({ mod_weights: [{ id: 'explicit.stat_1', weight: 5, mean_stat_diff: 2 }], anonymous_post_body: { query: { ...(name && { name }), stats: [{ type: 'and', filters: [] }] }, sort: { price: 'asc' } } }).anonymous_post_body.query.stats[0].type;
+for (const [name, type] of [["Adonia's Ego", 'and'], ['', 'count']]) {
+  if (signedOut(name) !== type) {
+    errors++;
+    console.error(`ERRO: sem login, "${name}" deveria sair com o grupo ${type}`);
+  }
+}
 if (errors) process.exit(1);
-console.log(`busca por único do Upgrader: ${want.length} conferências OK`);
+console.log(`busca por único do Upgrader: ${want.length + 2} conferências OK`);

@@ -55,6 +55,22 @@ await test('a host that really crashes still fails its request', async () => {
   stopIdle(w);
 });
 
+await test('a network path never reaches the host', async () => {
+  let asked = 0;
+  const w = fakeWorker(() => ++asked);
+  for (const [method, params] of [
+    ['validate_pob', { pob_path: '\\\\server\\share' }],
+    ['discover_pob', { saved_path: '//server/share' }],
+    ['load_build', { build_path: ' \\\\server\\b.xml' }],
+  ]) {
+    const res = await w.request(method, params, 200);
+    assert.equal(res.code, 'POB_PATH_INVALID', method);
+  }
+  assert.equal(asked, 0);
+  assert.equal((await w.request('validate_pob', { pob_path: 'C:\\PoB' }, 1000)).ok, true);
+  stopIdle(w);
+});
+
 const { deflateFor, inflateAny } = require('../main/src/pob/pob-zip.cjs');
 // Search id as the trade site returns it (20/12/2026): gzip of the bare query, base64url without padding.
 const SITE_ID = 'H4sIAAAAAAAAA1WPQQqEMAxF75K1zAF6FZEh1jgUnKaTpIhI7z5VN-0uIe-_8E9Yw2YkCu6Eb1D_bvYlKM4bLeBW3JSGnhVhuW4ncLLAERzcGJRSBrAjUetqRo9GH5aji-6EieNr5h1qWlCC9UDkmGP45dtfETW0qhsb9Tg9fyuNcYEyPVTWTqTks1y9qugP_fenCf8AAAA';

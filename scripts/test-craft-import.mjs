@@ -54,5 +54,13 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   assert.ok([1, 2].every((g) => many.item.mods.filter((m) => m.row.gen === g).length <= many.item.cap));
   const magic = importItem({ ...p, rarity: 'Magic', mods: pre.slice(0, 2) }, data);
   assert.equal(magic.item.rarity, pre.length >= 2 ? 'rare' : 'magic', 'two prefixes do not fit a magic item');
+  const ring = JSON.parse(fs.readFileSync(path.join(dataDir, 'Rings.json'), 'utf8'));
+  const wide = ring.bases.find((b) => b.implicit.some((l) => /\+\d Prefix Modifiers? allowed/.test(l)));
+  assert.ok(wide, 'anel com mais prefixos');
+  const fams = new Map(ring.mods.filter((r) => r.gen === 1 && r.w > 0).map((r) => [r.fam, r]));
+  const rows = [...fams.values()].slice(0, 6);
+  const line = (r) => ({ kind: 'prefix', lines: r.en.split('\n').map((text) => [{ text: text.replace(/\(([+-]?\d+(?:\.\d+)?)[—–-][^)]*\)/g, '$1') }]) });
+  const wideItem = importItem({ itemClass: 'Rings', rarity: 'Rare', name: 'x', base: wide.name, itemLevel: 82, mods: rows.map(line), properties: [] }, ring);
+  assert.ok(wideItem.item.mods.length > 3, `${wide.name}: ${wideItem.item.mods.length} prefixos`);
   console.log('ok (limites do jogo na importação)');
 }

@@ -293,6 +293,8 @@ test('warnings: every code is a full sentence in both languages', () => {
     { code: 'ATTRIBUTE_REQUIREMENT_LOST', metric: 'strength', values: { cand: 60, cap: 90 } },
     { code: 'EQUIP_REQUIREMENT_NOT_MET', metric: 'intelligence', values: { cand: 10, cap: 114 } },
     { code: 'EQUIP_REQUIREMENT_NOT_MET', metric: 'level', values: { cand: 40, cap: 65 } },
+    { code: 'SPIRIT_SHORTAGE', metric: 'spirit', values: { cand: 15 } },
+    { code: 'SPIRIT_SHORTAGE_UNVERIFIED', metric: 'spirit', values: { cand: 23 } },
   ];
   for (const i18n of I18N) {
     for (const w of warnings) {

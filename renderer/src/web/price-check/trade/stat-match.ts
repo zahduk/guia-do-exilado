@@ -123,6 +123,7 @@ export interface StatContext {
   itemClass: string;
   rarity: string;
   name: string;
+  base?: string;
 }
 
 export interface StatHit {
@@ -152,6 +153,9 @@ function pickOption(w: StatWording, opts: StatWordingOption[], type: string, ctx
   const cls = ctx?.itemClass ?? '';
   if (w.strat === 'with-ref') return first((o) => typeof o.test === 'string' && o.test === ctx?.name, any);
   if (w.strat === 'only-type') return first((o) => typeof o.test === 'object' && type in o.test && isEe2Category(cls, o.test[type]), any);
+  // "Overseer Tablet": its own version of the mod. "An additional ..." reads the same in both versions, so both are searched.
+  const own = opts.find((o) => typeof o.test === 'string' && / /.test(o.test) && !!ctx?.base?.includes(o.test));
+  if (own) return own.value === undefined ? [own] : [own, ...opts.filter(any)];
   if (w.strat === 'select') return first((o) => typeof o.test === 'string' && isEe2Category(cls, o.test), (o) => typeof o.test === 'string' && o.test === ctx?.rarity, any);
   return first((o) => typeof o.test === 'string' && isEe2Category(cls, o.test), any);
 }

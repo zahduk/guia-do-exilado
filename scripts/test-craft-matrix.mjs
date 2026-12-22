@@ -99,7 +99,7 @@ function post(before, r, d, mat, oms, ctx) {
       assert.ok(it.mods.every((m) => !m.fractured || m.src !== 'desecrated'), `${ctx}: fraturou profanado`);
       break;
     case 'desecrate':
-      if (has('putrefaction')) assert.ok(it.corrupted && it.mods.every((m) => m.unrevealed) && n(it) > 0, ctx);
+      if (has('putrefaction')) assert.ok(it.corrupted && it.mods.every((m) => m.unrevealed || m.fractured) && n(it) > 0, ctx);
       else {
         const u = r.added[0];
         assert.ok(u.unrevealed && n(it) === n(before) + 1 - r.removed.length, ctx);

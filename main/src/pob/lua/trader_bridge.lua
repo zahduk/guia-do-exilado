@@ -15,7 +15,7 @@ local t_sort = table.sort
 local M = {}
 
 local BASE_SLOTS = {
-	"Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap",
+	"Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3",
 	"Helmet", "Body Armour", "Gloves", "Boots",
 	"Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt",
 	-- PoB2 0.27 has up to six charm slots; slots the loaded PoB2 lacks are skipped.
@@ -27,11 +27,21 @@ local AUGMENTABLE_SLOTS = {
 	["Weapon 2"] = true,
 	["Weapon 1 Swap"] = true,
 	["Weapon 2 Swap"] = true,
+	["Weapon 1 Set 3"] = true,
+	["Weapon 2 Set 3"] = true,
 	["Helmet"] = true,
 	["Body Armour"] = true,
 	["Gloves"] = true,
 	["Boots"] = true,
 }
+
+-- Weapon slots: only the set the build is calculated with (see bridge.lua), not the one left open in PoB2.
+local function is_slot_in_use(slot)
+	if slot and slot.weaponSet and gde_weapon_set then
+		return slot.weaponSet == gde_weapon_set()
+	end
+	return slot and slot.shown and slot.shown()
+end
 
 local IGNORED_PSEUDO = {
 	"^pseudo.lake",
@@ -79,7 +89,9 @@ local function dps_of(output)
 		and m_abs(combined - average) <= m_max(1e-6, average * 1e-6) then
 		return hit + num(output.TotalDotDPS)
 	end
-	return combined > 0 and combined or hit
+	local own = combined > 0 and combined or hit
+	-- A minion build deals no damage of its own.
+	return own <= 0 and output.Minion and dps_of(output.Minion) or own
 end
 
 local function sanitize_number(v)
@@ -139,6 +151,11 @@ local function resolve_stat_weights(raw_weights)
 	return resolved
 end
 
+-- A skill marked for Full DPS that deals no damage leaves it at 0: the damage of the main skill counts then, as in dps_of.
+local function lacks_full_dps(base_output, new_output)
+	return not (num(base_output.FullDPS) > 0 and new_output.FullDPS)
+end
+
 local function weighted_ratio_outputs(base_output, new_output, stat_weights)
 	local mean_stat_diff = 0
 	local max_inc = (data.misc and data.misc.maxStatIncrease) or 2
@@ -161,7 +178,7 @@ local function weighted_ratio_outputs(base_output, new_output, stat_weights)
 
 	for _, stat_table in ipairs(stat_weights) do
 		local mod_sum_ratio
-		if stat_table.stat == "FullDPS" and not (base_output["FullDPS"] and new_output["FullDPS"]) then
+		if stat_table.stat == "FullDPS" and lacks_full_dps(base_output, new_output) then
 			mod_sum_ratio = ratio_mod_sums({ stat = "TotalDPS" }, { stat = "TotalDotDPS" }, { stat = "CombinedDPS" })
 		else
 			mod_sum_ratio = ratio_mod_sums(stat_table)
@@ -185,7 +202,7 @@ end
 
 local function get_trade_stat_ratio(base_output, new_output, stat_table)
 	local max_inc = (data.misc and data.misc.maxStatIncrease) or 2
-	local use_fallback = stat_table.stat == "FullDPS" and not (base_output.FullDPS and new_output.FullDPS)
+	local use_fallback = stat_table.stat == "FullDPS" and lacks_full_dps(base_output, new_output)
 	local base_stat = get_trade_stat_value(base_output, stat_table, use_fallback)
 	local new_stat = get_trade_stat_value(new_output, stat_table, use_fallback)
 	if base_stat == math.huge then
@@ -290,6 +307,9 @@ local function is_weapon_category(q_str)
 	return type(q_str) == "string" and q_str:sub(1, 7) == "weapon."
 end
 
+-- Spell and minion weapons have no damage of their own to sort by.
+local SPELL_WEAPONS = { ["weapon.sceptre"] = true, ["weapon.wand"] = true, ["weapon.staff"] = true }
+
 local function parse_item_raw(raw)
 	local item = new("Item")
 	if type(item.Item) == "function" then
@@ -370,14 +390,32 @@ local function search_rarity(target)
 	return target and "unique" or "nonunique"
 end
 
-local function apply_unique_target(query, target)
+-- The unique may have none of the heaviest mods, so none is demanded. True when the "at least N mods" group left (its sort goes too).
+local function apply_unique_target(query, target, keep_min)
 	if not target or type(query) ~= "table" then
-		return
+		return false
 	end
 	query.name = target.name
 	if type(target.type) == "string" and target.type ~= "" then
 		query.type = target.type
 	end
+	local dropped = false
+	local kept = {}
+	for _, group in ipairs(query.stats or {}) do
+		if group.type == "count" then
+			dropped = true
+		else
+			if group.type == "weight" and not keep_min then
+				group.value = { min = 0 }
+			end
+			kept[#kept + 1] = group
+		end
+	end
+	if dropped and #kept == 0 then
+		kept[1] = { type = "and", filters = {} }
+	end
+	query.stats = kept
+	return dropped
 end
 -- unique search: end
 
@@ -420,6 +458,29 @@ local function recalc_build_output()
 	end
 end
 
+-- Same fields as OFFENSE_FIELDS in pob-evaluator.cjs: Full DPS stays: the swap already took the lost skill out of it.
+local LOST_DAMAGE = { "CombinedDPS", "TotalDPS", "TotalDotDPS", "AverageDamage" }
+local function without_main_skill(output)
+	local copy = {}
+	for key, value in pairs(output) do copy[key] = value end
+	for _, key in ipairs(LOST_DAMAGE) do copy[key] = 0 end
+	copy.Minion = nil
+	return copy
+end
+
+-- Same rules as the comparison: the skills of the item under test replace those of the equipped one and keep their supports.
+local function with_granted_groups(phys_slot, item, fn)
+	local skills = gde_snapshot_skill_state()
+	local lost = false
+	local ok, res = pcall(function()
+		lost = gde_swap_granted_groups(phys_slot, item)
+		return fn()
+	end)
+	gde_restore_skill_state(skills)
+	if not ok then error(res) end
+	return lost and without_main_skill(res) or res
+end
+
 local function with_temporary_baseline(slot, phys_slot, existing_item, baseline_raw, recalc, fn)
 	local raw_str = type(baseline_raw) == "string" and baseline_raw or ""
 	if raw_str:gsub("%s+", "") == "" then
@@ -439,13 +500,22 @@ local function with_temporary_baseline(slot, phys_slot, existing_item, baseline_
 		return fn(existing_item)
 	end
 
-	local prev_id = slot.selItemId or 0
+	-- Every slot: the item under test can push out charms or the off hand.
+	local selection = {}
+	for slot_name, each in pairs(it.slots) do selection[slot_name] = each.selItemId or 0 end
+	local charms = gde_snapshot_charm_state()
 	it:AddItem(tmp_item, true)
 	local added_id = tmp_item.id
+	local skills = gde_snapshot_skill_state()
+	gde_hold_weapon_sets(true)
+	gde_hold_level(true)
 
 	local function cleanup()
 		pcall(function()
-			slot:SetSelItemId(prev_id)
+			it.activeItemSet.charmLimit = charms.limit
+			for slot_name, item_id in pairs(selection) do
+				if it.slots[slot_name].selItemId ~= item_id then it.slots[slot_name]:SetSelItemId(item_id) end
+			end
 			it.items[added_id] = nil
 			for idx = #it.itemOrderList, 1, -1 do
 				if it.itemOrderList[idx] == added_id then
@@ -454,17 +524,22 @@ local function with_temporary_baseline(slot, phys_slot, existing_item, baseline_
 				end
 			end
 			it:PopulateSlots()
+			gde_restore_charm_state(charms)
+			gde_restore_skill_state(skills)
 			if recalc then
 				recalc_build_output()
 			else
 				build.buildFlag = true
 			end
 		end)
+		gde_hold_weapon_sets(false)
+		gde_hold_level(false)
 	end
 
 	local ok, res = xpcall(function()
 		slot:SetSelItemId(added_id)
 		it:PopulateSlots()
+		gde_carry_granted_groups(phys_slot, tmp_item)
 		if recalc then
 			recalc_build_output()
 		end
@@ -552,7 +627,7 @@ function M.detect_slot_for_item(params)
 	local candidates = {}
 	for _, slot_name in ipairs(BASE_SLOTS) do
 		local slot = it.slots[slot_name]
-		if slot and slot.shown and slot.shown() then
+		if is_slot_in_use(slot) then
 			local q_str, cat = resolve_category(slot_name, item, jewel_type)
 			if cat ~= nil and q_str ~= "flask" and it:IsItemValidForSlot(item, slot_name) then
 				local existing = slot.selItemId and it.items[slot.selItemId] or nil
@@ -560,7 +635,7 @@ function M.detect_slot_for_item(params)
 					slot_name = slot_name,
 					label = slot.label or slot_name,
 					node_id = nil,
-					is_swap = slot_name:find(" Swap$") ~= nil,
+					is_swap = false,
 					existing = existing,
 				})
 			end
@@ -687,7 +762,7 @@ function M.get_meta(_params)
 
 	for _, slot_name in ipairs(BASE_SLOTS) do
 		local slot = it.slots[slot_name]
-		if slot and slot.shown and slot.shown() then
+		if is_slot_in_use(slot) then
 			add_slot(slot, slot_name, nil)
 		end
 		if active_jewel_sockets[slot_name] then
@@ -1051,7 +1126,7 @@ function M.generate_query(params)
 			filters = filters,
 		}
 
-		local is_weapon = is_weapon_category(item_category_q)
+		local is_weapon = is_weapon_category(item_category_q) and not SPELL_WEAPONS[item_category_q]
 		local anon_filters = build_base_filters()
 		local anon_query
 		local anon_sort
@@ -1136,8 +1211,12 @@ function M.generate_query(params)
 			anon_sort = top_sort_id and { ["stat." .. top_sort_id] = "desc" } or { price = "asc" }
 		end
 
-		apply_unique_target(full_query, unique_target)
-		apply_unique_target(anon_query, unique_target)
+		apply_unique_target(full_query, unique_target, type(params.min_weight) == "number")
+		if apply_unique_target(anon_query, unique_target) then
+			anon_sort = { price = "asc" }
+			anon_included_ids = {}
+			anon_weight_count = 0
+		end
 
 		local preview_weights = {}
 		local full_limit = #weight_filters
@@ -1268,11 +1347,18 @@ local function trade_entry_to_raw(trade_entry)
 	local enchant_mods = item.enchantMods or {}
 	local rune_mods = item.runeMods or {}
 	local implicit_mods = item.implicitMods or {}
-	t_insert(raw_lines, "Implicits: " .. tostring(#enchant_mods + #rune_mods + #implicit_mods))
+	-- The site sends the skill of a sceptre, wand or staff apart from the mods.
+	local skill_lines = {}
+	for _, skill in ipairs(type(item.grantedSkills) == "table" and item.grantedSkills or {}) do
+		local value = type(skill.values) == "table" and skill.values[1] and skill.values[1][1]
+		if skill.name and value then t_insert(skill_lines, tostring(skill.name) .. ": " .. tostring(value)) end
+	end
+	t_insert(raw_lines, "Implicits: " .. tostring(#enchant_mods + #rune_mods + #implicit_mods + #skill_lines))
 
 	append_mod_entries(raw_lines, enchant_mods, "{enchant}")
 	append_mod_entries(raw_lines, rune_mods, "{enchant}{rune}")
 	append_mod_entries(raw_lines, implicit_mods, "")
+	append_mod_entries(raw_lines, skill_lines, "")
 
 	-- Support both PoE2 nested flags inside explicitMods and separate arrays if returned
 	if type(item.explicitMods) == "table" and #item.explicitMods > 0 then
@@ -1613,7 +1699,7 @@ function M.evaluate_results(params)
 						end
 						new_output = calc_func({ addNodes = added_nodes })
 					else
-						new_output = calc_func({ repSlotName = phys_slot, repItem = item })
+						new_output = with_granted_groups(phys_slot, item, function() return calc_func({ repSlotName = phys_slot, repItem = item }) end)
 					end
 
 					local stat_value = weighted_ratio_outputs(base_output, new_output, stat_weights)
@@ -1675,6 +1761,7 @@ function M.evaluate_results(params)
 						dps_pct = dps_pct,
 						ehp_delta = ehp_delta,
 						ehp_pct = ehp_pct,
+						spirit_free = new_output.SpiritUnreserved,
 						stat_details = stat_details,
 						compare_lines = compare_lines,
 						card = build_item_card(item, raw_entry.api_item),
@@ -1694,6 +1781,8 @@ function M.evaluate_results(params)
 			equipped_label = active_item and ((active_item.title or active_item.name or "") .. (active_item.baseName and active_item.baseName ~= "" and (", " .. active_item.baseName) or "")) or "",
 			evaluated_count = #evaluated,
 			filtered_out_count = filtered_out,
+			spirit_free = base_output.SpiritUnreserved,
+			quest_spirit_missing = gde_quest_spirit_missing(),
 			items = evaluated,
 		}
 	end)
@@ -1779,13 +1868,14 @@ function M.compare_lines(params)
 	local raw = tostring(params.item_raw or "")
 	local slot_name = tostring(params.slot_name or "")
 	local node_id = slot_name:match("^Jewel (%d+)$")
+	if gde_active_weapon_slot then slot_name = gde_active_weapon_slot(slot_name) end
 	local _, phys_slot = resolve_slot_and_item(node_id and nil or slot_name, node_id)
 	local ok_parse, item = pcall(function() return parse_item_raw(raw) end)
 	if not ok_parse or not item or not item.base then
 		return { lines = {} }
 	end
 	local calc_func, base_output = build.calcsTab:GetMiscCalculator()
-	local new_output = calc_func({ repSlotName = phys_slot, repItem = item })
+	local new_output = with_granted_groups(phys_slot, item, function() return calc_func({ repSlotName = phys_slot, repItem = item }) end)
 	local lines = {}
 	local collector = {
 		AddLine = function(_self, _size, text)
@@ -1805,6 +1895,8 @@ end
 
 function M.handle_json(json_text)
 	local req = dkjson.decode(json_text)
+	-- PoB2 0.27 does not list sceptres here, takes them for two-handed when it tries an item and drops the off hand.
+	data.weaponTypeInfo["Sceptre"] = data.weaponTypeInfo["Sceptre"] or { oneHand = true, melee = false }
 	local ok, result = xpcall(function()
 		local method = req and req.method
 		local params = (req and req.params) or {}

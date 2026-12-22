@@ -114,19 +114,40 @@ function buildFromPobXml(xml, opts = {}) {
   return withPobXml(build, xml);
 }
 
-// My character: the skill set, tree and item set active in the PoB file, as one stage (same shape as the followed build's).
-function activeStageFromPobXml(xml) {
+
+// A pasted character: its active set, or the item set and tree picked in the app. jewels = the ones in the tree and in items.
+function activeStageFromPobXml(xml, itemSetId = '', treeSetId = '') {
   if (!pobData.isPobXml(xml)) throw new Error('Not a Path of Building build');
   const data = pobData.parseBuildData(xml);
   const items = pobData.parseItems(xml);
-  const active = (rows) => rows.find((r) => r.active) ?? rows[0] ?? null;
-  return model.makeStage({
+  const pick = (rows, id) => rows.find((r) => String(r.id) === id) ?? rows.find((r) => r.active) ?? rows[0] ?? null;
+  const set = pick(items.sets, itemSetId);
+  const spec = pick(data.treeSpecs, treeSetId);
+  const stage = model.makeStage({
     id: 'character',
     title: '',
-    groups: groupsOf(active(data.skillSets)),
-    tree: treeOf(active(data.treeSpecs)),
-    items: itemsOf(active(items.sets), items.byId),
+    groups: groupsOf(pick(data.skillSets, '')),
+    tree: treeOf(spec),
+    items: itemsOf(set, items.byId),
   });
+  return { ...stage, jewels: jewelsOf(set, spec, items.byId), otherWeapons: otherWeaponsOf(set, items.byId) };
+}
+
+// Weapon sets 2 and 3, with PoB2's slot names: the engine tells which one the main skill uses.
+function otherWeaponsOf(set, byId) {
+  return Object.entries(set?.otherWeapons ?? {})
+    .filter(([, itemId]) => byId.has(itemId))
+    .map(([slotName, itemId]) => ({ slotName, item: byId.get(itemId) }));
+}
+
+function jewelsOf(set, spec, byId) {
+  const inItems = Object.entries(set?.slots ?? {})
+    .filter(([slotName]) => /Jewel Socket/i.test(slotName))
+    .map(([slotName, itemId]) => ({ slotName, nodeId: null, itemId }));
+  const inTree = (spec?.jewels ?? []).map((j) => ({ slotName: `Jewel ${j.nodeId}`, nodeId: j.nodeId, itemId: j.itemId }));
+  return [...inItems, ...inTree]
+    .filter((j) => byId.has(j.itemId))
+    .map(({ slotName, nodeId, itemId }) => ({ slotName, nodeId, item: { slot: 'jewel', ...byId.get(itemId) } }));
 }
 
 Object.assign(exports, { buildFromPobXml, activeStageFromPobXml, pairStages, withPobXml, pobXmlOf });

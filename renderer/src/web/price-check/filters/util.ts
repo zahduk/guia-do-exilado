@@ -93,6 +93,17 @@ export function uniqueRange(v: number, percent: number, b: { lo: number; hi: num
   return { min: Math.max(b.lo, roundLike(v, v - step, Math.floor)), max: null };
 }
 
+// Same rule for a defence or DPS made of rolled mods: whole numbers, as the site rounds them.
+export const spreadRange = (v: number, percent: number, b: { lo: number; hi: number }): { min: number | null; max: number | null } =>
+  uniqueRange(Math.floor(v), percent, { lo: Math.floor(b.lo), hi: Math.floor(b.hi) });
+
+// The value of a line and the range it can roll; a fixed number is its own range.
+export function lineRoll(parts: ModPart[]): { v: number; lo: number; hi: number } {
+  const values = [...lineText(parts).matchAll(NUMBER)].map((m) => Number(m[0]));
+  const v = value(values) ?? 0;
+  return { v, ...(bounds(parts, values) ?? { lo: v, hi: v }) };
+}
+
 export const num = (v: string | undefined): number | null => {
   const m = /-?\d+(?:[.,]\d+)?/.exec(v ?? '');
   return m ? parseFloat(m[0].replace(',', '.')) : null;

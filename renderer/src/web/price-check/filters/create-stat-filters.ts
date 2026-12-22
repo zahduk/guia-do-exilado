@@ -4,6 +4,7 @@ import { CLASS_TO_CATEGORY, canonicalClass } from './item-classes';
 import type { ItemMod, ModPart, ParsedItem } from '../../../parser/item-parser';
 import type { PriceDataService } from '../trade/price-data.service';
 import type { StatContext } from '../trade/stat-match';
+import { modScore, weightsFor } from './mod-score';
 import { lowerIsBetter } from '../trade/stat-extra';
 
 // Like EE2 (sumStatsByModType): explicit, fractured, crafted, desecrated and sanctum mods of the same stat are summed.
@@ -44,7 +45,11 @@ interface Summed {
   rolls: number[];
 }
 
-export function createStatFilters(item: ParsedItem, data: PriceDataService, range: number, isWaystone: boolean): { stats: StatFilter[]; unmatched: string[] } {
+// How many tiers a mod line has on this item; null = unknown.
+export type TierCounter = (text: string, tier: number) => number | null;
+
+// tiersOf given = each mod also gets its score.
+export function createStatFilters(item: ParsedItem, data: PriceDataService, range: number, isWaystone: boolean, tiersOf?: TierCounter): { stats: StatFilter[]; unmatched: string[] } {
   const isUnique = item.rarity === 'Unique';
   // No mod comes checked: only pseudo mods (resistances, life) and important properties.
   const stats: StatFilter[] = [];
@@ -53,7 +58,15 @@ export function createStatFilters(item: ParsedItem, data: PriceDataService, rang
   // Weapons and armour pieces carry the "(Local)" version of attack speed, accuracy and defences (quivers do not).
   const category = CLASS_TO_CATEGORY[canonicalClass(item.itemClass)] ?? '';
   const preferLocal = (category.startsWith('weapon.') || category.startsWith('armour.')) && category !== 'armour.quiver';
-  const ctx = { itemClass: item.itemClass, rarity: item.rarity, name: item.name };
+  const weights = tiersOf ? weightsFor(item.itemClass) : null;
+  const scoreOf = (mod: ItemMod, key: string): number | undefined => {
+    if (!weights || !tiersOf || mod.kind === 'implicit' || mod.kind === 'rune' || mod.kind === 'enchant') return undefined;
+    const { tier } = mod;
+    // The tables are kept per line; any line of a hybrid mod tells how many tiers it has.
+    const tiers = tier ? (mod.lines.map((l) => tiersOf(lineText(l), tier)).find((n) => n !== null) ?? null) : null;
+    return modScore({ key, tags: mod.tags, tier, tiers, roll: mod.roll }, weights);
+  };
+  const ctx = { itemClass: item.itemClass, rarity: item.rarity, name: item.name, base: item.base || item.name };
   const lines: ModLine[] = (item.unidentified ? [] : item.mods).flatMap((mod) => mod.lines.map((parts) => ({ mod, parts })));
   for (let at = 0; at < lines.length; at++) {
     const { mod } = lines[at];
@@ -99,6 +112,11 @@ export function createStatFilters(item: ParsedItem, data: PriceDataService, rang
     const b = raw && hit.negate ? { lo: -raw.hi, hi: -raw.lo } : raw;
     const same = values.length ? stats.find((x) => x.kind === 'stat' && x.key === key && statGroup(x.tag) === statGroup(hit.type) && summed.get(x)?.values.length === values.length) : undefined;
     if (same) {
+      const more = scoreOf(mod, key);
+      if (more !== undefined) {
+        same.score = Math.max(same.score ?? 0, more);
+        same.modsAt = [...(same.modsAt ?? []), item.mods.indexOf(mod)];
+      }
       mergeStat(same, summed.get(same)!, hit.id, values, b ?? { lo: v!, hi: v! }, mod, data, pct, ctx);
       continue;
     }
@@ -119,6 +137,8 @@ export function createStatFilters(item: ParsedItem, data: PriceDataService, rang
       value: v,
       tier: mod.tier,
       roll: mod.roll,
+      score: scoreOf(mod, key),
+      modsAt: weights ? [item.mods.indexOf(mod)] : undefined,
       enabled: false,
       min: r.min,
       max: r.max,

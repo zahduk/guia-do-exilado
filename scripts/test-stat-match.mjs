@@ -112,6 +112,8 @@ if (!fs.existsSync(dataFile)) {
   same(pick('Map contains an additional Abyss', 'Tablets'), { id: 'explicit.stat_1070816711', twins: [], values: [] }, 'tábua: "an additional Abyss" sem número no site');
   same(pick('Map contains an additional Abyss', 'Tablets', 'Unique'), { id: 'explicit.stat_3490187949', twins: [], values: [1] }, 'único: "an additional Abyss" = 1 Abyss');
   same(pick('Enemies in your Presence are Blinded', 'Helmets', 'Unique', 'Sandstorm Visage')?.id, 'explicit.stat_1464727508', 'único: escolhe pelo nome');
+  same(pick('-1.5 seconds to Minion Revival timer when you cast Bunkerbuster', 'Belts', 'Unique', 'Siegebreaker')?.id, 'explicit.stat_153446468', 'Siegebreaker: menos fora do número no site');
+  same(pick('Every 4 seconds, Recover 4 Life for every 0.2 Life Recovery per second from Regeneration', 'Amulets', 'Unique', 'Igniferis')?.id, 'explicit.stat_2262081212', 'Igniferis: número antigo no site');
   same(pick('Whispers of Doom', 'Body Armours', 'Unique')?.id, 'explicit.stat_3849554033', 'keystone fora de joia');
 }
 

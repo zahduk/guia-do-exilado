@@ -374,11 +374,12 @@ for (const port of [70000, -5, 0, 80, 3.5]) {
 // update()/patch(): a language change translates only the original names.
 {
   const { svc } = await load({ version: 18, ui: { lang: 'pt-BR' }, regex: { seeded: false, saved: [] } });
-  svc.patch('macros', { items: [...svc.config().macros.items, { id: 'm-mine', label: 'Mortes', command: '/x' }] });
+  svc.patch('macros', { items: [...svc.config().macros.items, { id: 'm-mine', label: 'Mortes', command: '/x' }, { id: 'r1', label: 'Convidar quem sussurrou', command: '/invite {last}' }, { id: 'r2', label: 'Meu convite', command: '/invite {last}' }] });
   svc.patch('ui', { lang: 'en' });
   const c = svc.config();
   same(c.macros.items.find((m) => m.id === 'm-deaths')?.label, 'Deaths', 'idioma: macro padrão traduzida');
   same(c.macros.items.find((m) => m.id === 'm-mine')?.label, 'Mortes', 'idioma: macro do jogador não muda');
+  same(['r1', 'r2'].map((id) => c.macros.items.find((m) => m.id === id)?.label), ['Invite last whisper', 'Meu convite'], 'idioma: macro pronta traduzida, a renomeada não');
   same(c.regex.saved.find((s) => s.id === 'seed-life')?.name, 'Maximum life', 'idioma: busca de exemplo traduzida');
   same(bridgeState.sets.at(-1), c, 'patch grava a config');
 }

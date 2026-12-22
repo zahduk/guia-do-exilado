@@ -6,7 +6,10 @@ import { I18n } from '../i18n/i18n';
 import { ninjaImage } from '../ui/ninja-image';
 import { DIVINE_ID, EcoItem, EcoSummary, LeagueStartData, dataTimeText, isStale, pctText, priceIn } from './economy-history';
 import { currencyPicture } from './economy-trade';
-import { EconomyState } from './economy.state';
+import { EconomyState, RefreshResult } from './economy.state';
+
+// The main process keeps its copy for the same time.
+const KEEP_MS = 10 * 60 * 1000;
 
 // History and league start data: downloaded only when one of those tabs opens or the player clicks Refresh.
 @Injectable()
@@ -20,6 +23,10 @@ export class EconomyHistoryState {
   readonly loaded = signal(false);
   readonly busy = signal(false);
   readonly failed = signal(false);
+  readonly refreshed = signal<RefreshResult>('');
+  // When the numbers were published (0 = unknown).
+  readonly publishedAt = computed(() => Date.parse(this.summary()?.updated ?? '') || 0);
+  private loadedAt = 0;
   private loadedFor = '';
   private inFlightFor = '';
   private again = false;
@@ -38,7 +45,9 @@ export class EconomyHistoryState {
       if (league !== this.inFlightFor) this.again = true;
       return;
     }
-    if (!force && this.loaded() && this.loadedFor === league) return;
+    if (!force && this.loaded() && this.loadedFor === league && Date.now() - this.loadedAt < KEEP_MS) return;
+    const before = this.publishedAt();
+    this.refreshed.set('');
     this.busy.set(true);
     this.inFlightFor = league;
     this.again = false;
@@ -52,10 +61,13 @@ export class EconomyHistoryState {
         this.summary.set((r.data as EcoSummary | null) ?? null);
         this.loadedFor = league;
         this.loaded.set(true);
+        this.loadedAt = Date.now();
+        if (force) this.refreshed.set(this.publishedAt() === before ? 'same' : 'new');
       }
     } catch {
       // The old numbers stay on screen; the tab says the download failed.
       this.failed.set(true);
+      if (force) this.refreshed.set('fail');
     } finally {
       this.busy.set(false);
       this.inFlightFor = '';
@@ -70,6 +82,7 @@ export class EconomyHistoryState {
     this.loadedFor = '';
     this.summary.set(null);
     this.loaded.set(false);
+    this.refreshed.set('');
   }
 
   async loadLeagueStart(): Promise<void> {

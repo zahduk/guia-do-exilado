@@ -1,170 +1,138 @@
 'use strict';
-// Finds known item art (the app's own poe.ninja icons) inside a captured image. Pure: raw BGRA buffers in, hits out.
+// Names the item in each cell of the Ritual grid by comparing it with the app's own poe.ninja icons. Pure: raw BGRA buffers in, hits out.
 
-// Window side in pixels after shrinking one game cell to it.
+// Side in pixels after shrinking one cell or icon.
 const N = 12;
-// Coarse side: N / COARSE_STEP blocks per side for the quick first pass.
-const COARSE_STEP = 3;
-const C = N / COARSE_STEP;
-const STRIDE = 2;
-// An empty cell is flat background.
-const MIN_STD = 9;
-const COARSE_MIN = 0.72;
-const COARSE_KEEP = 4;
-const FINE_MIN = 0.82;
-// Hits closer than this many cells are the same item.
-const SAME_ITEM = 0.6;
-// Cell background behind transparent icon pixels (dark stash cell).
-const CELL_BG = [22, 18, 16];
+// Icon pixels more transparent than this show the cell behind them and are left out.
+const MIN_ALPHA = 0.55;
+const MIN_PIXELS = 30;
+// Real captures: right items score 0.87 or more, the best wrong guess 0.71.
+const MIN_SCORE = 0.8;
+const FIRST_LOOK = 0.6;
+// Two names this close share the same art (Orb of Transmutation and its Greater and Perfect kinds).
+const TIE = 0.03;
+// Set-aside rewards that cannot be paid for yet are drawn without colour: they are compared in grey, where look-alike icons get closer.
+// Mean colour spread (0-255) of such a cell is 12 at most; the blue behind any other item gives 21 or more.
+const GREY_SPREAD = 16;
+const GREY_TIE = 0.06;
+// The title's position can be a few pixels off.
+const NUDGES = [-0.03, 0, 0.03];
 
-// Mean-free, unit-length; null when the patch is nearly flat.
-function normalize(vec, minStd = 0) {
-  let mean = 0;
-  for (let i = 0; i < vec.length; i++) mean += vec[i];
-  mean /= vec.length;
-  let ss = 0;
-  for (let i = 0; i < vec.length; i++) {
-    vec[i] -= mean;
-    ss += vec[i] * vec[i];
-  }
-  const std = Math.sqrt(ss / vec.length);
-  if (!(std > minStd) || ss === 0) return null;
-  const inv = 1 / Math.sqrt(ss);
-  for (let i = 0; i < vec.length; i++) vec[i] *= inv;
-  return vec;
-}
+// The stack number and the gold seal cover these corners.
+const covered = (x, y) => (y < 4 && x < 3) || (y > 7 && x > 6);
 
-function dot(a, b) {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
-  return s;
-}
-
-// RGB box-average of an N x N grid into C x C (same layout: [r, g, b] per pixel, row by row).
-function coarseOf(fine) {
-  const out = new Float32Array(C * C * 3);
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++) {
-      const o = (((y / COARSE_STEP) | 0) * C + ((x / COARSE_STEP) | 0)) * 3;
-      const i = (y * N + x) * 3;
-      out[o] += fine[i];
-      out[o + 1] += fine[i + 1];
-      out[o + 2] += fine[i + 2];
+// Mean colour (and opacity) of each block of an area.
+function shrink(bgra, stride, x0, y0, w, h, useAlpha) {
+  const out = new Float32Array(N * N * 4);
+  const count = new Float32Array(N * N);
+  for (let y = 0; y < h; y++) {
+    const row = ((y * N) / h) | 0;
+    for (let x = 0; x < w; x++) {
+      const i = ((y0 + y) * stride + x0 + x) * 4;
+      const k = row * N + (((x * N) / w) | 0);
+      const a = useAlpha ? bgra[i + 3] / 255 : 1;
+      out[k * 4] += bgra[i] * a;
+      out[k * 4 + 1] += bgra[i + 1] * a;
+      out[k * 4 + 2] += bgra[i + 2] * a;
+      out[k * 4 + 3] += a;
+      count[k]++;
     }
+  }
+  for (let k = 0; k < N * N; k++) {
+    const a = out[k * 4 + 3];
+    for (let c = 0; c < 3; c++) out[k * 4 + c] = a ? out[k * 4 + c] / a : 0;
+    out[k * 4 + 3] = count[k] ? a / count[k] : 0;
+  }
   return out;
 }
 
-// BGRA (optionally premultiplied) → RGB composited on the cell colour, shrunk to N x N.
-function iconFeature(bgra, w, h, premultiplied = true) {
-  const fine = new Float32Array(N * N * 3);
-  const count = new Float32Array(N * N);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const a = bgra[i + 3] / 255;
-      const mix = (c, bg) => (premultiplied ? c : c * a) + (1 - a) * bg;
-      const cell = ((y * N / h) | 0) * N + ((x * N / w) | 0);
-      fine[cell * 3] += mix(bgra[i + 2], CELL_BG[0]);
-      fine[cell * 3 + 1] += mix(bgra[i + 1], CELL_BG[1]);
-      fine[cell * 3 + 2] += mix(bgra[i], CELL_BG[2]);
-      count[cell]++;
-    }
-  for (let c = 0; c < N * N; c++) for (let k = 0; k < 3; k++) fine[c * 3 + k] /= count[c] || 1;
-  const coarse = normalize(coarseOf(fine));
-  const fineN = normalize(fine);
-  return coarse && fineN ? { fine: fineN, coarse } : null;
+// How far a shrunk picture is from grey.
+function colourSpread(px) {
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]);
+  return sum / (N * N);
 }
 
-// Region of a BGRA image shrunk so one cell (cellPx) becomes N pixels; RGB floats.
-function shrinkRegion(bgra, imgW, region, cellPx) {
-  const k = N / cellPx;
-  const dw = Math.max(1, Math.floor(region.w * k));
-  const dh = Math.max(1, Math.floor(region.h * k));
-  const out = new Float32Array(dw * dh * 3);
-  const cnt = new Float32Array(dw * dh);
-  for (let y = 0; y < region.h; y++) {
-    const ty = Math.min(dh - 1, (y * k) | 0);
-    for (let x = 0; x < region.w; x++) {
-      const tx = Math.min(dw - 1, (x * k) | 0);
-      const i = ((region.y + y) * imgW + region.x + x) * 4;
-      const o = ty * dw + tx;
-      out[o * 3] += bgra[i + 2];
-      out[o * 3 + 1] += bgra[i + 1];
-      out[o * 3 + 2] += bgra[i];
-      cnt[o]++;
-    }
-  }
-  for (let o = 0; o < dw * dh; o++) for (let c = 0; c < 3; c++) out[o * 3 + c] /= cnt[o] || 1;
-  return { px: out, w: dw, h: dh, k };
+function toGrey(px) {
+  const out = px.slice();
+  for (let i = 0; i < px.length; i += 4) out[i] = out[i + 1] = out[i + 2] = 0.114 * px[i] + 0.587 * px[i + 1] + 0.299 * px[i + 2];
+  return out;
 }
 
-function windowAt(img, x0, y0) {
-  const fine = new Float32Array(N * N * 3);
-  for (let y = 0; y < N; y++) {
-    const src = ((y0 + y) * img.w + x0) * 3;
-    fine.set(img.px.subarray(src, src + N * 3), y * N * 3);
-  }
-  return fine;
+// Only the opaque, never covered pixels, with mean 0 and length 1; null for an icon too faint to compare.
+function iconFeature(bgra, w, h) {
+  const px = shrink(bgra, w, 0, 0, w, h, true);
+  const at = [];
+  for (let k = 0; k < N * N; k++) if (px[k * 4 + 3] >= MIN_ALPHA && !covered(k % N, (k / N) | 0)) at.push(k * 4, k * 4 + 1, k * 4 + 2);
+  if (at.length < MIN_PIXELS * 3) return null;
+  const colour = normalized(px, at);
+  return colour ? { ...colour, grey: normalized(toGrey(px), at) } : null;
 }
 
-// Two-pass correlation: a cheap 4x4 pass picks a few candidates, the 12x12 pass decides.
-function matchWindow(fineRaw, templates) {
-  const coarseRaw = coarseOf(fineRaw);
-  // Flat background is rejected before the template loop (most of the region).
-  const fine = normalize(fineRaw, MIN_STD);
-  const coarse = fine && normalize(coarseRaw);
-  if (!coarse || !fine) return null;
-  const top = [];
-  for (let t = 0; t < templates.length; t++) {
-    const s = dot(coarse, templates[t].coarse);
-    if (s < COARSE_MIN) continue;
-    top.push([s, t]);
+function normalized(px, at) {
+  const mean = at.reduce((s, i) => s + px[i], 0) / at.length;
+  const val = Float32Array.from(at, (i) => px[i] - mean);
+  const len = Math.sqrt(val.reduce((s, v) => s + v * v, 0));
+  return len > 0 ? { at: Uint16Array.from(at), val: val.map((v) => v / len) } : null;
+}
+
+// Correlation from -1 to 1. val has mean 0, so the cell's own mean only matters for its length.
+function similarity(cell, icon) {
+  let sum = 0;
+  let sq = 0;
+  let dot = 0;
+  for (let i = 0; i < icon.at.length; i++) {
+    const v = cell[icon.at[i]];
+    sum += v;
+    sq += v * v;
+    dot += v * icon.val[i];
   }
-  if (!top.length) return null;
-  top.sort((a, b) => b[0] - a[0]);
+  const spread = sq - (sum * sum) / icon.at.length;
+  return spread > 1e-6 ? dot / Math.sqrt(spread) : -1;
+}
+
+// greys = the same templates in grey.
+function matchCell(viewAt, colours, greys) {
+  // Most cells are empty: the straight view alone rules them out.
+  const straight = viewAt(0, 0);
+  if (!straight) return null;
+  const grey = colourSpread(straight) < GREY_SPREAD;
+  const templates = grey ? greys : colours;
+  const look = grey ? toGrey : (v) => v;
+  if (!templates.some((t) => similarity(look(straight), t) >= FIRST_LOOK)) return null;
+  const views = NUDGES.flatMap((ny) => NUDGES.map((nx) => viewAt(nx, ny))).filter(Boolean).map(look);
   let best = null;
-  for (const [, t] of top.slice(0, COARSE_KEEP)) {
-    const s = dot(fine, templates[t].fine);
-    if (s >= FINE_MIN && (!best || s > best.score)) best = { t, score: s };
+  let second = -1;
+  for (const t of templates) {
+    let score = -1;
+    for (const v of views) score = Math.max(score, similarity(v, t));
+    if (!best || score > best.score) {
+      if (best) second = Math.max(second, best.score);
+      best = { t, score };
+    } else second = Math.max(second, score);
   }
-  return best;
+  return best && best.score >= MIN_SCORE && best.score - second >= (grey ? GREY_TIE : TIE) ? best : null;
 }
 
-// Hits in image pixels: { name, cat, score, x, y, size }. cellSizes = candidate cell sides in pixels.
-function findIcons(bgra, imgW, imgH, region, cellSizes, templates) {
-  const r = clampRegion(region, imgW, imgH);
-  if (!r || !templates.length) return [];
+// grid = { x, y, cell, cols, rows } in pixels of the image. Hits: { name, cat, score, x, y, size }.
+function findInGrid(bgra, imgW, imgH, grid, templates) {
+  const size = Math.round(grid.cell);
   const hits = [];
-  for (const cellPx of cellSizes) {
-    if (!(cellPx >= N)) continue;
-    const img = shrinkRegion(bgra, imgW, r, cellPx);
-    for (let y = 0; y + N <= img.h; y += STRIDE)
-      for (let x = 0; x + N <= img.w; x += STRIDE) {
-        const m = matchWindow(windowAt(img, x, y), templates);
-        if (!m) continue;
-        const tpl = templates[m.t];
-        hits.push({ name: tpl.name, cat: tpl.cat, score: m.score, x: r.x + x / img.k, y: r.y + y / img.k, size: cellPx });
-      }
-  }
-  return keepBest(hits);
+  if (!(size >= N) || !templates.length) return hits;
+  const greys = templates.filter((t) => t.grey).map((t) => ({ name: t.name, cat: t.cat, ...t.grey }));
+  for (let r = 0; r < grid.rows; r++)
+    for (let c = 0; c < grid.cols; c++) {
+      const x = Math.round(grid.x + c * grid.cell);
+      const y = Math.round(grid.y + r * grid.cell);
+      const viewAt = (nx, ny) => {
+        const vx = x + Math.round(nx * size);
+        const vy = y + Math.round(ny * size);
+        return vx >= 0 && vy >= 0 && vx + size <= imgW && vy + size <= imgH ? shrink(bgra, imgW, vx, vy, size, size, false) : null;
+      };
+      const m = matchCell(viewAt, templates, greys);
+      if (m) hits.push({ name: m.t.name, cat: m.t.cat, score: Math.round(m.score * 1000) / 1000, x, y, size });
+    }
+  return hits;
 }
 
-// Non-maximum suppression: one hit per item spot, the best score wins.
-function keepBest(hits) {
-  const out = [];
-  for (const h of [...hits].sort((a, b) => b.score - a.score)) {
-    const near = out.some((o) => Math.abs(o.x - h.x) < SAME_ITEM * Math.max(o.size, h.size) && Math.abs(o.y - h.y) < SAME_ITEM * Math.max(o.size, h.size));
-    if (!near) out.push({ ...h, x: Math.round(h.x), y: Math.round(h.y), size: Math.round(h.size), score: Math.round(h.score * 1000) / 1000 });
-  }
-  return out.sort((a, b) => a.y - b.y || a.x - b.x);
-}
-
-function clampRegion(region, w, h) {
-  const x = Math.max(0, Math.round(region.x));
-  const y = Math.max(0, Math.round(region.y));
-  const rw = Math.min(w - x, Math.round(region.w));
-  const rh = Math.min(h - y, Math.round(region.h));
-  return rw > N && rh > N ? { x, y, w: rw, h: rh } : null;
-}
-
-module.exports = { findIcons, iconFeature, keepBest };
+module.exports = { findInGrid, iconFeature };

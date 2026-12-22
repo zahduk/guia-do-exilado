@@ -4,7 +4,7 @@
 <div class="set-row">
   <div class="set-label">
     <span class="t">{{ 'set.pob.folder' | t }}</span>
-    <span class="d" [class.ok]="installState() === 'ok'" [class.warn]="installState() !== 'ok'">{{ installText() }}</span>
+    <span class="d" [class.ok]="installState() === 'ok'" [class.warn]="installState() === 'bad' || installState() === 'missing'">{{ installText() }}</span>
     @if (pob.pobConfig().pobPath) {
       <span class="d"><code [title]="pob.pobConfig().pobPath">{{ shortPath(pob.pobConfig().pobPath) }}</code></span>
     }

@@ -33,6 +33,10 @@ const WIND_GROUNDS = ['chilled', 'ignited', 'shocked', 'ignited and chilled', 's
 
 export const MULTILINE_WORDINGS = new Map<string, StatWording>([
   ['ambushing hits with this weapon inflict corrupted blood on hit equal to #% of damage dealt', { opts: [{ ids: { implicit: ['implicit.stat_435806025'] } }] }],
+  // Siegebreaker: the site keeps the minus sign out of the number.
+  ['# seconds to minion revival timer when you cast bunkerbuster', { opts: [{ ids: { explicit: ['explicit.stat_153446468'] }, negate: 1 }] }],
+  // Igniferis: the site still has the old number (0.5).
+  ['every 4 seconds, recover 4 life for every 0.2 life recovery per second from regeneration', { opts: [{ ids: { explicit: ['explicit.stat_2262081212'] } }] }],
   // Berek's Respite: every ground is the one site stat (EE2 "wind_skills_count_as_empowered_by_chilled_ground").
   ...WIND_GROUNDS.map((g): [string, StatWording] => [`wind skills which can be boosted by elemental ground surfaces count as being boosted by ${g} ground`, { opts: [{ ids: { explicit: ['explicit.stat_2626360934'] } }] }]),
 ]);

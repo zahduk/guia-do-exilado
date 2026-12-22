@@ -1,4 +1,4 @@
-// Usage: node dataParser/import-poe2db-regex.mjs [id ...]
+// Usage: node dataParser/import-poe2db-regex.mjs [id ...]   (--avoid: only refresh the lines to avoid, from the Craft data)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -391,6 +391,30 @@ async function pageNames(id, data) {
   };
 }
 
+// Craft pages of each class: Desecrated and other special modifiers are not on the lists, so a search must not light them up by accident.
+const CRAFT_SLUGS = { body: 'Body_Armours', shields: ['Tower_Shields', 'Crest_Shields', 'Targes'], jewels: ['Ruby', 'Emerald', 'Sapphire', 'Diamond', 'Time-Lost_'] };
+const craftDir = path.join(root, 'renderer', 'public', 'data', 'craft');
+
+function craftFiles(id) {
+  const pages = CRAFT_SLUGS[id] ?? SETS[id]?.map((p) => p[1]) ?? [];
+  const starts = [pages].flat();
+  return fs.readdirSync(craftDir).filter((f) => f !== 'index.json' && starts.some((s) => f === `${s}.json` || (CRAFT_SLUGS[id] && f.startsWith(s))));
+}
+
+export function withCraftLines(id, data) {
+  const extra = { en: new Set(data.extra.en), pt: new Set(data.extra.pt) };
+  for (const lang of ['en', 'pt']) {
+    const own = new Set(data.mods.flatMap((m) => [...m[lang], ...(m.alt ?? []).flatMap((a) => a[lang])]).map((l) => l.toLowerCase()));
+    for (const f of craftFiles(id)) {
+      const d = JSON.parse(fs.readFileSync(path.join(craftDir, f), 'utf8'));
+      for (const row of [...d.mods, ...(d.desecrated ?? [])]) {
+        for (const l of String(row[lang] ?? '').split('\n').map((x) => template(x))) if (l && !own.has(l.toLowerCase())) extra[lang].add(l);
+      }
+    }
+  }
+  return { ...data, extra: { en: [...extra.en], pt: [...extra.pt] } };
+}
+
 export function checkRegexData(id, data, { noBases = false } = {}) {
   if (!data?.mods?.length) throw new Error(`${id}: no mods read, ${id}.json kept as it was`);
   if (!data.bases?.length && !noBases) throw new Error(`${id}: no bases read, ${id}.json kept as it was`);
@@ -399,11 +423,20 @@ export function checkRegexData(id, data, { noBases = false } = {}) {
 function save(id, data, opts) {
   checkRegexData(id, data, opts);
   fs.mkdirSync(outDir, { recursive: true });
-  fs.writeFileSync(path.join(outDir, `${id}.json`), JSON.stringify(data));
+  fs.writeFileSync(path.join(outDir, `${id}.json`), JSON.stringify(withCraftLines(id, data)));
   console.log(`${id}: ${data.bases.length} bases, ${data.mods.length} mods`);
 }
 
+// No network: the lists stay as they are and only the lines to avoid are read again.
+function refreshAvoid() {
+  for (const id of [...Object.keys(SETS), ...Object.keys(POERE_CLASSES)]) {
+    const data = JSON.parse(fs.readFileSync(path.join(outDir, `${id}.json`), 'utf8'));
+    save(id, data, { noBases: !data.bases.length });
+  }
+}
+
 async function main() {
+  if (process.argv.includes('--avoid')) return refreshAvoid();
   const want = process.argv.slice(2);
   let failed = 0;
   for (const [id, pages] of Object.entries(SETS)) {

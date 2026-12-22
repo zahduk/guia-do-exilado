@@ -2,46 +2,68 @@
 import type { CraftClassData, CraftIndex, CraftRow } from '../craft/craft-types';
 import { buildIndex, type TierIndex } from './mod-tiers';
 
-const files = new Map<string, Promise<CraftRow[] | null>>();
+const files = new Map<string, Promise<CraftClassData | null>>();
 const indexes = new Map<string, Promise<TierIndex | null>>();
-const all = new Map<string, Promise<TierIndex>>();
+let classes: Promise<ClassMods[]> | null = null;
 
-function rowsOf(slug: string): Promise<CraftRow[] | null> {
+// The modifiers one item class can have, with the art of its bases.
+export interface ClassMods {
+  slug: string;
+  // own = desecrated: its tiers are counted apart from the normal modifiers of the same family.
+  rows: (CraftRow & { own?: boolean })[];
+  art: string[];
+}
+
+const modRows = (d: CraftClassData): CraftRow[] => [...d.mods, ...(d.desecrated ?? [])];
+
+function craftClass(slug: string): Promise<CraftClassData | null> {
   if (!/^[A-Za-z0-9_-]+$/.test(slug)) return Promise.resolve(null);
   let p = files.get(slug);
   if (!p) {
     p = fetch(`data/craft/${slug}.json`)
       .then((r) => (r.ok ? (r.json() as Promise<CraftClassData>) : null))
-      .then((d) => (d && Array.isArray(d.mods) ? [...d.mods, ...(d.desecrated ?? [])] : null))
-      .catch(() => null);
+      .then((d) => (d && Array.isArray(d.mods) ? d : null))
+      .catch(() => null)
+      .then((d) => {
+        if (!d) files.delete(slug);
+        return d;
+      });
     files.set(slug, p);
   }
   return p;
 }
 
 // "Body Armours_str_int" (modifiersPage) → "Body_Armours_str_int" (Craft file).
-export const craftSlug = (page: string): string => page.trim().replace(/ /g, '_');
+// These three have one file each, whatever the defence.
+export const craftSlug = (page: string): string => page.trim().replace(/ /g, '_').replace(/^(Tower_Shields|Crest_Shields|Targes)_.*/, '$1');
 
 export function classTiers(slug: string): Promise<TierIndex | null> {
   let p = indexes.get(slug);
   if (!p) {
-    p = rowsOf(slug).then((rows) => (rows ? buildIndex([rows]) : null));
+    p = craftClass(slug).then((d) => (d ? buildIndex([modRows(d)]) : null));
     indexes.set(slug, p);
   }
   return p;
 }
 
-// Every class: used when the item behind the text is unknown (Well of Souls); lang = language of the game screen.
-export function allTiers(lang: 'en' | 'pt' = 'en'): Promise<TierIndex> {
-  const cached = all.get(lang);
-  if (cached) return cached;
-  const p = fetch('data/craft/index.json')
-    .then((r) => (r.ok ? (r.json() as Promise<CraftIndex>) : null))
-    .then(async (ix) => {
-      const lists = await Promise.all((ix?.classes ?? []).map((c) => rowsOf(c.slug)));
-      return buildIndex(lists.filter((l): l is CraftRow[] => !!l), lang);
+// Every class: used when the item behind the text is unknown (Well of Souls). A failed load is tried again next time.
+export function allClasses(): Promise<ClassMods[]> {
+  classes ??= fetch('data/craft/index.json')
+    .then((r) => (r.ok ? (r.json() as Promise<CraftIndex>) : Promise.reject(new Error('craft index'))))
+    .then((ix) => Promise.all(ix.classes.map((c) => loadClass(c.slug))))
+    .then((list) => {
+      // A missing class would make the others look certain.
+      if (list.some((c) => !c)) classes = null;
+      return list.filter((c): c is ClassMods => !!c);
     })
-    .catch(() => new Map());
-  all.set(lang, p);
-  return p;
+    .catch(() => {
+      classes = null;
+      return [];
+    });
+  return classes;
+}
+
+async function loadClass(slug: string): Promise<ClassMods | null> {
+  const d = await craftClass(slug);
+  return d ? { slug, rows: [...d.mods, ...(d.desecrated ?? []).map((r) => ({ ...r, own: true }))], art: [...new Set(d.bases.map((b) => b.img).filter(Boolean))] } : null;
 }

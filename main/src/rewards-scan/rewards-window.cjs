@@ -8,10 +8,10 @@ const { gameBounds } = require('../windowing/game-place.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const overlayExclusive = require('../windowing/overlay-exclusive.cjs');
 
-// A rare overlay: freed a while after it closes (each window is a Chromium process).
-const IDLE_DESTROY_MS = 120_000;
+// The page answers in a frame or two; a stuck page must not hold the reading.
+const PAINT_WAIT_MS = 250;
 
-const state = { win: null, visible: false, booting: false, idleTimer: null };
+const state = { win: null, visible: false, booting: null, onPainted: null, turn: 0 };
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -42,17 +42,16 @@ function createWindow() {
   return win;
 }
 
-async function readyWindow() {
-  clearTimeout(state.idleTimer);
-  if (state.win && state.win.__ready && !state.win.isDestroyed()) return state.win;
-  if (state.booting) return null;
-  state.booting = true;
-  try {
-    const win = state.win && !state.win.isDestroyed() ? state.win : createWindow();
-    return (await overlays.whenOverlayReady(win, '.rs')) ? win : null;
-  } finally {
-    state.booting = false;
-  }
+// A key pressed while the page still loads waits for the same load.
+function readyWindow() {
+  if (state.win && state.win.__ready && !state.win.isDestroyed()) return Promise.resolve(state.win);
+  if (state.booting) return state.booting;
+  const win = state.win && !state.win.isDestroyed() ? state.win : createWindow();
+  state.booting = overlays
+    .whenOverlayReady(win, '.rs')
+    .then((ok) => (ok ? win : null))
+    .finally(() => (state.booting = null));
+  return state.booting;
 }
 
 function area() {
@@ -60,35 +59,57 @@ function area() {
   return g || screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
 }
 
-async function showRewards(payload) {
+// turn = closeCount() when the reading started: closed since then, it stays closed.
+async function showRewards(payload, turn = state.turn) {
+  if (turn !== state.turn) return false;
   const win = await readyWindow();
-  if (!win) return false;
+  if (!win || turn !== state.turn) return false;
   overlayExclusive.closeOthers('rewards');
   win.setBounds(area());
+  // Not in namedWindows (it must not count as a menu opening), so it gets the settings here.
+  overlays.send(win, 'config:changed', shared.config);
   overlays.send(win, 'rscan:show', payload);
   win.showInactive();
   state.visible = true;
   return true;
 }
 
-// Loads the page off screen while the picture is taken, so the progress pill can show right after.
+// Loads the page off screen, so the progress pill can show at once.
 async function warmRewards() {
   return !!(await readyWindow());
 }
 
-// Hidden before a capture so the old labels are not read back.
+// The last thing sent to the page is on screen (the old labels are gone).
+function whenPainted() {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => state.onPainted?.(), PAINT_WAIT_MS);
+    state.onPainted = () => {
+      clearTimeout(timer);
+      state.onPainted = null;
+      resolve();
+    };
+  });
+}
+
+const painted = () => state.onPainted?.();
+
+const closeCount = () => state.turn;
+
 function hideRewards() {
+  state.turn += 1;
   if (!state.visible) return;
   state.visible = false;
   if (state.win && !state.win.isDestroyed()) state.win.hide();
-  clearTimeout(state.idleTimer);
-  state.idleTimer = setTimeout(() => {
-    if (!state.visible && state.win && !state.win.isDestroyed()) state.win.destroy();
-  }, IDLE_DESTROY_MS);
 }
 
 const isRewardsOpen = () => state.visible;
 
 overlayExclusive.registerOverlay('rewards', { isOpen: isRewardsOpen, close: hideRewards });
 
-module.exports = { showRewards, hideRewards, isRewardsOpen, warmRewards };
+// The feature was turned off: frees the page (each window is a Chromium process).
+function freeRewards() {
+  hideRewards();
+  if (state.win && !state.win.isDestroyed()) state.win.destroy();
+}
+
+module.exports = { showRewards, hideRewards, freeRewards, isRewardsOpen, closeCount, warmRewards, whenPainted, painted };

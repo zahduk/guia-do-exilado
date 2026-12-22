@@ -39,10 +39,12 @@ function checkRanges(label, plan, range) {
     }
     assert.ok(s.min <= s.value + 1e-9, `${label}: ${s.text} min ${s.min} > valor ${s.value}`);
     const fixed = plan.fixedRange || range === EXACT;
-    if (fixed) assert.ok(s.value - s.min < 0.011, `${label}: exato mas ${s.text} min ${s.min} != ${s.value}`);
+    // Defences and DPS of a unique are searched in whole numbers.
+    const step = s.kind === 'prop' && s.lo !== undefined ? 1 : 0.011;
+    if (fixed) assert.ok(s.value - s.min < step, `${label}: exato mas ${s.text} min ${s.min} != ${s.value}`);
     // Uniques widen by a share of the roll range (EE2), not of the value.
-    const spread = plan.rarity === 'Unique' && s.kind === 'stat' && s.hi > s.lo ? Math.max(s.lo, s.value - (s.hi - s.lo) * 0.1) : s.value >= 0 ? s.value * 0.9 : s.value * 1.1;
-    if (!fixed) assert.ok(s.min >= spread - 1.01, `${label}: amplo demais em ${s.text}: ${s.min}`);
+    const spread = plan.rarity === 'Unique' && s.hi > s.lo ? Math.max(s.lo, s.value - (s.hi - s.lo) * 0.1) : s.value >= 0 ? s.value * 0.9 : s.value * 1.1;
+    if (!fixed) assert.ok(s.min >= spread - (s.kind === 'prop' ? 2 : 1.01), `${label}: amplo demais em ${s.text}: ${s.min}`);
   }
   for (const n of ['ilvl', 'quality', 'gemLevel', 'tier', 'sockets', 'gemSockets']) {
     const f = plan.filters[n];
@@ -389,12 +391,14 @@ if (!trade) {
     assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => s.propKey), ['dps', 'edps']);
   });
 
-  test('Headhunter: único sem pseudo; 5 mods com faixa (mais de 3) ficam todos desligados como no EE2', () => {
+  test('Headhunter: vida total ligada, pela faixa das rolagens; os mods (mais de 3) ficam desligados como no EE2', () => {
     const p = plan('items/headhunter.txt');
     assert.deepEqual(p.unique, { name: 'Headhunter', type: 'Heavy Belt' });
     assert.equal(p.category, null);
-    assert.ok(!p.stats.some((s) => s.tag === 'pseudo'));
-    assert.deepEqual(p.stats.filter((s) => s.enabled), []);
+    // 55 life + 34 strength x 2 = 123, out of 80 to 140: 10% of the spread below.
+    assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => [s.tradeId, s.value, s.lo, s.hi, s.min]), [['pseudo.pseudo_total_life', 123, 80, 140, 117]]);
+    assert.deepEqual(p.stats.filter((s) => s.hidden).map((s) => s.text), ['+34 to Strength', '+55 to maximum Life']);
+    assert.equal(applyRange(p, EXACT).stats.find((s) => s.enabled).min, 123);
     assert.deepEqual(plan('items/headhunter.txt', BROAD, 'base').preset, 'pseudo');
   });
 
@@ -422,10 +426,24 @@ if (!trade) {
   });
 
   // "2(1)%" is an old roll above today's value: like EE2 (legacy roll), it widens the range and counts as variable.
-  test('Pilar (único com DPS): sem filtros de propriedade como no EE2; ligados a corrupção e as duas rolagens antigas', () => {
+  test('únicos com defesa ou DPS que varia: a propriedade entra na busca no lugar do mod, como no EE2', () => {
+    const on = (n) => plan(n).stats.filter((s) => s.enabled).map((s) => [s.propKey ?? s.key, s.min]);
+    assert.deepEqual(on('items/brain-rattler-fixed-part.txt'), [['dps', 124], ['edps', 70]]);
+    // 35 physical at quality 20 = 42, x 1.27, plus the elemental part.
+    assert.equal(plan('items/brain-rattler-fixed-part.txt').stats.find((s) => s.propKey === 'dps').value.toFixed(1), '125.1');
+    assert.deepEqual(on('items/knight-errant.txt'), [['ar', 41], ['ev', 31], ['# to stun and ailment threshold', 31]]);
+    const boots = plan('items/knight-errant.txt');
+    assert.ok(boots.stats.find((s) => /^71% increased Armour/.test(s.text)).hidden, 'já está na armadura');
+    assert.equal(boots.simQuality, 20);
+    const q = buildSearchQuery(boots, 'online').query;
+    assert.equal(q.name, 'The Knight-errant');
+    assert.deepEqual(q.filters.equipment_filters.filters, { ar: { min: 41 }, ev: { min: 31 } });
+    assert.equal(plan('items/morior-invictus-legacy-roll.txt').simQuality, null, 'corrompido não muda mais');
+  });
+
+  test('Pilar (DPS que só varia pela corrupção): DPS e corrupção ligados', () => {
     const p = plan('items/pillar-of-the-caged-god.txt');
-    assert.deepEqual(p.stats.filter((s) => s.kind === 'prop'), []);
-    assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => s.tag), ['enchant', 'explicit', 'explicit']);
+    assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => s.propKey ?? s.tag), ['dps', 'edps', 'enchant']);
     assert.deepEqual(p.stats.filter((s) => /per 10 (Dexterity|Intelligence)/.test(s.text)).map((s) => [s.lo, s.hi, s.min]), [[1, 2, 2], [1, 2, 2]]);
   });
 
@@ -797,6 +815,46 @@ if (!trade) {
     assert.deepEqual(q.stats[0].filters.find((f) => f.id === u.tradeId).value, { min: 4 });
     const off = { ...p, stats: p.stats.map((s) => ({ ...s, enabled: false })) };
     assert.equal(buildSearchQuery(off, 'online').query.filters.misc_filters?.filters?.veiled, undefined);
+  });
+
+  test('tábua mágica não identificada: os usos restantes entram na busca', () => {
+    const text = ['Item Class: Tablet', 'Rarity: Magic', 'Delirium Tablet', '--------', 'Item Level: 82', '--------', '{ Implicit Modifier }', 'Adds a Mirror of Delirium to a Map', '10 uses remaining', '--------', 'Unidentified (Tier 2)'].join('\n');
+    const uses = buildPlan(parseItem(text), data, BROAD).stats.filter((s) => s.tradeId === 'pseudo.pseudo_number_of_uses_remaining');
+    assert.deepEqual(uses.map((s) => [s.value, s.min, s.enabled]), [[10, 10, true]]);
+  });
+
+  test('item que não muda mais (corrompido, espelhado, santificado) busca pelo dano que tem, sem simular qualidade', () => {
+    const bow = ['Item Class: Bows', 'Rarity: Rare', 'Test Bow', 'Obliterator Bow', '--------', 'Physical Damage: 100-200 (augmented)', 'Attacks per Second: 1.20', '--------', 'Item Level: 80', '--------', '{ Prefix Modifier "Cruel" (Tier: 2) — Damage, Physical, Attack }', '154(135-154)% increased Physical Damage'].join('\n');
+    const pdps = (text) => buildPlan(parseItem(text), data, BROAD).stats.find((s) => s.propKey === 'pdps').min;
+    assert.equal(pdps(bow), 174.75);
+    for (const state of ['Corrupted', 'Mirrored', 'Sanctified']) assert.equal(pdps(`${bow}\n--------\n${state}`), 162, state);
+    assert.equal(pdps(bow.replace('Item Class: Bows', 'Item Class: Traps')), 174.75);
+  });
+
+  test('armadura com "Armour, Evasion and Energy Shield": o aumento conta na qualidade simulada', () => {
+    const text = ['Item Class: Body Armours', 'Rarity: Rare', 'Test Coat', 'Grand Regalia', '--------', 'Armour: 300 (augmented)', '--------', 'Item Level: 80', '--------', '{ Prefix Modifier "Test" (Tier: 1) — Armour }', '100(90-100)% increased Armour, Evasion and Energy Shield'].join('\n');
+    assert.equal(buildPlan(parseItem(text), data, EXACT).stats.find((s) => s.propKey === 'ar').value, 330);
+  });
+
+  test('joia mágica corrompida só compara com corrompidas; Waystone normal só com normais', () => {
+    const jewel = ['Item Class: Jewels', 'Rarity: Magic', 'Sapphire of Test', '--------', 'Item Level: 80', '--------', 'Corrupted'].join('\n');
+    assert.equal(buildPlan(parseItem(jewel), data, BROAD).filters.corrupted, 'yes');
+    const way = buildPlan(parseItem(['Item Class: Waystones', 'Rarity: Normal', 'Waystone (Tier 15)', '--------', 'Item Level: 80'].join('\n')), data, BROAD);
+    assert.deepEqual(way.filters.rarity, { enabled: true, value: 'normal' });
+  });
+
+  test('tábua única: os usos restantes entram ligados', () => {
+    const p = plan('itens-pt-21-12#7');
+    const uses = p.stats.find((s) => s.tradeId === 'pseudo.pseudo_number_of_uses_remaining');
+    assert.deepEqual([uses?.enabled, uses?.min], [true, 5]);
+  });
+
+  test('joia histórica: procura pelo nome do verso, sem mínimo no número', () => {
+    const text = ['Item Class: Jewels', 'Rarity: Unique', 'Undying Hate', 'Timeless Jewel', '--------', 'Item Level: 80', '--------', '{ Unique Modifier }', 'Glorifying the defilement of 23591(79-30977) souls in tribute to Ulaman', 'Passives in radius are Conquered by the Abyssals', 'Desecration makes this item unstable'].join('\n');
+    for (const range of [EXACT, BROAD]) {
+      const s = buildPlan(parseItem(text), data, range).stats.find((x) => x.tradeId === 'explicit.stat_3418580811|28');
+      assert.deepEqual([s?.enabled, s?.min, s?.max], [true, null, null]);
+    }
   });
 
   done();

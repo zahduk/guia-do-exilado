@@ -248,24 +248,25 @@ export const HELP_EN: HelpSection[] = [
     blocks: [
       {
         t: 'p',
-        text: 'To work, it uses Path of Building 2 installed on your computer. You only need to import your build once.',
+        text: 'To work, it uses Path of Building 2 installed on your computer. Paste your character code once and update it when it changes.',
       },
       { t: 'h', text: 'How to use it' },
       {
         t: 'steps',
         items: [
           'Install Path of Building 2. Guia do Exilado finds it on its own; if it does not, point to the folder in **Settings → Integrations**.',
-          'In **My builds**, import your build from the Path of Building file, from the build code or from a pobb.in link. Before that, select your main damage skill in Path of Building.',
+          'In Path of Building 2, import your character and select your main damage skill. Then paste the code in the **Upgrader** (a pobb.in link or the file also works).',
           'In the game, hover over an item and press [[hk:pobCompare]]. A card shows a score and what gets better or worse.',
         ],
       },
       { t: 'demo', demo: 'upgrader', caption: 'Card for a bow with the "Pathfinder ice shot" build.' },
-      { t: 'p', text: 'Inside the app, the tool has two more sections:' },
+      { t: 'p', text: 'Inside the app, the tool has three tabs:' },
       {
         t: 'list',
         items: [
+          '**Gear**: shows your character stats and what it is wearing. Click the item you want to improve.',
           '**Compare item**: shows the full comparison, line by line, between the new item and the one you are using.',
-          '**Find upgrades**: looks on the trade site for items that improve your build and shows the score of each one.',
+          '**Find upgrades**: looks on the trade site for items that improve your character and shows the score of each one.',
         ],
       },
       { t: 'h', text: 'Reading the score' },
@@ -276,7 +277,7 @@ export const HELP_EN: HelpSection[] = [
       { t: 'h', text: 'My character' },
       {
         t: 'p',
-        text: 'To compare with what you really use, import your character in Path of Building 2, copy the code and paste it in **My character**. The Upgrader then uses it; paste again whenever your character changes. Without it, the **Guide build** is used.',
+        text: 'The Upgrader always compares with **your character**. Import it in Path of Building 2, copy the code and paste it in the **Upgrader** or in **My character**: it is the same in both. Paste it again when you level up or change an item.',
       },
       { t: 'tip', text: '**Tip:** the **My character** screen also shows what is missing to reach the current stage of the build you follow. In the Upgrader top bar you choose whether to rate the item for **Map** or **Boss**.' },
       { t: 'goto', label: 'Open the Upgrader', route: '/upgrader' },
@@ -305,7 +306,7 @@ export const HELP_EN: HelpSection[] = [
       {
         t: 'list',
         items: [
-          '**Estimated value**: for rare items, a price range based on the cheapest similar listings.',
+          '**Estimated value**: a price range based on the cheapest similar listings, with how much you can trust it.',
           '**Listings**: price, item level, seller and how long the item has been listed. The eye icon shows the listed item.',
           '**Whisper**: sends the ready-made message to the seller with one click.',
           '**Currency**: current poe.ninja price, value of the whole stack and price per unit.',
@@ -418,7 +419,7 @@ export const HELP_EN: HelpSection[] = [
       },
       {
         t: 'tip',
-        text: '**One build:** your build is the same one the Upgrader, the gems and the tree ([[hk:passiveTree]]) use. If it has no Path of Building (Maxroll and most of Mobalytics), the Upgrader has no build.',
+        text: '**Guide build and My character:** the build you follow shows in the gems and the tree ([[hk:passiveTree]]). The Upgrader uses only **your character**.',
       },
       { t: 'goto', label: 'Open the Guides', route: '/guias' },
       { t: 'goto', label: 'Open Guide build', route: '/minha-build' },

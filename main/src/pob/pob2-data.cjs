@@ -309,12 +309,13 @@ function gemsInfo(pobPath) {
   if (!program) return MISSING();
   const key = `${program}|gems`;
   try {
-    if (!cache.has(key)) {
-      const file = path.join(program, 'Data', 'Gems.lua');
-      if (fs.statSync(file).size > MAX_GEMS_BYTES) throw new Error('Gems.lua too large');
-      cache.set(key, parseGemsLua(fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n')));
-    }
-    return { ok: true, data: cache.get(key) };
+    const file = path.join(program, 'Data', 'Gems.lua');
+    const { size, mtimeMs } = fs.statSync(file);
+    if (size > MAX_GEMS_BYTES) throw new Error('Gems.lua too large');
+    // PoB2 updates itself while the app is open.
+    const stamp = `${size}|${mtimeMs}`;
+    if (cache.get(key)?.stamp !== stamp) cache.set(key, { stamp, data: parseGemsLua(fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n')) });
+    return { ok: true, data: cache.get(key).data };
   } catch (err) {
     return fail('POB2_READ_FAILED', String(err?.message || err));
   }

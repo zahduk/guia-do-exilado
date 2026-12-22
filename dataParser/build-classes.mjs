@@ -27,7 +27,9 @@ async function ptName(en) {
   if (res.status === 404) return en;
   if (!res.ok) throw new Error(`poe2db ${en}: HTTP ${res.status} (classes.json não foi regravado)`);
   const title = /<title>([^<]+?) - PoE2DB/.exec(await res.text());
-  const pt = title ? decode(title[1]) : '';
+  // A blocked or changed page has no such title: stop too.
+  if (!title) throw new Error(`poe2db ${en}: página sem título (classes.json não foi regravado)`);
+  const pt = decode(title[1]);
   // PoE2DB answers unknown pages with the slug itself as the title.
   return pt && pt !== en.replace(/ /g, '_') ? pt : en;
 }

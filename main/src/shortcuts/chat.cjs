@@ -4,6 +4,7 @@ const { clipboard } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const clipboardWatch = require('./clipboard-watch.cjs');
+const { readContents, writeContents, isEmpty } = require('./clip-content.cjs');
 
 // Long enough for a game hitch: a Ctrl+V queued after the restore would paste (and send) the player's old clipboard.
 const RESTORE_MS = 1500;
@@ -17,21 +18,17 @@ function cancelClipRestore() {
 
 // A format Electron cannot read is simply not kept and never blocks the message.
 async function saveClipboard() {
-  const text = await clipboardWatch.readClipboardText();
-  if (text) return { text, items: null };
   try {
-    const items = typeof clipboard.read === 'function' ? await clipboard.read() : null;
-    return { text: '', items: Array.isArray(items) && items.length ? items : null };
+    return (await readContents()).contents;
   } catch (err) {
     dlog('chat: clipboard not saved', { msg: err.message });
-    return { text: '', items: null };
+    return {};
   }
 }
 
 async function restoreClipboard(saved) {
   try {
-    if (saved.items) await clipboard.write(saved.items);
-    else await clipboard.writeText(saved.text);
+    await writeContents(saved);
   } catch (err) {
     dlog('chat: clipboard not restored', { msg: err.message });
   }
@@ -68,7 +65,7 @@ async function sendOne(command, heldAccelerator) {
   dlog('chat macro', { command: text.startsWith('@') ? 'whisper' : text.split(' ')[0] });
   const timer = setTimeout(async () => {
     clipRestore = null;
-    if (!saved.text && !saved.items) return;
+    if (isEmpty(saved)) return;
     const changed = ourSeq !== null ? clipboardSequence() !== ourSeq : (await clipboardWatch.readClipboardText()) !== text;
     if (!changed) await restoreClipboard(saved);
   }, RESTORE_MS);

@@ -65,6 +65,16 @@ export interface Fav {
 export const FAV_KEY = 'gde.econ.fav.v1';
 
 export type EconomyMode = 'currency' | 'rates' | 'league' | 'flip' | 'byname' | 'gamble' | 'converter';
+// Outcome of the last click on Refresh: new numbers, nothing newer yet, or it failed.
+export type RefreshResult = '' | 'new' | 'same' | 'fail';
+
+export const ALL_KINDS: readonly string[] = KINDS.map((k) => k.id);
+export const UNIQUE_KINDS: readonly string[] = KINDS.filter((k) => k.section === 'eco.uniques').map((k) => k.id);
+// Same age the main process uses before asking poe.ninja again.
+const PRICE_AGE_MS = 30 * 60 * 1000;
+// Refresh right after a download has nothing new to bring.
+const JUST_LOADED_MS = 60 * 1000;
+
 export const ECONOMY_MODES: readonly EconomyMode[] = ['currency', 'rates', 'league', 'flip', 'byname', 'gamble', 'converter'];
 
 @Injectable()
@@ -86,6 +96,7 @@ export class EconomyState {
   private readonly loads = signal(0);
   readonly busy = computed(() => this.loads() > 0);
   readonly error = signal('');
+  readonly refreshed = signal<RefreshResult>('');
   readonly sortKey = signal<SortKey>('div');
   readonly sortDesc = signal(true);
   readonly selected = signal<{ kind: string; id: string } | null>(null);
@@ -138,26 +149,40 @@ export class EconomyState {
       await this.loadView();
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : String(e));
+      this.refreshed.set('fail');
     } finally {
       this.loads.update((n) => Math.max(0, n - 1));
     }
   }
 
   // Currency is always loaded (cards and converter).
-  private async loadView(force = false): Promise<void> {
+  private async loadView(): Promise<void> {
     this.loads.update((n) => n + 1);
     this.error.set('');
+    this.refreshed.set('');
+    const league = this.league();
     try {
       const need = new Set<string>(['Currency']);
       if (this.view() === 'fav') this.favs().forEach((f) => need.add(f.k));
       else need.add(this.view());
       // The answer comes from memory unless the prices are old.
-      await Promise.all([...need].map((k) => this.loadKind(k, force)));
-    } catch (e) {
-      this.error.set(e instanceof Error ? e.message : String(e));
+      const bad = await this.loadShown([...need], league);
+      if (!bad) return;
+      this.error.set(bad.message);
+      this.refreshed.set('fail');
     } finally {
       this.loads.update((n) => Math.max(0, n - 1));
     }
+  }
+
+  // Loads these and gives the first failure that is still about what is on screen.
+  private async loadShown(kinds: readonly string[], league: string): Promise<Error | null> {
+    const done = await Promise.allSettled(kinds.map((k) => this.loadKind(k)));
+    if (league !== this.league()) return null;
+    const shown = this.shownKinds();
+    const bad = done.find((r, i): r is PromiseRejectedResult => r.status === 'rejected' && shown.includes(kinds[i]));
+    if (!bad) return null;
+    return bad.reason instanceof Error ? bad.reason : new Error(String(bad.reason));
   }
 
   async loadKind(kind: string, force = false): Promise<void> {
@@ -194,20 +219,64 @@ export class EconomyState {
     return spark.map((p) => (typeof p === 'number' && Number.isFinite(p) ? base * (1 + p / 100) : null));
   }
 
+  // Categories behind what is on screen now.
+  shownKinds(): string[] {
+    const mode = this.mode();
+    if (mode === 'byname' || (mode === 'currency' && this.searching())) return [...ALL_KINDS];
+    if (mode === 'gamble') return ['Currency', ...UNIQUE_KINDS];
+    if (mode !== 'currency') return ['Currency'];
+    return [...new Set(['Currency', ...(this.view() === 'fav' ? this.favs().map((f) => f.k) : [this.view()])])];
+  }
+
+  // Never loaded, or old enough to ask again.
+  outdated(kind: string): boolean {
+    return Date.now() - (this.times()[kind] ?? 0) > PRICE_AGE_MS;
+  }
+
+  // Loads what is missing or old among these; one that fails is reported beside Refresh and the others stay.
+  async loadKinds(kinds: readonly string[]): Promise<void> {
+    const league = this.league();
+    const missing = kinds.filter((k) => this.outdated(k));
+    if (!missing.length) return;
+    this.loads.update((n) => n + 1);
+    try {
+      if (await this.loadShown(missing, league)) this.refreshed.set('fail');
+    } finally {
+      this.loads.update((n) => Math.max(0, n - 1));
+    }
+  }
+
+  // Tells whether a download brought other prices.
+  private priceStamp(kinds: readonly string[]): string {
+    return JSON.stringify(kinds.map((k) => (this.data()[k] ?? []).map((r) => [r.id, r.div, r.change, r.listings])));
+  }
+
   // If it fails, the old prices stay.
   async refresh(): Promise<void> {
+    this.refreshed.set('');
+    this.error.set('');
     if (!this.leagues().length) return this.start();
+    const league = this.league();
+    const mode = this.mode();
+    const shown = this.shownKinds();
+    const kinds = shown.filter((k) => Date.now() - (this.times()[k] ?? 0) > JUST_LOADED_MS);
+    if (!kinds.length) return this.refreshed.set('same');
+    const before = this.priceStamp(kinds);
+    // Another tab or category was opened meanwhile: this result is not about it.
+    const sameView = () => league === this.league() && mode === this.mode() && this.shownKinds().join() === shown.join();
     this.loads.update((n) => n + 1);
     try {
       const l = await bridge.price.leagues(true);
       if (l.ok) this.leagues.set(l.data.list);
-      const need = new Set<string>(['Currency', ...(this.view() === 'fav' ? this.favs().map((f) => f.k) : [this.view()])]);
-      this.data.update((d) => Object.fromEntries(Object.entries(d).filter(([k]) => need.has(k))));
-      this.times.update((t) => Object.fromEntries(Object.entries(t).filter(([k]) => need.has(k))));
-      await this.loadView(true);
-      await this.loadAllForSearch();
+      const done = await Promise.allSettled(kinds.map((k) => this.loadKind(k, true)));
+      if (!sameView()) return;
+      const bad = done.find((r) => r.status === 'rejected');
+      if (bad) throw bad.reason;
+      this.refreshed.set(this.priceStamp(kinds) === before ? 'same' : 'new');
     } catch (e) {
+      if (!sameView()) return;
       this.error.set(e instanceof Error ? e.message : String(e));
+      this.refreshed.set('fail');
     } finally {
       this.loads.update((n) => Math.max(0, n - 1));
     }
@@ -218,6 +287,7 @@ export class EconomyState {
     this.data.set({});
     this.times.set({});
     this.selected.set(null);
+    this.refreshed.set('');
     this.loadingAll = '';
     await this.loadView();
     await this.loadAllForSearch();
@@ -228,15 +298,12 @@ export class EconomyState {
   async loadAllForSearch(): Promise<void> {
     if (!this.filter().trim()) return;
     const league = this.league();
-    const missing = KINDS.map((k) => k.id).filter((k) => !this.data()[k]);
-    if (!missing.length || this.loadingAll === league) return;
+    if (this.loadingAll === league) return;
     this.loadingAll = league;
-    this.loads.update((n) => n + 1);
     try {
-      await Promise.all(missing.map((k) => this.loadKind(k).catch(() => undefined)));
+      await this.loadKinds(ALL_KINDS);
     } finally {
       if (this.loadingAll === league) this.loadingAll = '';
-      this.loads.update((n) => Math.max(0, n - 1));
     }
   }
 

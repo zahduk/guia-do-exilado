@@ -7,6 +7,7 @@ const ELEMENTAL = new Set(['fire', 'cold', 'lightning']);
 const POB_ELEMENT = { fire: 'Fire', cold: 'Cold', lightning: 'Lightning', chaos: 'Chaos' };
 
 const OFFENSE_EPS = 0.5;
+const SPIRIT_EPS = 0.05;
 const UNEXPLAINED_DELTA_RATIO = 0.05;
 const MATERIAL_HIT_SHARE = 0.15;
 const OFFENSE_NOISE_FLOOR_PCT = 1.0;
@@ -32,6 +33,7 @@ const GUARDRAILS = {
   ATTRIBUTE_REQUIREMENT_LOST: { ceiling: NOT_VIABLE_CEILING, notViable: true },
   EQUIP_REQUIREMENT_NOT_MET: { ceiling: NOT_VIABLE_CEILING, notViable: true },
   RES_CAP_LOST: { ceiling: SIDEGRADE_CEILING, notViable: false },
+  SPIRIT_SHORTAGE: { ceiling: SIDEGRADE_CEILING, notViable: false },
   RES_DEFICIT_WORSENED_MATERIAL: { ceiling: MINOR_UPGRADE_CEILING, notViable: false },
   RES_DEFICIT_WORSENED: { ceiling: LEGACY_MILD_DEFICIT_CEILING, notViable: false },
   REQUIRED_DEFENCE_THRESHOLD: { ceiling: MINOR_UPGRADE_CEILING, notViable: false },
@@ -91,6 +93,8 @@ function resolvePrimaryMetric(buildInfo, metrics) {
   const pick = (field, confidence, unresolved = false, extra = {}) => ({ field: prefix + field, confidence, unresolved, owner, ...extra });
 
   if (owner === 'PLAYER' && fullSkills.length && metrics && 'FullDPS' in metrics) return pick('FullDPS', identified);
+  // Two or more skills in Full DPS: the army is measured, not the selected minion (PoB reports it on the player).
+  if (owner === 'MINION' && fullSkills.length >= 2 && zero(metrics, 'FullDPS') > OFFENSE_EPS) return { ...pick('FullDPS', identified), field: 'FullDPS' };
   if (owner === 'MINION') return o.combined > 0 ? pick('CombinedDPS', identified) : pick('CombinedDPS', 'low', true);
   // An effect that deals no damage (an ammo load, for one): PoB's figure for it is not damage.
   if ((id.ammo_load_effect || id.damage_target === false) && (o.combined > 0 || o.hit > 0)) return pick('CombinedDPS', 'low', true);
@@ -282,10 +286,19 @@ function manaSustainLost(rawCur, rawCand) {
   return lost ? { cand: cost[1], cap: regen[1] } : null;
 }
 
+// PoB keeps every skill on when Spirit runs out, so the numbers alone never show it. Only a shortage the item causes counts.
+function spiritShortage(rawCur, rawCand) {
+  const [before, after] = [num(rawCur, 'SpiritUnreserved'), num(rawCand, 'SpiritUnreserved')];
+  if (before === null || after === null) return null;
+  const quest = zero(rawCur, 'QuestSpiritMissing');
+  if (before + quest < -SPIRIT_EPS || after + quest >= -SPIRIT_EPS) return null;
+  return { missing: Math.ceil(-(after + quest) - SPIRIT_EPS), unverified: quest > 0 };
+}
+
 function buildWarnings(profile, resist, rawCur, rawCand, item) {
   const warnings = [];
   const off = profile.primary_offense;
-  if (off.current !== null && off.candidate !== null && off.current > SKILL_COLLAPSE && off.candidate <= SKILL_COLLAPSE) {
+  if (off.current !== null && off.current > SKILL_COLLAPSE && (off.candidate ?? 0) <= SKILL_COLLAPSE) {
     warnings.push({ code: 'MAIN_SKILL_INVALID', severity: 'critical', metric: 'primary_offense' });
   }
   for (const r of Object.values(resist.elements)) {
@@ -299,6 +312,11 @@ function buildWarnings(profile, resist, rawCur, rawCand, item) {
   }
   const mana = manaSustainLost(rawCur, rawCand);
   if (mana) warnings.push({ code: 'RESOURCE_FAILURE', severity: 'critical', metric: 'mana', values: mana });
+  const spirit = spiritShortage(rawCur, rawCand);
+  if (spirit) {
+    const [code, severity] = spirit.unverified ? ['SPIRIT_SHORTAGE_UNVERIFIED', 'high'] : ['SPIRIT_SHORTAGE', 'critical'];
+    warnings.push({ code, severity, metric: 'spirit', values: { cand: spirit.missing } });
+  }
   // An attribute the item itself lacks is its own warning, not "other items" too (ExileLens).
   const equip = equipWarnings(item, rawCur, rawCand);
   const explained = new Set(equip.flatMap((w) => w.explains));
@@ -324,6 +342,7 @@ function evaluateGuardrails(codes, resist, profile) {
     const maxHitLost = codes.has('MAX_HIT_DOWN') || resist.lost.some((el) => (profile[`${el}_max_hit`]?.absolute_delta ?? 0) < -0.5);
     add('RES_CAP_LOST', maxHitLost ? CAP_LOSS_DOWNGRADE_CEILING : SIDEGRADE_CEILING);
   }
+  if (codes.has('SPIRIT_SHORTAGE')) add('SPIRIT_SHORTAGE');
   if (codes.has('RES_DEFICIT_WORSENED')) {
     const material = resist.worsened.some((el) => ELEMENTAL.has(el) && (resist.elements[el].candidateDeficit ?? 0) >= RES_MATERIAL_DEFICIT_POINTS);
     add(material ? 'RES_DEFICIT_WORSENED_MATERIAL' : 'RES_DEFICIT_WORSENED');
@@ -507,4 +526,4 @@ function judgeSlot({ buildInfo, baselineRaw, candidateRaw, item }) {
   };
 }
 
-module.exports = { judgeSlot, resolvePrimaryMetric, PUBLIC_VERDICT_ORDER };
+module.exports = { judgeSlot, spiritShortage, resolvePrimaryMetric, PUBLIC_VERDICT_ORDER };

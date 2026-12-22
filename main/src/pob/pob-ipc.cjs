@@ -290,9 +290,7 @@ function registerPobIpc() {
     });
     return res.canceled ? null : res.filePaths[0];
   });
-  ipcMain.handle('pob:import-code', (_e, input, profileId) => shared.pobWorker.importCode(String(input || ''), String(profileId || '')));
   ipcMain.handle('pob:load-build', (_e, opts) => shared.pobWorker.loadBuild(opts && typeof opts === 'object' ? opts : {}));
-  ipcMain.handle('pob:list-presets', () => shared.pobWorker.listPresets());
   ipcMain.handle('pob:set-preset', (_e, opts) => shared.pobWorker.setPreset(opts && typeof opts === 'object' ? opts : {}));
   ipcMain.handle('pob:evaluate', (_e, opts) => shared.pobWorker.evaluateItem(opts && typeof opts === 'object' ? opts : {}));
   // Only the main window deletes builds (overlays only read).

@@ -191,6 +191,11 @@ export class PriceDataService {
     return this.anointData;
   }
 
+  // Ids of the exchange page; empty until load() finishes.
+  exchangeIds(): ReadonlySet<string> {
+    return new Set(this.staticById.keys());
+  }
+
   currency(textOrId: string): StaticEntry | undefined {
     return this.staticByText.get(textOrId.toLowerCase()) ?? this.staticById.get(textOrId);
   }

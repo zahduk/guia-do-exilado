@@ -11,8 +11,8 @@ const root = path.resolve(import.meta.dirname, '..');
 const dir = path.join(root, 'main/src/rewards-scan');
 const { readExperimental } = require(path.join(dir, 'experimental.cjs'));
 const { parseOcrOutput } = require(path.join(dir, 'ocr.cjs'));
-const { classifyScreen, ritualRegion, cellSizes, rewardsPayload } = require(path.join(dir, 'scan-parse.cjs'));
-const { findIcons, iconFeature, keepBest } = require(path.join(dir, 'icon-match.cjs'));
+const { panelRegion, namesRegion, classifyScreen, ritualGrid, wellSlot, rewardsPayload } = require(path.join(dir, 'scan-parse.cjs'));
+const { findInGrid, iconFeature } = require(path.join(dir, 'icon-match.cjs'));
 
 let errors = 0;
 let checked = 0;
@@ -48,19 +48,45 @@ same(parseOcrOutput('{"error":"no-engine"}').error, 'no-engine', 'ocr: sem idiom
 same(parseOcrOutput('garbage').ok, false, 'ocr: resposta quebrada');
 same(parseOcrOutput(JSON.stringify({ lines: Array.from({ length: 900 }, () => ({ t: 'x'.repeat(999), x: 0, y: 0, w: 1, h: 1 })) })).lines.length, 400, 'ocr: limite de linhas');
 
-// --- which panel ---
-same(classifyScreen([{ t: 'Choose a Modifier', x: 0, y: 0, w: 1, h: 1 }]).kind, 'text', 'sem cabeçalho do Ritual: texto');
-const rit = classifyScreen([
-  { t: 'Tribute: 1,240', x: 500, y: 300, w: 100, h: 20 },
-  { t: 'Favours', x: 520, y: 120, w: 140, h: 30 },
-]);
-same(rit.kind, 'ritual', 'cabeçalho do Ritual');
-same(rit.header.t, 'Favours', 'o cabeçalho mais alto vale');
-const reg = ritualRegion(rit.header, 1920, 1080, null);
-ok(reg.y > rit.header.y && reg.x < 590 && reg.x + reg.w > 590, 'área do Ritual abaixo do cabeçalho');
-same(ritualRegion(null, 1000, 1000, { top: 0.2, height: 0.5, left: 0.1, width: 0.3 }), { x: 100, y: 200, w: 300, h: 500 }, 'área calibrada');
-same(cellSizes(1000, { cellFrac: 0.05 }), [50], 'tamanho de célula calibrado');
-same(cellSizes(1000, null).length, 4, 'tamanhos tentados sem calibração');
+// --- which panel: positions read from real 3840x2160 captures (21/12/2026) ---
+const L = (t, x, y, w, h) => ({ t, x, y, w, h });
+const UHD = [3840, 2160];
+const corner = L('The Well of Souls', 2211, 94, 269, 28);
+const ritLines = [L('FAVOU RS', 1151, 287, 197, 38), L('4.572 TRIBUTE', 1155, 437, 305, 41), L('INVENTORY', 3054, 125, 241, 34)];
+const wellTexts = [L('THV WELL OF SOULS', 1108, 431, 293, 32), L('43% INCREASED CRITICAL HIT CHANCE', 945, 1049, 619, 31), L('10% INCREASED SPIRIT RESERVATION EFFICIENCY OF SKILLS', 790, 1211, 932, 28), L('GAIN 32 MANA PER ENEMY KILLED', 984, 1373, 544, 31), L('CONFIRM', 1176, 1512, 158, 23)];
+const chat = [L('Hi, I would like to buy 1x Divine Orb', 390, 1427, 303, 30), L('2.475/2.475', 241, 1637, 162, 36)];
+const rit = classifyScreen(ritLines, 2160);
+same([rit.kind, rit.header.t], ['ritual', 'FAVOU RS'], 'título do Ritual lido com espaço no meio');
+same(classifyScreen(ritLines.slice(1), 2160), { kind: 'ritual', header: null, lines: [] }, 'Ritual só pelo Tribute: sem título');
+same(classifyScreen([L('Favours from the king', 1151, 287, 197, 38)], 2160).kind, 'none', 'frase com Favours não é o título');
+const well = classifyScreen([corner, ...wellTexts, ...chat], 2160);
+same([well.kind, well.lines.length], ['well', 4], 'Well: opções e botão, sem chat nem canto');
+same(classifyScreen([corner, ...chat], 2160).kind, 'none', 'só o nome da área no canto: nenhuma janela');
+same(classifyScreen(chat, 2160).kind, 'none', 'um pedido de compra no chat não é Remnant');
+const list = [L("6x Arcanist's Etcher", 660, 320, 380, 40), L('Ix Divine Orb', 800, 416, 240, 40), L('3x Exalted Orb', 780, 512, 260, 40)];
+const rem = classifyScreen([...list, ...chat], 2160);
+same([rem.kind, rem.lines.length], ['remnant', 3], 'Remnant: a lista da esquerda');
+// Real screen (22/12/2026), names only: the title is not read and a gem comes without its level.
+const fire = [["2x Gemcutter's Prism", 355, 164, 180, 15], ["2x Glassblower's Bauble", 334, 211, 202, 16], ["IX Lesser Jeweller's Orb", 338, 259, 198, 18], ['Uncut Spirit Gem', 388, 308, 147, 18], ['2x Orb of Transmutation', 326, 354, 209, 15], ['2x Orb of Augmentation', 330, 401, 204, 20]].map((l) => L(...l));
+same([classifyScreen(fire, 1080).kind, classifyScreen(fire, 1080).lines.length], ['remnant', 6], 'Remnant: tela real');
+const nr = namesRegion(1920, 1080);
+ok(fire.every((l) => l.x > nr.x && l.x + l.w < nr.x + nr.width && l.y > nr.y && l.y + l.h < nr.y + nr.height), 'Remnant: a segunda leitura cobre todos os nomes');
+same(namesRegion(5120, 2160, 640).x - 640, namesRegion(3840, 2160).x, 'Remnant: ultrawide');
+const wide = (l) => ({ ...l, x: l.x + 640 });
+same([classifyScreen(ritLines.map(wide), 2160, 640).kind, classifyScreen([...list, ...chat].map(wide), 2160, 640).lines.length], ['ritual', 3], 'ultrawide: painéis a partir da área 16:9');
+same([panelRegion(5120, 2160, 640).x, Math.round(ritualGrid(null, 5120, 2160, null, 640).x - 640)], [640, 617], 'ultrawide: área e grade deslocadas');
+same(classifyScreen(null, 2160).kind, 'none', 'sem texto: nenhuma');
+const panel = panelRegion(...UHD);
+ok(panel.x === 0 && panel.y === 216 && panel.width === 2592 && panel.y + panel.height < 2160, 'área lida: começa abaixo da pílula');
+ok(panelRegion(1024, 768).width <= 1024, 'área lida dentro de uma janela estreita');
+const grid = ritualGrid(rit.header, ...UHD, null);
+ok(Math.abs(grid.x - 617) < 4 && Math.abs(grid.y - 534) < 4 && Math.abs(grid.cell - 105.4) < 0.5, `grade medida na foto: ${JSON.stringify(grid)}`);
+const loose = ritualGrid(null, ...UHD, null);
+ok(Math.abs(loose.x - grid.x) < 6 && Math.abs(loose.y - grid.y) < 6, 'grade sem título: mesmo lugar');
+same(ritualGrid(rit.header, 1000, 1000, { cellFrac: 0.05, top: 0.2, left: 0.1 }), { x: 100, y: 200, cell: 50, cols: 12, rows: 10 }, 'grade calibrada');
+const slot = wellSlot(well.header, ...UHD);
+ok(slot.x < 1138 && slot.x + slot.width > 1370 && slot.y < 515 && slot.y + slot.height > 940, `lugar do item no Well: ${JSON.stringify(slot)}`);
+same(wellSlot(L('x', 0, 0, 10, 10), 200, 200), null, 'lugar do item fora da foto');
 
 // --- icon search on a synthetic picture ---
 const ICON = 64;
@@ -83,7 +109,7 @@ const shapes = {
   'omen of light': (x, y) => [80, 220 * y, 220 * x],
 };
 const templates = Object.entries(shapes).map(([name, fn]) => ({ name, cat: 'currency', ...iconFeature(makeIcon(fn), ICON, ICON) }));
-ok(templates.every((t) => t.fine && t.coarse), 'molde de cada ícone');
+ok(templates.every((t) => t.at?.length && t.val?.length), 'molde de cada ícone');
 
 const W = 480;
 const H = 320;
@@ -109,20 +135,15 @@ const paste = (img, fn, x0, y0, size) => {
     }
 };
 const img = scene();
-paste(img, shapes['divine orb'], 96, 80, 48);
-paste(img, shapes['chaos orb'], 241, 130, 48);
-const region = { x: 0, y: 0, w: W, h: H };
-const t0 = Date.now();
-const hits = findIcons(img, W, H, region, [48], templates);
-const ms = Date.now() - t0;
-const near = (h, x, y) => Math.abs(h.x - x) <= 8 && Math.abs(h.y - y) <= 8;
-ok(hits.some((h) => h.name === 'divine orb' && near(h, 96, 80)), `acha o Divine no lugar: ${JSON.stringify(hits)}`);
-ok(hits.some((h) => h.name === 'chaos orb' && near(h, 241, 130)), 'acha o Chaos fora do alinhamento');
-same(hits.length, 2, 'só os dois itens (fundo vazio não vira item)');
-same(findIcons(scene(), W, H, region, [48], templates), [], 'tela vazia: nada');
-same(findIcons(img, W, H, { x: 0, y: 0, w: 5, h: 5 }, [48], templates), [], 'área pequena demais');
-same(keepBest([{ name: 'a', score: 0.9, x: 0, y: 0, size: 40 }, { name: 'b', score: 0.95, x: 5, y: 5, size: 40 }]).map((h) => h.name), ['b'], 'dois achados no mesmo lugar: fica o melhor');
-ok(ms < 3000, `busca rápida (${ms} ms)`);
+const cells = { x: 20, y: 10, cell: 48, cols: 9, rows: 6 };
+paste(img, shapes['divine orb'], 20 + 48, 10 + 48, 48);
+paste(img, shapes['chaos orb'], 20 + 48 * 4 + 1, 10 + 48 * 2, 48);
+const hits = findInGrid(img, W, H, cells, templates);
+same(hits.map((h) => [h.name, h.x, h.y]), [['divine orb', 68, 58], ['chaos orb', 212, 106]], 'os dois itens, nas células deles');
+same(findInGrid(scene(), W, H, cells, templates), [], 'grade vazia: nada');
+same(findInGrid(img, W, H, { ...cells, cols: 1 }, templates), [], 'item fora da grade não conta');
+same(findInGrid(img, W, H, { ...cells, x: -900 }, templates), [], 'grade fora da foto: nada');
+same(findInGrid(img, W, H, cells, [...templates, { ...templates[0], name: 'greater divine orb' }]).map((h) => h.name), ['chaos orb'], 'mesma arte em dois itens: não chuta');
 
 // --- icon PNGs decoded without Electron (8-bit RGBA, every row filter) ---
 const crc = (buf) => {
@@ -178,7 +199,24 @@ const decoded = decodePng(encodePng(iconPx, ICON, ICON));
 ok(decoded && decoded.w === ICON && decoded.h === ICON && decoded.bgra.equals(iconPx), 'PNG lido igual ao original (cores e transparência)');
 same(decodePng(Buffer.from('not a png')), null, 'arquivo que não é PNG');
 const solid = makeIcon(shapes['divine orb']);
-same(Array.from(iconFeature(decodePng(encodePng(solid, ICON, ICON)).bgra, ICON, ICON, false).fine), Array.from(iconFeature(solid, ICON, ICON).fine), 'molde igual ao do Electron (ícone opaco)');
+same(iconFeature(decodePng(encodePng(solid, ICON, ICON)).bgra, ICON, ICON), iconFeature(solid, ICON, ICON), 'molde igual ao da imagem original');
+
+// --- real capture (3840x2160): three Omens and two dimmed uniques, with the app's own icons ---
+const pub = path.join(root, 'renderer/public');
+const ninja = Object.entries(JSON.parse(fs.readFileSync(path.join(pub, 'data/icons.json'), 'utf8')).names).filter(([, rel]) => rel.startsWith('icons/ninja/'));
+const real = ninja.flatMap(([name, rel]) => {
+  const png = decodePng(fs.readFileSync(path.join(pub, rel)));
+  const f = png && iconFeature(png.bgra, png.w, png.h);
+  return f ? [{ name, cat: '', ...f }] : [];
+});
+const shot = decodePng(fs.readFileSync(path.join(root, 'scripts/fixtures/rewards/ritual-4k.png')));
+const found = findInGrid(shot.bgra, shot.w, shot.h, { x: 10, y: 10, cell: 105.4, cols: 2, rows: 5 }, real);
+same(found.map((h) => h.name), ['omen of dextral crystallisation', 'omen of sinistral crystallisation', 'omen of gambling'], 'foto real: os três Omens e nada nos únicos apagados');
+
+// Set-aside rewards that cannot be paid for lose their colour and get darker.
+const dull = Buffer.from(shot.bgra);
+for (let i = 0; i < dull.length; i += 4) dull[i] = dull[i + 1] = dull[i + 2] = 0.6 * (0.114 * dull[i] + 0.587 * dull[i + 1] + 0.299 * dull[i + 2]);
+same(findInGrid(dull, shot.w, shot.h, { x: 10, y: 10, cell: 105.4, cols: 2, rows: 5 }, real).map((h) => h.name), found.map((h) => h.name), 'foto sem cor: os mesmos três Omens');
 
 // --- the search runs in a worker thread with the icons decoded there ---
 const workerIcons = Object.entries(shapes).map(([name, fn]) => ({ name, cat: 'currency', png: new Uint8Array(encodePng(makeIcon(fn), ICON, ICON)) }));
@@ -188,11 +226,13 @@ const askWorker = (msg) => new Promise((resolve) => {
   const bgra = new Uint8Array(msg.bitmap).buffer;
   worker.postMessage({ ...msg, bitmap: undefined, bgra }, [bgra]);
 });
-const w1 = await askWorker({ id: 1, bitmap: img, imgW: W, imgH: H, region, cellSizes: [48], icons: workerIcons });
+const w1 = await askWorker({ id: 1, bitmap: img, imgW: W, imgH: H, grid: cells, icons: workerIcons });
 same(w1.templates, 3, 'worker: três moldes');
 same(w1.items, hits, 'worker: mesmo resultado da busca direta');
-const w2 = await askWorker({ id: 2, bitmap: scene(), imgW: W, imgH: H, region, cellSizes: [48], icons: null });
+const w2 = await askWorker({ id: 2, bitmap: scene(), imgW: W, imgH: H, grid: cells, icons: null });
 same([w2.id, w2.items, w2.templates], [2, [], 3], 'worker: moldes guardados entre leituras');
+worker.postMessage({ id: 3, icons: workerIcons });
+same((await new Promise((res) => worker.once('message', res))).templates, 3, 'worker: só preparar os moldes, sem foto');
 await worker.terminate();
 
 // --- OCR temp folder: leftovers of a killed app are removed ---
@@ -201,9 +241,34 @@ const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-ocr-test-'));
 fs.mkdirSync(path.join(tmpRoot, 'scan-old'));
 fs.writeFileSync(path.join(tmpRoot, 'scan-old', 'screen.png'), 'x');
 fs.writeFileSync(path.join(tmpRoot, 'scan-1.png'), 'x');
+const other = `scan-${process.ppid}-abc`;
+fs.mkdirSync(path.join(tmpRoot, other));
+fs.mkdirSync(path.join(tmpRoot, 'scan-99999999-abc'));
+fs.mkdirSync(path.join(tmpRoot, `scan-${process.pid}-abc`));
 await clearLeftovers(tmpRoot);
-same(fs.readdirSync(tmpRoot), [], 'sobras de leitura apagadas');
+same(fs.readdirSync(tmpRoot), [other], 'sobras de leitura apagadas; a pasta de outra cópia aberta do app fica');
 fs.rmSync(tmpRoot, { recursive: true, force: true });
+
+// --- the reader itself: two readings with the same helper (Windows only) ---
+if (process.platform === 'win32') {
+  const { recognize, startOcr, stopOcr } = require(path.join(dir, 'ocr.cjs'));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-ocr-live-'));
+  same((await recognize(Buffer.alloc(8), 10, 10, 'en', work)).error, 'no-image', 'ocr: tamanho que não bate com a imagem');
+  const first = await recognize(shot.bgra, shot.w, shot.h, 'en', work);
+  const pid = startOcr(work).child?.pid;
+  const second = await recognize(shot.bgra, shot.w, shot.h, 'en', work);
+  if (first.error === 'no-engine') console.log('(sem leitor de texto do Windows: leitura pulada)');
+  else ok(first.ok && second.ok, `ocr: duas leituras seguidas (${first.error || ''} ${second.error || ''})`);
+  same(startOcr(work).child?.pid, pid, 'ocr: o mesmo leitor continua aberto');
+  same(fs.readdirSync(startOcr(work).dir), ['ocr.ps1'], 'ocr: foto apagada depois de lida');
+  fs.rmSync(startOcr(work).dir, { recursive: true, force: true });
+  same((await recognize(shot.bgra, shot.w, shot.h, 'en', work)).error, first.error, 'ocr: pasta temporária apagada com o app aberto');
+  const waiting = recognize(shot.bgra, shot.w, shot.h, 'en', work);
+  stopOcr();
+  same((await waiting).ok, false, 'ocr: parar no meio responde em vez de travar');
+  same(fs.readdirSync(path.join(work, 'guia-do-exilado-ocr')), [], 'ocr: pasta apagada ao parar');
+  fs.rmSync(work, { recursive: true, force: true });
+}
 
 // --- GGG rules in the code: one capture per key press, no timer reading the screen ---
 const src = Object.fromEntries(fs.readdirSync(dir).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
@@ -212,12 +277,12 @@ same(Object.keys(src).filter((f) => /desktopCapturer\.getSources/.test(src[f])),
 ok(!/\b(keybd_event|sendInput|SendInput|sendItemCopy|mouse_event)\b/.test(Object.values(src).join('\n')), 'nenhuma tecla ou clique mandado ao jogo');
 ok(/if \(!foregroundInfo\(\)\.poeFocused\) return/.test(src['rewards-scan.cjs']), 'só com o jogo em foco');
 const hotkeys = fs.readFileSync(path.join(root, 'main/src/shortcuts/hotkeys.cjs'), 'utf8');
-ok(/if \(rewardsScan\.rewardsScanOn\(\)\) bindFn\(hk\.rewardsScan/.test(hotkeys), 'tecla só registrada com o arquivo experimental');
+ok(/if \(rewardsScan\.rewardsScanOn\(\) && hk\.rewardsScan\) \{\s*bindFn\(hk\.rewardsScan/.test(hotkeys), 'tecla só registrada com o arquivo experimental');
 const cfgSrc = fs.readFileSync(path.join(root, 'renderer/src/web/background/config.service.ts'), 'utf8');
 ok(/rewardsScan: ''/.test(cfgSrc), 'tecla vazia por padrão');
 ok(!/-EncodedCommand/.test(src['ocr.cjs']), 'sem comando codificado (o caminho da imagem vai por variável de ambiente)');
 ok(/mkdtemp\(/.test(src['ocr.cjs']) && /clearLeftovers\(root\)/.test(src['ocr.cjs']), 'OCR em pasta própria, sobras apagadas antes');
-ok(!/icon-match\.cjs|findIcons\(|nativeImage/.test(src['rewards-scan.cjs']), 'busca de ícones fora da thread principal');
+ok(!/icon-match\.cjs|findInGrid\(|nativeImage/.test(src['rewards-scan.cjs']), 'busca de ícones fora da thread principal');
 ok(!/require\('electron'\)/.test(src['icon-worker.cjs'] + src['icon-match.cjs'] + src['icon-png.cjs']), 'worker sem Electron');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 ok(pkg.build.files.includes('main/src/**'), 'worker vai no app empacotado');
@@ -226,7 +291,7 @@ ok(/app\.asar\.unpacked/.test(src['icon-search.cjs']), 'worker carregado da past
 const mainSrc = fs.readFileSync(path.join(root, 'main/src/main.cjs'), 'utf8');
 ok(/will-quit[\s\S]*rewardsScan\.stopRewardsScan\(\)/.test(mainSrc), 'worker encerrado ao sair');
 
-// --- progress pill: shown only after the picture, closed by the page only when not reading ---
+// --- progress pill: shown before the picture, above the part that is read ---
 const prog = rewardsPayload({ kind: 'progress', step: 'read' });
 same([prog.kind, prog.step, prog.lines, prog.items], ['progress', 'read', [], []], 'pílula: passo sem dados da tela');
 same(rewardsPayload({ error: 'capture' }).kind, 'error', 'erro por padrão');
@@ -234,9 +299,11 @@ const scanFn = src['rewards-scan.cjs'].slice(src['rewards-scan.cjs'].indexOf('as
 // After the busy check (which only updates a pill already on screen).
 const reading = scanFn.slice(scanFn.indexOf('busy = true;'));
 const capAt = reading.indexOf('await captureGame()');
-ok(capAt > 0 && reading.indexOf('rewardsWindow.hideRewards()') < capAt, 'janela escondida antes da foto');
-ok(reading.indexOf('showStep(') > capAt && reading.indexOf('showRewards(') > capAt, 'pílula só aparece depois da foto');
-ok(/if \(rewardsWindow\.isRewardsOpen\(\)\) void rewardsWindow\.showRewards/.test(scanFn), 'tecla durante a leitura não mostra nada escondido');
+const pillAt = reading.indexOf("await showStep('read')");
+const paintAt = reading.indexOf('await rewardsWindow.whenPainted()');
+ok(pillAt > 0 && paintAt > pillAt && capAt > paintAt, 'pílula na tela (e resultado antigo fora) antes da foto');
+ok(!/toPNG\(/.test(src['rewards-scan.cjs']), 'nada de PNG no caminho da leitura');
+ok(/setTimeout\(\(\) => state\.onPainted/.test(src['rewards-window.cjs']), 'tela presa não segura a leitura');
 ok(/'rscan:close', \(\) => \{\s*if \(!busy\)/.test(src['rewards-scan.cjs']), 'fechar não esconde a leitura em andamento');
 ok(/catch \(err\) \{[\s\S]*error: 'failed'/.test(scanFn), 'erro inesperado mostra o motivo');
 

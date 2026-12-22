@@ -154,6 +154,14 @@ test('damage metric: minion build reads the minion table', () => {
   assert.equal(resolvePrimaryMetric(minion, { 'Minion.CombinedDPS': 500 }).field, 'Minion.CombinedDPS');
 });
 
+test('damage metric: a minion army with several skills in Full DPS uses the total', () => {
+  const army = (skills) => ({ main_skill_identity: { skill_id: 'x', damage_owner: 'MINION' }, full_dps_skills: skills });
+  const metrics = { 'Minion.CombinedDPS': 500, FullDPS: 2000 };
+  assert.equal(resolvePrimaryMetric(army(['a', 'b']), metrics).field, 'FullDPS');
+  assert.equal(resolvePrimaryMetric(army(['a']), metrics).field, 'Minion.CombinedDPS');
+  assert.equal(resolvePrimaryMetric(army(['a', 'b']), { ...metrics, FullDPS: 0 }).field, 'Minion.CombinedDPS');
+});
+
 // Viper Strike (per-use, showAverage): the scored hit barely moves while the poison drops 11% (real PoB2 numbers).
 const viper = (hit, combined, poison, dotTotal, over = {}) =>
   base({ TotalDPS: hit, CombinedDPS: combined, AverageDamage: combined, PoisonDPS: poison, TotalDotDPS: dotTotal, TotalDot: 0, ...over });
@@ -189,6 +197,28 @@ test('ailment-scored build: a material hit moving the other way is UNCERTAIN (Ex
   });
   assert.equal(r.primaryField, 'IgniteDPS');
   assert.equal(r.verdict, 'UNCERTAIN');
+});
+
+const spirit = (before, after, quest = 0) => {
+  const own = quest ? { QuestSpiritMissing: quest } : {};
+  const r = judgeSlot({ buildInfo: BUILD, baselineRaw: base({ SpiritUnreserved: before, ...own }), candidateRaw: base({ TotalDPS: 1500, CombinedDPS: 1500, SpiritUnreserved: after, ...own }), item: {} });
+  const w = r.warnings.find((x) => x.code.startsWith('SPIRIT_SHORTAGE'));
+  return { code: w?.code, missing: w?.values.cand, upgrade: /UPGRADE/.test(r.verdict) };
+};
+
+test('spirit: an item that leaves too little says how much and is at most a sidegrade (ExileLens)', () => {
+  assert.deepEqual(spirit(20, -14.2), { code: 'SPIRIT_SHORTAGE', missing: 15, upgrade: false });
+});
+
+test('spirit: enough left, or already short before the swap, gives no warning', () => {
+  assert.deepEqual(spirit(20, 0), { code: undefined, missing: undefined, upgrade: true });
+  assert.deepEqual(spirit(-5, -40), { code: undefined, missing: undefined, upgrade: true });
+});
+
+test('spirit: without the quest rewards in PoB the shortage is only a possibility', () => {
+  assert.deepEqual(spirit(-59, -184, 110), { code: 'SPIRIT_SHORTAGE_UNVERIFIED', missing: 74, upgrade: true });
+  assert.equal(spirit(-59, -100, 110).code, undefined);
+  assert.equal(spirit(-300, -340, 110).code, undefined);
 });
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `veredito do comparador: ${checked} testes OK`);

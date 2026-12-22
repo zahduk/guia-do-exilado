@@ -19,10 +19,38 @@ function splitItem(text) {
   return i > 0 ? { name: s.slice(0, i).trim(), type: s.slice(i + 2).trim() } : { name: '', type: s };
 }
 
+const LETTER = /[\p{L}\p{M}]/u;
+// Not in data/names-pt.json; the coin's own name comes after " - ".
+const COIN = { "Prospero's Coin": 'Moeda de Prospero' };
+
+function hasWords(text, words) {
+  for (let i = text.indexOf(words); i >= 0; i = text.indexOf(words, i + 1)) {
+    if (!LETTER.test(text[i - 1] ?? '') && !LETTER.test(text[i + words.length] ?? '')) return true;
+  }
+  return false;
+}
+
+// The English base the site searches by. A magic item is one name ("Cruel Obliterator Bow of Unmaking"): its base is the longest one inside.
+// bases: English -> Portuguese (data/names-pt.json). More than one when two bases share the Portuguese name ("Cota de Malha").
+function searchTypes(req, bases = {}) {
+  const type = splitItem(req.item).type.split(/\s+- /)[0];
+  const pt = req.lang === 'pt';
+  if (!pt && bases[type]) return [type];
+  let best = [];
+  let size = 0;
+  for (const [en, ptName] of Object.entries({ ...COIN, ...bases })) {
+    const name = pt ? ptName : en;
+    if (name.length < size || !hasWords(type, name)) continue;
+    best = name.length > size ? [en] : [...best, en];
+    size = name.length;
+  }
+  return best.length ? best : [type];
+}
+
 // By base only: the trade site knows unique names, not rare ones.
-function buildItemQuery(req, account) {
+function buildItemQuery(type, account) {
   return {
-    query: { status: { option: 'any' }, type: splitItem(req.item).type, filters: { trade_filters: { filters: { account: { input: account } } } } },
+    query: { status: { option: 'any' }, type, filters: { trade_filters: { filters: { account: { input: account } } } } },
     sort: { price: 'asc' },
   };
 }
@@ -47,16 +75,18 @@ function pickItem(item) {
   return out;
 }
 
-// { ok, item } or { ok: false, error: 'account' | 'not-found' | 'failed' }. Never repeats a request.
-async function readRequestItem({ trade, req, account }) {
+// { ok, item } or { ok: false, error: 'account' | 'not-found' | 'failed' }. A second search only when the base name is ambiguous.
+async function readRequestItem({ trade, req, account, bases }) {
   if (!account) return { ok: false, error: 'account' };
   if (req.kind !== 'item' || !req.league || !splitItem(req.item).type) return { ok: false, error: 'not-found' };
   const opts = { maxWaitMs: WAIT_MS, reserve: RESERVE, noCache: true, anonRetry: false };
-  const found = await trade.search(req.league, buildItemQuery(req, account), opts);
-  const ids = (Array.isArray(found?.result) ? found.result : []).slice(0, PAGE);
-  if (!ids.length) return { ok: false, error: 'not-found' };
-  const hit = pickListing(await trade.fetchListings(ids, found.id, opts), req);
-  return hit ? { ok: true, item: pickItem(hit.item) } : { ok: false, error: 'not-found' };
+  for (const type of searchTypes(req, bases)) {
+    const found = await trade.search(req.league, buildItemQuery(type, account), opts);
+    const ids = (Array.isArray(found?.result) ? found.result : []).slice(0, PAGE);
+    const hit = ids.length ? pickListing(await trade.fetchListings(ids, found.id, opts), req) : null;
+    if (hit) return { ok: true, item: pickItem(hit.item) };
+  }
+  return { ok: false, error: 'not-found' };
 }
 
 // One load per request id, kept for good (errors too: nothing is retried by itself).
@@ -83,4 +113,4 @@ function createItemCache(load) {
   };
 }
 
-module.exports = { splitItem, buildItemQuery, pickListing, readRequestItem, createItemCache };
+module.exports = { splitItem, searchTypes, buildItemQuery, pickListing, readRequestItem, createItemCache };

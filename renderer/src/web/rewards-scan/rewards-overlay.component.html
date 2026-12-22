@@ -1,12 +1,18 @@
 <div class="rs">
   @switch (mode()) {
     @case ('well') {
-      @for (c of choices(); track c.line.y) {
-        <div class="pill" [class]="tierCls(c)" [style.left.%]="left(c.line.x + c.line.w)" [style.top.%]="top(c.line.y + c.line.h / 2)">
-          <span class="rk">{{ c.rank === 1 ? '★' : c.rank }}</span>
-          <span class="t">T{{ c.info.tier }}</span>
-          <span class="rb"><i [style.width.%]="pct(c.info.roll)"></i><b [style.left.%]="pct(c.info.roll)"></b></span>
-          <span class="rv">{{ value(c) }} <small>{{ 'rscan.of' | t: { r: range(c) } }}</small></span>
+      @for (c of choices() ?? []; track c.option.y) {
+        <div class="pill" [class]="tierCls(c)" [style.left.%]="left(c.option.x + c.option.w)" [style.top.%]="top(c.option.y + c.option.h / 2)">
+          @if (c.rank === 1) {
+            <span class="rk" aria-hidden="true">★</span>
+          }
+          <span class="t">{{ tierText(c) }}</span>
+          @if (oneTier(c)) {
+            <span class="rb"><i [style.width.%]="pct(c.info.roll)"></i><b [style.left.%]="pct(c.info.roll)"></b></span>
+            <span class="rv">{{ value(c) }} <small>{{ 'rscan.of' | t: { r: range(c) } }}</small></span>
+          } @else if (!sure(c)) {
+            <span class="rv"><small>{{ 'rscan.unsure' | t }}</small></span>
+          }
         </div>
       }
       @if (best(); as b) {
@@ -15,8 +21,12 @@
             <span class="star" aria-hidden="true">★</span>
             <div>
               <b>{{ 'rscan.best' | t }}</b>
-              {{ b.text }}
-              <span class="why">{{ tierKey(b) | t: { t: b.info.tier, n: b.info.tiers } }} · {{ spot(b) | t }}</span>
+              <span class="opt">{{ b.option.text }}</span>
+              @if (sure(b)) {
+                <span class="why">{{ tierKey(b) | t: { t: tierNumber(b), n: b.info.tiers } }}@if (oneTier(b)) { · {{ spot(b) | t }}}</span>
+              } @else {
+                <span class="why">{{ tierText(b) }} · {{ 'rscan.unsure' | t }}</span>
+              }
             </div>
           </aside>
         }
@@ -25,14 +35,14 @@
     @case ('ritual') {
       @for (r of rows(); track $index) {
         <span class="chip" [class.hot]="r.hot" [style.left.%]="left(r.item.x + r.item.size / 2)" [style.top.%]="top(r.item.y + r.item.size)">
-          @if (price(r); as p) {
+          @if (price(r.div); as p) {
             {{ p.text }}<img class="cur" [src]="p.icon" [alt]="p.cur" draggable="false" />
           } @else {
             ?
           }
         </span>
       }
-      <aside class="card side">
+      <aside class="card side" [style.left.%]="ritualBox()?.left" [style.top.%]="ritualBox()?.top" [style.width.%]="ritualBox()?.width">
         <header class="hd">{{ 'rscan.ritual' | t }}</header>
         <div class="bd">
           @if (rows().length) {
@@ -46,7 +56,7 @@
                     {{ name(r.name) }}
                   </td>
                   <td class="num">
-                    @if (price(r); as p) {
+                    @if (price(r.div); as p) {
                       {{ p.text }}<img class="cur" [src]="p.icon" [alt]="p.cur" [title]="p.cur" draggable="false" />
                     } @else if (loading()) {
                       …
@@ -68,6 +78,19 @@
           <p class="note">{{ 'rscan.unknown' | t: { key: priceKey() } }}</p>
         </div>
       </aside>
+    }
+    @case ('remnant') {
+      @for (r of remnant(); track r.line.y) {
+        <span class="chip rem" [class.hot]="r === bestRemnant()" [style.left.%]="remnantX()" [style.top.%]="top(r.line.y + r.line.h / 2)">
+          @if (price(r.div); as p) {
+            {{ p.text }}<img class="cur" [src]="p.icon" [alt]="p.cur" draggable="false" />
+          } @else if (loading()) {
+            …
+          } @else {
+            ?
+          }
+        </span>
+      }
     }
     @case ('progress') {
       <div class="prog" role="status">
@@ -91,7 +114,7 @@
       <div class="prog bad" role="status"><span class="x" aria-hidden="true">✕</span>{{ failText() | t }}</div>
     }
   }
-  @if (mode() === 'well' || mode() === 'ritual') {
+  @if (mode() === 'well' || mode() === 'ritual' || mode() === 'remnant') {
     <span class="hint">{{ 'rscan.hint' | t: { time: time() } }}</span>
   }
 </div>

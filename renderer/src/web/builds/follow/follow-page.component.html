@@ -111,6 +111,7 @@
         <span>{{ 'follow.empty.or' | t }}</span>
         <button type="button" class="btn small" (click)="openLibrary.emit()"><app-icon name="library" [size]="16" /> {{ 'follow.empty.library' | t }}</button>
       </div>
+      <app-saved-builds />
     </section>
     <aside class="side">
       <app-follow-howto />

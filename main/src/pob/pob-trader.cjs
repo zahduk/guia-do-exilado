@@ -1,6 +1,7 @@
 'use strict';
 /** Runs trader_bridge.lua; without login the weighted query becomes a "count" of the 12 most helpful mods. */
 const { PobError } = require('./lua-host.cjs');
+const { spiritShortage } = require('./pob-verdict.cjs');
 
 const ANON_MAX_WEIGHT_FILTERS = 12;
 const MIN_ABS_WEIGHT = 1e-4;
@@ -28,6 +29,8 @@ function normalizeAnonymousQuery(result, maxFilters = ANON_MAX_WEIGHT_FILTERS) {
   if (!anonBody || typeof anonBody !== 'object') return result;
   const anonQuery = anonBody.query;
   if (!anonQuery || typeof anonQuery !== 'object') return result;
+  // Search for one unique: no mod is demanded, it may have none of the heaviest.
+  if (anonQuery.name) return result;
 
   const existingStats = Array.isArray(anonQuery.stats) ? anonQuery.stats : [];
   let andFilters = [];
@@ -158,7 +161,10 @@ function handleTraderGenerateQuery(state, params) {
 
 function handleTraderEvaluateResults(state, params) {
   ensureBuildFromParams(state, params);
-  return dispatchTrader(state, 'evaluate_results', params);
+  const { spirit_free: before, quest_spirit_missing: quest, ...result } = dispatchTrader(state, 'evaluate_results', params);
+  const current = { SpiritUnreserved: before, QuestSpiritMissing: quest };
+  const items = Array.isArray(result.items) ? result.items : [];
+  return { ...result, items: items.map(({ spirit_free: after, ...item }) => ({ ...item, spirit_short: spiritShortage(current, { SpiritUnreserved: after }) })) };
 }
 
 function handleTraderParseUrl(state, params) {
@@ -167,6 +173,7 @@ function handleTraderParseUrl(state, params) {
 }
 
 module.exports = {
+  normalizeAnonymousQuery,
   handleTraderGetMeta,
   handleTraderDetectSlot,
   handleTraderListSlotMods,

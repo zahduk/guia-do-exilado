@@ -433,7 +433,7 @@ async function build(cls) {
     code: en.opt?.ItemClassesCode ?? '',
     // Jewel pages are one base each (Ruby, Time-Lost Ruby...): the base name is the title.
     title: cls.group === 'jewel' && enBases[0] ? { en: enBases[0].name, pt: ptBases[0]?.name ?? enBases[0].name } : classTitle(cls, pt),
-    bases: enBases.map((b, i) => ({ ...b, pt: ptBases[i]?.name ?? b.name, ptProps: ptBases[i]?.props ?? b.props, ptImplicit: ptBases[i]?.implicit ?? b.implicit })),
+    bases: enBases.map((b, i) => ({ ...b, pt: ptBases[i]?.name ?? b.name, ptProps: ptBases[i]?.props ?? b.props, ptImplicit: ptBases[i]?.implicit ?? b.implicit })).filter((b) => !/^\[DNT/.test(b.name)),
     mods: zip(en.normal ?? [], br.normal ?? [], 'normal', (r) => Number(r.DropChance) > 0 && ['1', '2'].includes(String(r.ModGenerationTypeID))),
     essences: [],
     alloys: [],

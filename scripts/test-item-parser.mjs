@@ -168,13 +168,13 @@ test('modifiersPage: página do PoE2DB por classe e base', () => {
   assert.equal(modifiersPage({ ...parseItem(byName('items/breach-ring.txt')), itemClass: '  ' }), '');
 });
 
-test('scaleParts: arredonda como o jogo, mantém o "+" e escala números do texto', () => {
+test('scaleParts: corta a fração como o jogo, mantém o "+" e escala números do texto', () => {
   const parts = [{ text: '+' }, { value: 28, min: 24, max: 30, shown: '+28' }, { text: ' to Spirit' }];
   scaleParts(parts, 40);
-  assert.deepEqual(parts[1], { value: 39, min: 34, max: 42, shown: '+39' });
+  assert.deepEqual(parts[1], { value: 39, min: 33, max: 42, shown: '+39' });
   const dec = [{ value: 4.88, min: 4.41, max: 5, shown: '4.88' }];
   scaleParts(dec, 20);
-  assert.deepEqual(dec[0], { value: 5.86, min: 5.29, max: 6, shown: '5.86' });
+  assert.deepEqual(dec[0], { value: 5.85, min: 5.29, max: 6, shown: '5.85' });
   const neg = [{ value: -50, min: -50, max: -50, shown: '-50' }];
   scaleParts(neg, 10);
   assert.equal(neg[0].value, -55);
@@ -184,6 +184,26 @@ test('scaleParts: arredonda como o jogo, mantém o "+" e escala números do text
   const zero = [{ value: 7, min: 5, max: 9, shown: '7' }];
   scaleParts(zero, 0);
   assert.equal(zero[0].value, 7);
+});
+
+test('qualidade: Fireflower com 20% mostra +3 e 94, como na tela do jogo', () => {
+  const it = parseItem(`Item Class: Amulets
+Rarity: Unique
+Fireflower
+Solar Amulet
+--------
+Quality (Fire Modifiers): +20% (augmented)
+--------
+Item Level: 79
+--------
+{ Unique Modifier — Elemental, Fire, Gem — 20% Increased }
++3(1-4) to Level of all Fire Skills
+{ Unique Modifier — Damage, Elemental, Fire — 20% Increased }
+Take 79(100) Fire Damage when you Ignite an Enemy`);
+  assert.deepEqual(modTexts(it).flat(), ['+3 to Level of all Fire Skills', 'Take 94 Fire Damage when you Ignite an Enemy']);
+  const exact = [{ value: 55, shown: '55' }, { value: 35, shown: '35' }];
+  scaleParts(exact, 20);
+  assert.deepEqual(exact.map((p) => p.value), [66, 42]);
 });
 
 // ---------- not an item / broken text ----------

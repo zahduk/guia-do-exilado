@@ -61,6 +61,9 @@ async function get(page) {
   return res.text();
 }
 
+// A page the site does not have comes back titled with its own address ("Cradle_of_the_Nine").
+const isRealTitle = (title) => !!title && !title[1].includes('_');
+
 const classes = {};
 const bases = {};
 const areas = {};
@@ -73,7 +76,7 @@ for (const cat of OFFLINE ? [] : CATEGORIES) {
     continue;
   }
   const title = /<title>([^<]+?) - PoE2DB/.exec(html);
-  if (title) classes[slugToName(cat)] = decode(title[1]);
+  if (isRealTitle(title)) classes[slugToName(cat)] = decode(title[1]);
   let n = 0;
   for (const m of html.matchAll(/<a class="(?:whiteitem|uniqueitem|currencyitem|gemitem|item_currency)[^"]*"[^>]*href="([^"#?]+)"[^>]*>([^<]{2,80})<\/a>/g)) {
     const en = gameName(slugToName(m[1]));
@@ -125,7 +128,7 @@ for (const a of OFFLINE ? [] : areaData.areas) {
     const html = await get(slug(candidate));
     await sleep(500);
     const title = html && /<title>([^<]+?) - PoE2DB/.exec(html);
-    if (title) {
+    if (isRealTitle(title)) {
       areas[a.name] = decode(title[1]);
       break;
     }

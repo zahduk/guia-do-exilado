@@ -9,19 +9,23 @@ const { dlog } = require('../app/debug-log.cjs');
 const { RENDERER_DIR } = require('../app/constants.cjs');
 const { foregroundInfo, gameClientRect } = require('../app/win32.cjs');
 const { experimental, rewardsScanAvailable } = require('./experimental.cjs');
-const { recognize } = require('./ocr.cjs');
+const { recognize, startOcr, stopOcr } = require('./ocr.cjs');
 const { findIconsOffThread, stopIconWorker } = require('./icon-search.cjs');
-const { classifyScreen, ritualRegion, cellSizes, rewardsPayload } = require('./scan-parse.cjs');
+const { panelRegion, namesRegion, classifyScreen, ritualGrid, wellSlot, rewardsPayload } = require('./scan-parse.cjs');
+const { sideBand, ultrawideMode } = require('../windowing/ultrawide.cjs');
 const rewardsWindow = require('./rewards-window.cjs');
 
-// The hidden overlay needs a frame to leave the screen before the picture.
-const HIDE_SETTLE_MS = 60;
-const KEEP_CAPTURES = 5;
+const KEEP_CAPTURES = 10;
+const JPEG_QUALITY = 92;
+// The page compares the item's art at this size.
+const SLOT_PX = { width: 120, height: 210 };
 
 let busy = false;
 let step = 'read';
+let turn = 0;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const show = (payload) => rewardsWindow.showRewards(payload, turn);
+const closed = () => turn !== rewardsWindow.closeCount();
 
 // Physical pixels of the game's inside, cut from a picture of its screen.
 async function captureGame() {
@@ -43,33 +47,41 @@ async function captureGame() {
   return src.thumbnail.crop(rect);
 }
 
-async function ritualItems(img, imgW, imgH, header) {
-  const grid = experimental().ritualGrid;
+async function ritualItems(panel, region, grid) {
   try {
     const found = await findIconsOffThread({
-      bitmap: img.toBitmap(),
-      imgW,
-      imgH,
-      region: ritualRegion(header, imgW, imgH, grid),
-      cellSizes: cellSizes(imgH, grid),
+      bitmap: panel,
+      imgW: region.width,
+      imgH: region.height,
+      grid: { ...grid, x: grid.x - region.x, y: grid.y - region.y },
       rendererDir: RENDERER_DIR,
       log: dlog,
     });
-    return found.items;
+    return found.items.map((i) => ({ ...i, x: i.x + region.x, y: i.y + region.y }));
   } catch (err) {
     dlog('recompensas: ícones não lidos', { msg: err.message });
     return [];
   }
 }
 
-function saveCapture(png, result) {
+// The item's picture in the Well, for telling its class when the options do not.
+function slotPicture(img, header) {
+  const { width, height } = img.getSize();
+  const rect = wellSlot(header, width, height);
+  if (!rect) return null;
+  const small = img.crop(rect).resize({ ...SLOT_PX, quality: 'good' });
+  const size = small.getSize();
+  return { w: size.width, h: size.height, bgra: new Uint8Array(small.toBitmap()) };
+}
+
+function saveCapture(img, result) {
   try {
     const dir = path.join(app.getPath('userData'), 'rewards-scan');
     fs.mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    fs.writeFileSync(path.join(dir, `scan-${stamp}.png`), png);
-    fs.writeFileSync(path.join(dir, `scan-${stamp}.json`), JSON.stringify(result));
-    const old = fs.readdirSync(dir).filter((f) => /^scan-.*\.(png|json)$/.test(f)).sort().reverse().slice(KEEP_CAPTURES * 2);
+    fs.writeFileSync(path.join(dir, `scan-${stamp}.jpg`), img.toJPEG(JPEG_QUALITY));
+    fs.writeFileSync(path.join(dir, `scan-${stamp}.json`), JSON.stringify({ ...result, slot: undefined }));
+    const old = fs.readdirSync(dir).filter((f) => /^scan-.*\.(png|jpg|json)$/.test(f)).sort().reverse().slice(KEEP_CAPTURES * 2);
     for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
   } catch (err) {
     dlog('recompensas: captura não salva', { msg: err.message });
@@ -78,46 +90,100 @@ function saveCapture(png, result) {
 
 function showStep(next) {
   step = next;
-  return rewardsWindow.showRewards(rewardsPayload({ kind: 'progress', step }));
+  return show(rewardsPayload({ kind: 'progress', step }));
+}
+
+// Text of one part of the picture, in pixels of the whole picture.
+async function readText(img, region, bitmap = img.crop(region).toBitmap()) {
+  const lang = shared.config?.ui?.gameNames === 'pt' ? 'pt' : 'en';
+  const ocr = await recognize(bitmap, region.width, region.height, lang, app.getPath('temp'));
+  return { ...ocr, lines: ocr.lines.map((l) => ({ ...l, x: l.x + region.x, y: l.y + region.y })) };
+}
+
+// Fire and other effects behind the Remnant's book make the reader tilt or lose its lines: the same picture is read again, names only.
+async function remnantAgain(img, imgW, imgH, left, first) {
+  const names = await readText(img, namesRegion(imgW, imgH, left));
+  const again = names.ok ? classifyScreen(names.lines, imgH, left) : first;
+  return again.kind === 'remnant' && again.lines.length >= first.lines.length ? again : first;
+}
+
+// One picture → what the page shows. mark(name) times each part for the log.
+async function readPanel(img, mark) {
+  const { width: imgW, height: imgH } = img.getSize();
+  const left = sideBand(imgW, imgH, ultrawideMode(shared.config));
+  const region = panelRegion(imgW, imgH, left);
+  const panel = img.crop(region).toBitmap();
+  mark('recorte');
+  const ocr = await readText(img, region, panel);
+  mark('texto');
+  if (!ocr.ok) return rewardsPayload({ error: ocr.error, imgW, imgH });
+  const read = classifyScreen(ocr.lines, imgH, left);
+  const found = read.kind === 'ritual' || read.kind === 'well' ? read : await remnantAgain(img, imgW, imgH, left, read);
+  const base = { kind: found.kind, imgW, imgH, left, lines: found.lines };
+  if (found.kind === 'well') return rewardsPayload({ ...base, header: found.header, slot: slotPicture(img, found.header) });
+  if (found.kind !== 'ritual') return rewardsPayload(base);
+  await showStep('items');
+  if (closed()) return rewardsPayload(base);
+  const grid = ritualGrid(found.header, imgW, imgH, experimental().ritualGrid, left);
+  const items = await ritualItems(panel, region, grid);
+  mark('itens');
+  return rewardsPayload({ ...base, items, grid });
 }
 
 async function scanOnce() {
   if (busy) {
-    // Only when the pill is already up: never shown while the picture is being taken.
-    if (rewardsWindow.isRewardsOpen()) void rewardsWindow.showRewards(rewardsPayload({ kind: 'progress', step, busy: true }));
+    // Closed with Esc and pressed again: the reading still running shows after all.
+    turn = rewardsWindow.closeCount();
+    void show(rewardsPayload({ kind: 'progress', step, busy: true }));
     return dlog('recompensas: tecla ignorada', { motivo: 'lendo' });
   }
   if (!foregroundInfo().poeFocused) return dlog('recompensas: tecla ignorada', { motivo: 'jogo sem foco' });
   busy = true;
+  turn = rewardsWindow.closeCount();
   const t0 = Date.now();
+  const ms = {};
+  const mark = (name) => (ms[name] = Date.now() - t0);
   try {
-    rewardsWindow.hideRewards();
-    const warm = rewardsWindow.warmRewards();
-    await sleep(HIDE_SETTLE_MS);
+    // The pill replaces the last result before the picture; it sits above the part that is read (PANEL.top).
+    await showStep('read');
+    await rewardsWindow.whenPainted();
+    mark('aviso');
+    if (closed()) return dlog('recompensas: fechada antes da foto');
     const img = await captureGame();
-    await warm;
+    mark('foto');
     if (!img) {
-      await rewardsWindow.showRewards(rewardsPayload({ error: 'capture' }));
+      await show(rewardsPayload({ error: 'capture' }));
       return dlog('recompensas: captura falhou');
     }
-    await showStep('read');
-    const { width: imgW, height: imgH } = img.getSize();
-    const png = img.toPNG();
-    const lang = shared.config?.ui?.gameNames === 'pt' ? 'pt' : 'en';
-    const ocr = await recognize(png, lang, app.getPath('temp'));
-    const screenKind = ocr.ok ? classifyScreen(ocr.lines) : { kind: 'error', header: null };
-    if (screenKind.kind === 'ritual') await showStep('items');
-    const items = screenKind.kind === 'ritual' ? await ritualItems(img, imgW, imgH, screenKind.header) : [];
-    const payload = rewardsPayload({ kind: screenKind.kind, error: ocr.ok ? '' : ocr.error, imgW, imgH, lines: ocr.lines, items });
-    if (experimental().saveCaptures) saveCapture(png, payload);
-    await rewardsWindow.showRewards(payload);
-    dlog('recompensas: leitura', { tipo: payload.kind, linhas: ocr.lines.length, itens: items.length, ms: Date.now() - t0, erro: payload.error || '-' });
+    if (closed()) return dlog('recompensas: fechada antes de ler');
+    const payload = await readPanel(img, mark);
+    await show(payload);
+    mark('total');
+    dlog('recompensas: leitura', { tipo: payload.kind, linhas: payload.lines.length, itens: payload.items.length, ms, erro: payload.error || '-' });
+    if (experimental().saveCaptures) saveCapture(img, payload);
   } catch (err) {
     dlog('recompensas: erro', { msg: err.message });
-    await rewardsWindow.showRewards(rewardsPayload({ error: 'failed' })).catch(() => undefined);
+    await show(rewardsPayload({ error: 'failed' })).catch(() => undefined);
   } finally {
     busy = false;
   }
+}
+
+let prepared = false;
+
+// Opens the text reader, the icons and the hidden page ahead of the first key press. Nothing is read from the screen here.
+function prepareRewardsScan() {
+  if (prepared) return;
+  prepared = true;
+  startOcr(app.getPath('temp'));
+  rewardsWindow.warmRewards().catch(() => undefined);
+  findIconsOffThread({ bitmap: null, rendererDir: RENDERER_DIR, log: dlog }).catch((err) => dlog('recompensas: ícones não lidos', { msg: err.message }));
+}
+
+function stopRewardsScan() {
+  prepared = false;
+  stopOcr();
+  stopIconWorker();
 }
 
 function registerRewardsIpc() {
@@ -126,9 +192,10 @@ function registerRewardsIpc() {
   ipcMain.on('rscan:close', () => {
     if (!busy) rewardsWindow.hideRewards();
   });
+  ipcMain.on('rscan:painted', () => rewardsWindow.painted());
 }
 
 // Read by hotkeys.cjs: no file, no key.
 const rewardsScanOn = () => rewardsScanAvailable() && shared.config?.rewardsScan?.enabled !== false;
 
-module.exports = { scanOnce, registerRewardsIpc, rewardsScanOn, stopRewardsScan: stopIconWorker };
+module.exports = { scanOnce, registerRewardsIpc, rewardsScanOn, prepareRewardsScan, stopRewardsScan };

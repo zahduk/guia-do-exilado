@@ -39,17 +39,8 @@
 
     @if (!active() || pasting()) {
       <div class="paste" id="char-paste">
-        <label class="lbl" for="char-code">{{ (active() ? 'character.pasteAgain' : 'character.paste') | t }}</label>
-        <textarea #pasteBox id="char-code" rows="4" [ngModel]="code()" (ngModelChange)="code.set($event)" [placeholder]="'character.placeholder' | t"></textarea>
-        @if (error()) {
-          <p class="err" role="alert">{{ error() }}</p>
-        }
-        <button type="button" class="btn primary small" [disabled]="saving() || !code().trim()" (click)="save()">
-          @if (saving()) {
-            <span class="spin"></span>
-          }
-          {{ 'character.save' | t }}
-        </button>
+        <span class="lbl">{{ (active() ? 'character.pasteAgain' : 'character.paste') | t }}</span>
+        <app-character-paste [focus]="active()" (saved)="pasting.set(false)" />
       </div>
     }
 

@@ -1,5 +1,6 @@
 import type {
   AppConfig,
+  CharacterStage,
   EnvInfo,
   FollowBuild,
   FollowStage,
@@ -9,7 +10,6 @@ import type {
   PersistedState,
   PobBuildMeta,
   PobContext,
-  PobSourceKind,
   WidgetCommand,
   WidgetKind,
   WidgetSnapshot,
@@ -99,16 +99,9 @@ export interface PobValidationData {
   details?: Record<string, unknown> | null;
 }
 
-export interface PobImportData {
-  xml_path: string;
-  bytes: number;
-  source_kind: PobSourceKind;
-  meta: PobBuildMeta;
-  xml?: string;
-}
-
 export interface PobPresetOption {
   id: string;
+  active?: boolean;
   title?: string;
   name?: string;
 }
@@ -201,7 +194,7 @@ export interface PobEvaluateData {
 }
 
 export interface CompareOverlayState {
-  status: 'loading' | 'ready' | 'no-build' | 'no-pob' | 'error';
+  status: 'loading' | 'ready' | 'no-build' | 'error';
   raw: string;
   data?: PobEvaluateData;
   error?: string;
@@ -221,9 +214,7 @@ export interface ExiladoPobApi {
   validate(pobPath: string): Promise<PobReply<PobValidationData>>;
   pickFolder(): Promise<string | null>;
   pickXml(): Promise<string | null>;
-  importCode(input: string, profileId: string): Promise<PobReply<PobImportData>>;
   loadBuild(opts: { pobPath?: string; buildPath: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string }): Promise<PobReply<PobLoadBuildData>>;
-  listPresets(): Promise<PobReply<PobPresetsData>>;
   setPreset(opts: { context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string }): Promise<PobReply<PobLoadBuildData>>;
   evaluate(opts: { itemRaw: string; buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string; valueProfile?: string }): Promise<PobReply<PobEvaluateData>>;
   deleteXml(filePath: string): Promise<boolean>;
@@ -463,6 +454,7 @@ export interface PobTraderResultItem {
   dps_pct: number;
   ehp_delta: number;
   ehp_pct: number;
+  spirit_short?: { missing: number; unverified: boolean } | null;
   stat_details: { label: string; stat: string; percent_change: number; weight_mult: number }[];
   compare_lines: PobTraderCompareLine[];
   card: PobTraderItemCard;
@@ -696,7 +688,7 @@ export interface ExiladoLootfilterApi {
 export interface ExiladoPobTraderApi {
   getMeta(opts?: { buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string }): Promise<PobReply<PobTraderMetaData>>;
   detectSlot(opts: { buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string; itemRaw: string }): Promise<PobReply<PobTraderDetectSlotData>>;
-  listSlotMods(opts: { buildPath?: string; pobPath?: string; slotName: string; nodeId?: number | null; jewelType?: 'Base' | 'Radius'; baselineItemRaw?: string }): Promise<PobReply<{ mods: PobTraderSlotMod[]; item_category?: string }>>;
+  listSlotMods(opts: { buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string; slotName: string; nodeId?: number | null; jewelType?: 'Base' | 'Radius'; baselineItemRaw?: string }): Promise<PobReply<{ mods: PobTraderSlotMod[]; item_category?: string }>>;
   searchUpgrades(opts: PobTraderSearchOpts): Promise<PobReply<PobTraderSearchResult> & { retry?: number }>;
   evaluateUrl(opts: { url: string; league?: string; fetchPages?: number; buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string; slotName: string; nodeId?: number | null; statWeights?: PobTraderStatWeight[]; augmentBehaviour?: 'Copy Current' | 'Keep' | 'Remove'; anointBehaviour?: 'Copy Current' | 'Keep' | 'Remove'; baselineItemRaw?: string }): Promise<PobReply<PobTraderSearchResult> & { retry?: number }>;
   onProgress(cb: (p: PobTraderProgress) => void): Unsub;
@@ -1109,13 +1101,16 @@ export interface FollowNoticeGroup {
 
 export type CharacterImportResult =
   | { ok: true; xmlPath: string; meta: { level: number | null; className: string; ascendancy: string } }
-  | { ok: false; code: 'not-pob' | 'empty' | 'fetch' | 'invalid' };
+  | { ok: false; code: 'not-pob' | 'empty' | 'fetch' | 'invalid' | 'file' | 'cancelled' };
 
 export interface ExiladoCharacterApi {
   // Main window. input = PoB2 code or PoB2 paste link; saved as pob-builds/character.xml.
   import(input: string): Promise<CharacterImportResult>;
+  // Main window. Asks for a PoB2 .xml file and copies it to the same place.
+  openFile(): Promise<CharacterImportResult>;
   // Main window. Items, gems and tree active in the pasted PoB, as one stage; null without a readable character.
-  stage(): Promise<FollowStage | null>;
+  // Item set and tree picked in the app; empty = the ones active in the file.
+  stage(itemSetId?: string, treeSetId?: string): Promise<CharacterStage | null>;
 }
 
 export interface ExiladoFollowApi {
@@ -1164,7 +1159,7 @@ export interface ExiladoRunesApi {
   blur(): void;
 }
 
-// --- slot: rewards --- (experimental Ritual / Well of Souls reading, #/rewards; only with experimental.json)
+// --- slot: rewards --- (experimental Ritual / Well of Souls / Remnant reading, #/rewards; only with experimental.json)
 // Box in pixels of the captured game picture (imgW x imgH).
 export interface RewardsScanLine {
   t: string;
@@ -1182,15 +1177,28 @@ export interface RewardsScanItem {
   y: number;
   size: number;
 }
+export interface RewardsScanSlot {
+  w: number;
+  h: number;
+  bgra: Uint8Array;
+}
 export interface RewardsScanPayload {
   at: number;
-  // text = no Ritual header: the page looks for Well of Souls modifiers in the lines; progress = still reading (step).
-  kind: 'ritual' | 'text' | 'error' | 'progress';
+  // none = none of the three windows is open; progress = still reading (step).
+  kind: 'ritual' | 'well' | 'remnant' | 'none' | 'error' | 'progress';
   error: string;
   imgW: number;
   imgH: number;
+  // Where the game's 16:9 area starts in the picture (ultrawide screens).
+  left?: number;
+  // Well: its options; Remnant: the reward list.
   lines: RewardsScanLine[];
   items: RewardsScanItem[];
+  // Ritual: where its reward grid is.
+  grid?: { x: number; y: number; cell: number; cols: number; rows: number };
+  // Well: the window title and the picture of the item in it.
+  header?: RewardsScanLine;
+  slot?: RewardsScanSlot | null;
   step?: RewardsScanStep;
   // The key was pressed again while reading.
   busy?: boolean;
@@ -1200,6 +1208,8 @@ export interface ExiladoRewardsScanApi {
   // True only when experimental.json turns the feature on.
   available(): Promise<boolean>;
   onShow(cb: (payload: RewardsScanPayload) => void): Unsub;
+  // The last payload is on screen.
+  painted(): void;
   close(): void;
 }
 

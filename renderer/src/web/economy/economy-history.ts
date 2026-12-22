@@ -193,6 +193,21 @@ export function dataTimeText(hour: number, now: Date, locale: string): string {
 const STALE_HOURS = 3;
 export const isStale = (hour: number, now: Date): boolean => !!hour && now.getTime() - (hour + 3600) * 1000 > STALE_HOURS * 3600 * 1000;
 
+const MIN_MS = 60 * 1000;
+const HOUR_MIN = 60;
+// Up to 2 h it reads better in minutes: the hourly numbers are often 60 to 75 min old.
+const MAX_MIN = 120;
+const DAY_H = 48;
+
+// Dictionary key and number of "updated X ago".
+export function agoKey(at: number, now: number): { key: string; n: number } {
+  const min = Math.max(0, Math.floor((now - at) / MIN_MS));
+  if (min < 1) return { key: 'eco2.upd.now', n: 0 };
+  if (min < MAX_MIN) return { key: 'eco2.upd.min', n: min };
+  const hours = Math.floor(min / HOUR_MIN);
+  return hours < DAY_H ? { key: 'eco2.upd.hour', n: hours } : { key: 'eco2.upd.day', n: Math.floor(hours / 24) };
+}
+
 // SVG path of a price series; a day without data leaves a gap instead of a flat line.
 export function gapPath(series: (number | null)[], x: (i: number) => number, y: (v: number) => number): string {
   const out: string[] = [];

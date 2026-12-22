@@ -16,16 +16,17 @@ function decodeXml(val) {
     .replace(/&amp;/g, '&');
 }
 
+// Pasted text can be hostile: no pattern here may rescan the same stretch from every position (it froze the app).
 function attrsOf(text) {
   const out = {};
-  for (const m of String(text || '').matchAll(/([A-Za-z_][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out[m[1]] = decodeXml(m[2] ?? m[3] ?? '');
+  for (const m of String(text || '').matchAll(/(?<![\w:-])([A-Za-z_][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out[m[1]] = decodeXml(m[2] ?? m[3] ?? '');
   return out;
 }
 
 // One pass with indexOf: a lazy regex rescans to the end for every unclosed tag (slow on a broken paste).
 function* tagsOf(xml, tag) {
   const s = String(xml || '');
-  const open = new RegExp(`<${tag}\\b([^>]*?)(\\/?)>`, 'g');
+  const open = new RegExp(`<${tag}\\b([^<>]*?)(\\/?)>`, 'g');
   const close = `</${tag}>`;
   let closed = true;
   let m;
@@ -80,7 +81,7 @@ function parseGroup(skill) {
     slot: a.slot || '',
     // Skills granted by an item or a passive (not socketed by the player) have a source.
     source: a.source || '',
-    gems: [...skill.body.matchAll(/<Gem\b([^>]*?)\/?>/g)].map((m) => parseGem(attrsOf(m[1]))),
+    gems: [...skill.body.matchAll(/<Gem\b([^<>]*?)\/?>/g)].map((m) => parseGem(attrsOf(m[1]))),
   };
 }
 
@@ -125,6 +126,14 @@ function attributesOf(body) {
   return out;
 }
 
+// Jewel sockets of the tree: <Socket nodeId itemId/>. Sockets the character did not take are left out.
+function jewelsOf(body, nodes) {
+  return [...String(body || '').matchAll(/<Socket\b([^<>]*?)\/?>/g)]
+    .map((m) => attrsOf(m[1]))
+    .map((a) => ({ nodeId: numberOr(a.nodeId, 0), itemId: numberOr(a.itemId, 0) }))
+    .filter((j) => j.itemId && nodes.includes(j.nodeId));
+}
+
 function parseTreeSpecs(xml) {
   const tree = block(xml, 'Tree');
   if (!tree) return [];
@@ -140,6 +149,7 @@ function parseTreeSpecs(xml) {
       classId: numberOr(a.classId, 0),
       ascendClassId: numberOr(a.ascendClassId, 0),
       nodes,
+      jewels: jewelsOf(s.body, nodes),
       ...weaponSetsOf(s.body),
       ...attributesOf(s.body),
     };
@@ -151,7 +161,7 @@ const ITEM_META = /^(?:Unique ID|Item Level|Quality|LevelReq|Level|Sockets|Rune|
 const ITEM_FLAGS = /^(?:Corrupted|Mirrored|Fractured Item|Synthesised Item|Sanctified|Unidentified|Split|Desecrated)$/i;
 
 function itemLines(body) {
-  return decodeXml(String(body || '').replace(/<[^>]+>/g, ''))
+  return decodeXml(String(body || '').replace(/<[^<>]+>/g, ''))
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
@@ -194,12 +204,15 @@ function parseItems(xml) {
   const sets = blocks(items.body, 'ItemSet').map((s, i) => {
     const id = numberOr(s.attrs.id, i + 1);
     const slots = {};
-    for (const m of s.body.matchAll(/<Slot\b([^>]*?)\/?>/g)) {
+    const otherWeapons = {};
+    for (const m of s.body.matchAll(/<Slot\b([^<>]*?)\/?>/g)) {
       const a = attrsOf(m[1]);
       const itemId = numberOr(a.itemId, 0);
-      if (itemId && a.name && !/swap/i.test(a.name)) slots[a.name] = itemId;
+      if (!itemId || !a.name) continue;
+      if (/^Weapon [12] (Swap|Set 3)$/.test(a.name)) otherWeapons[a.name] = itemId;
+      else if (!/swap|set 3/i.test(a.name)) slots[a.name] = itemId;
     }
-    return { id, title: s.attrs.title || '', active: id === activeSetId, slots };
+    return { id, title: s.attrs.title || '', active: id === activeSetId, slots, otherWeapons };
   });
   return { activeSetId, sets, byId };
 }
@@ -213,7 +226,7 @@ function parseNotes(xml) {
     .replace(/\^\d/g, '')
     .replace(/\r\n/g, '\n')
     .split('\n')
-    .map((l) => l.replace(/\s+$/, ''))
+    .map((l) => l.trimEnd())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -227,8 +240,10 @@ function parseBuildMeta(xml) {
   return { className: a.className || '', ascendClassName: asc, level: numberOr(a.level, 0), targetVersion: a.targetVersion || '' };
 }
 
+// The closing tag and the class too: a file cut in half would replace a good character. No "2" = a build of the first game.
 function isPobXml(xml) {
-  return /^\s*(?:<\?xml[\s\S]*?\?>\s*)?<PathOfBuilding2?\b/.test(String(xml || ''));
+  const text = String(xml || '');
+  return /^\s*(?:<\?xml[\s\S]*?\?>\s*)?<PathOfBuilding2\b/.test(text) && /<\/PathOfBuilding2>$/.test(text.trimEnd().slice(-20)) && Boolean(parseBuildMeta(text).className);
 }
 
 function parseBuildData(xml) {

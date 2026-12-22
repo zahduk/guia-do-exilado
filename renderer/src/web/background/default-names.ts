@@ -10,6 +10,13 @@ const MACROS: Record<string, Pair> = {
   'm-deaths': { pt: 'Mortes', en: 'Deaths' },
 };
 
+// Added by the player with one click: known by the command, and only while the name is the original.
+const READY_MACROS: Record<string, Pair> = {
+  '/invite {last}': { pt: 'Convidar quem sussurrou', en: 'Invite last whisper' },
+  '/tradewith {last}': { pt: 'Trocar com quem sussurrou', en: 'Trade with last whisper' },
+  '/hideout {last}': { pt: 'Esconderijo de quem sussurrou', en: 'Hideout of last whisper' },
+};
+
 const SEEDS: Record<string, Pair> = {
   'seed-ms': { pt: 'Botas com velocidade de movimento', en: 'Boots with movement speed' },
   'seed-res': { pt: 'Resistências elementais', en: 'Elemental resistances' },
@@ -44,7 +51,7 @@ export function swapName(text: string, pair: Pair | undefined, to: UiLang): stri
 export function translateDefaults(cfg: AppConfig, to: UiLang): AppConfig {
   return {
     ...cfg,
-    macros: { ...cfg.macros, items: cfg.macros.items.map((m) => ({ ...m, label: swapName(m.label, MACROS[m.id], to) })) },
+    macros: { ...cfg.macros, items: cfg.macros.items.map((m) => ({ ...m, label: swapName(m.label, MACROS[m.id] ?? READY_MACROS[m.command], to) })) },
     regex: {
       ...cfg.regex,
       saved: cfg.regex.saved.map((s) => ({

@@ -1,22 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import type { CompareMetricRow, ComparePresentation, CompareSlotEntry, PobEvaluateData } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { isPtItemText } from '../../parser/item-lang';
 import { readItemText } from './item-text';
 import { itemTitle, rowDelta, rowLabel, rowValues, slotLabel, stripBase, warningText } from './compare-text';
+import { ChangeRowsComponent, type ChangeRow } from './change-rows.component';
 import { type RowGroup, type Tone, compactRows, headlineRow, isChanged, isResLow, pobLines, rowGroup, rowTone, summaryText } from './compare-view';
 
 type CompareWarning = NonNullable<ComparePresentation['warnings']>[number];
-
-interface RowView {
-  key: string;
-  label: string;
-  cur: string;
-  cand: string;
-  delta: string;
-  tone: Tone;
-}
 
 interface ResView {
   key: string;
@@ -48,7 +41,7 @@ const HEADLINE_KEY = 'primary_offense';
 
 @Component({
   selector: 'app-compare-result',
-  imports: [TPipe, IconComponent],
+  imports: [TPipe, IconComponent, NgTemplateOutlet, ChangeRowsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './compare-result.component.html',
   styleUrl: './compare-result.component.scss',
@@ -128,21 +121,18 @@ export class CompareResultComponent {
 
   private readonly rows = computed<CompareMetricRow[]>(() => this.pres()?.rows ?? []);
 
-  protected readonly shortRows = computed<RowView[]>(() =>
+  protected readonly shortRows = computed<ChangeRow[]>(() =>
     compactRows(this.rows(), this.activeSlot()?.pob_slot ?? '').map((r) => this.view(r)),
   );
 
-  protected readonly allRows = computed<RowView[]>(() => this.sorted(this.rows()).map((r) => this.view(r)));
+  protected readonly allRows = computed<ChangeRow[]>(() => this.sorted(this.rows()).map((r) => this.view(r)));
 
-  protected readonly keyMetrics = computed<RowView[]>(() =>
-    KEY_METRICS.map((k) => this.rows().find((r) => r.key === k))
-      .filter((r): r is CompareMetricRow => !!r)
-      .map((r) => this.view(r)),
-  );
-
-  protected readonly otherRows = computed<RowView[]>(() =>
-    this.sorted(this.rows().filter((r) => !KEY_METRICS.includes(r.key) && isChanged(r))).map((r) => this.view(r)),
-  );
+  // Damage and effective life always, the rest only when it changes; resistances have their own tiles.
+  protected readonly panelRows = computed<ChangeRow[]>(() => {
+    const key = KEY_METRICS.flatMap((k) => this.rows().find((r) => r.key === k) ?? []);
+    const rest = this.sorted(this.rows().filter((r) => !KEY_METRICS.includes(r.key) && !r.key.endsWith('_res') && isChanged(r)));
+    return [...key, ...rest].map((r) => this.view(r));
+  });
 
   protected readonly groups = computed(() =>
     GROUP_ORDER.map((g) => ({
@@ -200,7 +190,7 @@ export class CompareResultComponent {
     return GROUP_ORDER.flatMap((g) => rows.filter((r) => rowGroup(r.key) === g));
   }
 
-  private view(row: CompareMetricRow): RowView {
+  private view(row: CompareMetricRow): ChangeRow {
     const locale = this.i18n.locale();
     const v = rowValues(row, locale);
     return { key: row.key, label: rowLabel(this.i18n, row), cur: v.cur, cand: v.cand, delta: rowDelta(row, locale, this.pointUnit()), tone: rowTone(row) };

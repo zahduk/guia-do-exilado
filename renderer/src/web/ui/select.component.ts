@@ -24,7 +24,7 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
       @if (current()?.image; as img) {
         <img class="img" [src]="img" alt="" />
       }
-      <span class="lbl">{{ current()?.label ?? placeholder() }}</span>
+      <span #lbl class="lbl" [title]="cut() ? (current()?.label ?? placeholder()) : ''" (mouseenter)="cut.set(lbl.scrollWidth > lbl.clientWidth)">{{ current()?.label ?? placeholder() }}</span>
       <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
     @if (open()) {
@@ -66,7 +66,7 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
       justify-content: space-between;
       gap: 12px;
       width: 100%;
-      min-width: 160px;
+      min-width: var(--select-min, 160px);
       height: 2.5rem;
       padding: 0 14px 0 16px;
       font-size: var(--fs-md);
@@ -245,6 +245,7 @@ export class SelectComponent {
   readonly valueChange = output<string | number>();
 
   protected readonly open = signal(false);
+  protected readonly cut = signal(false);
   // Ids tie the highlighted option to the button for screen readers.
   private static seq = 0;
   protected readonly uid = `app-select-${++SelectComponent.seq}`;

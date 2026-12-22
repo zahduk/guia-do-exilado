@@ -1030,7 +1030,18 @@ try {
   const editedInPob = { ...saved, id: store.newId(), pob: { ...pobFile, edited: true } };
   ok(store.saveBuild(editedInPob), 'salva build editada no PoB2');
   same(store.loadBuild(editedInPob.id).pob.edited, true, 'marca de editada no PoB2 fica salva');
-  const { checksOnStart } = require('../main/src/follow/follow-ipc.cjs');
+  const { checksOnStart, keepPlayerChanges, sameAsSaved } = require('../main/src/follow/follow-ipc.cjs');
+  const again = keepPlayerChanges({ ...saved, id: store.newId(), name: 'Nome do site' }, { ...saved, name: 'Meu arco' });
+  same([again.id, again.name], [saved.id, 'Meu arco'], 'importada de novo: fica o nome dado pelo jogador');
+  {
+    const planner = (url) => ({ ...saved, id: store.newId(), source: { kind: saved.source.kind, url } });
+    const [bare, withUid] = [planner('https://www.poe-vault.com/poe2/tools/build-planner'), planner('https://www.poe-vault.com/poe2/tools/build-planner?uid=abcdef123')];
+    ok(store.saveBuild(bare) && store.saveBuild(withUid), 'salva builds do planner');
+    const next = { ...bare, id: store.newId() };
+    same(sameAsSaved(next).id, next.id, 'planner sem código no link: outra build não apaga a salva');
+    same(sameAsSaved({ ...withUid, id: store.newId() }).id, withUid.id, 'planner com código: atualiza a mesma build');
+    for (const b of [bare, withUid]) store.removeBuild(b.id);
+  }
   same(
     [
       checksOnStart({ ...saved, pob: pobFile }),
@@ -1041,6 +1052,26 @@ try {
     [true, false, false, true],
     'conferência ao abrir: com link sim; editada no PoB2, sem link: não',
   );
+  {
+    const overlaysPath = require.resolve('../main/src/windowing/overlays.cjs');
+    require.cache[overlaysPath] = { id: overlaysPath, filename: overlaysPath, loaded: true, exports: { send: () => undefined, broadcastConfig: () => undefined } };
+    const shared = require('../main/src/app/shared.cjs');
+    const { followProfile, stop } = require('../main/src/follow/follow-ipc.cjs');
+    const xmlPath = path.join(tmp, 'minha.xml');
+    fs.copyFileSync(path.join(root, 'scripts/fixtures/follow/pob-zahduk.xml'), xmlPath);
+    const before = [shared.config, shared.configStore];
+    shared.config = { follow: {}, pob: { profiles: [{ id: 'mine', name: 'Minha', xmlPath }] } };
+    shared.configStore = { write: () => undefined };
+    const first = followProfile('mine');
+    same(first.pob.edited, undefined, 'build salva seguida: ainda não editada');
+    same(followProfile('mine').pob.edited, undefined, 'seguida de novo sem mudança no arquivo: igual');
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(xmlPath, later, later);
+    same(followProfile('mine').pob.edited, true, 'editada no PoB2 enquanto não era a seguida: marcada, a conferência ao abrir não desfaz');
+    stop();
+    store.removeBuild(first.id);
+    [shared.config, shared.configStore] = before;
+  }
   same(store.loadBuild('nao-existe'), null, 'arquivo que não existe');
   fs.writeFileSync(path.join(tmp, 'quebrada.json'), '{ isso não é json');
   same(store.loadBuild('quebrada'), null, 'arquivo estragado');

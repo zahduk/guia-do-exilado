@@ -30,6 +30,8 @@ const SLOT_KEYS: Record<string, string> = {
   'Weapon 2': 'weapon2',
   'Weapon 1 Swap': 'weapon1Swap',
   'Weapon 2 Swap': 'weapon2Swap',
+  'Weapon 1 Set 3': 'weapon1Set3',
+  'Weapon 2 Set 3': 'weapon2Set3',
   Helmet: 'helmet',
   'Body Armour': 'body',
   Gloves: 'gloves',
@@ -48,6 +50,8 @@ export function rowLabel(i18n: I18n, row: CompareMetricRow): string {
 export function slotLabel(i18n: I18n, label: string): string {
   const key = SLOT_KEYS[label];
   if (key) return i18n.t('compare.slot.' + key);
+  const numbered = /^(Flask|Charm) (\d)$/.exec(label);
+  if (numbered) return i18n.t(`compare.slot.${numbered[1].toLowerCase()}`, { n: numbered[2] });
   const socket = /^Socket (\d+)$/.exec(label);
   if (socket) return i18n.t('compare.slot.socket', { n: socket[1] });
   return label;
@@ -99,6 +103,7 @@ export function warningText(i18n: I18n, w: Warning): string {
     });
   }
   if (w.code === 'RESOURCE_FAILURE') return i18n.t('compare.warn.RESOURCE_FAILURE', { cand: round(v.cand), cap: round(v.cap) });
+  if (w.code === 'SPIRIT_SHORTAGE' || w.code === 'SPIRIT_SHORTAGE_UNVERIFIED') return i18n.t('compare.warn.' + w.code, { n: round(v.cand) });
   if (w.code === 'MAIN_SKILL_INVALID') return i18n.t('compare.warn.MAIN_SKILL_INVALID');
   if (w.code === 'ATTRIBUTE_REQUIREMENT_LOST' || w.code === 'EQUIP_REQUIREMENT_NOT_MET') {
     const params = { cand: round(v.cand), cap: round(v.cap) };

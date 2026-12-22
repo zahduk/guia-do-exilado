@@ -7,6 +7,7 @@ import zlib from 'node:zlib';
 import Module, { registerHooks } from 'node:module';
 import * as m from '../dataParser/status-economy/economy-math.mjs';
 import { keepRetries, lastTraded, loadImages, pendingRetries, pickLeagues, previousLeagues, readState, stateOrFresh, summary } from '../dataParser/status-economy/economy-hourly.mjs';
+import { loadBaseItems } from '../dataParser/status-economy/exchange-api.mjs';
 
 registerHooks({
   resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
@@ -406,26 +407,38 @@ await (async () => {
   console.log = () => {};
   try {
     const file = path.join(dir, 'images.json');
+    // The date is the one inside the file: git gives every file the date of the last commit.
+    const stale = (f, at) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), at }));
     const now = Date.now();
     // No cache: an empty download is never cached; a partial one is cached so a dead category is not fetched every hour.
     assert.deepEqual(await loadImages(file, async () => ({ images: {}, failed: ['Runes'] }), now), {});
     assert.equal(fs.existsSync(file), false);
     assert.deepEqual(await loadImages(file, async () => ({ images: { a: 'x' }, failed: ['Runes'] }), now), { a: 'x' });
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { a: 'x' });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).data, { a: 'x' });
     // Fresh cache: no download.
     assert.deepEqual(await loadImages(file, async () => assert.fail('downloaded'), now), { a: 'x' });
     const later = now + 2 * DAY * 1000;
-    fs.utimesSync(file, now / 1000, now / 1000);
+    stale(file, now);
     assert.deepEqual(await loadImages(file, async () => ({ images: { a: 'x', b: 'y' }, failed: [] }), later), { a: 'x', b: 'y' });
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { a: 'x', b: 'y' });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).data, { a: 'x', b: 'y' });
     // Stale cache: a failed category keeps its old pictures, an empty or failed download keeps the old file.
-    fs.utimesSync(file, now / 1000, now / 1000);
+    stale(file, now);
     assert.deepEqual(await loadImages(file, async () => ({ images: { a: 'z' }, failed: ['Currency'] }), later), { a: 'z', b: 'y' });
-    fs.utimesSync(file, now / 1000, now / 1000);
+    stale(file, now);
     assert.deepEqual(await loadImages(file, async () => ({ images: {}, failed: [] }), later), { a: 'z', b: 'y' });
     assert.deepEqual(await loadImages(file, async () => { throw new Error('offline'); }, later), { a: 'z', b: 'y' });
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { a: 'z', b: 'y' });
-    assert.deepEqual(await loadImages(file, async () => ({ images: { c: 'w' }, failed: [] }), later), { c: 'w' });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).data, { a: 'z', b: 'y' });
+    assert.deepEqual(await loadImages(file, async () => ({ images: { c: 'w' }, failed: [] }), later), { a: 'z', b: 'y', c: 'w' });
+    const names = path.join(dir, 'base-items.json');
+    const one = { 'Metadata/Items/Currency/A': { name: 'A', item_class: 'x' } };
+    await assert.rejects(loadBaseItems(names, now, async () => ({})));
+    assert.deepEqual(await loadBaseItems(names, now, async () => one), one);
+    assert.deepEqual(await loadBaseItems(names, now + 1000, async () => assert.fail('downloaded')), one);
+    fs.utimesSync(names, later / 1000, later / 1000);
+    const two = { ...one, 'Metadata/Items/Currency/B': { name: 'B', item_class: 'x' } };
+    assert.deepEqual(await loadBaseItems(names, later, async () => ({})), one);
+    assert.deepEqual(await loadBaseItems(names, later, async () => { throw new Error('offline'); }), one);
+    assert.deepEqual(await loadBaseItems(names, later, async () => two), two);
     checks++;
   } catch (err) {
     console.log = log;
@@ -518,6 +531,38 @@ test('gamble: preço do único na base certa, sem a versão Runemastered', () =>
 test('gamble: único sem base no catálogo ganha a base do poe.ninja', () => {
   const cat = trade.fillBases([{ name: 'Mjolner', base: '' }, { name: 'Headhunter', base: 'Heavy Belt' }], [{ name: 'Mjölner', base: 'Runemastered Torment Club' }]);
   assert.deepEqual(cat, [{ name: 'Mjölner', base: 'Torment Club' }, { name: 'Headhunter', base: 'Heavy Belt' }]);
+});
+
+test('pelo nome: item fora do câmbio do site abre na busca normal', () => {
+  const site = new Set(['chaos', 'hawk-idol']);
+  assert.equal(trade.onExchange('chaos', 'Currency', site), true);
+  assert.equal(trade.onExchange('ahns-citadel', 'LineageSupportGems', site), false);
+  assert.equal(trade.onExchange('stoat-idol', 'Idols', site), false);
+  // Without the site's list only the lineage gems are known to be out.
+  assert.equal(trade.onExchange('ahns-citadel', 'LineageSupportGems', new Set()), false);
+  assert.equal(trade.onExchange('chaos', 'Currency', new Set()), true);
+  const url = trade.searchUrl('Standard', trade.typeSearch("Ahn's Citadel"));
+  const q = JSON.parse(zlib.gunzipSync(Buffer.from(url.split('/').pop(), 'base64url')).toString());
+  assert.equal(q.type, "Ahn's Citadel");
+  assert.equal(q.filters, undefined);
+});
+
+test('atualizado há quanto tempo', () => {
+  const now = 1_800_000_000_000;
+  const min = 60_000;
+  assert.deepEqual(view.agoKey(now - 20_000, now), { key: 'eco2.upd.now', n: 0 });
+  assert.deepEqual(view.agoKey(now - 55 * min, now), { key: 'eco2.upd.min', n: 55 });
+  assert.deepEqual(view.agoKey(now - 119 * min, now), { key: 'eco2.upd.min', n: 119 });
+  assert.deepEqual(view.agoKey(now - 185 * min, now), { key: 'eco2.upd.hour', n: 3 });
+  assert.deepEqual(view.agoKey(now - 72 * 60 * min, now), { key: 'eco2.upd.day', n: 3 });
+  // A PC clock behind the server never shows a negative time.
+  assert.deepEqual(view.agoKey(now + 5 * min, now), { key: 'eco2.upd.now', n: 0 });
+});
+
+test('catálogo: nenhuma base com marcação de versão do PoB2', () => {
+  const cat = JSON.parse(fs.readFileSync(new URL('../renderer/public/data/item-catalog.json', import.meta.url), 'utf8'));
+  const bad = Object.values(cat.uniques).filter((u) => /[{}:]/.test(u.base));
+  assert.deepEqual(bad, []);
 });
 
 console.log(process.exitCode ? 'economia: com erros' : `economia: ${checks} grupos ok`);

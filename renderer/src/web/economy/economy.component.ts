@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { PageHeadComponent, PageHeadTab } from '../ui/page-head.component';
@@ -13,10 +13,14 @@ import { ActivatedRoute } from '@angular/router';
 import { EconomyBynameComponent } from './economy-byname.component';
 import { EconomyFlipComponent } from './economy-flip.component';
 import { EconomyGambleComponent } from './economy-gamble.component';
+import { agoKey } from './economy-history';
 import { EconomyHistoryState } from './economy-history.state';
 import { EconomyLeagueComponent } from './economy-league.component';
 import { EconomyRatesComponent } from './economy-rates.component';
 import { ECONOMY_MODES, EconomyMode, EconomyState, FAV_KEY, KINDS } from './economy.state';
+
+const CLOCK_MS = 15 * 1000;
+const RESULT_MS = 8 * 1000;
 
 // Prices come through the main process; nothing is read from the game screen.
 @Component({
@@ -51,13 +55,43 @@ export class EconomyComponent implements OnInit {
 
   private readonly updated = computed<Date | null>(() => {
     const times = this.state.times();
-    const view = this.state.view() === 'fav' ? this.state.favs().map((f) => f.k) : [this.state.view()];
-    const shown = this.state.filter().trim() ? Object.keys(times) : view.length ? view : ['Currency'];
-    const at = shown.map((k) => times[k]).filter((t): t is number => t !== undefined);
+    const at = this.state.shownKinds().map((k) => times[k]).filter((t): t is number => t !== undefined);
     return at.length ? new Date(Math.min(...at)) : null;
   });
 
+  private readonly now = signal(Date.now());
+  // A second click with the same outcome shows it for the full time again.
+  private readonly clicks = signal(0);
+  protected readonly busy = computed(() => (this.usesHistory() ? this.hist.busy() : this.state.busy()));
+  private readonly result = computed(() => (this.usesHistory() ? this.hist.refreshed() : this.state.refreshed()));
+
+  // Beside the Refresh button: how old the numbers are and how the last click went.
+  protected readonly status = computed<{ text: string; tone: '' | 'ok' | 'bad' }>(() => {
+    if (this.busy()) return { text: this.i18n.t('eco2.upd.busy'), tone: '' };
+    const result = this.result();
+    if (result === 'fail') return { text: this.i18n.t('eco2.upd.fail'), tone: 'bad' };
+    const at = this.usesHistory() ? this.hist.publishedAt() : (this.updated()?.getTime() ?? 0);
+    if (!at) return { text: '', tone: '' };
+    const { key, n } = agoKey(at, Math.max(this.now(), Date.now()));
+    const age = this.i18n.t(key, { n });
+    if (!result) return { text: age, tone: '' };
+    return { text: `${this.i18n.t(result === 'new' ? 'eco2.upd.new' : 'eco2.upd.same')}\n${age}`, tone: 'ok' };
+  });
+
   constructor() {
+    const clock = setInterval(() => this.now.set(Date.now()), CLOCK_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(clock));
+    // "Already up to date" stops being true after a while: only the age stays.
+    effect((onCleanup) => {
+      this.clicks();
+      const result = this.result();
+      if (result !== 'new' && result !== 'same') return;
+      const timer = setTimeout(() => {
+        this.state.refreshed.set('');
+        this.hist.refreshed.set('');
+      }, RESULT_MS);
+      onCleanup(() => clearTimeout(timer));
+    });
     effect(() => {
       try {
         localStorage.setItem(FAV_KEY, JSON.stringify(this.state.favs()));
@@ -84,10 +118,13 @@ export class EconomyComponent implements OnInit {
 
   protected setMode(m: EconomyMode): void {
     this.state.mode.set(m);
+    this.state.refreshed.set('');
+    this.hist.refreshed.set('');
     if (m === 'rates' || m === 'flip') void this.hist.load();
   }
 
   protected refresh(): void {
+    this.clicks.update((n) => n + 1);
     if (this.usesHistory()) void this.hist.load(true);
     else void this.state.refresh();
   }

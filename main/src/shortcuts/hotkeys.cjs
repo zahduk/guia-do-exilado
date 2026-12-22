@@ -161,8 +161,13 @@ function registerHotkeys() {
   bindFn(hk.lastWhisperThanks, () => tradeRequestsIpc.lastWhisperAction('thanks', hk.lastWhisperThanks));
 
   // --- slot: rewards --- (experimental.json only; empty by default; one press = one capture)
-  if (rewardsScan.rewardsScanOn()) bindFn(hk.rewardsScan, () => rewardsScan.scanOnce());
-  else rewardsWindow.hideRewards();
+  if (rewardsScan.rewardsScanOn() && hk.rewardsScan) {
+    bindFn(hk.rewardsScan, () => rewardsScan.scanOnce());
+    rewardsScan.prepareRewardsScan();
+  } else {
+    rewardsScan.stopRewardsScan();
+    rewardsWindow.freeRewards();
+  }
 
   if (shared.config?.price?.enabled !== false) {
     if (hk.priceLocked && hk.priceLocked === hk.priceCheck) dlog('atalhos de preço iguais: só o primeiro vale', { key: hk.priceLocked });

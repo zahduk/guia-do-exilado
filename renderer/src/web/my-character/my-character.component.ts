@@ -1,5 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, Injector, resource, signal, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { bridge } from '../background/bridge';
 import { DataService } from '../background/data.service';
@@ -12,14 +11,8 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { characterDiff, type CharacterDiff } from './character-diff';
 import { DEMO_CHARACTER } from './character-demo';
+import { CharacterPasteComponent } from './character-paste.component';
 import { CharacterService } from './character.service';
-
-const ERROR_KEYS: Record<string, string> = {
-  'not-pob': 'character.err.notPob',
-  empty: 'character.err.empty',
-  fetch: 'character.err.fetch',
-  invalid: 'character.err.invalid',
-};
 
 type DiffRowId = 'gems' | 'notables' | 'small' | 'extra';
 interface DiffRow {
@@ -31,7 +24,7 @@ interface DiffRow {
 
 @Component({
   selector: 'app-my-character',
-  imports: [TPipe, IconComponent, FormsModule, RouterLink, FollowDollComponent, FollowGemsComponent, FollowTreeComponent],
+  imports: [TPipe, IconComponent, RouterLink, CharacterPasteComponent, FollowDollComponent, FollowGemsComponent, FollowTreeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './my-character.component.html',
   styleUrl: './my-character.component.scss',
@@ -43,14 +36,9 @@ export class MyCharacterComponent {
   private readonly data = inject(DataService);
   private readonly i18n = inject(I18n);
 
-  protected readonly code = signal('');
-  protected readonly saving = signal(false);
-  protected readonly error = signal('');
   protected readonly confirmRemove = signal(false);
   protected readonly pasting = signal(false);
   private readonly opened = signal<ReadonlySet<DiffRowId>>(new Set());
-  private readonly pasteBox = viewChild<ElementRef<HTMLTextAreaElement>>('pasteBox');
-  private readonly injector = inject(Injector);
 
   // Browser test: #/meu-personagem?demo=1 shows a sample character (character-demo.ts).
   private readonly demo = !bridge.isElectron && /[?&]demo=1\b/.test(location.hash);
@@ -74,9 +62,11 @@ export class MyCharacterComponent {
   });
 
   // Re-read when the code is pasted again or the followed build or its stage changes.
+  // The character info is a new object on every settings save; only a new paste loads the panels again.
+  private readonly pastedAt = computed(() => this.character.info()?.pastedAt ?? 0);
   private readonly diffData = resource({
     params: () => {
-      const pastedAt = this.character.info()?.pastedAt ?? 0;
+      const pastedAt = this.pastedAt();
       if (!this.active() || (!bridge.isElectron && !this.demo)) return undefined;
       return { pastedAt, stage: this.stage(), kind: this.follow.build()?.source.kind ?? null };
     },
@@ -90,7 +80,7 @@ export class MyCharacterComponent {
   });
   // Items, gems and tree of the pasted character, drawn by the Build do guia panels.
   private readonly mineData = resource({
-    params: () => (this.active() ? { pastedAt: this.character.info()?.pastedAt ?? 0 } : undefined),
+    params: () => (this.active() ? { pastedAt: this.pastedAt() } : undefined),
     loader: () => bridge.character.stage().catch(() => null),
   });
   protected readonly mine = computed(() => (this.mineData.hasValue() ? this.mineData.value() : null));
@@ -131,28 +121,7 @@ export class MyCharacterComponent {
   }
 
   protected togglePaste(): void {
-    const open = !this.pasting();
-    this.pasting.set(open);
-    this.error.set('');
-    if (open) afterNextRender(() => this.pasteBox()?.nativeElement.focus(), { injector: this.injector });
-  }
-
-  protected async save(): Promise<void> {
-    if (this.saving()) return;
-    this.saving.set(true);
-    this.error.set('');
-    try {
-      const res = await this.pob.setCharacter(this.code());
-      if (res.ok) {
-        this.code.set('');
-        this.pasting.set(false);
-      }
-      else this.error.set(this.i18n.t(ERROR_KEYS[res.code] ?? 'character.err.invalid'));
-    } catch {
-      this.error.set(this.i18n.t('character.err.fetch'));
-    } finally {
-      this.saving.set(false);
-    }
+    this.pasting.update((v) => !v);
   }
 
   protected async remove(): Promise<void> {

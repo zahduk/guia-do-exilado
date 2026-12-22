@@ -15,7 +15,9 @@ export class EconomySearchComponent {
   protected readonly state = inject(EconomyState);
 
   protected async onFilter(v: string): Promise<void> {
+    const wasSearching = this.state.searching();
     this.state.filter.set(v);
+    if (wasSearching && !this.state.searching()) this.state.refreshed.set('');
     await this.state.loadAllForSearch();
   }
 }

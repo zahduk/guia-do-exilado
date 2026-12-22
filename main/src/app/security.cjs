@@ -229,6 +229,7 @@ function openExternalHttps(raw) {
 }
 
 module.exports = {
+  isNetworkPath,
   externalHttpsUrl,
   openExternalHttps,
   isAllowedNavigation,

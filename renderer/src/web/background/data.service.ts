@@ -65,6 +65,8 @@ export class DataService {
     }));
   });
   readonly namesPt = signal<{ classes: Record<string, string>; bases: Record<string, string>; uniques: Record<string, string>; areas: Record<string, string>; items: Record<string, string>; monsters: Record<string, string> }>({ classes: {}, bases: {}, uniques: {}, areas: {}, items: {}, monsters: {} });
+  // Character classes and ascendancies; names-pt.json only has the item classes.
+  private readonly heroesPt = signal<ReadonlyMap<string, string>>(new Map());
   private cfg = inject(ConfigService);
   readonly loaded = signal(false);
   private readonly itemArt = signal<ReadonlySet<string>>(new Set());
@@ -103,6 +105,13 @@ export class DataService {
     try {
       const n = await fetch('data/names-pt.json').then((r) => r.json());
       this.namesPt.set({ classes: n.classes ?? {}, bases: n.bases ?? {}, uniques: n.uniques ?? {}, areas: n.areas ?? {}, items: n.items ?? {}, monsters: n.monsters ?? {} });
+    } catch {
+      /* no translation: stays in English */
+    }
+    try {
+      const c = await fetch('data/classes.json').then((r) => r.json());
+      const all = (c.classes as { en: string; pt: string; ascendancies: { en: string; pt: string }[] }[]).flatMap((x) => [x, ...x.ascendancies]);
+      this.heroesPt.set(new Map(all.map((x) => [x.en, x.pt])));
     } catch {
       /* no translation: stays in English */
     }
@@ -153,7 +162,7 @@ export class DataService {
   ptName(en: string, kind?: 'classes' | 'bases' | 'uniques' | 'areas' | 'items' | 'monsters'): string | undefined {
     const n = this.namesPt();
     if (!en) return undefined;
-    const find = (name: string) => (kind ? n[kind][name] : (n.uniques[name] ?? n.items[name] ?? n.monsters[name] ?? n.bases[name] ?? n.classes[name] ?? n.areas[name]));
+    const find = (name: string) => (kind ? (n[kind][name] ?? (kind === 'classes' ? this.heroesPt().get(name) : undefined)) : (n.uniques[name] ?? n.items[name] ?? n.monsters[name] ?? n.bases[name] ?? n.classes[name] ?? n.areas[name]));
     // A name newer than the app's catalogs keeps the key of its PoE2DB address, which has no apostrophe.
     return find(en) ?? (en.includes("'") ? find(en.replace(/'/g, '')) : undefined);
   }

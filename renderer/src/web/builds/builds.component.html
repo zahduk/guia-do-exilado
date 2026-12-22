@@ -32,7 +32,7 @@
     <div class="grid">
       @for (b of filtered(); track b.id) {
         @let c = svc.creator(b.creator);
-        <div class="card" role="button" tabindex="0" (click)="open(b)" (keydown.enter)="$event.target === $event.currentTarget && open(b)">
+        <div class="card" role="button" tabindex="0" (click)="open(b)" (keydown.enter)="$event.target === $event.currentTarget ? open(b) : undefined">
           <div class="art" aria-hidden="true">
             @if (b.image) {
               <img [src]="b.image" alt="" loading="lazy" />

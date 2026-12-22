@@ -183,6 +183,28 @@ function hidePrice() {
   dropFocusable(shared.priceWin);
 }
 
+// `waiting`: this same request still waits for its item.
+function sendPriceCopy(accel, locked, waiting) {
+  // With Shift in the hotkey the game only copies once the chord is let go (same as compare).
+  if (modifiersOf(accel).includes('shift')) {
+    priceState.copyId = copyItemAfterRelease(
+      accel,
+      () => {
+        if (priceState.pending) priceState.pending = { ...priceState.pending, until: Date.now() + COPY_WAIT_MS };
+      },
+      () => foregroundInfo().poeFocused,
+    );
+    return;
+  }
+  copyItemForPrice(
+    accel || '',
+    !locked,
+    (r) => dlog(r.cancelled ? 'preço: cópia cancelada' : 'preço: cópia enviada', { teclas: r.atPress, segurando: r.held, apertouCtrl: r.pressedCtrl, erro: r.error }),
+    // Sent only if the request is still there and the game is still in front.
+    () => waiting() && foregroundInfo().poeFocused,
+  );
+}
+
 // "auto-close" closes when the mouse moves away (holding Ctrl keeps it); "no auto-close" stays until Esc, × or a click outside.
 function startPriceCheck(locked) {
   const now = Date.now();
@@ -210,26 +232,9 @@ function startPriceCheck(locked) {
   priceState.gameHwnd = foregroundHandle();
   const accel = locked ? shared.config?.hotkeys?.priceLocked : shared.config?.hotkeys?.priceCheck;
   priceState.pending = { locked, since: now, until: now + COPY_WAIT_MS };
-  clipRestore.beforeCopy();
-  // With Shift in the hotkey the game only copies once the chord is let go (same as compare).
-  if (modifiersOf(accel).includes('shift')) {
-    priceState.copyId = copyItemAfterRelease(
-      accel,
-      () => {
-        if (priceState.pending) priceState.pending = { ...priceState.pending, until: Date.now() + COPY_WAIT_MS };
-      },
-      () => foregroundInfo().poeFocused,
-    );
-  } else {
-    priceState.copyId = -1;
-    copyItemForPrice(
-      accel || '',
-      !locked,
-      (r) => dlog(r.cancelled ? 'preço: cópia cancelada' : 'preço: cópia enviada', { teclas: r.atPress, segurando: r.held, apertouCtrl: r.pressedCtrl, erro: r.error }),
-      // Sent only if this same request is still waiting and the game is still in front.
-      () => priceState.pending?.since === now && foregroundInfo().poeFocused,
-    );
-  }
+  priceState.copyId = -1;
+  const waiting = () => priceState.pending?.since === now;
+  clipRestore.copySaved(() => sendPriceCopy(accel, locked, waiting), waiting);
   if (pricePoll) clearInterval(pricePoll);
   pricePoll = setInterval(() => {
     // Keys still held: the game may only copy when they are let go, so the wait goes on.

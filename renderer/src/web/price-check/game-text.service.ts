@@ -44,7 +44,8 @@ export class GameTextService {
     let done = this.cache.get(key);
     if (done === undefined) {
       if (this.cache.size > MAX_CACHED) this.cache.clear();
-      done = gameStat(text, tradeId, g);
+      // Some Portuguese texts of the trade site start with an invisible filler letter.
+      done = gameStat(text, tradeId, g).replace(/\u3164/g, '');
       this.cache.set(key, done);
     }
     return done;

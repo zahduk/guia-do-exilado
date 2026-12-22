@@ -25,6 +25,8 @@ const o = (id: string, en: string, pt: string, pattern: string, ptPattern?: stri
 export const LEGACY_CLASS_PATTERNS: Record<string, string> = {
   's: cr': 's: cro',
   's: ta': 's: tal',
+  // Hit "Item Class: Waystones".
+  's: wa': 's: wan',
   // Hit "Critical Hit Chance: 5.00%", which every weapon shows.
   'l hit c': '(d|o) critical hit c',
   'chance de golpe cr.tico': 'nce de golpe cr.tico( |$)',
@@ -84,7 +86,7 @@ export const VENDOR_CLASSES: VendorGroup[] = [
     en: 'One-handed weapons',
     pt: 'Armas de uma mão',
     options: [
-      o('wands', 'Wands', 'Varinhas', 's: wa', 'm: va'),
+      o('wands', 'Wands', 'Varinhas', 's: wan', 'm: va'),
       o('sceptres', 'Sceptres', 'Cetros', 's: sc', 'm: ce'),
       o('swords1', 'One Hand Swords', 'Espadas de Uma Mão', 's: one hand sw', 'm: espadas de u'),
       o('axes1', 'One Hand Axes', 'Machados de Uma Mão', 's: one hand ax', 'm: machados de u'),

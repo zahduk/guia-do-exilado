@@ -1,22 +1,14 @@
 @if (pres(); as p) {
   @if (isPanel()) {
     <section class="pv" [class]="'tone-' + verdictTone()">
-      <div class="pv-main">
-        <span class="pv-lbl">{{ 'pob.cmp.result' | t }}</span>
-        <b class="pv-title">{{ verdictTitle() }}</b>
-        @if (scoreValue() !== null) {
-          <span class="pv-score">{{ 'compare.scoreLabel' | t }} <b>{{ scoreValue() }}</b>/100</span>
-        }
+      <div>
+        <b>{{ verdictTitle() }}</b>
         @if (summary()) {
-          <p class="pv-sum">{{ summary() }}</p>
+          <p>{{ summary() }}</p>
         }
       </div>
-      @for (m of keyMetrics(); track m.key) {
-        <div class="pv-metric" [class]="'t-' + m.tone">
-          <span class="pv-lbl">{{ m.label }}</span>
-          <b>{{ m.delta }}</b>
-          <small>{{ m.cur }} → {{ m.cand }}</small>
-        </div>
+      @if (scoreValue() !== null) {
+        <span class="pv-score" [title]="'compare.scoreLabel' | t">{{ scoreValue() }}<small>/100</small></span>
       }
     </section>
   } @else {
@@ -72,52 +64,26 @@
   }
 
   @if (isPanel()) {
-    <section class="pt">
-      <header class="pt-head">
-        <b>{{ 'pob.cmp.main' | t }}</b>
-        @if (lines().length) {
-          <button class="link-btn" [attr.aria-expanded]="pobOpen()" (click)="pobOpen.set(!pobOpen())">
-            {{ (pobOpen() ? 'pob.cmp.allHide' : 'pob.cmp.all') | t: { n: lines().length } }}
-            <app-icon name="chevronDown" [size]="13" class="chev" [class.up]="pobOpen()" />
-          </button>
+    @if (panelRows().length) {
+      <app-change-rows [rows]="panelRows()" />
+    } @else {
+      <p class="pt-none">{{ 'pob.cmp.noChange' | t }}</p>
+    }
+    <ng-container [ngTemplateOutlet]="resTpl" />
+    @if (lines().length) {
+      <button type="button" class="link-btn" [attr.aria-expanded]="pobOpen()" (click)="pobOpen.set(!pobOpen())">{{ (pobOpen() ? 'pob.cmp.allHide' : 'pob.cmp.all') | t: { n: lines().length } }}</button>
+    }
+    @if (pobOpen()) {
+      <div class="pob">
+        @for (ln of lines(); track $index) {
+          <div class="pl" [class]="'p-' + ln.tone">
+            <span class="pl-l">{{ ln.label }}</span>
+            <span class="pl-v">{{ ln.value }}</span>
+            <span class="pl-p">{{ ln.pct }}</span>
+          </div>
         }
-      </header>
-      @if (otherRows().length) {
-        <table class="tbl wide">
-          <thead>
-            <tr>
-              <th>{{ 'compare.col.stat' | t }}</th>
-              <th class="num">{{ 'compare.col.cur' | t }}</th>
-              <th class="num">{{ 'compare.col.new' | t }}</th>
-              <th class="num">{{ 'compare.col.diff' | t }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of otherRows(); track r.key) {
-              <tr [class]="'t-' + r.tone">
-                <td>{{ r.label }}</td>
-                <td class="num dim">{{ r.cur }}</td>
-                <td class="num">{{ r.cand }}</td>
-                <td class="num delta">{{ r.delta }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      } @else {
-        <p class="pt-none">{{ 'pob.cmp.noChange' | t }}</p>
-      }
-      @if (pobOpen()) {
-        <div class="pob grid">
-          @for (ln of lines(); track $index) {
-            <div class="pl" [class]="'p-' + ln.tone">
-              <span class="pl-l">{{ ln.label }}</span>
-              <span class="pl-v">{{ ln.value }}</span>
-              <span class="pl-p">{{ ln.pct }}</span>
-            </div>
-          }
-        </div>
-      }
-    </section>
+      </div>
+    }
   } @else if (!expanded()) {
     @if (shortRows().length) {
       <table class="tbl">
@@ -155,17 +121,7 @@
     @if (resists().length) {
       <div class="grp">
         <h4><app-icon [name]="groupIcon['res']" [size]="14" />{{ 'compare.group.res' | t }}</h4>
-        <div class="res">
-          @for (r of resists(); track r.key) {
-            <div class="rt" [class]="'res-' + r.key" [class.low]="r.low">
-              <span><app-icon [name]="resIcon[r.key] ?? 'shield'" [size]="13" />{{ r.label }}</span>
-              <b>{{ r.value }}</b>
-              @if (r.delta) {
-                <small [class]="'t-' + r.tone">{{ r.delta }}</small>
-              }
-            </div>
-          }
-        </div>
+        <ng-container [ngTemplateOutlet]="resTpl" />
       </div>
     }
     @if (summary()) {
@@ -202,3 +158,17 @@
     </button>
   }
 }
+
+<ng-template #resTpl>
+  <div class="res">
+    @for (r of resists(); track r.key) {
+      <div class="rt" [class]="'res-' + r.key" [class.low]="r.low">
+        <span><app-icon [name]="resIcon[r.key] ?? 'shield'" [size]="13" />{{ r.label }}</span>
+        <b>{{ r.value }}</b>
+        @if (r.delta) {
+          <small [class]="'t-' + r.tone">{{ r.delta }}</small>
+        }
+      </div>
+    }
+  </div>
+</ng-template>

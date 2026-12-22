@@ -252,7 +252,7 @@ function makeDeltaRow({ key, label, cur, cand, isPercentPoint = false, capState 
     key,
     label,
     absolute_delta: absDelta,
-    percent_delta: !isPercentPoint && Math.abs(cur) > DIRECTION_EPS ? (absDelta / cur) * 100 : null,
+    percent_delta: !isPercentPoint && Math.abs(cur) > DIRECTION_EPS ? (absDelta / Math.abs(cur)) * 100 : null,
     cur,
     cand,
     direction,
@@ -303,7 +303,7 @@ const DETAIL_ROWS = [
 function headlineRows(baselineRaw, candidateRaw, primaryField) {
   const rows = [];
   const curDps = num(baselineRaw, primaryField);
-  const dpsRow = makeDeltaRow({ key: 'primary_offense', label: 'Damage (DPS)', cur: curDps, cand: num(candidateRaw, primaryField) });
+  const dpsRow = makeDeltaRow({ key: 'primary_offense', label: 'Damage (DPS)', cur: curDps, cand: num(candidateRaw, primaryField) ?? (curDps ? 0 : null) });
   if (dpsRow && (Math.abs(dpsRow.absolute_delta) > DIRECTION_EPS || curDps)) rows.push(dpsRow);
   const curEhp = num(baselineRaw, 'TotalEHP');
   const ehpRow = makeDeltaRow({ key: 'ehp', label: 'Effective HP', cur: curEhp, cand: num(candidateRaw, 'TotalEHP') });
@@ -345,12 +345,14 @@ function resistRows(resists) {
   return rows;
 }
 
-// ExileLens best_slot: a slot that breaks resistances, mana or the main skill is never the recommended one.
+// ExileLens best_slot, plus Spirit: a slot that breaks resistances, mana, Spirit or the main skill is never the recommended one.
 function guardrailPenalty(warnings) {
   const codes = new Set(warnings.map((w) => w.code));
   let penalty = 0;
+  if (codes.has('EQUIP_REQUIREMENT_NOT_MET') || codes.has('ATTRIBUTE_REQUIREMENT_LOST')) penalty += 2000;
   if (codes.has('RES_CAP_LOST')) penalty += 1000;
   if (codes.has('RESOURCE_FAILURE')) penalty += 500;
+  if (codes.has('SPIRIT_SHORTAGE')) penalty += 500;
   if (codes.has('MAIN_SKILL_INVALID') || codes.has('BUILD_INVALID')) penalty += 2000;
   if (codes.has('RES_DEFICIT_WORSENED')) penalty += 200;
   return penalty;
@@ -422,6 +424,8 @@ function parseItem(host, itemRaw) {
         { language: langHit.language, originalError: err?.message || String(err) },
       );
     }
+    // Not an item at all: "copy it again", instead of "this kind of item is not covered".
+    if (!/^\s*(?:Item Class|Rarity):/m.test(itemRaw)) throw new PobError('ITEM_PARSE_FAILED', 'The text is not an item.');
     throw err;
   }
 }
@@ -464,6 +468,16 @@ function notEvaluatedEntry({ itemSummary, pobSlot, productSlot, label, slotItem 
   };
 }
 
+// Not FullDPS: PoB already takes the lost skill out of it and keeps the other ones.
+const OFFENSE_FIELDS = ['CombinedDPS', 'TotalDPS', 'TotalDotDPS', 'AverageDamage'];
+
+// The main skill came with an item that goes out (the one replaced, or the off hand that a two-hander pushes out): PoB measures another skill then, so the damage is lost, not changed.
+function candidateMetrics(rawEntry, baselineSkill) {
+  const metrics = rawEntry.candidate.metrics || {};
+  const lost = rawEntry.candidate.primary_skill_changed && baselineSkill?.source?.startsWith('Item:');
+  return lost ? { ...metrics, ...Object.fromEntries(OFFENSE_FIELDS.flatMap((f) => [[f, 0], [`Minion.${f}`, 0]])) } : metrics;
+}
+
 function slotEntries(evalRes, itemSummary, itemType, buildMeta) {
   const baselineRaw = evalRes?.baseline?.metrics || {};
   const jewelSockets = [];
@@ -484,7 +498,7 @@ function slotEntries(evalRes, itemSummary, itemType, buildMeta) {
       productSlot,
       displayLabel: label,
       baselineRaw,
-      candidateRaw: rawEntry.candidate.metrics || {},
+      candidateRaw: candidateMetrics(rawEntry, evalRes.baseline?.primary_skill),
       slotItem: rawEntry.slot_item || {},
       buildInfo: buildMeta.buildInfo || {},
     });

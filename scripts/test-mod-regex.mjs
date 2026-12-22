@@ -183,6 +183,10 @@ for (const id of ['maces2', 'swords2', 'bows', 'daggers', 'quarterstaves'].filte
   for (const lang of ['en', 'pt']) notHit(id, lang, weaponLines[lang], `arma ${id}`);
 for (const id of ['helmets', 'gloves', 'boots', 'body', 'rings', 'amulets'])
   notHit(id, 'en', ['Requires: Level 45, 52 Str', 'Requires: Level 45, 52 Dex, 40 Int', 'Item Class: Rings', 'Carrion Slicer', 'Dread Collar', 'Blight Dash', 'Mind Grasp', 'Golem Mantle', 'Dusk Flight', 'Viper Coil', 'Empyrean Brow', 'Hate Clasp'], `equipamento ${id}`);
+// Desecrated mods copied from the game: not on the lists, so no other search may light them up.
+notHit('daggers', 'en', ['Shades have 24% increased maximum Life', '60% increased damage with Shades'], 'mod profanado');
+notHit('jewels', 'en', ['Fragment Skills deal 12% increased Damage', 'You can apply +1 Maximum Impales on targets'], 'mod de joia');
+notHit('rings', 'en', ['+10 to Dexterity and Intelligence'], 'mod duplo');
 notHit('charms', 'en', ['Used when you become Poisoned', 'Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.'], 'patuá');
 notHit('tablet', 'en', ['Void Abyss', 'Interdimensional Provocation', 'Celestial Emblem', 'Mythical Edict', 'Delirium Tablet of Madness', 'Crystallised Essence Tablet'], 'tábua');
 notHit('tablet', 'pt', ['Abismo Tocado pelo Vazio', 'Abismo Interdimensional', 'EncargoLegendário'], 'tábua');

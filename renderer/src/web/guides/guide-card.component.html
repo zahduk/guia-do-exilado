@@ -1,5 +1,5 @@
 @let c = state.creator(g.creator);
-<div class="g-card" role="button" tabindex="0" (click)="open(g)" (keydown.enter)="$event.target === $event.currentTarget && open(g)">
+<div class="g-card" role="button" tabindex="0" (click)="open(g)" (keydown.enter)="$event.target === $event.currentTarget ? open(g) : undefined">
   <div class="g-art">
     @if (g.cover) {
       <img [src]="g.cover" alt="" aria-hidden="true" />

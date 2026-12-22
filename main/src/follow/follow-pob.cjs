@@ -6,7 +6,7 @@ const { treeSets } = require('./follow-model.cjs');
 
 const norm = (p) => path.resolve(String(p || '')).toLowerCase();
 
-// Only files the app wrote (Upgrader builds folder) or that the player added in Upgrader › Minhas builds are read.
+// Only files the app wrote (its builds folder) or that the player added to the saved builds are read.
 function pobPathAllowed(xmlPath, profiles, managedDir) {
   if (!xmlPath || !/\.xml$/i.test(xmlPath)) return false;
   const target = norm(xmlPath);
@@ -30,7 +30,7 @@ function refreshFromXml(old, xml, mtimeMs) {
   return { ...fresh, name: old.name || fresh.name, stages, pob: { ...old.pob, mtimeMs } };
 }
 
-// New followed build from an Upgrader build (Minhas builds).
+// New followed build from a saved build.
 function fromProfile(profile, xml, opts) {
   const build = buildFromPobXml(xml, { id: opts.id, name: profile.name, sourceKind: 'pob', importedAt: opts.importedAt });
   return { ...build, pob: { profileId: profile.id, xmlPath: profile.xmlPath, mtimeMs: opts.mtimeMs } };

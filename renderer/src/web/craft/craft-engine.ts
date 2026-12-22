@@ -387,9 +387,11 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
       if (lordOmen && !['weapon', 'jewellery'].includes(data.group)) return fail('craft.err.omenLord');
       if (src.mods.some((m) => m.src === 'desecrated')) return fail('craft.err.hasDesecrated');
       if (has('putrefaction')) {
-        item.mods = [];
+        // A fractured modifier is locked and keeps its place.
+        item.mods = item.mods.filter((m) => m.fractured);
+        const max = PUTREFACTION_MAX - item.mods.length;
         // Alternates sides so a base with an uneven cap (Penumbra 5+1) still fills every slot.
-        for (let i = 0; i < PUTREFACTION_MAX * 2 && added.length < PUTREFACTION_MAX; i++) {
+        for (let i = 0; i < PUTREFACTION_MAX * 2 && added.length < max; i++) {
           const gen = i % 2 ? 2 : 1;
           if (slotOpen(item, gen)) added.push(unrevealed(item, gen));
         }

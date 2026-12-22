@@ -4,9 +4,10 @@ import { bridge } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { tradeSiteUrl } from '../background/trade-site';
 import { I18n, TPipe } from '../i18n/i18n';
-import { EconomyState, KINDS, Row } from './economy.state';
+import { PriceDataService } from '../price-check/trade/price-data.service';
+import { ALL_KINDS, EconomyState, Row } from './economy.state';
 import { fold } from './economy-history';
-import { TradeSearch, amountText, baseSearch, exchangeUrl, parseAmount, searchUrl, uniqueSearch } from './economy-trade';
+import { TradeSearch, amountText, baseSearch, exchangeUrl, onExchange, parseAmount, searchUrl, typeSearch, uniqueSearch } from './economy-trade';
 
 const MAX_SUGGESTIONS = 8;
 
@@ -28,9 +29,17 @@ export class EconomyBynameComponent implements OnInit {
   protected readonly eco = inject(EconomyState);
   private game = inject(DataService);
   private i18n = inject(I18n);
+  private siteData = inject(PriceDataService);
 
   protected readonly text = signal('');
-  protected readonly picked = signal<Pick | null>(null);
+  private readonly chosen = signal<Pick | null>(null);
+  // Follows a refresh: the price comes from the current list, not from the moment of the click.
+  protected readonly picked = computed<Pick | null>(() => {
+    const p = this.chosen();
+    if (!p?.row) return p;
+    const { kind, id } = p.row;
+    return { ...p, row: this.eco.data()[kind]?.find((r) => r.id === id) ?? p.row };
+  });
   protected readonly loading = signal(true);
   private readonly bases = signal<string[]>([]);
 
@@ -55,11 +64,18 @@ export class EconomyBynameComponent implements OnInit {
   constructor() {
     // Runs when the tab opens and again on a league change, which empties the prices.
     effect(() => {
-      if (this.eco.league()) untracked(() => void this.loadKinds());
+      if (!this.eco.league()) return;
+      untracked(() => {
+        // The price of the other league would stay on the card.
+        this.chosen.set(null);
+        void this.loadKinds();
+      });
     });
   }
 
   async ngOnInit(): Promise<void> {
+    // Tells which items the exchange page knows; without it only the lineage gems go to the item search.
+    void this.siteData.load().catch(() => undefined);
     const r = await fetch('data/item-catalog.json').catch(() => null);
     if (!r?.ok) return;
     const j = (await r.json().catch(() => ({}))) as { uniques?: Record<string, { base: string }> };
@@ -69,14 +85,14 @@ export class EconomyBynameComponent implements OnInit {
   private async loadKinds(): Promise<void> {
     this.loading.set(true);
     try {
-      await Promise.all(KINDS.filter((k) => !this.eco.data()[k.id]).map((k) => this.eco.loadKind(k.id).catch(() => undefined)));
+      await this.eco.loadKinds(ALL_KINDS);
     } finally {
       this.loading.set(false);
     }
   }
 
   protected choose(p: Pick): void {
-    this.picked.set(p);
+    this.chosen.set(p);
     this.text.set('');
     this.watchOpen.set(false);
     this.watchMsg.set(null);
@@ -99,7 +115,11 @@ export class EconomyBynameComponent implements OnInit {
   // The item search carries English names, which the Portuguese site refuses, so only the exchange page follows the game language.
   protected openTrade(p: Pick): void {
     const league = this.eco.league();
-    if (!this.isUnique(p) && p.row) return void bridge.files.openExternal(tradeSiteUrl(exchangeUrl(league, p.row.id), this.game.namesMode()));
+    if (!this.isUnique(p) && p.row) {
+      const { id, kind } = p.row;
+      const url = onExchange(id, kind, this.siteData.exchangeIds()) ? tradeSiteUrl(exchangeUrl(league, id), this.game.namesMode()) : searchUrl(league, typeSearch(p.name));
+      return void bridge.files.openExternal(url);
+    }
     const url = this.isUnique(p) ? searchUrl(league, uniqueSearch(p.name, p.base)) : searchUrl(league, baseSearch(p.base));
     void bridge.files.openExternal(url);
   }

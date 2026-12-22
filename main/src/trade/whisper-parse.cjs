@@ -2,7 +2,7 @@
 // Pure (scripts/test-trade-requests.mjs): incoming whispers from the Client.txt and the chat lines the request card sends.
 
 // Anchored on the first "]" like the other log lines; "@To" (our own whispers) never matches.
-// Only "@From" was seen in a real log; the other words are the game's own translations and still need a real line.
+// "@From" and "@De" were seen in a real log; the other words are the game's own translations and still need a real line.
 const RE_FROM = /^[^\]]*\] @(?:From|De|Von|От кого|จาก|來自|발신) (?:<([^>]{1,40})> )?([^\s:<>@]{2,40}): (.*)$/;
 
 // Trade site whispers (English, item and bulk).
@@ -10,14 +10,19 @@ const RE_ITEM_EN = /^Hi, I would like to buy your (?<item>.+) listed for (?<pric
 const RE_ITEM_EN_NOPRICE = /^Hi, I would like to buy your (?<item>.+) in (?<league>.+) \(stash tab "(?<tab>.*)"; position: left (?<left>\d+), top (?<top>\d+)\)(?<note>.+)?$/;
 // Real PoE 2 bulk whispers end at the league name, with no period.
 const RE_BULK_EN = /^Hi, I'd like to buy your (?<item>.+) for my (?<price>.+) in (?<league>[^.]+?)(?:\.(?<note>.+)?)?$/;
-// Portuguese: shape taken from PoE 1, not confirmed with a PoE 2 line yet (checked = false).
-const RE_ITEM_PT = /^Olá, eu gostaria de comprar o seu item (?<item>.+) listado por (?<price>.+) na (?<league>.+) \(aba do baú: "(?<tab>.*)"; posição: esquerda (?<left>\d+), topo (?<top>\d+)\)(?<note>.+)?$/;
+// Real line from 21/12/2026.
+const RE_ITEM_PT = /^Olá, eu gostaria de comprar seu (?<item>.+) listado por (?<price>.+) na (?<league>.+) \(aba do baú: "(?<tab>.*)"; posição: esquerda (?<left>\d+), topo (?<top>\d+)\)(?<note>.+)?$/;
+// Not seen in a real PoE 2 log yet (checked = false).
+const RE_ITEM_PT_NOPRICE = /^Olá, eu gostaria de comprar seu (?<item>.+) na (?<league>.+) \(aba do baú: "(?<tab>.*)"; posição: esquerda (?<left>\d+), topo (?<top>\d+)\)(?<note>.+)?$/;
+const RE_ITEM_PT_OLD = /^Olá, eu gostaria de comprar o seu item (?<item>.+) listado por (?<price>.+) na (?<league>.+) \(aba do baú: "(?<tab>.*)"; posição: esquerda (?<left>\d+), topo (?<top>\d+)\)(?<note>.+)?$/;
 
 const FORMATS = [
   { re: RE_ITEM_EN, kind: 'item', lang: 'en', checked: true },
   { re: RE_ITEM_EN_NOPRICE, kind: 'item', lang: 'en', checked: true },
   { re: RE_BULK_EN, kind: 'bulk', lang: 'en', checked: true },
-  { re: RE_ITEM_PT, kind: 'item', lang: 'pt', checked: false },
+  { re: RE_ITEM_PT, kind: 'item', lang: 'pt', checked: true },
+  { re: RE_ITEM_PT_NOPRICE, kind: 'item', lang: 'pt', checked: false },
+  { re: RE_ITEM_PT_OLD, kind: 'item', lang: 'pt', checked: false },
 ];
 
 const MAX_TEXT = 200;

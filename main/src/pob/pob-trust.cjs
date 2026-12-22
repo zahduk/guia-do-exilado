@@ -70,6 +70,6 @@ class PobTrust {
 }
 
 // Commands that only read files; every other one may boot Lua from pob_path.
-const READ_ONLY_METHODS = new Set(['ping', 'shutdown', 'discover_pob', 'validate_pob', 'import_pob_code']);
+const READ_ONLY_METHODS = new Set(['ping', 'shutdown', 'discover_pob', 'validate_pob']);
 
 module.exports = { PobTrust, READ_ONLY_METHODS };

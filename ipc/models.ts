@@ -142,6 +142,18 @@ export interface FollowStage {
   notes: string;
 }
 
+// A jewel in the tree (nodeId) or in an item socket (slotName as PoB2 calls it).
+export interface CharacterJewel {
+  slotName: string;
+  nodeId: number | null;
+  item: FollowItem;
+}
+
+export interface CharacterStage extends FollowStage {
+  jewels: CharacterJewel[];
+  otherWeapons: { slotName: string; item: Omit<FollowItem, 'slot'> }[];
+}
+
 export interface FollowBuild {
   format: 1;
   id: string;
@@ -304,7 +316,7 @@ export interface AppConfig {
   // ultrawide: overlays open inside the centred 16:9 area ('auto' = when the game window is wider than 16:9).
   display: { ultrawide: UltrawideMode };
 
-  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; defaultAll: boolean; restoreClipboard: boolean };
+  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; bestMods: boolean; defaultAll: boolean; restoreClipboard: boolean };
   pob: PobConfig;
   // Set: Upgrader and the comparator use this character instead of the followed build.
   character?: CharacterConfig;

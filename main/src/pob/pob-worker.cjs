@@ -4,6 +4,7 @@ const { fork } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { READ_ONLY_METHODS } = require('./pob-trust.cjs');
+const { isNetworkPath } = require('../app/security.cjs');
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 const HEAVY_TIMEOUT_MS = 240_000;
@@ -22,6 +23,7 @@ const HEAVY_METHODS = new Set([
   'trader_parse_url',
 ]);
 const STDERR_TAIL_LIMIT = 50;
+const PATH_PARAMS = ['pob_path', 'build_path', 'saved_path'];
 
 class PobWorker {
   constructor(userDataDir, log = () => {}, onStatus = () => {}) {
@@ -219,6 +221,10 @@ class PobWorker {
 
   /** Never rejects: resolves with { ok: true, data } or { ok: false, error, code, details }. */
   request(method, params = {}, timeoutMs) {
+    // Just looking at \\server\share hands the Windows login hash to that server.
+    if (PATH_PARAMS.some((k) => isNetworkPath(String(params?.[k] || '').trim()))) {
+      return Promise.resolve({ ok: false, error: 'Network folders are not accepted.', code: 'POB_PATH_INVALID', details: null });
+    }
     // lua51.dll is native code: only folders the main process trusts (asked outside the queue).
     if (!this.trust || READ_ONLY_METHODS.has(method)) return this._enqueue(method, params, timeoutMs);
     const given = params && typeof params === 'object' ? params : {};
@@ -310,18 +316,6 @@ class PobWorker {
     return this.request('validate_pob', { pob_path: String(pobPath || '') });
   }
 
-  async importCode(input, profileId = '') {
-    const dir = this.buildsDir();
-    fs.mkdirSync(dir, { recursive: true });
-    let safeId = String(profileId || '').replace(/[^a-zA-Z0-9_-]/g, '');
-    if (!safeId) safeId = 'build-' + Date.now();
-    const dest = path.join(dir, `${safeId}.xml`);
-    if (path.dirname(dest) !== dir) {
-      return { ok: false, error: 'Invalid profile name.', code: 'INVALID_INPUT', details: null };
-    }
-    return this.request('import_pob_code', { input: String(input || ''), dest_path: dest });
-  }
-
   async loadBuild(opts = {}) {
     const params = {
       pob_path: opts.pobPath || undefined,
@@ -335,10 +329,6 @@ class PobWorker {
     const res = await this.request('load_build', params);
     if (res.ok) this.buildPath = String(params.build_path || '');
     return res;
-  }
-
-  listPresets() {
-    return this.request('list_presets');
   }
 
   setPreset(opts = {}) {
@@ -390,6 +380,10 @@ class PobWorker {
     return this.request('trader_list_slot_mods', {
       build_path: opts.buildPath || undefined,
       pob_path: opts.pobPath || undefined,
+      context: opts.context || undefined,
+      item_set: opts.itemSet ?? undefined,
+      tree_set: opts.treeSet ?? undefined,
+      loadout: opts.loadout ?? undefined,
       slot_name: opts.slotName || 'Weapon 1',
       node_id: opts.nodeId ?? undefined,
       jewel_type: opts.jewelType || 'Base',
