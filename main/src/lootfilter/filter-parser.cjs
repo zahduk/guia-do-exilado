@@ -19,7 +19,7 @@ const ACTION_KEYS = new Set([
   'EnableDropSoundIfAlertSound',
 ]);
 
-// A switched-off block is only switched on when all its lines use these.
+// A switched-off block is only switched on when all its lines use these (names from pathofexile.com/item-filter/about).
 const KNOWN_KEYS = new Set([
   ...ACTION_KEYS,
   'Continue',
@@ -40,8 +40,16 @@ const KNOWN_KEYS = new Set([
   'Identified',
   'Corrupted',
   'Mirrored',
-  'Fractured',
-  'Synthesised',
+  'FracturedItem',
+  'SynthesisedItem',
+  'Exceptional',
+  'Vestigial',
+  'Fated',
+  'Foulborn',
+  'Replica',
+  'TransfiguredGem',
+  'LinkedSockets',
+  'BaseDefencePercentile',
   'AnyEnchantment',
   'HasEnchantment',
   'HasExplicitMod',
@@ -57,6 +65,7 @@ const KNOWN_KEYS = new Set([
   'IsVaalUnique',
   'HasVaalUniqueMod',
   'CorruptedMods',
+  'EnchantmentPassiveNode',
   'EnchantmentPassiveNum',
 ]);
 
