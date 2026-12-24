@@ -68,6 +68,9 @@ const links = {
   'pobb.in/pob/DttTF88yOjkA': ['paste', 'pobbin', 'https://pobb.in/DttTF88yOjkA/raw'],
   'https://www.pobb.in/DttTF88yOjkA/raw': ['paste', 'pobbin', 'https://pobb.in/DttTF88yOjkA/raw'],
   'http://pobb.in/abc': ['paste', 'pobbin', 'https://pobb.in/abc/raw'],
+  'https://pob.codes/b/aB3_x-9': ['paste', 'paste', 'https://api.pob.codes/aB3_x-9/raw'],
+  'https://pob.codes/b/aB3_x-9?ref=pob': ['paste', 'paste', 'https://api.pob.codes/aB3_x-9/raw'],
+  'https://api.pob.codes/aB3_x-9/raw': ['paste', 'paste', 'https://api.pob.codes/aB3_x-9/raw'],
   'https://poe.ninja/poe2/pob/1a2b': ['paste', 'ninja', 'https://poe.ninja/poe2/pob/raw/1a2b'],
   'https://poe.ninja/poe2/pob/raw/1a2b': ['paste', 'ninja', 'https://poe.ninja/poe2/pob/raw/1a2b'],
   'https://maxroll.gg/poe2/api/pob/xyz9': [
@@ -158,6 +161,8 @@ const refused = [
   'https://pobb.in:8443/abc',
   'https://pobb.in/',
   'https://pobb.in/a/b/c',
+  'https://pob.codes/aB3_x-9',
+  'https://pob.codes/b/a/b',
   'https://mobalytics.gg/poe-2/profile/alguem/builds/nome/extra',
   'https://maxroll.gg/d4/planner/abc',
   'https://poe.ninja/poe2/builds/vaal',
