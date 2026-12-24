@@ -1400,7 +1400,7 @@ local function trade_entry_to_raw(trade_entry)
 		append_mod_entries(raw_lines, item.craftedMods, "{crafted}")
 	end
 
-	if item.mirrored then t_insert(raw_lines, "Mirrored") end
+	if item.duplicated or item.mirrored then t_insert(raw_lines, "Mirrored") end
 	if item.doubleCorrupted then
 		t_insert(raw_lines, "Twice Corrupted")
 	elseif item.corrupted then

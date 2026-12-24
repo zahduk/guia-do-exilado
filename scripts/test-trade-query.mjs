@@ -540,6 +540,25 @@ test('toTip: propriedades, requisitos, mods com tier, pilha e estados', () => {
   assert.ok(tip.sections.every((s) => s.length && s.every((l) => l.text)), 'seção ou linha vazia');
 });
 
+test('toTip: o site marca espelhado, corrompido duas vezes e os mods especiais dentro dos explícitos', () => {
+  const mod = (description, flag) => ({ description, mods: [{ tier: 'P1' }], ...(flag ? { flags: { [flag]: true } } : {}) });
+  const tip = toTip({
+    name: 'Test Name',
+    typeLine: 'Volatile Wand',
+    corrupted: true,
+    doubleCorrupted: true,
+    duplicated: true,
+    grantedSkills: [{ name: 'Grants Skill', values: [['Level 16 [Fulmination]', 25]], displayMode: 0 }],
+    explicitMods: [mod('a', 'fractured'), mod('b', 'desecrated'), mod('c', 'mutated'), mod('d', 'crafted'), mod('e')],
+    veiledMods: ['Prefix01'],
+  });
+  assert.deepEqual(tip.sections.map((s) => s.map((l) => `${l.kind}: ${l.label ?? ''}${l.text}`)), [
+    ['prop: Grants Skill: Level 16 Fulmination'],
+    ['fractured: a', 'desecrated: b', 'desecrated: c', 'crafted: d', 'explicit: e', 'desecrated: 1 Unrevealed Modifiers'],
+    ['state: Twice Corrupted', 'state: Mirrored'],
+  ]);
+});
+
 // ---------- low-price currency (EE2 autoCurrency) ----------
 
 test('preço convertido: abaixo de 0,8 div vai para a moeda escolhida; acima, para divine; sem repetir a moeda do anúncio', () => {
