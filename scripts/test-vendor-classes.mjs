@@ -44,6 +44,8 @@ const lineCases = [
   ['rarity', 'normal', 'pt', ['Raridade: Normal'], ['Concede Habilidade: Nível 17']],
   ['damage', 'spelldmg', 'en', ['40% increased Spell Damage', '20% more Spell Damage'], ['+25% to Critical Spell Damage Bonus']],
   ['defmods', 'mana', 'en', ['+40 to maximum Mana', '12% increased maximum Mana'], ['20% of Damage is taken from Mana before Life']],
+  ['skills', 'trap', 'en', ['+1 to Level of all Trap Skills'], ['+2 to Level of all Projectile Skills', '+1 to Level of all Skills']],
+  ['skills', 'trap', 'pt', ['+2 ao nível de todas as habilidades de armadilha'], ['+2 ao nível de todas as habilidades', '+1 ao nível de todas as habilidades de projétil']],
   // Lines copied on the Portuguese client (21/12/2026, scripts/fixtures/itens-pt-21-12.txt).
   ['speed', 'crit', 'pt', ['+15% à chance de golpe crítico', 'Chance de golpe crítico aumentada em 44%'], ['Chance de Golpe Crítico: 20.00% (augmented)', 'Mutila ao causar golpe crítico — Valor não escalável']],
   ['defence', 'ar', 'pt', ['Armadura: 1200 (augmented)'], ['Armadura de Placas Maji', 'Armadura e evasão aumentadas em 230(200-260)%', 'Armadura, evasão e escudo de energia aumentados em 18% (rune)']],
@@ -58,7 +60,7 @@ for (const [group, id, lang, yes, no] of lineCases) {
   for (const l of no) assert.ok(!hits(p, l), `${group}:${id} ${lang}: "${p}" não pode achar "${l}"`);
 }
 // Classes that roll these lines keep the option on screen.
-for (const [key, cls] of [['defmods:mana', 'wands'], ['defmods:mana', 'staves'], ['skills:melee', 'gloves'], ['skills:minion', 'helmets'], ['speed:crit', 'helmets'], ['skills:proj', 'quivers'], ['skills:anyskill', 'gloves'], ['defmods:spirit', 'spears']])
+for (const [key, cls] of [['defmods:mana', 'wands'], ['defmods:mana', 'staves'], ['skills:melee', 'gloves'], ['skills:minion', 'helmets'], ['speed:crit', 'helmets'], ['skills:proj', 'quivers'], ['skills:trap', 'traps'], ['skills:trap', 'amulets'], ['skills:anyskill', 'gloves'], ['defmods:spirit', 'spears']])
   assert.ok(optionAllowed(new Set([cls]), ...key.split(':')), `${key} aparece em ${cls}`);
 
 // Old saved searches: still open in "Personalizar" and get the new patterns (F6 pastes the saved text).

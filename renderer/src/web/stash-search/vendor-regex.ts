@@ -221,6 +221,7 @@ export const VENDOR_GROUPS: VendorGroup[] = [
       o('melee', 'Melee skills', 'Habilidades corpo a corpo', '^\\+.*ee sk.*ls$', '\\+\\d+ ao n.vel de todas as habilidades corpo a corpo$'),
       o('proj', 'Projectile skills', 'Habilidades de projétil', '^\\+.*ile sk.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de proj.til$'),
       o('minion', 'Minion skills', 'Habilidades de lacaios', '^\\+.*ion sk.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de lacaio$'),
+      o('trap', 'Trap skills', 'Habilidades de armadilha', '^\\+.*ap sk.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de armadilha$'),
     ],
   },
   {
@@ -280,6 +281,7 @@ const ALLOWED: Record<string, string[]> = {
   'skills:melee': [...MELEEW, 'amulets', 'gloves'],
   'skills:proj': [...RANGEDW, 'spears', 'amulets', 'quivers'],
   'skills:minion': ['sceptres', 'staves', 'amulets', 'helmets'],
+  'skills:trap': ['traps', 'amulets'],
 };
 
 export function optionAllowed(classes: ReadonlySet<string>, group: string, id: string): boolean {
