@@ -12,7 +12,7 @@ const overlays = require('./overlays.cjs');
 const priceTipWindow = require('./price-tip.cjs');
 const { dropFocusable, showOverlay } = require('./overlay-show.cjs');
 const { prepareBackdrop, showBackdrop, hideBackdrop, backdropCatchesClicks } = require('./price-backdrop.cjs');
-const { uiArea } = require('./game-place.cjs');
+const { besidePanel } = require('./game-place.cjs');
 
 // The window shows once the item is read (offers still loading); if that is slow (first download of the site data) it
 // shows anyway after this wait, with its loading message.
@@ -62,17 +62,16 @@ function createPriceWindow() {
   });
 }
 
-// Next to the game's side panel, opposite the cursor; the game panel is 986/1600 of the screen height.
+// Next to the game's side panel, opposite the cursor.
 function placePriceWindow() {
   if (!shared.priceWin) return;
   const c = priceState.anchor;
   const { bounds } = screen.getDisplayNearestPoint(c);
   const w = priceWidth();
   const h = Math.min(priceState.height, bounds.height - 12);
-  const panel = Math.round(bounds.height * (986 / 1600));
-  const ui = uiArea(bounds);
-  const x = c.x - ui.x > ui.width / 2 ? ui.x + ui.width - panel - w : ui.x + panel;
-  const y = bounds.y + 6;
+  const side = besidePanel(c, bounds, w);
+  const x = Math.min(side.x, bounds.x + bounds.width - w);
+  const y = Math.max(bounds.y + 6, Math.min(side.y + 6, bounds.y + bounds.height - h - 6));
   if (priceState.moved) {
     const m = priceState.moved;
     const d = screen.getDisplayNearestPoint({ x: m.x, y: m.y }).bounds;

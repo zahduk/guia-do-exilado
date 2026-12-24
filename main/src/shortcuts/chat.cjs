@@ -26,9 +26,11 @@ async function saveClipboard() {
   }
 }
 
+// Noted as our own: an old item put back here is not the one a price check is waiting for.
 async function restoreClipboard(saved) {
+  const writing = writeContents(saved).then(async () => ({ seq: clipboardSequence(), text: (await saved['text/plain']?.text?.()) ?? '' }));
   try {
-    await writeContents(saved);
+    await clipboardWatch.noteOwnWrite(writing);
   } catch (err) {
     dlog('chat: clipboard not restored', { msg: err.message });
   }

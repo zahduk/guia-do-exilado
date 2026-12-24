@@ -312,7 +312,7 @@ function pollEnv() {
   if (!process.env.GDE_SNAPSHOT_DIR) requestsWindow.setRequestsGameFocus(!!fg.poeFocused);
 
   // --- slot: whiteboard ---
-  if (!process.env.GDE_SNAPSHOT_DIR) whiteboardWindow.setWhiteboardGameFocus(!!fg.poeFocused);
+  if (!process.env.GDE_SNAPSHOT_DIR) whiteboardWindow.setWhiteboardGameFocus(!!fg.poeFocused && !shared.overGame);
 
   // --- slot: rewards ---
   if (rewardsWindow.isRewardsOpen() && !fg.poeFocused && !process.env.GDE_SNAPSHOT_DIR) rewardsWindow.hideRewards();

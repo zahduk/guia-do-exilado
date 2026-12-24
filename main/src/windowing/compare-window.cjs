@@ -10,6 +10,7 @@ const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
 const clipRestore = require('../shortcuts/clip-restore.cjs');
 const itemWindow = require('./item-window.cjs');
 const overlays = require('./overlays.cjs');
+const { besidePanel } = require('./game-place.cjs');
 const { isPtItem } = require('../app/item-text.cjs');
 const { characterProfile } = require('../character/character-profile.cjs');
 
@@ -72,15 +73,15 @@ function createCompareWindow() {
 function placeCompareWindow(keepTop = false) {
   if (!shared.compareWin || shared.compareWin.isDestroyed()) return;
   const c = compareState.anchor;
-  const { bounds } = screen.getDisplayNearestPoint(c);
+  const { bounds } = screen.getDisplayNearestPoint(compareState.moved || c);
   const w = compareWidth();
   const h = Math.min(compareState.height, bounds.height - 16);
   let x;
   let y;
   if (shared.config?.pob?.overlayPosition === 'side') {
-    const panel = Math.round(bounds.height * (986 / 1600));
-    x = c.x - bounds.x > bounds.width / 2 ? bounds.x + bounds.width - panel - w : bounds.x + panel;
-    y = bounds.y + 12;
+    const side = besidePanel(c, bounds, w);
+    x = side.x;
+    y = side.y + 12;
   } else {
     x = c.x + 28;
     if (x + w > bounds.x + bounds.width - 8) x = c.x - w - 28;

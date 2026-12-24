@@ -44,6 +44,7 @@ const layoutWindow = require('./windowing/layout-window.cjs');
 const splashWindow = require('./windowing/splash-window.cjs');
 const trayMenu = require('./windowing/tray.cjs');
 const widgets = require('./windowing/widgets.cjs');
+const { watchScreens } = require('./windowing/refit.cjs');
 
 // Keep the blank lines between slots.
 // --- slot: anoints ---
@@ -258,6 +259,7 @@ app.whenReady().then(() => {
   safeStep('hud', () => hudWindow.createHudWindow());
   safeStep('pobWorker', () => pobIpc.initPobWorker());
   safeStep('trade', () => {
+  safeStep('screens', () => watchScreens());
     shared.trade = new TradeClient(dlog);
     if (shared.config?.price?.enabled !== false) setTimeout(() => shared.trade.warmUp(shared.config?.price?.league || '', shared.config?.ui?.gameNames === 'pt').catch((err) => dlog('preço: aquecimento falhou', { msg: err.message })), 4000);
   });

@@ -136,7 +136,8 @@ function resizeLayoutWindow() {
   if (!shared.layoutWin || shared.layoutWin.isDestroyed()) return;
   applyZoom(shared.layoutWin);
   const b = shared.layoutWin.getBounds();
-  shared.layoutWin.setBounds({ x: b.x, y: b.y, ...windowSize() });
+  const { width, height } = windowSize();
+  shared.layoutWin.setBounds(overlayDrag.clampToScreen(b.x, b.y, width, height));
 }
 
 function isLayoutsOpen() {

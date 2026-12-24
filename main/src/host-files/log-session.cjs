@@ -74,8 +74,8 @@ async function autoDetect() {
   detecting = true;
   const run = startRun;
   try {
-    const found = await candidateLogs();
-    if (run === startRun && found.length && found[0].file !== watcher.file) watchFile(found[0].file);
+    const file = await resolveLogFile();
+    if (run === startRun && file && file !== watcher.file) watchFile(file);
   } catch (err) {
     dlog('log: busca falhou', String(err?.message || err));
   } finally {
@@ -102,7 +102,8 @@ async function startWatcher() {
     dlog('log: falha ao iniciar', String(err?.message || err));
   }
   // Automatic mode: if another install's log becomes the most recent one, switch to it.
-  if (!shared.config?.log?.file) autoDetectTimer = setInterval(() => void autoDetect(), 15000);
+  // The file the player chose may still be missing (deleted, drive not ready): it is picked up once it exists.
+  if (!shared.config?.log?.file || file !== shared.config.log.file) autoDetectTimer = setInterval(() => void autoDetect(), 15000);
 }
 
 function registerLogIpc() {

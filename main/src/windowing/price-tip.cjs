@@ -7,7 +7,7 @@ const overlays = require('./overlays.cjs');
 const priceWindow = require('./price-window.cjs');
 
 // anchor: the window the tooltip sits beside (the price check, the live search card or the trade requests card).
-const priceTip = { rowTop: 0, height: 200, hideTimer: null, shown: false, anchor: 'price' };
+const priceTip = { rowTop: 0, height: 200, hideTimer: null, shown: false, item: null, anchor: 'price' };
 
 function anchorWin() {
   if (priceTip.anchor === 'treq') return shared.treqWin;
@@ -39,6 +39,10 @@ function createPriceTipWindow() {
   shared.priceTipWin.loadURL(overlays.overlayUrl('price-tip', 'price'));
   shared.priceTipWin.webContents.on('did-finish-load', () => applyZoom(shared.priceTipWin));
   shared.priceTipWin.on('closed', () => (shared.priceTipWin = null));
+  // The first hover opens this window: its item was sent before the page could hear it.
+  void overlays.whenOverlayReady(shared.priceTipWin, 'app-price-tip').then((ok) => {
+    if (ok && priceTip.shown) overlays.send(shared.priceTipWin, 'price:tip', priceTip.item);
+  });
 }
 
 function placePriceTip() {
@@ -74,6 +78,7 @@ function showTip(anchor, item, rowTop, zoom) {
   if (priceTip.hideTimer) clearTimeout(priceTip.hideTimer);
   priceTip.hideTimer = null;
   priceTip.anchor = anchor;
+  priceTip.item = item;
   priceTip.rowTop = Math.max(0, Number(rowTop) || 0) * zoom;
   overlays.send(shared.priceTipWin, 'price:tip', item);
   placePriceTip();

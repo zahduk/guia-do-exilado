@@ -109,7 +109,9 @@ async function clipboardTickInner() {
   const seq = clipboardSequence();
   let changed = false;
   let text = null;
-  if (Date.now() < shared.suppressClipUntil) {
+  // Right after the app pasted a search or a macro, only a copy the player asked for counts.
+  const ownUse = Date.now() < shared.suppressClipUntil;
+  if (ownUse && Date.now() >= shared.forceShowUntil && !copyRequested(foregroundInfo())) {
     lastSeq = seq;
     return;
   }
@@ -144,6 +146,8 @@ async function clipboardTickInner() {
     }
     if (isItem) {
       const fg = foregroundInfo();
+    // Our own text: the price check the player asked for keeps waiting for the game's copy.
+    if (ownUse && !isItem) return;
       shared.lastFg = fg;
       const ok = fg.poeFocused || copyRequested(fg) || Date.now() < shared.forceShowUntil || !!process.env.GDE_SNAPSHOT_DIR;
       dlog('item copiado', { ok, poeFocused: fg.poeFocused, cls: fg.className, firstLine: text.split(/\r?\n/)[0] });
@@ -219,4 +223,4 @@ function startClipboardWatch() {
   }
 }
 
-Object.assign(exports, { clipboardTick, readClipboardText, startClipboardWatch, stopClipboardWatch, registerItemRoute, copyWaitEnded });
+Object.assign(exports, { clipboardTick, readClipboardText, startClipboardWatch, stopClipboardWatch, registerItemRoute, copyWaitEnded, noteOwnWrite });

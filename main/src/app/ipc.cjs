@@ -9,7 +9,7 @@ const { sanitizeConfig, openExternalHttps } = require('./security.cjs');
 const { tr } = require('./lang.cjs');
 const { itemLogFile } = require('./item-log.cjs');
 const { revealDebugLog } = require('./support-log.cjs');
-const { applyZoom, hudSize, appZoom } = require('../windowing/zoom.cjs');
+const { hudSize, appZoom } = require('../windowing/zoom.cjs');
 const logSession = require('../host-files/log-session.cjs');
 const obsMirror = require('../server/obs-mirror.cjs');
 const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
@@ -19,32 +19,12 @@ const hudWindow = require('../windowing/hud-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const trayMenu = require('../windowing/tray.cjs');
-const widgets = require('../windowing/widgets.cjs');
-const layoutWindow = require('../windowing/layout-window.cjs');
-// --- slot: gems ---
-const gemsWindow = require('../windowing/gems-window.cjs');
-
-// --- slot: tree ---
-const treeWindow = require('../windowing/tree-window.cjs');
-
-// --- slot: stash ---
-const stashWindow = require('../windowing/stash-window.cjs');
-
-// --- slot: runes ---
-const runesWindow = require('../windowing/runes-window.cjs');
-
-// --- slot: follow ---
-const followWindow = require('../windowing/follow-window.cjs');
-
-// --- slot: live ---
-const liveWindow = require('../windowing/live-window.cjs');
+const { refitOverlays } = require('../windowing/refit.cjs');
 
 // --- slot: castles ---
-const castlesWindow = require('../windowing/castles-window.cjs');
 const castlesIpc = require('../castles/castles-ipc.cjs');
 
 // --- slot: treq ---
-const requestsWindow = require('../windowing/requests-window.cjs');
 const tradeRequestsIpc = require('../trade/trade-requests-ipc.cjs');
 
 // --- slot: whiteboard ---
@@ -121,33 +101,7 @@ function registerAppIpc() {
     guarded('área de transferência', () => clipboardWatch.startClipboardWatch());
     const layoutChanged = (prev?.hud?.layout || 'panel') !== (shared.config?.hud?.layout || 'panel');
     if (layoutChanged || prev?.hud?.scale !== shared.config?.hud?.scale || JSON.stringify(prev?.hud?.sizes) !== JSON.stringify(shared.config?.hud?.sizes)) {
-      for (const w of overlays.overlayWindows()) applyZoom(w);
-      widgets.resizeWidgets();
-      layoutWindow.resizeLayoutWindow();
-      // --- slot: gems ---
-      gemsWindow.resizeGemsWindow();
-
-      // --- slot: tree ---
-      treeWindow.resizeTreeWindow();
-
-      // --- slot: stash ---
-      stashWindow.resizeStashWindow();
-
-      // --- slot: runes ---
-      runesWindow.resizeRunesWindow();
-
-      // --- slot: follow ---
-      followWindow.resizeFollowWindow();
-
-      // --- slot: live ---
-      liveWindow.resizeLiveWindow();
-
-      // --- slot: castles ---
-      castlesWindow.resizeCastlesWindow();
-
-      // --- slot: treq ---
-      requestsWindow.resizeRequestsWindow();
-
+      refitOverlays();
       const size = hudSize();
       if (shared.hudWin && (layoutChanged || size.width !== oldHud.width || size.height !== oldHud.height)) {
         const b = shared.hudWin.getBounds();
