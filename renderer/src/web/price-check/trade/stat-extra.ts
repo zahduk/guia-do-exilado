@@ -1,7 +1,8 @@
 // Kept by hand from EE2's stats.ndjson: data dataParser/import-ee2-fixed-stats.mjs does not generate yet.
 import type { StatWording } from './stat-wordings';
 
-// Stats where a lower number on the trade site is better: EE2 "better": -1 (or 1 with "inverted"), searched with a maximum. Freedom of Faith's Tribute cost is ours.
+// Stats where a lower number on the trade site is better: EE2 "better": -1, searched with a maximum. Freedom of Faith's Tribute cost is ours.
+// The ones the site writes as "#% reduced ..." or "#% less ..." stay out: there the higher number is the better one.
 const LOWER_IS_BETTER = new Set([
   'stat_3423694372', // #% chance to be inflicted with Bleeding when Hit
   'stat_3639275092', // #% increased Attribute Requirements
@@ -13,12 +14,6 @@ const LOWER_IS_BETTER = new Set([
   'stat_2590797182', // #% increased Movement Speed Penalty from using Skills while moving
   'stat_924253255', // #% increased Slowing Potency of Debuffs on You
   'stat_978111083', // #% increased Slowing Potency of Debuffs on You
-  'stat_67637087', // #% more Damage taken if you have not been Hit Recently
-  'stat_1570770415', // #% increased Charm Charges used
-  'stat_1478653032', // #% increased Effect of Chill on you
-  'stat_644456512', // #% increased Flask Charges used
-  'stat_1269971728', // #% increased Magnitude of Ignite on you
-  'stat_3801067695', // #% increased effect of Shock on you
   'stat_1345835998', // Deferring Favours at Ritual Altars in Map costs #% increased Tribute
   'stat_2267564181', // Require # additional enemies to be Surrounded
   'stat_1228222525', // Favours at Ritual Altars in Area costs #% increased Tribute

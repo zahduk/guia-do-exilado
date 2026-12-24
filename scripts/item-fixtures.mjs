@@ -99,7 +99,7 @@ export function runner(title) {
 
 // Same lookups as PriceDataService.doLoad (that class needs Angular and the Electron bridge, so it cannot load here).
 export async function makePriceData(en) {
-  const { addStatEntry, lookupStat, matchLine, tradeKey } = await import('../renderer/src/web/price-check/trade/stat-match.ts');
+  const { addStatEntry, linkLocals, lookupStat, matchLine, tradeKey } = await import('../renderer/src/web/price-check/trade/stat-match.ts');
   const statByKey = new Map();
   const textById = new Map();
   const localById = new Map();
@@ -123,10 +123,7 @@ export async function makePriceData(en) {
       }
     }
   }
-  for (const l of locals) {
-    const global = statByKey.get(l.base)?.get(l.type);
-    if (global) localById.set(global.id, l.id);
-  }
+  linkLocals(statByKey, locals, localById);
   for (const g of en.items) {
     for (const e of g.entries ?? []) {
       if (e.type) baseTypes.add(e.type.toLowerCase());

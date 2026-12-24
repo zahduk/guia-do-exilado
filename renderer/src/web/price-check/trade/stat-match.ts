@@ -34,13 +34,15 @@ export function normalizeStat(text: string): { key: string; values: number[] } {
 
 export type StatIndex = Map<string, Map<string, { id: string; text: string }>>;
 
-// The site has "Has # Charm Slot" in singular; the item has "Has 2 Charm Slots": if not found, tries with each word in singular.
+// The site has "Has # Charm Slot" in singular; the item has "Has 2 Charm Slots": if not found, tries with each word in singular, then with all of them.
 export function findStat(index: StatIndex, key: string, types: string[]): { id: string; text: string; type: string } | null {
   const words = key.split(' ');
+  const singular = words.map((w) => (w.length > 3 && w.endsWith('s') && !w.includes('#') ? w.slice(0, -1) : w));
   const tries = [key];
-  words.forEach((w, i) => {
-    if (w.length > 3 && w.endsWith('s') && !w.includes('#')) tries.push([...words.slice(0, i), w.slice(0, -1), ...words.slice(i + 1)].join(' '));
+  singular.forEach((w, i) => {
+    if (w !== words[i]) tries.push([...words.slice(0, i), w, ...words.slice(i + 1)].join(' '));
   });
+  if (tries.length > 2) tries.push(singular.join(' '));
   for (const k of tries) {
     const m = index.get(k);
     if (!m) continue;
@@ -125,6 +127,24 @@ export function addStatEntry(byType: Map<string, TradeStatRef>, type: string, en
   else if (LOCAL_TWINS.get(hash(entry.id)) === hash(prev.id)) {
     byType.set(type, entry);
     localById.set(entry.id, prev.id);
+  }
+}
+
+// A stat the site marks with "(Local)"; `text` is without the mark, the way the item writes it.
+export interface LocalStat {
+  type: string;
+  text: string;
+  id: string;
+}
+
+// The global stat keeps the text and remembers its local version. Where the site only has the local one (attack speed from a corruption), it answers for the text.
+export function linkLocals(index: StatIndex, locals: LocalStat[], localById: Map<string, string>): void {
+  for (const l of locals) {
+    const key = tradeKey(l.text);
+    const byType = index.get(key) ?? new Map<string, TradeStatRef>();
+    const global = byType.get(l.type);
+    if (global) localById.set(global.id, l.id);
+    else index.set(key, byType.set(l.type, { id: l.id, text: l.text }));
   }
 }
 

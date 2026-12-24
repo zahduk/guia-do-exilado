@@ -875,6 +875,11 @@ if (!trade) {
     assert.deepEqual([applyRange(plan('items/warmonger-bow-reduced-attr.txt'), EXACT).stats.find((s) => s === attr || s.key === attr.key).max], [-35]);
     const q = buildSearchQuery(plan('items/ritual-tablet-reduced-tribute.txt'), 'online').query;
     assert.deepEqual(q.stats[0].filters.find((f) => f.id === 'explicit.stat_1345835998').value, { max: -30 });
+    // The site writes "#% reduced Flask Charges used": more is better there.
+    const belt = (line) => buildPlan(parseItem(['Item Class: Belts', 'Rarity: Rare', 'Test Knot', 'Ornate Belt', '--------', 'Item Level: 80', '--------', '{ Suffix Modifier "Test" (Tier: 1) }', line].join('\n')), data, EXACT).stats[0];
+    const charges = belt('17(16-18)% reduced Flask Charges used');
+    assert.deepEqual([charges.tradeId, charges.value, charges.min, charges.max], ['explicit.stat_644456512', 17, 17, null]);
+    assert.equal(lowerIsBetter('explicit.stat_1570770415'), false);
     // "+# to maximum Life" stays a minimum.
     assert.equal(statOf('behemoth-suit-rune-res.txt', /maximum Life/).lowerBetter, undefined);
   });
@@ -937,6 +942,14 @@ if (!trade) {
     assert.equal(buildPlan(parseItem(text), data, EXACT).stats.find((s) => s.propKey === 'ar').value, 360);
     const unique = buildPlan(parseItem(text.replace('Rarity: Rare', 'Rarity: Unique')), data, EXACT).stats.find((s) => s.propKey === 'ar');
     assert.deepEqual([unique.value, Math.round(unique.lo), Math.round(unique.hi)], [360, 342, 360]);
+  });
+
+  test('corrupção que só existe no site como (Local): velocidade de ataque da arma e bloqueio do escudo', () => {
+    const plan = (cls, base, line) => buildPlan(parseItem([`Item Class: ${cls}`, 'Rarity: Rare', 'Test Name', base, '--------', 'Item Level: 80', '--------', line + ' (enchant)', '--------', 'Corrupted'].join('\n')), data, EXACT);
+    const mace = plan('Two Hand Maces', 'Ironwood Greathammer', '7% increased Attack Speed');
+    assert.deepEqual([mace.stats.find((s) => s.tag === 'enchant')?.tradeId, mace.unmatched], ['enchant.stat_210067635', []]);
+    const shield = plan('Shields', 'Splintered Tower Shield', '12% increased Block chance');
+    assert.deepEqual([shield.stats.find((s) => s.tag === 'enchant')?.tradeId, shield.unmatched], ['enchant.stat_2481353198', []]);
   });
 
   test('joia mágica corrompida só compara com corrompidas; Waystone normal só com normais', () => {
