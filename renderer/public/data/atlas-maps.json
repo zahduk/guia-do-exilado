@@ -246,6 +246,11 @@
    ]
   },
   {
+   "id": "expeditionlogbook",
+   "name": "Expedition Logbook",
+   "boss": null
+  },
+  {
    "id": "flotsam",
    "name": "Flotsam",
    "boss": "hartlin"
@@ -691,6 +696,11 @@
    "id": "trenches",
    "name": "Trenches",
    "boss": "devourer"
+  },
+  {
+   "id": "breachdomain_01",
+   "name": "Twisted Domain",
+   "boss": "xesht"
   },
   {
    "id": "uniqueuntaintedparadise",

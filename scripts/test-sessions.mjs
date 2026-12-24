@@ -28,7 +28,10 @@ for (const [id, kind] of [
   ['MapUberBoss_Ritual', 'map'],
   ['MapSpring_', 'map'],
   ['Abyss_Hub', 'other'],
-  ['ExpeditionLogBook_Tundra', 'other'],
+  ['Abyss_Depths1', 'other'],
+  ['ExpeditionLogBook_Tundra', 'map'],
+  ['RitualLeagueBoss', 'map'],
+  ['BreachDomain_01', 'map'],
 ]) {
   assert.equal(sc.areaKind(id), kind, `área real ${id}`);
 }
@@ -322,6 +325,28 @@ assert.deepEqual(sc.normalizeSession({ id: '1', start: 1, end: 2, time: {}, maps
   secs(10);
   enter('hideoutfelled', '9');
   assert.deepEqual(app.sess.mapsOf(app.sess.current()).map((m) => [m.secs, m.deaths]), [[20, 1]], 'morte antes de apagar');
+
+  // The depths of an Abyss are part of the map that opened them; a logbook is a run of its own.
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(100);
+  enter('Abyss_Depths1', '3');
+  secs(50);
+  onLog({ type: 'death', character: 'K', initial: false });
+  secs(10);
+  enter('mapsteppe', '1');
+  secs(20);
+  enter('hideoutfelled', '9');
+  secs(5);
+  enter('ExpeditionLogBook_Tundra', '4');
+  secs(30);
+  enter('hideoutfelled', '9');
+  secs(5);
+  enter('Abyss_Hub', '5');
+  secs(5);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(app.maps.runs().map((r) => [r.mapId, r.secs, r.deaths]), [['steppe', 180, 1], ['expeditionlogbook', 30, 0]]);
 
   // App opened with the player already inside a map.
   await boot();

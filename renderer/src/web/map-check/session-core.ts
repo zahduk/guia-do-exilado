@@ -73,12 +73,29 @@ export function emptyTime(): Record<TimeKind, number> {
   return { map: 0, hideout: 0, town: 0, loading: 0, other: 0 };
 }
 
+// Endgame places that are a run of their own but have no "Map" in the id: [area id, id in atlas-maps.json].
+const RUNS: readonly (readonly [RegExp, string])[] = [
+  [/^expeditionlogbook_/, 'expeditionlogbook'],
+  [/^ritualleagueboss/, 'ritualleagueboss'],
+  [/^breachdomain/, 'breachdomain_01'],
+];
+
+export function runWithoutMapId(areaId: string): string | null {
+  const id = areaId.toLowerCase();
+  return RUNS.find(([re]) => re.test(id))?.[1] ?? null;
+}
+
+// Opened from inside a map: its time and deaths are part of that map.
+export function isInsideMap(areaId: string): boolean {
+  return /^abyss_(depths|boss)/i.test(areaId);
+}
+
 export function areaKind(areaId: string | null | undefined): AreaKind {
   const id = (areaId ?? '').toLowerCase();
   if (!id) return 'other';
   if (id.includes('hideout')) return 'hideout';
   if (id.endsWith('town')) return 'town';
-  if (id.startsWith('map')) return 'map';
+  if (id.startsWith('map') || runWithoutMapId(id)) return 'map';
   return 'other';
 }
 

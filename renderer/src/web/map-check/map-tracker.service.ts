@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { LogWatcherService } from '../background/log-watcher.service';
+import { isInsideMap, runWithoutMapId } from './session-core';
 
 export interface AtlasMap {
   id: string;
@@ -96,12 +97,15 @@ export class MapTrackerService {
 
   // The boss-only variant ("_noboss") counts as the same map.
   private mapKey(areaId: string): string | null {
+    const special = runWithoutMapId(areaId);
+    if (special) return special;
     const id = areaId.toLowerCase();
     if (!id.startsWith('map') || id.startsWith('maphideout')) return null;
     return id.slice(3).replace(/_noboss$/, '');
   }
 
   private onArea(areaId: string, level: number, seed: string | null): void {
+    if (this.open && isInsideMap(areaId)) return;
     this.closeOpen();
     const key = this.mapKey(areaId);
     const map = key ? this.byId().get(key) : undefined;
