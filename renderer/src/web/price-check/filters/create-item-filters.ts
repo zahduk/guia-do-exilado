@@ -7,8 +7,8 @@ import type { PriceDataService } from '../trade/price-data.service';
 export function createBasePlan(item: ParsedItem): PricePlan {
   const rarity = item.rarity;
   const cls = item.itemClass.replace(/s$/, '');
-  // Gems show their sockets as "G", equipment as "S".
-  const socketCount = (item.sockets?.match(/[A-Z]/g) ?? []).length;
+  // Gems show their sockets as "G", equipment as "S"; a "J" only takes a jewel.
+  const socketCount = (item.sockets?.match(/[GS]/g) ?? []).length;
   const base: PricePlan = {
     mode: 'search',
     title: item.name || item.base,

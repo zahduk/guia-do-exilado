@@ -247,6 +247,8 @@ test('createBasePlan: raridade, ilvl, qualidade e encaixes do anel e do arco', (
   assert.deepEqual([r.mode, r.category, r.baseType, r.title, r.subtitle, r.filters.ilvl.min, r.filters.rarity.value], ['search', 'accessory.ring', 'Breach Ring', 'Golem Finger', 'Breach Ring', 79, 'rare']);
   const b = createBasePlan(bow);
   assert.deepEqual([b.sockets.total, b.filters.sockets.enabled, b.filters.quality.min], [2, false, 20]);
+  const jewelled = createBasePlan(parseItem(['Item Class: Two Hand Swords', 'Rarity: Rare', 'Test Edge', 'Ornate Longsword', '--------', 'Sockets: J ', '--------', 'Item Level: 80', '--------', 'Corrupted'].join('\n')));
+  assert.deepEqual([jewelled.sockets.total, jewelled.filters.sockets], [0, { enabled: false, min: null, max: null }], 'encaixe de joia não conta como encaixe de runa');
   const normal = createBasePlan(parseItem(byName('EXEMPLOS_ITENS#1')));
   assert.deepEqual([normal.rarity, normal.subtitle, normal.filters.rarity.value], ['Normal', '', 'normal']);
 });

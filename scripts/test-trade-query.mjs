@@ -72,7 +72,7 @@ test('filtros do item: ilvl, qualidade, encaixes, nível exigido (só máximo), 
   const f = buildSearchQuery(p, 'online').query.filters;
   assert.deepEqual(f.type_filters.filters.ilvl, { min: 79, max: 82 });
   assert.equal(f.type_filters.filters.quality, undefined, 'mínimo 0 sem máximo fica de fora');
-  assert.deepEqual(f.equipment_filters.filters.rune_sockets, { min: 2 });
+  assert.deepEqual(f.equipment_filters.filters.total_augment_sockets, { min: 2 });
   assert.deepEqual(f.req_filters.filters.lvl, { max: 59 });
   assert.equal(f.map_filters, undefined, 'tier desligado não entra');
   p.filters.tier.enabled = true;

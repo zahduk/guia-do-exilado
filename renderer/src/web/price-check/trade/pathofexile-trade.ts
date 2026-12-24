@@ -58,7 +58,8 @@ export function buildSearchQuery(plan: PricePlan, listing: Listing, currencyOpti
   };
   setRange('type_filters', 'ilvl', f.ilvl);
   setRange('type_filters', 'quality', f.quality);
-  setRange('equipment_filters', 'rune_sockets', f.sockets);
+  // The total, as the item shows it: "rune_sockets" leaves out the ones filled for good.
+  setRange('equipment_filters', 'total_augment_sockets', f.sockets);
   if (f.reqLevel.enabled && f.reqLevel.max) set('req_filters', 'lvl', { max: f.reqLevel.max });
   setRange('misc_filters', 'gem_level', f.gemLevel);
   setRange('misc_filters', 'gem_sockets', f.gemSockets);
