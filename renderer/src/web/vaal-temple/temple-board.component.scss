@@ -1,0 +1,195 @@
+:host {
+  display: block;
+}
+.wrap {
+  position: relative;
+}
+svg {
+  display: block;
+  width: 100%;
+  max-height: clamp(420px, calc(100vh - 21rem), 980px);
+  user-select: none;
+  &.mini {
+    max-height: none;
+    .cell {
+      cursor: default;
+      pointer-events: none;
+    }
+  }
+}
+.frame {
+  fill: #12100e;
+  stroke: var(--copper-dim);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.cell {
+  fill: #1c1916;
+  stroke: #2f2923;
+  stroke-width: 1.2;
+  cursor: pointer;
+  transition: fill 0.12s;
+  outline: none;
+  &:hover {
+    fill: #28221c;
+    stroke: #6a5139;
+  }
+  &.path {
+    fill: #241d16;
+    stroke: #5a4530;
+  }
+  &.room {
+    fill: #2b2119;
+    stroke: #a87545;
+    stroke-width: 1.6;
+  }
+  &.special {
+    fill: #2a2230;
+    stroke: #8d6fae;
+    stroke-width: 1.6;
+  }
+  &.open {
+    fill: rgba(255, 155, 74, 0.13);
+    stroke: #d99250;
+    stroke-dasharray: 5 4;
+    stroke-width: 1.6;
+    &:hover {
+      fill: rgba(255, 155, 74, 0.34);
+    }
+  }
+  &.off {
+    fill: #241614;
+    stroke: #a2493d;
+    stroke-dasharray: 4 4;
+  }
+  &.route {
+    stroke: #6fc7c0;
+    stroke-width: 2.2;
+  }
+  &.mark {
+    fill: #4a2f1c;
+    stroke: #ffc58c;
+    stroke-width: 2.6;
+  }
+  &.lost {
+    fill: #2c1512;
+    stroke: #d4604f;
+    stroke-width: 2.2;
+  }
+  &.sel {
+    stroke: #ffe0b8;
+    stroke-width: 3;
+  }
+  &:focus-visible {
+    stroke: #fff3e2;
+    stroke-width: 3.5;
+  }
+}
+.arm {
+  stroke: #8a653f;
+  stroke-width: 9;
+  pointer-events: none;
+  &.off {
+    stroke: #6b3a33;
+  }
+}
+.join {
+  stroke: #f0b878;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  pointer-events: none;
+  &.off {
+    stroke: #a2493d;
+  }
+}
+.art {
+  pointer-events: none;
+  &.off {
+    opacity: 0.45;
+    filter: grayscale(0.8);
+  }
+  &.door {
+    opacity: 0.75;
+    filter: grayscale(0.6);
+  }
+}
+.cross {
+  fill: none;
+  stroke: #ff8f7d;
+  stroke-width: 4;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.tier {
+  font: 700 13px var(--font-title);
+  fill: #f1ebe0;
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: #14100d;
+  stroke-width: 3.5px;
+  &.t3 {
+    fill: #ffc58c;
+  }
+  &.t4 {
+    fill: #ff9b4a;
+  }
+}
+.axis {
+  font: 600 14px var(--font-body);
+  fill: #a3988a;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.entry-text {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  fill: #cdb48f;
+}
+.entry {
+  fill: #ff9b4a;
+  stroke: #5c3517;
+  stroke-width: 4;
+  pointer-events: none;
+}
+.num {
+  pointer-events: none;
+  circle {
+    fill: #f0b878;
+    stroke: #2a1a10;
+    stroke-width: 2;
+  }
+  text {
+    font: 700 12px var(--font-body);
+    fill: #25170c;
+    text-anchor: middle;
+  }
+}
+.tip {
+  position: absolute;
+  z-index: 5;
+  width: max-content;
+  max-width: 250px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: #14110f;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  b {
+    display: block;
+    color: var(--title);
+    font-size: var(--fs-sm);
+  }
+  small {
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+  }
+  &.no b {
+    color: #ff9d8f;
+  }
+  &.yes b {
+    color: #ffc58c;
+  }
+}

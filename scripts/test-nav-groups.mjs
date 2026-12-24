@@ -9,7 +9,7 @@ const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
 const labels = (id) => NAV_GROUPS.find((g) => g.id === id)?.links.map((l) => l.label);
 
 assert.deepEqual(NAV_GROUPS.map((g) => g.id), ['featured', 'progress', 'items', 'general', 'tools'], 'grupos na ordem combinada');
-assert.deepEqual(labels('featured'), ['nav.help', 'nav.castles', 'nav.upgrader', 'nav.group.services', 'nav.economy', 'nav.patrimony'], 'Em destaque');
+assert.deepEqual(labels('featured'), ['nav.help', 'nav.castles', 'nav.vaalTemple', 'nav.upgrader', 'nav.group.services', 'nav.economy', 'nav.patrimony'], 'Em destaque');
 assert.deepEqual(labels('items'), ['nav.regex', 'nav.lootfilter', 'nav.craft', 'anoints.title'], 'Itens');
 assert.deepEqual(labels('general'), ['nav.mapHistory', 'nav.sessions'], 'Geral');
 assert.deepEqual(labels('tools'), ['live.title', 'tools.tab.macros', 'tools.tab.alarm', 'tools.tab.notes', 'tools.tab.wheel'], 'Ferramentas');

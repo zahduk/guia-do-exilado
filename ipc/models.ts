@@ -197,6 +197,27 @@ export interface CharacterConfig {
   sourceUrl: string;
 }
 
+// cells: '<tile>:<room>:<tier>:<exits>:<flags>', see vaal-temple/temple-codec.ts.
+export interface SavedTemple {
+  id: string;
+  name: string;
+  goal: string;
+  tier4: boolean;
+  cells: string[];
+}
+
+export interface TempleRun {
+  goal: string;
+  tier4: boolean;
+  cells: string[];
+  hand: string[];
+  inventory: string[];
+  turn: number;
+  // Cards placed and the run is on: the next step is marking the rooms that are gone.
+  after: boolean;
+  lost: number[];
+}
+
 export type UltrawideMode = 'auto' | 'always' | 'never';
 
 export interface AppConfig {
@@ -294,6 +315,10 @@ export interface AppConfig {
   // --- slot: live ---
   // card = show new listings over the game (off: only the Windows notification); pos/pinned are changed by the main process.
   live: { card: boolean; sound: boolean; volume: number; pos?: { x: number; y: number } | null; pinned?: boolean };
+
+  // --- slot: vaal temple ---
+  // current = the layout being built; saved = My layouts; run = the player's own temple in the game.
+  temple: { current: SavedTemple | null; saved: SavedTemple[]; run: TempleRun | null };
 
   // --- slot: castles ---
   // account = Name#1234 to find the player's castles; league = API league name ('' = follow price.league); card = HUD card;

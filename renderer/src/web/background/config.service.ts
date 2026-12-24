@@ -44,6 +44,8 @@ const DEFAULT_CONFIG: AppConfig = {
   whiteboard: { enabled: true, color: '#ff9b4a', width: 5, medalAt: null, collapsed: false },
   // --- slot: castles ---
   castles: { account: '', league: '', card: false, notifyAttack: true, notifyLost: true, follow: [], faction: '', pos: null, pinned: false },
+  // --- slot: vaal temple ---
+  temple: { current: null, saved: [], run: null },
   // --- slot: treq ---
   tradeRequests: { card: true, notify: true, sound: true, waitText: '', thanksText: '', pos: null, pinned: false },
   // --- slot: sessions ---

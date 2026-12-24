@@ -71,6 +71,8 @@ export const routes: Routes = [
       { path: 'macros-chat', redirectTo: () => inject(Router).parseUrl('/ferramentas?tab=macros') },
       // --- slot: anoints --- (Anoints is a tab inside Tools: /ferramentas?tab=anoints, see tools.component.ts)
       { path: 'castelos', loadComponent: () => import('./castles/castles.component').then((m) => m.CastlesComponent) },
+      // --- slot: vaal temple ---
+      { path: 'templo', loadComponent: () => import('./vaal-temple/temple.component').then((m) => m.TempleComponent) },
       // --- slot: services ---
       { path: 'servicos', loadComponent: () => import('./services/services.component').then((m) => m.ServicesComponent) },
       {

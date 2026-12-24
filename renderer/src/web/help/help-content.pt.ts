@@ -456,6 +456,33 @@ export const HELP_PT: HelpSection[] = [
     ],
   },
   {
+    id: 'templo',
+    icon: 'diamond',
+    title: 'Vaal Temple (beta)',
+    short: 'Planeje o templo da Atziri antes de gastar suas cartas.',
+    intro: 'Aqui você monta o templo da Atziri com calma, fora do jogo. Ajuda bastante quando você não sabe onde colocar uma sala ou quer planejar o templo inteiro antes de começar. Você não precisa decorar as regras: o app mostra onde cada sala entra e, quando ela não entra, diz o motivo.',
+    blocks: [
+      {
+        t: 'list',
+        items: [
+          '**Montar**: escolha uma sala e clique em um dos espaços acesos. Você pode salvar seus layouts e copiar um código para um amigo abrir o mesmo templo no app dele.',
+          '**Meu templo**: para usar enquanto você joga. Deixe o templo igual ao seu, marque as cartas e os medalhões que saíram e clique em **Ver onde colocar**. O app mostra a ordem e o lugar de cada carta.',
+          '**Layouts prontos**: três templos já montados, um para chegar na Atziri, um para farmar o templo inteiro e um com muitas Smithies. Todos abrem passo a passo.',
+          '**Salas e regras**: o que cada sala dá em cada tier e com quais ela combina.',
+        ],
+      },
+      {
+        t: 'p',
+        text: '**Exemplo:** saíram um Path, uma Garrison e uma Smithy. Marque as três em Meu templo, clique em **Ver onde colocar** e coloque no jogo na ordem que aparecer.',
+      },
+      {
+        t: 'tip',
+        text: '**Dica:** algumas salas somem depois da corrida. Clique nelas no app antes de ir para a próxima rodada, e o seu templo continua igual ao do jogo.',
+      },
+      { t: 'goto', label: 'Abrir o Vaal Temple', route: '/templo' },
+    ],
+  },
+  {
     id: 'ferramentas',
     icon: 'sliders',
     title: 'Ferramentas',

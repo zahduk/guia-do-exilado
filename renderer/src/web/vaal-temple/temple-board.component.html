@@ -1,0 +1,81 @@
+<div #wrap class="wrap">
+  <svg #svg [attr.viewBox]="viewBox" [class.mini]="mini()" [attr.role]="mini() ? 'img' : 'group'" [attr.aria-label]="i18n.t('temple.board')" [attr.aria-description]="mini() ? null : i18n.t('temple.board.tip')" (keydown)="key($event)">
+    <polygon class="frame" [attr.points]="frame" />
+    @for (t of tiles(); track t.i) {
+      <g>
+        @if (mini()) {
+          <polygon class="cell" [class]="t.kind" [class.off]="t.off" [attr.points]="t.points" />
+        } @else {
+          <polygon
+            class="cell"
+            [class]="t.kind"
+            [class.off]="t.off"
+            [class.open]="t.open"
+            [class.sel]="selected() === t.i"
+            [class.mark]="marks().has(t.i)"
+            [class.lost]="lost().has(t.i)"
+            [class.route]="route().has(t.i)"
+            [attr.points]="t.points"
+            [attr.data-i]="t.i"
+            role="button"
+            [attr.tabindex]="focused() === t.i ? 0 : -1"
+            [attr.aria-label]="label(t.i)"
+            [attr.aria-pressed]="t.c ? selected() === t.i || lost().has(t.i) : null"
+            (focus)="focused.set(t.i)"
+            (click)="click(t.i)"
+            (contextmenu)="menu($event, t.i)"
+            (pointermove)="over($event, t.i)"
+            (pointerleave)="out()"
+          />
+        }
+        @for (a of t.arms; track $index) {
+          <line class="arm" [class.off]="t.off" [attr.x1]="t.x" [attr.y1]="t.y" [attr.x2]="a.x" [attr.y2]="a.y" />
+        }
+      </g>
+    }
+    @for (j of joins(); track j.id) {
+      <line class="join" [class.off]="j.off" [attr.x1]="j.x1" [attr.y1]="j.y1" [attr.x2]="j.x2" [attr.y2]="j.y2" />
+    }
+    @for (t of tiles(); track t.i) {
+      @if (t.art) {
+        <image class="art" [class.off]="t.off || lost().has(t.i)" [attr.href]="t.art" [attr.x]="t.x - 19" [attr.y]="t.y - 25" width="38" height="38" />
+        @if (t.tier && !mini()) {
+          <text class="tier" [class.t3]="t.tier === 3" [class.t4]="t.tier === 4" [attr.x]="t.x" [attr.y]="t.y + 25">{{ roman[t.tier] }}</text>
+        }
+        @if (t.c?.locked) {
+          <image class="art" [attr.href]="lockArt" [attr.x]="t.x + 9" [attr.y]="t.y - 1" width="25" height="25" />
+        }
+      }
+      @if (lost().has(t.i)) {
+        <path class="cross" [attr.d]="'M' + (t.x - 11) + ' ' + (t.y - 11) + 'l22 22m0 -22l-22 22'" />
+      }
+      @if (marks().get(t.i); as n) {
+        <g class="num">
+          <circle [attr.cx]="t.x" [attr.cy]="t.y - 27" r="10" />
+          <text [attr.x]="t.x" [attr.y]="t.y - 23">{{ n }}</text>
+        </g>
+      }
+    }
+    @if (board()[4]) {
+      <image class="art" [attr.href]="atziri" [attr.x]="door.x + 38" [attr.y]="door.y - 48" width="40" height="40" />
+    } @else {
+      <image class="art door" [attr.href]="atziri" [attr.x]="door.x - 22" [attr.y]="door.y - 22" width="44" height="44" />
+    }
+    <circle class="entry" [attr.cx]="entry.x - 26" [attr.cy]="entry.y + 22" r="8" />
+    @if (!mini()) {
+      <text class="axis entry-text" [attr.x]="entry.x - 40" [attr.y]="entry.y + 45">{{ i18n.t('temple.entrance') }}</text>
+      @for (a of axes; track a.row) {
+        <text class="axis" [attr.x]="a.a.x + 28" [attr.y]="a.a.y - 26">{{ a.col }}</text>
+        <text class="axis" [attr.x]="a.b.x - 28" [attr.y]="a.b.y - 26">{{ a.row }}</text>
+      }
+    }
+  </svg>
+  @if (tip(); as t) {
+    <div class="tip" [class]="t.tone" [style.left.px]="t.x" [style.top.px]="t.y" aria-hidden="true">
+      <b>{{ t.title }}</b>
+      @if (t.sub) {
+        <small>{{ t.sub }}</small>
+      }
+    </div>
+  }
+</div>

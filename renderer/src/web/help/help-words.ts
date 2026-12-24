@@ -1,5 +1,6 @@
 // Words players type that are in no title or text, in both languages: the interface may be in one and the player think in the other.
 export const SCREEN_WORDS: Readonly<Record<string, string>> = {
+  '/templo': 'templo atziri architect smithy smithies layout',
   '/upgrader': 'comparador comparar compare comparator',
   '/servicos?tab=services': 'serviços services boost carry mercado market vouch',
   '/economia': 'cotações rates flip gamble conversor converter ritual omen presságio',

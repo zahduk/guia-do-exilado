@@ -456,6 +456,33 @@ export const HELP_EN: HelpSection[] = [
     ],
   },
   {
+    id: 'templo',
+    icon: 'diamond',
+    title: 'Vaal Temple (beta)',
+    short: "Plan Atziri's temple before spending your cards.",
+    intro: "Build Atziri's temple here at your own pace, outside the game. It helps most when you don't know where to place a room, or when you want to plan the whole temple before you start. You don't need to memorise the rules: the app shows where each room fits and, when it doesn't fit, tells you why.",
+    blocks: [
+      {
+        t: 'list',
+        items: [
+          '**Build**: pick a room and click one of the lit tiles. You can save your layouts and copy a code so a friend can open the same temple in their app.',
+          '**My temple**: for when you are playing. Make the temple match yours, mark the cards and medallions you were given and click **Show where to place**. The app shows the order and the spot for each card.',
+          '**Ready layouts**: three finished temples, one to reach Atziri, one to farm the full temple and one with lots of Smithies. They all open step by step.',
+          '**Rooms and rules**: what each room gives at each tier and which rooms it works with.',
+        ],
+      },
+      {
+        t: 'p',
+        text: '**Example:** you were given a Path, a Garrison and a Smithy. Mark all three in My temple, click **Show where to place** and place them in the game in the order shown.',
+      },
+      {
+        t: 'tip',
+        text: '**Tip:** some rooms go away after the run. Click them in the app before the next round, and your temple stays the same as the one in the game.',
+      },
+      { t: 'goto', label: 'Open Vaal Temple', route: '/templo' },
+    ],
+  },
+  {
     id: 'ferramentas',
     icon: 'sliders',
     title: 'Tools',

@@ -115,6 +115,7 @@
     "test:campaign-art": "node --no-warnings scripts/test-campaign-art.mjs",
     "test:export-save": "node --no-warnings scripts/test-export-save.mjs",
     "test:nav": "node --no-warnings scripts/test-nav-groups.mjs",
+    "test:temple": "node --no-warnings scripts/test-temple.mjs",
     "test:map-history": "node --no-warnings scripts/test-map-history.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
