@@ -204,7 +204,7 @@ notHit('tablet', 'en', ['Void Abyss', 'Interdimensional Provocation', 'Celestial
 notHit('tablet', 'pt', ['Abismo Tocado pelo Vazio', 'Abismo Interdimensional', 'EncargoLegendário'], 'tábua');
 
 // The price note of an item for sale: no token of any class may light it up.
-const priceNotes = (label) => ['divine', 'exalted', 'chaos', 'alch', 'vaal', 'transmute', 'greater-exalted'].flatMap((c) => [`${label}: ~b/o 5 ${c}`, `${label}: ~price 5 ${c}`]);
+const priceNotes = (label) => ['divine', 'exalted', 'chaos', 'alch', 'vaal', 'transmute', 'artificers', 'whetstone', 'scrap', 'greater-exalted-orb', 'lesser-jewellers-orb'].flatMap((c) => [`${label}: ~b/o 5 ${c}`, `${label}: ~price 5 ${c}`]);
 for (const id of fs.readdirSync(dir).map((f) => path.basename(f, '.json'))) {
   notHit(id, 'en', priceNotes('Note'), `preço em ${id}`);
   notHit(id, 'pt', priceNotes('Nota'), `preço em ${id}`);
