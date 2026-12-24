@@ -25,6 +25,9 @@
         <button class="btn small ghost" [disabled]="!!state.busy()" [appBusy]="state.busy()" [title]="'svc.logout.d' | t" (click)="state.logout()"><app-icon name="logout" [size]="14" /> {{ 'svc.logout' | t }}</button>
       </div>
     </div>
+    @if (state.note()?.key === 'logout') {
+      <p class="small" [class.bad]="state.note()!.bad" role="status">{{ state.note()!.text }}</p>
+    }
 
     @for (l of unverified(); track l.id) {
       <div class="verify">

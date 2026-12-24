@@ -157,14 +157,15 @@ const call = (fn) => async (_e, ...args) => {
 };
 
 function registerServicesIpc() {
+  servicesLogin.forgetOldLoginData();
   ipcMain.handle('services:list', call((league, kind, force) => listServices(league, kind, force === true)));
   ipcMain.handle('services:me', call(() => me()));
   ipcMain.handle('services:login', call(async () => {
     await servicesLogin.login();
     return me();
   }));
-  ipcMain.handle('services:logout', call(async () => {
-    await servicesLogin.logout();
+  ipcMain.handle('services:logout', call(async (anyway) => {
+    await servicesLogin.logout(anyway === true);
     recorded.clear();
     // The server took this user's ads down.
     listCache.clear();

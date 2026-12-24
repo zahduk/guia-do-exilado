@@ -327,5 +327,38 @@ await test('lista grande do servidor cabe, e resposta sem fim continua recusada'
   await assert.rejects(client.call('GET', '/v1/services'), (e) => e.code === 'server');
 });
 
+await test('sair: sem resposta do servidor continua conectado e avisa; insistir sai só neste computador', async () => {
+  let token = '';
+  let answer = '';
+  const login = requireMain('services/services-login.cjs', {
+    electron: { app: {}, BrowserWindow: class {}, session: { fromPartition: () => ({ setPermissionRequestHandler() {}, clearStorageData: async () => {} }) } },
+    real: ['services/services-model.cjs'],
+    stubs: {
+      'services/services-client.cjs': {
+        BASE_URL: 'https://x.test',
+        getToken: async () => token,
+        clearToken: async () => (token = ''),
+        call: async () => {
+          if (answer) throw new m.ServiceError(answer);
+          return { ok: true };
+        },
+      },
+    },
+  });
+  const run = async (reply, anyway) => {
+    token = 'T';
+    answer = reply;
+    const code = await login.logout(anyway).then(() => '', (e) => e.code);
+    return [code, token];
+  };
+  assert.deepEqual(await run('', false), ['', '']);
+  assert.deepEqual(await run('login', false), ['', ''], 'o servidor já tinha encerrado a sessão');
+  for (const code of ['offline', 'busy', 'server']) {
+    assert.deepEqual(await run(code, false), ['logout', 'T'], code);
+    assert.deepEqual(await run(code, true), ['', ''], `${code}, de novo`);
+  }
+  assert.match(m.errorText('logout'), /só neste computador/);
+});
+
 console.log(errors ? `\n${errors} de ${checked} teste(s) falharam.` : `serviços: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);

@@ -1397,6 +1397,126 @@ await test('discord: /apagar e /banir apagam o cartão do anúncio no canal', as
   await interact(slash(users.staff, 'desbanir', [o('usuario', users.duda.id, 6)], STAFF));
 });
 
+// How many times the card of this ad was deleted on Discord.
+const cardOf = (id) => DB.raw.prepare('SELECT post_message FROM services WHERE id = ?').get(id).post_message;
+const cardGone = (post) => discordCalls(new RegExp(`/channels/\\d+/messages/${post}$`), 'DELETE').length;
+
+await test('cartão do anúncio some do Discord por qualquer caminho: apagar, tirar o personagem, sair, /desligar e vencer', async () => {
+  clearTable('DELETE FROM limits');
+  const u = { id: '100000000000000071', username: 'gil', global_name: 'Gil' };
+  let t = await login(u);
+  const link = async (character) => (await call('POST', '/v1/links', { token: t, body: { character, account: 'Gil#0001', league: 'Standard' } })).data.link;
+  const post = async (linkId, title) => {
+    const made = await call('POST', '/v1/services', { token: t, body: ad(linkId, { title }) });
+    assert.equal(made.status, 200, made.text);
+    const id = made.data.service.id;
+    const card = cardOf(id);
+    assert.match(card, /^\d{17,20}$/);
+    return { id, card };
+  };
+  let l = await link('Gil_Um');
+  const own = await post(l.id, 'Apago eu mesmo');
+  assert.equal((await call('DELETE', `/v1/services/${own.id}`, { token: t })).status, 200);
+  assert.equal(cardGone(own.card), 1, 'apagado pelo dono');
+
+  const moved = await post(l.id, 'Vai com o personagem');
+  assert.equal((await call('DELETE', `/v1/links/${l.id}`, { token: t })).status, 200);
+  assert.equal(cardGone(moved.card), 1, 'personagem removido');
+
+  l = await link('Gil_Dois');
+  const out = await post(l.id, 'Vai ao sair');
+  await call('POST', '/v1/logout', { token: t });
+  assert.equal(cardGone(out.card), 1, 'sair do app');
+
+  t = await login(u);
+  const quit = await post(l.id, 'Vai no desligar');
+  await interact(slash(u, 'desligar'));
+  assert.equal(cardGone(quit.card), 1, '/desligar');
+
+  t = await login(u);
+  l = await link('Gil_Tres');
+  const old = [await post(l.id, 'Vence um'), await post(l.id, 'Vence dois')];
+  const cron = async () => {
+    const pending = [];
+    await worker.scheduled({ cron: '0 6 * * *', scheduledTime: clock }, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+  };
+  const left = () => old.map((x) => DB.raw.prepare('SELECT COUNT(*) n FROM services WHERE id = ?').get(x.id).n);
+  for (const x of old) DB.raw.prepare('UPDATE services SET expires_at = ? WHERE id = ?').run(clock - 1, x.id);
+  // Discord asks to slow down: the ad stays (hidden) so its card is not forgotten.
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => (init.method === 'DELETE' ? new Response(null, { status: 429 }) : real(input, init));
+  try {
+    await cron();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(left(), [1, 1], 'o Discord recusou: fica para a próxima limpeza');
+  await cron();
+  assert.deepEqual([left(), old.map((x) => cardGone(x.card))], [[0, 0], [1, 1]], 'anúncio vencido');
+
+  // Discord never lets go of the card: the ad does not stay forever.
+  const stuck = await post(l.id, 'Preso');
+  DB.raw.prepare('UPDATE services SET expires_at = ? WHERE id = ?').run(clock - 7 * DAY - 1, stuck.id);
+  globalThis.fetch = async (input, init = {}) => (init.method === 'DELETE' ? new Response(null, { status: 403 }) : real(input, init));
+  try {
+    await cron();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM services WHERE id = ?').get(stuck.id).n, 0);
+});
+
+await test('cartão que chega ao Discord depois de o anúncio ser apagado também some', async () => {
+  clearTable('DELETE FROM limits');
+  const t = await login({ id: '100000000000000073', username: 'iris', global_name: 'Iris' });
+  const link = (await call('POST', '/v1/links', { token: t, body: { character: 'Iris_Rapida', account: 'Iris#0001', league: 'Standard' } })).data.link;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const res = await real(input, init);
+    if (init.method === 'POST' && /\/channels\/\d+\/messages$/.test(String(input))) DB.raw.prepare('DELETE FROM services WHERE link_id = ?').run(link.id);
+    return res;
+  };
+  const before = discordCalls(/\/channels\/\d+\/messages\/\d+$/, 'DELETE').length;
+  try {
+    assert.equal((await call('POST', '/v1/services', { token: t, body: ad(link.id, { title: 'Corrida' }) })).status, 200);
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(discordCalls(/\/channels\/\d+\/messages\/\d+$/, 'DELETE').length, before + 1);
+});
+
+await test('cargo de conferido sai com o último personagem conferido; cargo do nível volta em quem saiu e voltou', async () => {
+  clearTable('DELETE FROM limits');
+  const u = { id: '100000000000000072', username: 'hugo', global_name: 'Hugo' };
+  const t = await login(u);
+  const link = async (character, account = 'Hugo#0001') => (await call('POST', '/v1/links', { token: t, body: { character, account, league: 'Standard' } })).data.link;
+  const roleOff = () => discordCalls(/members\/100000000000000072\/roles\/700000000000000002$/, 'DELETE').length;
+  const [a, b, plain] = [await link('Hugo_Um'), await link('Hugo_Dois'), await link('Hugo_Tres')];
+  verifyLink('id = ?', a.id);
+  verifyLink('id = ?', b.id);
+  await call('DELETE', `/v1/links/${plain.id}`, { token: t });
+  await call('DELETE', `/v1/links/${a.id}`, { token: t });
+  assert.equal(roleOff(), 0, 'ainda tem outro conferido');
+  // A new account name takes the check away.
+  assert.equal((await link('Hugo_Dois', 'Outro#0001')).verified, false);
+  assert.equal(roleOff(), 1, 'conta trocada');
+  verifyLink('id = ?', b.id);
+  await call('DELETE', `/v1/links/${b.id}`, { token: t });
+  assert.equal(roleOff(), 2, 'último conferido removido');
+
+  for (let i = 0; i < 5; i++) {
+    const voter = `10000000000000008${i}`;
+    const r = DB.raw.prepare('INSERT INTO requests (service_id, provider_id, requester_id, character, title, qty, created_at) VALUES (NULL, ?, ?, ?, ?, NULL, ?) RETURNING id').get(u.id, voter, 'Hugo_Um', 'Teste', clock);
+    DB.raw.prepare("INSERT INTO vouches (request_id, provider_id, voter_id, stars, text, source, created_at) VALUES (?, ?, ?, 5, '', 'app', ?)").run(r.id, u.id, voter, clock);
+  }
+  const bronzeOn = () => discordCalls(/members\/100000000000000072\/roles\/700000000000000003$/, 'PUT').length;
+  await interact(slash(u, 'desligar'));
+  assert.equal(bronzeOn(), 0);
+  await login(u);
+  assert.equal(bronzeOn(), 1);
+});
+
 await test('antes do migrate-005: /apagar, /banir, /liberar e /conferir seguem funcionando', async () => {
   const old = fakeD1(fs.readFileSync(path.join(DIR, 'schema.sql'), 'utf8'));
   for (const [t, col] of [['services', 'post_channel'], ['services', 'post_message'], ['verify_codes', 'claimant_id'], ['verify_codes', 'account']]) old.raw.exec(`ALTER TABLE ${t} DROP COLUMN ${col}`);
@@ -1423,6 +1543,22 @@ await test('antes do migrate-005: /apagar, /banir, /liberar e /conferir seguem f
     const t2 = await login(u);
     await call('POST', '/v1/links', { token: t2, body: { character: 'Ivo_Solto', account: 'Ivo#0001', league: 'Standard' } });
     assert.match((await interact(slash(users.staff, 'liberar', [o('personagem', 'Ivo_Solto')], STAFF))).data.data.content, /liberado/);
+    // The player's own ways out, and the daily cleanup.
+    const link3 = (await call('POST', '/v1/links', { token: t2, body: { character: 'Ivo_Fim', account: 'Ivo#0001', league: 'Standard' } })).data.link;
+    const adNow = async () => {
+      old.raw.prepare('UPDATE links SET verified_at = ? WHERE id = ?').run(clock, link3.id);
+      const r3 = await call('POST', '/v1/services', { token: t2, body: ad(link3.id, { title: 'Mais um' }) });
+      assert.equal(r3.status, 200, r3.text);
+      return r3.data.service.id;
+    };
+    assert.equal((await call('DELETE', `/v1/services/${await adNow()}`, { token: t2 })).status, 200);
+    old.raw.prepare('UPDATE services SET expires_at = ? WHERE id = ?').run(clock - 1, await adNow());
+    await worker.scheduled({ cron: '0 6 * * *', scheduledTime: clock }, env, { waitUntil() {} });
+    assert.equal(old.raw.prepare('SELECT COUNT(*) n FROM services').get().n, 0);
+    await adNow();
+    assert.equal((await call('DELETE', `/v1/links/${link3.id}`, { token: t2 })).status, 200);
+    assert.equal((await call('POST', '/v1/logout', { token: t2 })).status, 200);
+    assert.match((await interact(slash(u, 'desligar'))).data.data.content, /apagados/);
   } finally {
     env.DB = realDb;
   }

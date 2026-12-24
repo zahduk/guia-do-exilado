@@ -14,6 +14,8 @@ export interface ServicesNote {
 
 type PerKind<T> = Record<ServiceKind, T>;
 const NOTE_MS = 4000;
+// A long text stays long enough to be read.
+const NOTE_MS_PER_LETTER = 60;
 const TICK_MS = 30_000;
 const EMPTY_LISTS: PerKind<ServiceItem[] | null> = { service: null, sell: null };
 
@@ -187,7 +189,7 @@ export class ServicesState {
   flash(key: string, text: string, bad: boolean): void {
     this.note.set({ key, text, bad });
     if (this.noteTimer) clearTimeout(this.noteTimer);
-    this.noteTimer = setTimeout(() => this.note.set(null), NOTE_MS);
+    this.noteTimer = setTimeout(() => this.note.set(null), Math.max(NOTE_MS, text.length * NOTE_MS_PER_LETTER));
   }
 
   // Runs one action at a time; the reply's error shows next to the button that asked for it.
@@ -223,12 +225,18 @@ export class ServicesState {
     });
   }
 
-  logout(): Promise<boolean> {
+  // Set when the server did not confirm: the next click signs out here even without it.
+  private logoutFailed = false;
+
+  async logout(): Promise<boolean> {
+    if (this.busy()) return false;
     // Signing out takes the user's ads down, so the lists reload too.
-    return this.run('login', () => bridge.services.logout(), (me) => {
+    const ok = await this.run('logout', () => bridge.services.logout(this.logoutFailed), (me) => {
       this.changed(me);
       this.requests.set(null);
     });
+    this.logoutFailed = !ok;
+    return ok;
   }
 
   addLink(character: string, account: string, league: string): Promise<boolean> {

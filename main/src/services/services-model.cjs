@@ -34,7 +34,7 @@ const MAX_SERVICES = 100;
 const MAX_LINKS = 10;
 const MAX_REQUESTS = 200;
 
-const ERROR_CODES = ['bad_input', 'login', 'banned', 'not_found', 'taken', 'limit', 'full_service', 'full_sell', 'too_soon', 'young', 'not_verified', 'self', 'already', 'server', 'offline', 'focus', 'busy', 'failed', 'cancelled'];
+const ERROR_CODES = ['bad_input', 'login', 'banned', 'not_found', 'taken', 'limit', 'full_service', 'full_sell', 'too_soon', 'young', 'not_verified', 'self', 'already', 'server', 'offline', 'logout', 'focus', 'busy', 'failed', 'cancelled'];
 
 class ServiceError extends Error {
   constructor(code) {
@@ -394,6 +394,11 @@ function errorText(code) {
       return tr('Isso já foi feito.', 'That was already done.');
     case 'offline':
       return tr('Os serviços estão fora do ar agora. Tente de novo daqui a pouco.', 'Services are offline right now. Try again soon.');
+    case 'logout':
+      return tr(
+        'O servidor não respondeu e seus anúncios podem continuar no ar. Tente de novo, ou clique em Sair outra vez para sair só neste computador.',
+        'The server did not answer and your listings may still be up. Try again, or click Sign out once more to sign out on this computer only.',
+      );
     case 'focus':
       return tr('Abra o jogo para sussurrar.', 'Open the game to whisper.');
     case 'busy':

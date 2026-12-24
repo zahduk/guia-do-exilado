@@ -1497,6 +1497,7 @@ export type ServicesErrorCode =
   | 'already'
   | 'server'
   | 'offline'
+  | 'logout'
   | 'focus'
   | 'busy'
   | 'failed'
@@ -1630,7 +1631,8 @@ export interface ExiladoServicesApi {
   list(league: string, kind: ServiceKind, force?: boolean): Promise<ServicesReply<ServicesList>>;
   me(): Promise<ServicesReply<ServicesMe>>;
   login(): Promise<ServicesReply<ServicesMe>>;
-  logout(): Promise<ServicesReply<ServicesMe>>;
+  // `anyway`: signs out on this computer even when the server does not confirm.
+  logout(anyway?: boolean): Promise<ServicesReply<ServicesMe>>;
   addLink(character: string, account: string, league: string): Promise<ServicesReply<ServicesMe>>;
   removeLink(id: number): Promise<ServicesReply<ServicesMe>>;
   create(draft: ServiceDraft): Promise<ServicesReply<ServicesMe>>;

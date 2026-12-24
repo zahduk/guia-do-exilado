@@ -277,7 +277,7 @@ contextBridge.exposeInMainWorld('exilado', {
     list: (league, kind, force) => ipcRenderer.invoke('services:list', String(league ?? ''), String(kind ?? ''), force === true),
     me: () => ipcRenderer.invoke('services:me'),
     login: () => ipcRenderer.invoke('services:login'),
-    logout: () => ipcRenderer.invoke('services:logout'),
+    logout: (anyway) => ipcRenderer.invoke('services:logout', anyway === true),
     addLink: (character, account, league) => ipcRenderer.invoke('services:add-link', String(character ?? ''), String(account ?? ''), String(league ?? '')),
     removeLink: (id) => ipcRenderer.invoke('services:remove-link', Number(id)),
     create: (draft) => ipcRenderer.invoke('services:create', draft),

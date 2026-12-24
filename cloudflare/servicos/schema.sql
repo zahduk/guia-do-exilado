@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS services (
   league        TEXT NOT NULL,
   created_at    INTEGER NOT NULL,
   expires_at    INTEGER NOT NULL,
-  post_channel  TEXT,                           -- Discord card of the ad, deleted with it by staff
+  post_channel  TEXT,                           -- Discord card of the ad, deleted with it
   post_message  TEXT
 );
 CREATE INDEX IF NOT EXISTS services_list ON services(league, kind, expires_at);
