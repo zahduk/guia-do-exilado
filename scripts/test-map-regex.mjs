@@ -75,6 +75,8 @@ const fill = (p, n) => p.replace(/#%?/g, (m) => (m.endsWith('%') ? '23%' : Strin
 
 const PROPS_EN = { rarity: 'Item Rarity', pack: 'Pack Size', monsterRarity: 'Monster Rarity', waystones: 'Waystone Drop Chance', effectiveness: 'Monster Effectiveness' };
 const PROPS_PT = { rarity: 'Raridade de Itens', pack: 'Tamanho de Grupos de Monstros', monsterRarity: 'Raridade de Monstros', waystones: 'Chance de Obtenção de Pedra-guia', effectiveness: 'Efetividade do Monstro' };
+// The price note of a waystone for sale is one more line the search sees.
+const NOTE_CURRENCIES = ['divine', 'exalted', 'chaos', 'vaal', 'transmute', 'greater-exalted'];
 const DESC_EN = 'Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.';
 const DESC_PT = 'Pode ser usada em um Dispositivo de Mapas para entrar em um Mapa. Pedras-guia só podem ser usadas uma vez.';
 
@@ -117,6 +119,7 @@ for (const lang of ['en', 'pt']) {
           ...v.map((p) => fill(p, n)),
           lang === 'pt' ? 'Corrompido' : 'Corrupted',
           lang === 'pt' ? DESC_PT : DESC_EN,
+          `${lang === 'pt' ? 'Nota' : 'Note'}: ${n % 2 ? '~b/o' : '~price'} ${1 + (n % 9)} ${NOTE_CURRENCIES[n % NOTE_CURRENCIES.length]}`,
         ],
       });
     }

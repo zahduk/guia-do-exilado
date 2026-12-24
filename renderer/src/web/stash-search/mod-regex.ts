@@ -1,4 +1,5 @@
 // Data comes from renderer/public/data/regex/*.json; the search tokens are computed here.
+import { PRICE_NOTES } from './price-note';
 import { SEARCH_LIMIT } from './regex';
 
 export type ModLang = 'en' | 'pt';
@@ -313,7 +314,7 @@ function valueSlot(line: string): number {
 export function modTokens(data: RegexModData, lang: ModLang): ModTokens {
   const lines = statLines(data);
   const text = (l: StatLine) => clean(lang === 'pt' ? l.pt : l.en);
-  const extra = [...data.extra[lang], ...COMMON[lang]].map(clean);
+  const extra = [...data.extra[lang], ...COMMON[lang], ...PRICE_NOTES[lang]].map(clean);
   const names = data.bases.map((b) => clean(lang === 'pt' ? b.pt : b.en));
   const forms = (l: StatLine) => [text(l), ...l.alt.map((a) => clean(a[lang]))];
   const all = lines.flatMap(forms);

@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 
 // The app imports TypeScript files without extension.
 registerHooks({
-  resolve: (spec, ctx, next) => (spec.startsWith('./') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
+  resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
 const { statLines, modTokens, numberAtLeast, hasMin } = await import('../renderer/src/web/stash-search/mod-regex.ts');
 const { BASE_CLASS_IDS } = await import('../renderer/src/web/stash-search/base-classes.ts');
@@ -202,6 +202,13 @@ notHit('rings', 'en', ['+10 to Dexterity and Intelligence'], 'mod duplo');
 notHit('charms', 'en', ['Used when you become Poisoned', 'Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.'], 'patuá');
 notHit('tablet', 'en', ['Void Abyss', 'Interdimensional Provocation', 'Celestial Emblem', 'Mythical Edict', 'Delirium Tablet of Madness', 'Crystallised Essence Tablet'], 'tábua');
 notHit('tablet', 'pt', ['Abismo Tocado pelo Vazio', 'Abismo Interdimensional', 'EncargoLegendário'], 'tábua');
+
+// The price note of an item for sale: no token of any class may light it up.
+const priceNotes = (label) => ['divine', 'exalted', 'chaos', 'alch', 'vaal', 'transmute', 'greater-exalted'].flatMap((c) => [`${label}: ~b/o 5 ${c}`, `${label}: ~price 5 ${c}`]);
+for (const id of fs.readdirSync(dir).map((f) => path.basename(f, '.json'))) {
+  notHit(id, 'en', priceNotes('Note'), `preço em ${id}`);
+  notHit(id, 'pt', priceNotes('Nota'), `preço em ${id}`);
+}
 
 // Real items copied on the Portuguese client (21/12/2026): each token lights only lines of its own stat, and every one of them.
 // The rare name line is left out: the Portuguese words of rare names are not known yet.
