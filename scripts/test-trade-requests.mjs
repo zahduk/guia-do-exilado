@@ -183,6 +183,24 @@ test('a repeated whisper refreshes the request instead of adding one', () => {
   assert.equal(b.list[0].at, 60_000);
 });
 
+test('the same buyer asking for two items with the same name makes two requests', () => {
+  let n = 0;
+  const id = () => `r${++n}`;
+  const at = (left, top) => ({ player: 'Lumen', item: 'Waystone (Tier 15)', tab: 'mapas', left, top });
+  const a = list.addRequest([], at(1, 1), 0, id);
+  const b = list.addRequest(a.list, at(2, 1), 5000, id);
+  const c = list.addRequest(b.list, at(1, 1), 9000, id);
+  assert.deepEqual([a.isNew, b.isNew, c.isNew], [true, true, false]);
+  assert.deepEqual(c.list.map((r) => [r.id, r.left]), [['r1', 1], ['r2', 2]]);
+  const repriced = list.addRequest(c.list, { ...at(1, 1), priceText: '3 divine' }, 12_000, id);
+  assert.deepEqual([repriced.isNew, repriced.list[0].priceText], [false, '3 divine'], 'same place, new price: the same sale');
+  // A bulk whisper has no place: the amount tells two apart.
+  const bulk = (priceText) => ({ player: 'Lumen', item: 'Exalted Orb', tab: '', left: null, top: null, priceText });
+  const d = list.addRequest([], bulk('10 Chaos Orb'), 0, id);
+  assert.equal(list.addRequest(d.list, bulk('20 Chaos Orb'), 1000, id).isNew, true);
+  assert.equal(list.addRequest(d.list, bulk('10 Chaos Orb'), 1000, id).isNew, false);
+});
+
 test('old requests expire even without new whispers', () => {
   const H = list.EXPIRE_MS;
   const reqs = [{ id: 'a', at: 10_000 }, { id: 'b', at: 0 }];

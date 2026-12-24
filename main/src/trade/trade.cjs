@@ -26,6 +26,8 @@ const PRICE_INTEREST_MS = 20 * 60 * 1000;
 const DATA_TTL_MS = 12 * 60 * 60 * 1000;
 // A failed load is not asked again on every screen opening.
 const FAIL_TTL_MS = 3 * 60 * 1000;
+// The site did not read the hideout token (session, limit): it can still be used.
+const TRAVEL_KEEP_STATUS = new Set([401, 403, 408, 429]);
 const NINJA_RETRY_MS = 30 * 1000;
 // Same names as the trade "static" group ids.
 const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium']);
@@ -511,12 +513,24 @@ class TradeClient {
       // Not in the seller's league: the token is still good once the player switches league.
       if (err.status === 400 && /same league/i.test(err.message))
         throw new TradeError(tr('Você precisa estar online na mesma liga do vendedor. Entre nessa liga e clique de novo.', 'You must be online in the same league as the seller. Join that league and click again.'), { status: 400, code: 'league' });
+      // The site read the token and refused it: "search again" must bring a new one, not the saved answer.
+      if (err.status >= 400 && err.status < 500 && !TRAVEL_KEEP_STATUS.has(err.status)) this.forgetListing(token);
       throw err;
     });
     if (this.spentTokens.size > 500) this.spentTokens.clear();
     this.spentTokens.add(token);
+    this.forgetListing(token);
     this.log('esconderijo: viagem pedida', { ok: !!j.success });
     return { success: !!j.success };
+  }
+
+  forgetListing(token) {
+    for (const [key, e] of this.cache) if (key.startsWith('fetch:') && e.value.some((r) => r?.listing?.hideout_token === token)) this.cache.delete(key);
+  }
+
+  // Signed in or out, the site answers other listings (hideout travel only comes with the login).
+  forgetSearches() {
+    for (const key of [...this.cache.keys()]) if (/^(search|fetch|exchange):/.test(key)) this.cache.delete(key);
   }
 
   async exchange(league, query) {

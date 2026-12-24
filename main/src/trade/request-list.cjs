@@ -17,9 +17,13 @@ function msUntilExpiry(list, now) {
   return Math.max(0, Math.min(...list.map((r) => r.at + EXPIRE_MS - now)));
 }
 
+// Two of the same item (waystones, tablets) are two sales: the place in the stash tells them apart. A bulk whisper has no place.
+const samePlace = (a, b) => (a.left == null && b.left == null ? a.priceText === b.priceText : a.tab === b.tab && a.left === b.left && a.top === b.top);
+const sameItem = (a, b) => a.player === b.player && a.item === b.item && samePlace(a, b);
+
 // A repeat keeps its id and is not new (no second ding).
 function addRequest(list, req, now, newId) {
-  const same = list.find((r) => r.player === req.player && r.item === req.item && now - r.at < SAME_REQUEST_MS);
+  const same = list.find((r) => sameItem(r, req) && now - r.at < SAME_REQUEST_MS);
   const next = { ...req, id: same?.id ?? newId(), at: now };
   const rest = pruneExpired(list, now).filter((r) => r !== same);
   return { list: [next, ...rest].slice(0, MAX_REQUESTS), isNew: !same };

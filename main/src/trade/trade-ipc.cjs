@@ -56,11 +56,19 @@ function registerTradeIpc() {
   ipcMain.handle('price:travel', priceCall((token) => shared.trade.travelToHideout(token)));
   ipcMain.handle('price:exchange', priceCall((league, query) => shared.trade.exchange(String(league), query)));
   ipcMain.handle('trade:auth-status', priceCall((force) => tradeAuth.status(force === true)));
-  ipcMain.handle('trade:auth-login', priceCall(() => tradeAuth.login()));
+  ipcMain.handle(
+    'trade:auth-login',
+    priceCall(async () => {
+      const r = await tradeAuth.login();
+      shared.trade.forgetSearches();
+      return r;
+    }),
+  );
   ipcMain.handle(
     'trade:auth-logout',
     priceCall(async () => {
       const r = await tradeAuth.logout();
+      shared.trade.forgetSearches();
       // Required here: trade-live-ipc already requires this file.
       require('./trade-live-ipc.cjs').pauseLiveForLogout();
       return r;

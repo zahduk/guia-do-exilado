@@ -1,10 +1,11 @@
 'use strict';
 // Live search wiring: the searches, the recent listings (memory only), the card over the game and the Windows notification.
 // Listing tokens never leave this process; every action on a listing is one player click.
-const { app, ipcMain, Notification } = require('electron');
+const { app, ipcMain } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr, getLang } = require('../app/lang.cjs');
+const { notify } = require('../app/notify.cjs');
 const { foregroundInfo } = require('../app/win32.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const liveWindow = require('../windowing/live-window.cjs');
@@ -13,6 +14,7 @@ const { assertLiveSocketUrl, liveCookieHeader } = require('../app/security.cjs')
 const { sendWhisper } = require('./trade-ipc.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
 const { LIVE_WAIT_MS } = require('./trade.cjs');
+const { pickItem } = require('./request-item.cjs');
 const { LiveSearches, LiveError, parseLink, readSaved, validPrice, LEAGUE_RE, WARN_MS, MAX_SEARCHES, MAX_SAVED, RUN_MS } = require('./trade-live.cjs');
 
 const { SITE } = require('./trade-site.cjs');
@@ -122,14 +124,8 @@ function tokenExp(token) {
   }
 }
 
-// Only what the hover tooltip draws (same fields the price check tooltip reads).
-const TIP_FIELDS = ['name', 'typeLine', 'baseType', 'rarity', 'frameType', 'ilvl', 'icon', 'corrupted', 'mirrored', 'sanctified', 'identified',
-  'stackSize', 'maxStackSize', 'properties', 'requirements', 'sockets', 'socketedItems', 'enchantMods', 'runeMods', 'implicitMods',
-  'fracturedMods', 'desecratedMods', 'explicitMods', 'craftedMods', 'mutatedMods', 'descrText', 'secDescrText', 'flavourText'];
-
 function tipItem(it) {
-  const out = {};
-  for (const k of TIP_FIELDS) if (it[k] !== undefined) out[k] = it[k];
+  const out = pickItem(it);
   if (out.icon && !/^https:\/\/web\.poecdn\.com\//.test(out.icon)) delete out.icon;
   return out;
 }
@@ -255,7 +251,7 @@ function onFound(searchId, listings) {
   push();
   if (cardWanted() && cardRows(at).length) return refreshCard({ show: true, ding: true });
   const title = rows.length > 1 ? tr(`${rows.length} anúncios novos`, `${rows.length} new listings`) : tr('Anúncio novo', 'New listing');
-  notify(`${title} · ${s.name || s.league}`, describe(rows[0]));
+  notify({ title: `${title} · ${s.name || s.league}`, body: describe(rows[0]) }, openTab);
 }
 
 function onWarn(searchId) {
@@ -265,14 +261,7 @@ function onWarn(searchId) {
   if (cardWanted()) return refreshCard({ show: true, ding: false });
   refreshCard();
   const name = s.name || s.league;
-  notify(tr('Busca ao vivo pausa em 2 min', 'Live search pauses in 2 min'), tr(`${name}: renove na aba Busca ao vivo.`, `${name}: renew it in the Live search tab.`));
-}
-
-function notify(title, body) {
-  if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body });
-  n.on('click', openTab);
-  n.show();
+  notify({ title: tr('Busca ao vivo pausa em 2 min', 'Live search pauses in 2 min'), body: tr(`${name}: renove na aba Busca ao vivo.`, `${name}: renew it in the Live search tab.`) }, openTab);
 }
 
 function openTab() {
