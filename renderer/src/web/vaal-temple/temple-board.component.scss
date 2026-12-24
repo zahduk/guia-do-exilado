@@ -7,7 +7,7 @@
 svg {
   display: block;
   width: 100%;
-  max-height: clamp(420px, calc(100vh - 21rem), 980px);
+  max-height: clamp(300px, calc(100vh - 24rem), 980px);
   user-select: none;
   &.mini {
     max-height: none;

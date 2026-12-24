@@ -26,9 +26,9 @@
   align-items: center;
   gap: 2px 24px;
   min-width: 0;
+  // The area drops to its own line when the objective needs the whole width.
   &.main {
-    flex-wrap: nowrap;
-    gap: 18px;
+    gap: 0 18px;
     font-size: 19px;
     font-weight: 600;
   }
@@ -56,16 +56,13 @@
 
 .area {
   @include hud.area;
-  // Takes only what the objective leaves: sharing the shrink cut the objective by a fraction of a pixel.
-  flex: 1 1 0;
+  flex: 1 0 auto;
+  max-width: 100%;
   text-align: right;
 }
 
 .objective {
-  .title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  white-space: normal;
   em {
     font-style: normal;
     color: #ff9a3c;
@@ -97,9 +94,12 @@
 }
 
 .note {
-  color: #e6dccf;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
+  color: #e6dccf;
+  white-space: normal;
 }
 
 .dest {

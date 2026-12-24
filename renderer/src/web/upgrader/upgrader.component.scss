@@ -75,7 +75,7 @@
   display: grid;
   grid-template-columns: minmax(17rem, 316px) minmax(520px, 1.25fr) minmax(0, 1fr);
   // The doll and the search button always fit the window; the long item text scrolls instead.
-  grid-template-rows: minmax(max(446px, calc(100vh - 280px)), auto);
+  grid-template-rows: minmax(max(408px, calc(100vh - 280px)), auto);
   gap: 12px;
 
   > * {

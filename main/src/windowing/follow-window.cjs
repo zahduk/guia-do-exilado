@@ -213,4 +213,6 @@ function publishedStage() {
 // What the main window compares each stage with (Alt+T).
 const publishedBases = () => followState.last?.bases ?? [];
 
-Object.assign(exports, { publishedStage, publishedBases, toggleFollow, closeFollow, isFollowOpen, isFollowPinned, resizeFollowWindow, registerFollowWindowIpc });
+const publishedBuild = () => followState.last?.build ?? null;
+
+Object.assign(exports, { publishedBuild, publishedStage, publishedBases, toggleFollow, closeFollow, isFollowOpen, isFollowPinned, resizeFollowWindow, registerFollowWindowIpc });

@@ -3,7 +3,7 @@
   @if (pob.busy()) {
     <p class="wait-line" role="status">{{ 'upg.loading' | t }}</p>
   }
-  @if (skill.mute() || skill.chosen()) {
+  @if (!skill.mute() && skill.chosen()) {
     <app-skill-choice />
   }
   <dl class="big">

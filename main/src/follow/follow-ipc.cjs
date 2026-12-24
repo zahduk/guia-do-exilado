@@ -313,9 +313,9 @@ function followBuildData() {
   if (!build) {
     return { ok: false, code: 'NO_BUILD', error: tr('Você ainda não escolheu a sua build. Escolha uma na aba Build do guia.', 'You have not picked your build yet. Pick one in the Guide build tab.') };
   }
-  const { publishedStage, publishedBases } = require('../windowing/follow-window.cjs');
+  const { publishedBuild, publishedStage, publishedBases } = require('../windowing/follow-window.cjs');
   const name = (n) => tr(`Etapa ${n}`, `Stage ${n}`);
-  const data = followPob.toBuildData(build, publishedStage(), name, publishedBases());
+  const data = followPob.toBuildData(followPob.inShownOrder(build, publishedBuild()), publishedStage(), name, publishedBases());
   return { ok: true, data: { ...data, treeSpecs: data.treeSpecs.map((t) => withTreeClass(t, build)) } };
 }
 

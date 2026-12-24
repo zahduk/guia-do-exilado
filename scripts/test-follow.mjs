@@ -283,6 +283,16 @@ const walked = (list) => walk.map((p) => stage.currentStageIndex(list, p, acts))
 same(walked(oil), [1, 3, 4, 5, 6, 6, 8, 8], 'endgame no começo da lista: a etapa de mapas depois dos atos entra no endgame');
 same(walked(giga), [3, 4, 5, 6, 7, 7, 8, 8], 'endgame no começo da lista: "Early Endgame" entra no endgame');
 same(walked(tactician), [5, 6, 7, 8, 9, 9, 9, 9], 'títulos que não dizem endgame: fica na última etapa de ato');
+const shown = (list) => stage.progressionOrder(list).map((s) => list.indexOf(s));
+same(shown(giga), [3, 4, 5, 6, 7, 8, 9, 2, 1, 0], 'na tela: campanha primeiro e o endgame do mais barato ao mais caro');
+same(shown(oil), [1, 2, 3, 4, 5, 6, 7, 8, 0], 'na tela: a única etapa de endgame da frente vai para o fim');
+same(shown(tactician), [5, 6, 7, 8, 9, 0, 1, 2, 3, 4], 'na tela: etapas numeradas mantêm a ordem do criador');
+same(shown(titles(['Early Endgame', 'Late Endgame', 'Act 1'])), [2, 0, 1], 'na tela: endgame que já vem do barato ao caro não inverte');
+for (const l of [mob, byAct, vault, swap, titles(['Endgame', 'Rich'])]) same(shown(l), l.map((_, i) => i), 'na tela: lista já em ordem, ou sem campanha, não muda');
+same(shown(giga.map((s, i) => (i === 0 ? { ...s, userLevel: 10 } : s))), shown(giga), 'na tela: nível digitado não muda a ordem');
+same(walked(stage.progressionOrder(giga)), [0, 1, 2, 3, 4, 4, 5, 5], 'a etapa atual é a mesma depois de ordenar');
+same(walked(stage.progressionOrder(oil)), [0, 2, 3, 4, 5, 5, 7, 7], 'a etapa atual da Oil Barrage é a mesma depois de ordenar');
+same(shown(titles(['Leveling', 'Level 40', 'Endgame'])), [0, 1, 2], 'na tela: "Leveling" sem nível continua no começo');
 const endFirst = titles(['Endgame', 'Act 1', 'Act 2']);
 same(walked(endFirst).slice(-2), [0, 0], 'única etapa de endgame antes dos atos também entra no endgame');
 same([10, 40, 70].map((level) => stage.currentStageIndex(titles(['Endgame', 'Do 1 ao 30', 'Do 31 ao 59']), { level, act: level < 60 ? 2 : 9 }, acts)), [1, 2, 0], 'endgame antes de etapas de nível da campanha');
@@ -407,6 +417,16 @@ same([view.gemColor('red'), view.gemColor('purple'), view.gemColor(undefined)], 
   const specs = followPob.toBuildData({ id: 'b', name: 'B', className: '', ascendancy: '', stages: treed }, 3, (n) => `Etapa ${n}`, bases).treeSpecs;
   same(specs.map((t) => [t.id, t.baseId]), [[1, null], [3, 1], [4, 1], [5, 4]], 'Alt+T: compara com a árvore da etapa anterior; etapa sem árvore usa a de antes dela');
   same(followPob.toBuildData({ id: 'b', name: 'B', className: '', ascendancy: '', stages: treed }, 3, String).treeSpecs.every((t) => t.baseId === undefined), true, 'Alt+T: sem dado da janela principal, a árvore anterior');
+  // The file keeps the creator's order, the index comes from the screen.
+  const saved = { id: 'g', name: 'G', className: '', ascendancy: '', stages: giga.map((x, i) => ({ ...x, id: `s${i}`, skipped: i === 1, tree: { version: '', nodes: [i] } })) };
+  const played = stage.progressionOrder(saved.stages).filter((x) => !x.skipped);
+  const playedBases = played.map((_, i) => stage.previousStageIndex(played, i, acts));
+  const opened = followPob.toBuildData(followPob.inShownOrder(saved, { id: 'g', stages: played }), 0, String, playedBases);
+  same([opened.skillSets, opened.treeSpecs].map((l) => l.find((x) => x.active).title), ['Act 1', 'Act 1'], 'Caps e Alt+T abrem na etapa que está na tela');
+  same(opened.treeSpecs.map((t) => t.title), played.map((x) => x.title), 'Caps e Alt+T: etapas na ordem da tela, sem as puladas');
+  same(opened.treeSpecs.slice(0, 2).map((t) => t.baseId), [null, 1], 'Alt+T: "Act 2" compara com "Act 1"');
+  same(followPob.inShownOrder(saved, { id: 'outra', stages: played }) === saved, true, 'tela ainda com outra build: fica a ordem do arquivo');
+  same(saved.stages[0].id, 's0', 'a build salva não muda');
 }
 
 // --- what the main window sends to the card and the notice ---

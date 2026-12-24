@@ -59,6 +59,15 @@ function fromProfile(profile, xml, opts) {
   return { ...build, pob: { profileId: profile.id, xmlPath: profile.xmlPath, mtimeMs: opts.mtimeMs } };
 }
 
+// The saved file keeps the creator's order; the main window publishes the stages in the order they are played.
+function inShownOrder(build, shown) {
+  if (shown?.id !== build.id) return build;
+  const at = new Map((shown.stages ?? []).map((s, i) => [s.id, i]));
+  const kept = build.stages.filter((s) => !s.skipped);
+  if (at.size !== kept.length || !kept.every((s) => at.has(s.id))) return build;
+  return { ...build, stages: kept.sort((a, b) => at.get(a.id) - at.get(b.id)) };
+}
+
 // Caps on a gem and Alt+T read the followed build in the shape of a PoB build: one gem set and one tree per stage.
 function toBuildData(build, current, stageName, bases = []) {
   // Skipped stages (branches the player does not take) are left out; "current" counts only the others, as the Alt+B card gets them.
@@ -106,4 +115,4 @@ function toBuildData(build, current, stageName, bases = []) {
   };
 }
 
-Object.assign(exports, { pobPathAllowed, keepMarks, refreshFromXml, fromProfile, toBuildData });
+Object.assign(exports, { pobPathAllowed, keepMarks, refreshFromXml, fromProfile, inShownOrder, toBuildData });

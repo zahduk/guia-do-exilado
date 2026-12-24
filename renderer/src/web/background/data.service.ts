@@ -4,6 +4,7 @@ import { ConfigService } from './config.service';
 import { GAME_TERMS } from './game-terms';
 import { MIN_TEXT_NAME, itemIconPath } from './item-icons';
 import { inBothLanguages, namePairs, sentenceAreas, swapGameTerms, textToPt } from './game-text';
+import { bonusToPt } from './game-bonus-text';
 import type { AreaInfo, FlatStep, GuideFile, QuestVerb } from './models';
 import type { MapModDef } from '../../parser/map-parser';
 
@@ -58,9 +59,9 @@ export class DataService {
     return list.map((b) => ({
       ...b,
       written: [b.title, b.how, ...(b.options ?? []), b.warn].filter(Boolean).join(' '),
-      title: this.localize(b.title),
+      title: this.bonusText(b.title),
       how: this.localize(b.how),
-      options: b.options?.map((o) => this.localize(o)),
+      options: b.options?.map((o) => this.bonusText(o)),
       warn: b.warn && this.localize(b.warn),
     }));
   });
@@ -201,6 +202,10 @@ export class DataService {
     if (this.localizeCache.size > 2000) this.localizeCache.clear();
     this.localizeCache.set(text, done);
     return done;
+  }
+
+  private bonusText(text: string): string {
+    return this.localize(this.namesMode() === 'pt' ? bonusToPt(text) : text);
   }
 
   private localizeCache = new Map<string, string>();

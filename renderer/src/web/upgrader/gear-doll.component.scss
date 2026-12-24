@@ -5,7 +5,7 @@
 
 .box {
   // As big as the window height allows, never wider than the panel.
-  --cell: min(clamp(38px, (100vh - 446px) / 7.24, 74px), (100cqi - 78px) / 8);
+  --cell: min(clamp(32px, (100vh - 446px) / 7.24, 74px), (100cqi - 78px) / 8);
   width: max-content;
   max-width: 100%;
   margin: 0 auto;

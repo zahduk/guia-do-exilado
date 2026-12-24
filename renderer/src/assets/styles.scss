@@ -315,7 +315,8 @@ button[aria-busy='true'] {
 
 .toast {
   position: fixed;
-  bottom: 28px;
+  // Above the 44px status bar, which covers the page.
+  bottom: 56px;
   left: 50%;
   transform: translateX(-50%);
   background: #221811;

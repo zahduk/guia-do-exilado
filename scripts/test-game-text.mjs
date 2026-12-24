@@ -77,5 +77,29 @@ same(found('Chaos Orb', 'orbe divino'), false);
 // Game in English: a text written in Portuguese goes back to the English words.
 same(swapGameTerms('Escolha pedras-guia corrompidas', 'en'), 'Escolha waystones corrupted');
 
+// Campaign bonuses use the item wording; only the two benches have no official name.
+const { bonusToPt } = await import('../renderer/src/web/background/game-bonus-text.ts');
+const bonusPt = (text, ui) => textToPt(bonusToPt(text), pairs, ui);
+for (const [text, want] of [
+  ['+10% Cold Resistance', '+10% à resistência a dano de frio'],
+  ['+10% Lightning Resistance', '+10% à resistência a dano elétrico'],
+  ['+30 Spirit', '+30 de espírito'],
+  ['+20 Maximum Life', '+20 de vida máxima'],
+  ['+5% increased maximum Life', 'Vida máxima aumentada em 5%'],
+  ['5% increased maximum Mana', 'Mana máximo aumentado em 5%'],
+  ['+1 Charm Slot e bônus de Charm', '+1 espaço de patuá e bônus de patuá'],
+  ['Tawhoa: +5 Dexterity ou +5% Lightning Resistance', 'Tawhoa: +5 à Destreza ou +5% à resistência a dano elétrico'],
+  ["Kaom's Lesson: 30% increased Global Armour, Evasion and Energy Shield", "Lição de Kaom: Armadura, evasão e escudo de energia globais aumentados em 30%"],
+])
+  same(bonusPt(text, 'pt-BR'), want);
+same(bonusPt('Tawhoa: +5 Dexterity or +5% Lightning Resistance', 'en'), 'Tawhoa: +5 à Destreza or +5% à resistência a dano elétrico');
+const dataDir = path.resolve(import.meta.dirname, '../renderer/public/data');
+const readData = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
+for (const [list, ui] of [[readData('campaign-bonuses.json').bonuses, 'pt-BR'], [readData('en/campaign-bonuses.json'), 'en']])
+  for (const line of list.flatMap((b) => [b.title, ...(b.options ?? [])])) {
+    const left = bonusPt(line, ui).match(/Resistance|Spirit|increased|maximum|Threshold|Flask|Charm|Rating|Recharge|Dexterity|Strength|Intelligence/);
+    same(left?.[0] ?? '', '');
+  }
+
 console.log(errors ? `${errors} erro(s) em ${checked} conferências` : `nomes do jogo nos textos: ${checked} conferências OK`);
 process.exit(errors ? 1 : 0);

@@ -62,6 +62,21 @@ function endgameIndex(stages: readonly FollowStage[]): number {
   return at >= 0 && stages[at].userLevel == null ? at : -1;
 }
 
+const TIERS: readonly RegExp[] = [/early|starter/i, /\bmid\b/i, /\blate\b/i, /high/i, /mirror/i];
+const LEVELING = /\b(levell?ing|campaign|campanha)\b/i;
+const tierOf = (s: FollowStage): number => TIERS.findIndex((re) => re.test(s.title));
+
+// Creators who list the finished build first: those stages go after the campaign ones, cheapest first. A level typed by the player never moves a stage.
+export function progressionOrder(stages: readonly FollowStage[]): FollowStage[] {
+  const first = stages.findIndex((s) => s.act != null || (s.level != null && s.level < ENDGAME_LEVEL));
+  if (first <= 0) return [...stages];
+  const ahead = stages.slice(0, first);
+  if (ahead.some((s) => LEVELING.test(s.title))) return [...stages];
+  const from = tierOf(ahead[0]);
+  const to = tierOf(ahead[ahead.length - 1]);
+  return [...stages.slice(first), ...(from > to && to >= 0 ? ahead.reverse() : ahead)];
+}
+
 function isCampaign(s: FollowStage, acts: ReadonlyMap<number, number>): boolean {
   return s.act != null || (stageStart(s, acts) ?? Infinity) < ENDGAME_LEVEL;
 }

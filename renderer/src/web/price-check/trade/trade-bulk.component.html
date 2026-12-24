@@ -44,7 +44,7 @@
           @if (r.stock < r.lot) {
             <span class="short" [title]="'price.cx.shortHint' | t">⚠</span>
           }
-          {{ fulfil(r) }}
+          {{ rate(fulfil(r)) }}
         </span>
         <span class="c-m" [title]="r.agoFull">
           {{ r.ago }}
