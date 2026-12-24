@@ -57,6 +57,7 @@ export const GAME_TERMS: Record<string, GameTerm> = {
   'kind.Delirium': { en: 'Delirium', pt: 'Delírio' },
   'kind.Breach': { en: 'Breach', pt: 'Fenda', g: 'f' },
   'kind.Verisium': { en: 'Verisium', pt: 'Verísio' },
+  'kind.Forgemarks': { en: 'Forgemarks', pt: 'Forgemarks' },
   'kind.UniqueWeapons': { en: 'Unique Weapons', pt: 'Armas Únicas', g: 'f' },
   'kind.UniqueArmours': { en: 'Unique Armours', pt: 'Armaduras Únicas', g: 'f' },
   'kind.UniqueAccessories': { en: 'Unique Accessories', pt: 'Acessórios Únicos' },
