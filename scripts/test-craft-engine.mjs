@@ -66,6 +66,28 @@ for (let i = 0; i < 50; i++) { const x = E.apply(fresh(), data, cur('transmute:p
   for (let i = 0; i < 300; i++) got.add(E.addManual(fresh(), row, rnd).item.mods[0].vals[0]);
   assert.deepEqual([...got].sort(), [3, 4, 5], 'faixa escrita do maior para o menor');
 }
+{
+  // Essence of the Infinite: any of the attributes the base can have, never another one.
+  const infinite = (slug) => {
+    const d = JSON.parse(fs.readFileSync(path.join(root, `renderer/public/data/craft/${slug}.json`), 'utf8'));
+    const mat = E.essenceMaterials(d).filter((m) => m.name === 'Essence of the Infinite');
+    assert.equal(mat.length, 1, `${slug}: um só material`);
+    const it = { slug, base: d.bases.at(-1), ilvl: 82, rarity: 'magic', mods: [], sockets: 1, socketed: [] };
+    const got = (item) => {
+      const out = new Set();
+      for (let i = 0; i < 200; i++) {
+        const x = E.apply(item, d, mat[0], [], rnd);
+        out.add(x.ok ? x.added[0].row.fam : x.key);
+      }
+      return [...out].sort();
+    };
+    return { all: got(it), withInt: got({ ...it, mods: [{ uid: 1, row: d.mods.find((r) => r.fam === 'Intelligence') ?? d.mods[0], vals: [20], src: 'mod', fractured: false }] }) };
+  };
+  assert.deepEqual(infinite('Boots_int').all, ['Intelligence']);
+  assert.deepEqual(infinite('Boots_int').withInt, ['craft.err.sameFamily']);
+  assert.deepEqual(infinite('Rings').all, ['Dexterity', 'Intelligence', 'Strength']);
+  assert.deepEqual(infinite('Rings').withInt, ['Dexterity', 'Strength'], 'o atributo que o item já tem não é sorteado');
+}
 const mats = E.essenceMaterials(data);
 assert.ok(mats.length > 5, 'essências');
 const es = mats.find((m) => m.tier === 'normal' && m.row.lvl <= 82);

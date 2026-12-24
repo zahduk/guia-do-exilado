@@ -109,6 +109,8 @@ export interface Material {
   minLvl: number;
   tier: 'lesser' | 'normal' | 'greater' | 'perfect' | 'corrupted' | 'alloy';
   row?: CraftRow;
+  // Essence of the Infinite: one of these at random (Strength, Dexterity or Intelligence).
+  rows?: CraftRow[];
   maxIlvl?: number;
   altered?: boolean;
   flux?: { from: string[]; to: string };

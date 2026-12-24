@@ -115,7 +115,7 @@ function post(before, r, d, mat, oms, ctx) {
       }
       break;
     case 'essence':
-      assert.ok(it.rarity === 'rare' && it.mods.some((m) => m.row.id === mat.row.id && m.src === 'essence'), `${ctx}: essência não garantiu o mod`);
+      assert.ok(it.rarity === 'rare' && it.mods.some((m) => (mat.rows ?? [mat.row]).some((x) => x.id === m.row.id) && m.src === 'essence'), `${ctx}: essência não garantiu o mod`);
       if (before.rarity === 'rare') assert.equal(r.removed.length, 1, `${ctx}: Perfect não tirou um mod`);
       if (side) assert.equal(r.removed[0].row.gen, side, `${ctx}: Crystallisation tirou do lado errado`);
       break;

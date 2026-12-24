@@ -99,14 +99,23 @@ export function boneMaterials(data: CraftClassData): Material[] {
 
 export function essenceMaterials(data: CraftClassData): Material[] {
   const out: Material[] = [];
-  const seen = new Set<string>();
+  const byName = new Map<string, CraftRow[]>();
   for (const r of data.essences) {
     const name = r.essence?.en ?? '';
-    if (!name || r.alloy || seen.has(name + '|' + r.gen)) continue;
-    seen.add(name + '|' + r.gen);
+    if (!name || r.alloy) continue;
+    const key = name + '|' + r.gen;
+    (byName.get(key) ?? byName.set(key, []).get(key)!).push(r);
+  }
+  const canRoll = new Set(data.mods.map((r) => r.fam));
+  for (const all of byName.values()) {
+    // Same essence, other families: only the ones this base can have (no Strength on Intelligence boots).
+    const own = all.filter((r) => canRoll.has(r.fam));
+    const rows = own.length ? own : all;
+    const r = rows[0];
+    const name = r.essence?.en ?? '';
     // Corrupted essences (Hysteria, Delirium, Abyss...) act like Perfect ones: they remove a modifier and guarantee the new one.
     const tier = /^Lesser /.test(name) ? 'lesser' : /^Greater /.test(name) ? 'greater' : /^Perfect /.test(name) || r.perfect ? 'perfect' : r.removes ? 'corrupted' : 'normal';
-    out.push({ id: 'essence:' + name + (r.gen === 2 ? ':s' : ''), action: 'essence', name, minLvl: 0, tier, row: r });
+    out.push({ id: 'essence:' + name + (r.gen === 2 ? ':s' : ''), action: 'essence', name, minLvl: 0, tier, row: r, ...(new Set(rows.map((x) => x.fam)).size > 1 ? { rows } : {}) });
   }
   return out;
 }
@@ -471,7 +480,8 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
       return { ok: true, item, added, removed, rerolled: false };
     }
     case 'essence': {
-      const row = mat.row;
+      const free = mat.rows?.filter((r) => !item.mods.some((m) => m.row.fam === r.fam)) ?? [];
+      const row = free.length ? free[Math.floor(rnd() * free.length)] : mat.row;
       if (!row) return fail('craft.err.noPool');
       const perfect = mat.tier === 'perfect' || mat.tier === 'corrupted' || mat.tier === 'alloy' || !!row.removes;
       if (perfect ? src.rarity !== 'rare' : src.rarity !== 'magic') return fail(perfect ? 'craft.err.needRare' : 'craft.err.needMagic');
