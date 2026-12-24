@@ -197,6 +197,14 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   store.write({ v: 6 });
   go();
   await late;
+  // Closing the app right when the rename is done: what it wrote is the newest and stays.
+  fs.promises.rename = async (...args) => {
+    await rename(...args);
+    store.flush();
+  };
+  await store.save({ v: 7 });
+  same(JSON.parse(fs.readFileSync(store.file, 'utf8')), { v: 7 }, 'flush: logo depois da gravação não traz a versão anterior de volta');
+  store.write({ v: 6 });
   fs.promises.rename = rename;
   same(JSON.parse(fs.readFileSync(store.file, 'utf8')), { v: 6 }, 'write: uma gravação antiga que termina depois não fica por cima');
 }

@@ -40,6 +40,8 @@ class JsonStore {
     this.onProblem = onProblem || (() => {});
     // What the file holds, as far as this store knows.
     this.saved = null;
+    // The last text write() was asked for.
+    this.wanted = null;
     // save(): the text waiting its turn, the one being written and the loop that writes them.
     this.next = null;
     this.current = null;
@@ -125,6 +127,7 @@ class JsonStore {
     this.current = null;
     try {
       const text = JSON.stringify(data, null, 2);
+      this.wanted = text;
       if (this.isSaved(text)) return true;
       retryLocked(() => fs.writeFileSync(tmp, text, 'utf8'), WRITE_WAIT_MS);
       // The previous version becomes the backup; it is only replaced by a file that was written completely.
@@ -180,7 +183,10 @@ class JsonStore {
       await retryLockedLater(() => (flushed() ? undefined : fs.promises.rename(tmp, this.file)), WRITE_WAIT_MS);
       // A rename the system had already queued can land after write(): the newer data goes back on top.
       if (!flushed()) this.saved = text;
-      else if (this.saved !== null && this.saved !== text) retryLocked(() => fs.writeFileSync(this.file, this.saved, 'utf8'), WRITE_WAIT_MS);
+      else if (this.wanted !== text) {
+        retryLocked(() => fs.writeFileSync(this.file, this.wanted, 'utf8'), WRITE_WAIT_MS);
+        this.saved = this.wanted;
+      }
       return true;
     } catch (err) {
       this.onProblem({ kind: 'write', file: this.file, error: String((err && err.code) || err) });
