@@ -109,6 +109,10 @@ export function warningText(i18n: I18n, w: Warning): string {
       cap: round(v.cap),
     });
   }
+  if (w.code === 'RESOURCE_SHORT') {
+    const tenths = (n: number | undefined) => (n ?? 0).toLocaleString(i18n.locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return i18n.t('compare.warn.RESOURCE_SHORT', { cand: tenths(v.cand), cap: tenths(v.cap) });
+  }
   if (w.code === 'RESOURCE_FAILURE') return i18n.t('compare.warn.RESOURCE_FAILURE', { cand: round(v.cand), cap: round(v.cap) });
   if (w.code === 'SPIRIT_SHORTAGE' || w.code === 'SPIRIT_SHORTAGE_UNVERIFIED') return i18n.t('compare.warn.' + w.code, { n: round(v.cand) });
   if (w.code === 'MAIN_SKILL_INVALID') return i18n.t('compare.warn.MAIN_SKILL_INVALID');

@@ -14,6 +14,8 @@ const OFFENSE_NOISE_FLOOR_PCT = 1.0;
 const SKILL_COLLAPSE = 1.0;
 const AT_CAP_EPSILON = 0.05;
 const RESOURCE_EPS = 0.01;
+// Share of the mana cost that regeneration must cover for the skill to still be usable.
+const MANA_COVERAGE = 0.95;
 const ATTR_EPS = 0.05;
 
 const SCORE = { equivalent: 50, useful: 60, minorUpgrade: 53, minorDowngrade: 47, meaningfulDowngrade: 40 };
@@ -288,12 +290,22 @@ function wearWarnings(item, rawCur, rawCand, equipped) {
   return [...attributeWarnings(rawCur, rawCand).filter((w) => !explained.has(w.metric)), ...equip.map(({ explains, ...w }) => w)];
 }
 
-function manaSustainLost(rawCur, rawCand) {
+// PoB's cost is for using the skill without a break and its regeneration leaves out leech and flasks:
+// a few percent short is still playable (0 = enough, 1 = a little short, 2 = runs out).
+function manaState(cost, regen) {
+  if (cost <= regen + RESOURCE_EPS) return 0;
+  return regen >= cost * MANA_COVERAGE - 1e-9 ? 1 : 2;
+}
+
+// Only what the item changes counts, like ExileLens.
+function manaWarning(rawCur, rawCand) {
   const cost = [num(rawCur, 'ManaPerSecondCost'), num(rawCand, 'ManaPerSecondCost')];
   const regen = [num(rawCur, 'ManaRegenRecovery'), num(rawCand, 'ManaRegenRecovery')];
   if ([...cost, ...regen].some((v) => v === null)) return null;
-  const lost = cost[0] <= regen[0] + RESOURCE_EPS && cost[1] > regen[1] + RESOURCE_EPS;
-  return lost ? { cand: cost[1], cap: regen[1] } : null;
+  const after = manaState(cost[1], regen[1]);
+  if (after <= manaState(cost[0], regen[0])) return null;
+  const [code, severity] = after === 2 ? ['RESOURCE_FAILURE', 'critical'] : ['RESOURCE_SHORT', 'high'];
+  return { code, severity, metric: 'mana', values: { cand: cost[1], cap: regen[1] } };
 }
 
 // PoB keeps every skill on when Spirit runs out, so the numbers alone never show it. Only a shortage the item causes counts.
@@ -320,8 +332,8 @@ function buildWarnings(profile, resist, rawCur, rawCand, item, equipped) {
   if (hit.absolute_delta !== null && hit.absolute_delta < 0 && Math.abs(hit.percent_delta ?? 0) >= 0.5) {
     warnings.push({ code: 'MAX_HIT_DOWN', hidden: true });
   }
-  const mana = manaSustainLost(rawCur, rawCand);
-  if (mana) warnings.push({ code: 'RESOURCE_FAILURE', severity: 'critical', metric: 'mana', values: mana });
+  const mana = manaWarning(rawCur, rawCand);
+  if (mana) warnings.push(mana);
   const spirit = spiritShortage(rawCur, rawCand);
   if (spirit) {
     const [code, severity] = spirit.unverified ? ['SPIRIT_SHORTAGE_UNVERIFIED', 'high'] : ['SPIRIT_SHORTAGE', 'critical'];

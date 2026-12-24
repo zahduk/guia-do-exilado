@@ -2408,6 +2408,7 @@ export const EN: Record<string, string> = {
   'compare.slot.socket': '{g:socket} {n}',
   'compare.warn.RES_CAP_LOST': '{res} drops below the cap: {cur}% → {cand}% (cap {cap}%)',
   'compare.warn.RES_DEFICIT_WORSENED': '{res} was already below the cap and drops further: {cur}% → {cand}% (cap {cap}%)',
+  'compare.warn.RESOURCE_SHORT': 'Mana spent goes a little over regeneration: {cand}/s vs {cap}/s',
   'compare.warn.RESOURCE_FAILURE': 'Mana spent goes over regeneration: {cand}/s vs {cap}/s',
   'compare.warn.SPIRIT_SHORTAGE': 'With this item you are {n} {g:spirit} short to keep everything on',
   'compare.warn.SPIRIT_SHORTAGE_UNVERIFIED': 'With this item you may be {n} {g:spirit} short. Check in game',

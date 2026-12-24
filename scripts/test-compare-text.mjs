@@ -338,6 +338,7 @@ test('warnings: every code is a full sentence in both languages', () => {
     { code: 'RES_CAP_LOST', metric: 'fire_res', values: { cur: 75, cand: 70, cap: 75 } },
     { code: 'RES_DEFICIT_WORSENED', metric: 'chaos_res', values: { cur: -10, cand: -30, cap: 75 } },
     { code: 'RESOURCE_FAILURE', metric: 'mana', values: { cand: 30.4, cap: 20.6 } },
+    { code: 'RESOURCE_SHORT', metric: 'mana', values: { cand: 60.14, cap: 60 } },
     { code: 'MAIN_SKILL_INVALID', metric: 'primary_offense' },
     { code: 'ATTRIBUTE_REQUIREMENT_LOST', metric: 'strength', values: { cand: 60, cap: 90 } },
     { code: 'EQUIP_REQUIREMENT_NOT_MET', metric: 'intelligence', values: { cand: 10, cap: 114 } },
@@ -354,7 +355,9 @@ test('warnings: every code is a full sentence in both languages', () => {
   }
   assert.equal(ct.warningText(en, warnings[0]), '{g:res.fire} drops below the cap: 75% → 70% (cap 75%)');
   assert.equal(ct.warningText(en, warnings[2]), 'Mana spent goes over regeneration: 30/s vs 21/s');
-  assert.equal(ct.warningText(en, warnings[6]), "You can't use this item: it needs level 65 and you are 40");
+  assert.equal(ct.warningText(en, warnings[3]), 'Mana spent goes a little over regeneration: 60.1/s vs 60.0/s');
+  assert.match(ct.warningText(I18N.find((i) => i.locale() === 'pt-BR'), warnings[3]), /60,1\/s .*60,0\/s/);
+  assert.equal(ct.warningText(en, warnings[7]), "You can't use this item: it needs level 65 and you are 40");
 });
 
 test('warnings: unknown codes fall back to their text, then detail, then nothing', () => {

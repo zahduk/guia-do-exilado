@@ -91,6 +91,24 @@ test('real gain and real loss never soften a downgrade', () => {
   assert.equal(r.verdict, 'MEANINGFUL_DOWNGRADE');
 });
 
+test('mana cost a little over regeneration: a warning, never a verdict', () => {
+  const run = (cur, cand) =>
+    judgeSlot({
+      buildInfo: BUILD,
+      baselineRaw: base({ ManaPerSecondCost: cur, ManaRegenRecovery: 60 }),
+      candidateRaw: base({ ManaPerSecondCost: cand, ManaRegenRecovery: 60, CombinedDPS: 1300, TotalDPS: 1300 }),
+      item: {},
+    });
+  const short = run(50, 60.1);
+  assert.deepEqual(short.warnings.map((w) => [w.code, w.values]), [['RESOURCE_SHORT', { cand: 60.1, cap: 60 }]]);
+  assert.equal(short.verdict, run(50, 55).verdict, 'same verdict as with enough mana');
+  assert.equal(run(50, 60 / 0.95).warnings[0].code, 'RESOURCE_SHORT', '95% covered');
+  assert.equal(run(50, 64).warnings[0].code, 'RESOURCE_FAILURE');
+  assert.equal(run(61, 70).verdict, 'NOT_VIABLE', 'a little short before, runs out now');
+  assert.deepEqual(run(70, 80).warnings, [], 'already ran out before');
+  assert.deepEqual(run(61, 62).warnings, []);
+});
+
 test('mana cost over regeneration: not viable', () => {
   const r = judgeSlot({
     buildInfo: BUILD,
