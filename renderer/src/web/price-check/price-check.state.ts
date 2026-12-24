@@ -43,6 +43,8 @@ export class PriceCheckState {
 
   readonly item = signal<ParsedItem | null>(null);
   readonly plan = signal<PricePlan | null>(null);
+  // The filters as the item set them, before the player changes a number.
+  readonly startFilters = signal<ItemFilterState | null>(null);
   readonly head = computed(() => {
     const p = this.plan();
     return p ? itemHead(p, this.item()?.name || this.item()?.base || '') : null;
@@ -220,6 +222,7 @@ export class PriceCheckState {
     }
     this.tiersOf = tiersOf;
     const plan = this.withDefaults(buildPlan(parsed, this.data, this.rangePct(), 'pseudo', tiersOf));
+    this.startFilters.set(plan.filters);
     this.plan.set(plan);
     if (plan.listing && this.listing() === 'securable') this.listing.set(plan.listing);
     // Lines the site did not recognise go to debug.log, so a player's report shows which mod failed.
@@ -263,6 +266,7 @@ export class PriceCheckState {
     const prev = this.plan()?.filters;
     const next = this.withDefaults(buildPlan(this.withCatalyst(it), this.data, this.rangePct(), preset, this.tiersOf));
     const picked = prev && this.rarityPicked() ? { rarity: prev.rarity } : {};
+    this.startFilters.set(next.filters);
     this.plan.set(prev ? { ...next, filters: { ...next.filters, ...picked, currency: prev.currency, listed: prev.listed } } : next);
   }
 

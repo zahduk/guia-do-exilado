@@ -22,6 +22,7 @@ const { GAME_TERMS } = await import('../renderer/src/web/background/game-terms.t
 const { lowerIsBetter } = await import('../renderer/src/web/price-check/trade/stat-extra.ts');
 const { emptySockets } = await import('../renderer/src/web/price-check/item-editor/empty-sockets.ts');
 const { augCategoryOf, AUG_CLASSES } = await import('../renderer/src/web/price-check/filters/item-classes.ts');
+const { numChipsOf } = await import('../renderer/src/web/price-check/filters/num-chips.ts');
 const { buildSearchQuery } = await import('../renderer/src/web/price-check/trade/pathofexile-trade.ts');
 
 const { test, note, done } = runner('filtros do price check');
@@ -251,6 +252,17 @@ test('createBasePlan: raridade, ilvl, qualidade e encaixes do anel e do arco', (
   assert.deepEqual([jewelled.sockets.total, jewelled.filters.sockets], [0, { enabled: false, min: null, max: null }], 'encaixe de joia não conta como encaixe de runa');
   const normal = createBasePlan(parseItem(byName('EXEMPLOS_ITENS#1')));
   assert.deepEqual([normal.rarity, normal.subtitle, normal.filters.rarity.value], ['Normal', '', 'normal']);
+});
+
+test('números do cabeçalho: ficam na tela com 0 ou vazios, e o máximo escrito não some', () => {
+  const plan = createBasePlan(parseItem(fs.readFileSync(new URL('./fixtures/items/obliterator-bow.txt', import.meta.url), 'utf8')));
+  const start = plan.filters;
+  const keys = (filters) => numChipsOf({ ...plan, filters }, start).map((c) => c.key);
+  const all = keys(start);
+  assert.deepEqual(all, ['ilvl', 'quality', 'sockets']);
+  const cleared = Object.fromEntries(Object.entries(start).map(([k, v]) => [k, typeof v === 'object' && v && 'min' in v ? { ...v, min: 0, max: null } : v]));
+  assert.deepEqual(keys(cleared), all);
+  assert.deepEqual(numChipsOf({ ...plan, unique: { name: 'x', type: 'y' } }, start).map((c) => c.key), ['quality', 'sockets'], 'único escolhido');
 });
 
 test('encaixes vazios: runas iguais ou somadas numa linha contam uma a uma, e uma runa de vários efeitos conta uma vez', () => {

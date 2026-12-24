@@ -44,7 +44,8 @@ same(keys('+34 to Strength')[0], '# to strength', 'forma normal primeiro');
     ['explicit.stat_210067635', '#% increased Attack Speed (Local)'],
     ['enchant.stat_210067635', '#% increased Attack Speed (Local)'],
     ['explicit.stat_554899692', '# Charm Slots'],
-    ['explicit.stat_331648983', 'gain # Cold Surge or # Fire Surge'],
+    ['explicit.stat_331648983', 'When you Reload, triggers Gemini Surge to alternately\ngain # Cold Surge or # Fire Surge'],
+    ['explicit.stat_1', 'gain # Cold Orb or # Fire Orb'],
   ]) {
     const type = id.split('.')[0];
     const key = tradeKey(text);
@@ -65,7 +66,9 @@ same(keys('+34 to Strength')[0], '# to strength', 'forma normal primeiro');
   same(index.get(tradeKey('#% increased Attack Speed')).get('enchant').text, '#% increased Attack Speed', 'e o texto continua como o site escreve');
   same([find('7% increased Attack Speed')?.[0], localById.get('explicit.stat_681332047')], ['explicit.stat_681332047', 'explicit.stat_210067635'], 'com as duas versões, a global responde e lembra a local');
   same(find('+1 Charm Slot'), ['explicit.stat_554899692', [1]], 'forma no singular de um texto no plural');
-  same(find('gain 2 Cold Surges or 3 Fire Surges'), ['explicit.stat_331648983', [2, 3]], 'duas palavras no plural');
+  same(find('gain 2 Cold Orbs or 3 Fire Orbs'), ['explicit.stat_1', [2, 3]], 'duas palavras no plural');
+  const surge = 'When you Reload, triggers Gemini Surge to alternately\ngain ';
+  same([find(`${surge}2 Cold Surges or 3 Fire Surges`), find(`${surge}1 Cold Surge or 1 Fire Surge`)], [['explicit.stat_331648983', [2, 3]], ['explicit.stat_331648983', [1, 1]]], 'Double Vision: as duas linhas, no plural e no singular');
 }
 
 // --- With the site lists: every line of the real items is found ---
