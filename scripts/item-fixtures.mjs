@@ -116,7 +116,7 @@ export async function makePriceData(en) {
       if (!statByKey.has(key)) statByKey.set(key, new Map());
       addStatEntry(statByKey.get(key), g.id, { id: e.id, text: e.text }, localById);
       const local = / \(local\)$/i.exec(e.text);
-      if (local) locals.push({ type: g.id, base: tradeKey(e.text.slice(0, local.index)), id: e.id });
+      if (local) locals.push({ type: g.id, text: e.text.slice(0, local.index), id: e.id });
       if (e.option?.options?.length && e.text.includes('#')) {
         const [pre, post] = e.text.split('#');
         optionStats.push({ id: e.id, type: g.id, pre: pre.toLowerCase(), post: (post ?? '').toLowerCase(), options: new Map(e.option.options.map((o) => [o.text.toLowerCase().trim(), o.id])) });
