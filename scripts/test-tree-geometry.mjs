@@ -1,5 +1,6 @@
 // Usage: npm run test:tree
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire, registerHooks } from 'node:module';
 
@@ -11,6 +12,7 @@ const geo = await import('../renderer/src/web/passive-tree/tree-geometry.ts');
 const diffMod = await import('../renderer/src/web/passive-tree/tree-diff.ts');
 const sceneMod = await import('../renderer/src/web/passive-tree/tree-scene.ts');
 const followPaint = await import('../renderer/src/web/builds/follow/follow-tree-paint.ts');
+const { nodeFor } = await import('../renderer/src/web/passive-tree/node-for.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
@@ -25,6 +27,49 @@ const ok = (cond, msg) => {
 };
 const same = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 const near = (a, b, msg, eps = 1e-6) => ok(Math.abs(a - b) <= eps, `${msg}: ${a} != ${b}`);
+
+// Some passives are another one in a class or ascendancy: read from the player's PoB2 folder.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guia-pob2-'));
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  for (const f of ['Launch.lua', 'Modules/Main.lua', 'Modules/Build.lua', 'Data/ModItem.lua', 'lua51.dll', 'lua/xml.lua']) write(f, '');
+  const life = { name: 'Vida', stats: ['10% de vida'] };
+  const raw = {
+    classes: [
+      { name: 'Witch', integerId: 1, ascendancies: [{ id: 'Infernalist', name: 'Infernalist' }, { id: 'Lich', name: 'Lich' }] },
+      { name: 'Ranger', integerId: 2, ascendancies: [{ id: 'Deadeye', name: 'Deadeye' }] },
+    ],
+    groups: [{ x: 0, y: 0, orbits: [0], nodes: ['1', '2', '3', '4'] }],
+    nodes: {
+      1: { skill: 1, group: 1, orbit: 0, orbitIndex: 0, ...life, isSwitchable: true, options: { Witch: { name: 'Lacaios', stats: ['10% de dano de lacaio'] }, Lich: { name: 'Lich', stats: ['Só do Lich'] }, Ranger: { ...life } } },
+      2: { skill: 2, group: 1, orbit: 0, orbitIndex: 0, ...life, isSwitchable: true, options: { Lich: { name: 'Só outro nome' } } },
+      3: { skill: 3, group: 1, orbit: 0, orbitIndex: 0, ...life, options: [{ name: 'Escolha', stats: ['nada'] }] },
+      4: { skill: 4, group: 1, orbit: 0, orbitIndex: 0, ...life, isSwitchable: true, options: { Ranger: { ...life }, Witch: {} } },
+    },
+    constants: { orbitRadii: [0], skillsPerOrbit: [1] },
+  };
+  write('TreeData/9_9/tree.json', JSON.stringify(raw));
+  const res = pob2.treeJson(dir, '9_9');
+  fs.rmSync(dir, { recursive: true, force: true });
+  ok(res.ok, `pasta do PoB2 lida: ${JSON.stringify(res).slice(0, 300)}`);
+  const t = res.data;
+  const at = (id, ...cls) => {
+    const n = nodeFor(t, id, ...cls);
+    return [n?.name, n?.stats?.[0]];
+  };
+  same(t?.nodes['1']?.byClass, { Witch: { name: 'Lacaios', stats: ['10% de dano de lacaio'] }, Lich: { name: 'Lich', stats: ['Só do Lich'] } }, 'só guarda o que muda');
+  same([t?.nodes['3']?.byClass, t?.nodes['4']?.byClass], [undefined, undefined], 'ponto de escolha e textos iguais: nada a trocar');
+  same(at(1, 1, 0), ['Lacaios', '10% de dano de lacaio'], 'a Witch vê o texto dela');
+  same(at(1, 1, 2), ['Lacaios', '10% de dano de lacaio'], 'a classe vale antes da ascendência, como no PoB2');
+  same(at(1, 2, 1), ['Vida', '10% de vida'], 'a Ranger vê o texto comum');
+  same(at(1), ['Vida', '10% de vida'], 'sem classe: texto comum');
+  same(at(2, 1, 1), ['Vida', '10% de vida'], 'outra ascendência: texto comum');
+  same(at(2, 1, 2), ['Só outro nome', '10% de vida'], 'troca só da ascendência herda o efeito');
+  same([nodeFor(t, 99, 1, 0), nodeFor(null, 1, 1, 0)], [undefined, undefined], 'ponto que não existe');
+}
 
 {
   const { PAN_IDLE, PAN_DEAD_ZONE, panStep } = require(path.join(root, 'main/src/windowing/tree-pan.cjs'));

@@ -7,6 +7,7 @@ import { IconComponent } from '../../ui/icon.component';
 import { demoTree } from '../../passive-tree/tree-demo';
 import { attrLabels, attrMap } from '../../passive-tree/tree-attr';
 import { DataService } from '../../background/data.service';
+import { nodeFor } from '../../passive-tree/node-for';
 import { ascendancyOf, diffSpecs, stateMap, type NodeState } from '../../passive-tree/tree-diff';
 import { ascendancyInNodes, ascendancyStartOf } from '../../passive-tree/tree-scene';
 import { nodeAt, paintStageTree, stagePoints, type TreeFrame, type TreeView } from './follow-tree-paint';
@@ -198,7 +199,7 @@ export class FollowTreeComponent {
   private readonly states = computed(() => stateMap(diffSpecs(this.tree().nodes, this.prevTree()?.nodes ?? [])));
   protected readonly tipInfo = computed(() => {
     const id = this.hover()?.id;
-    const n = id != null ? this.loaded()?.nodes[String(id)] : undefined;
+    const n = id != null ? nodeFor(this.loaded(), id, this.tree().classId, this.tree().ascendClassId) : undefined;
     if (id == null || !n || (!n.name && !n.stats?.length)) return null;
     const state = this.own() ? null : (this.states().get(id) ?? null);
     const set = state === 'removed' ? 0 : this.set1().has(id) ? 1 : this.set2().has(id) ? 2 : 0;

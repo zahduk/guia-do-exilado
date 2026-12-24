@@ -10,6 +10,7 @@ import { FollowGemsComponent } from '../builds/follow/follow-gems.component';
 import { FollowTreeComponent } from '../builds/follow/follow-tree.component';
 import { FollowService } from '../builds/follow/follow.service';
 import { I18n, TPipe } from '../i18n/i18n';
+import { nodeFor } from '../passive-tree/node-for';
 import { classArt } from '../ui/class-art';
 import { IconComponent } from '../ui/icon.component';
 import { characterDiff, type CharacterDiff } from './character-diff';
@@ -93,7 +94,7 @@ export class MyCharacterComponent {
       if (!res.ok) return null;
       const spec = res.data.treeSpecs.find((s) => s.active) ?? res.data.treeSpecs[0];
       const tree = spec && params.stage?.tree ? await this.pob.pob2Tree(spec.treeVersion || undefined).then((r) => (r.ok ? r.data : null), () => null) : null;
-      return characterDiff(res.data, params.stage, params.kind, (id) => tree?.nodes[String(id)] ?? null);
+      return characterDiff(res.data, params.stage, params.kind, (id) => nodeFor(tree, id, spec?.classId, spec?.ascendClassId) ?? null);
     },
   });
   // Items, gems and tree of the pasted character, drawn by the Build do guia panels.

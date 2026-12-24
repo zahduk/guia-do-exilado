@@ -304,6 +304,8 @@ export interface Pob2TreeNode {
   ascendancy?: string;
   ascendancyStart?: boolean;
   classesStart?: string[];
+  // Class or ascendancy name -> the name and effect the passive has there, when they differ.
+  byClass?: Record<string, { name: string; stats?: string[] }>;
 }
 
 export interface Pob2Tree {
