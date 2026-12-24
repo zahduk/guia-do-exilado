@@ -97,53 +97,46 @@ export class DataService {
 
   async load(): Promise<void> {
     if (this.loaded()) return;
-    const [areas, guide, mapMods] = await Promise.all([
-      fetch('data/areas.json').then((r) => r.json()),
-      fetch('data/guide.json').then((r) => r.json()),
-      fetch('data/map-mods.json').then((r) => r.json()),
+    const json = (file: string) => fetch(`data/${file}`).then((r) => r.json());
+    // Without one of these the app still opens: the names stay in English, or its list stays empty.
+    const optional = (file: string) => json(file).catch(() => null);
+    const use = <T>(value: T | null, apply: (v: T) => void) => {
+      try {
+        if (value) apply(value);
+      } catch {
+        /* a file with something else inside counts as missing */
+      }
+    };
+    // All at once: every window waits for this before it draws.
+    const [areas, guide, mapMods, names, classes, art, bonuses, league, guideEn, bonusesEn] = await Promise.all([
+      json('areas.json'),
+      json('guide.json'),
+      json('map-mods.json'),
+      optional('names-pt.json'),
+      optional('classes.json'),
+      optional('item-icons.json'),
+      optional('campaign-bonuses.json'),
+      optional('league-rewards.json'),
+      optional('en/guide.json'),
+      optional('en/campaign-bonuses.json'),
     ]);
-    try {
-      const n = await fetch('data/names-pt.json').then((r) => r.json());
-      this.namesPt.set({ classes: n.classes ?? {}, bases: n.bases ?? {}, uniques: n.uniques ?? {}, areas: n.areas ?? {}, items: n.items ?? {}, monsters: n.monsters ?? {} });
-    } catch {
-      /* no translation: stays in English */
-    }
-    try {
-      const c = await fetch('data/classes.json').then((r) => r.json());
+    use(names, (n) => this.namesPt.set({ classes: n.classes ?? {}, bases: n.bases ?? {}, uniques: n.uniques ?? {}, areas: n.areas ?? {}, items: n.items ?? {}, monsters: n.monsters ?? {} }));
+    use(classes, (c) => {
       const all = (c.classes as { en: string; pt: string; ascendancies: { en: string; pt: string }[] }[]).flatMap((x) => [x, ...x.ascendancies]);
       this.heroesPt.set(new Map(all.map((x) => [x.en, x.pt])));
-    } catch {
-      /* no translation: stays in English */
-    }
+    });
     this.mapMods.set([
       ...MAP_PROP_MODS.map((p) => ({ id: p.id, type: 'props' as const, patterns: [], prop: p.key, legacy: p.legacy })),
       ...(mapMods.mods as MapModDef[]).map((m) => ({ ...m, legacy: m.id !== '000' && !CURRENT_WAYSTONE_MODS.has(m.id) })),
     ]);
-    try {
-      const art = await fetch('data/item-icons.json').then((r) => r.json());
-      this.itemArt.set(new Set(art.items ?? []));
-    } catch {
-      /* without the list: items keep the drawn icons */
-    }
-    try {
-      const b = await fetch('data/campaign-bonuses.json').then((r) => r.json());
-      this.bonusesPt.set(b.bonuses ?? []);
-    } catch {
-      /* without the list: the Rewards tab stays empty */
-    }
-    try {
-      const l = await fetch('data/league-rewards.json').then((r) => r.json());
-      this.leagueRewards.set(l.rewards ?? []);
-    } catch {
-      /* without the list: no league line in the campaign */
-    }
-    try {
-      const [g, b] = await Promise.all([fetch('data/en/guide.json').then((r) => r.json()), fetch('data/en/campaign-bonuses.json').then((r) => r.json())]);
+    use(art, (a) => this.itemArt.set(new Set(a.items ?? [])));
+    use(bonuses, (b) => this.bonusesPt.set(b.bonuses ?? []));
+    use(league, (l) => this.leagueRewards.set(l.rewards ?? []));
+    // The two English files go together: without one, everything stays in Portuguese.
+    use(guideEn && bonusesEn && ([guideEn, bonusesEn] as const), ([g, b]) => {
       this.guideEn.set(g);
       this.bonusesEn.set(b);
-    } catch {
-      /* no translation: stays in Portuguese */
-    }
+    });
     this.areas.set(areas.areas);
     this.guidePt.set(guide);
     this.loaded.set(true);
@@ -178,9 +171,8 @@ export class DataService {
     return this.namesMode() === 'pt' ? (feminine ? (t.ptF ?? t.pt) : t.pt) : t.en;
   }
 
-  namesMode(): 'en' | 'pt' {
-    return this.cfg.config().ui?.gameNames === 'pt' ? 'pt' : 'en';
-  }
+  // A computed: whoever reads it is only worked out again when the language changes, not on every saved setting.
+  readonly namesMode = computed<'en' | 'pt'>(() => (this.cfg.config().ui?.gameNames === 'pt' ? 'pt' : 'en'));
 
   private readonly ptPairs = computed(() => {
     const n = this.namesPt();

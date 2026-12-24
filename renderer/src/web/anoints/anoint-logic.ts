@@ -109,18 +109,10 @@ function countIn(text: string, needle: string): number {
 export function buildDictionary(anoints: readonly AnointData[]): Map<string, number> {
   const words = new Set<string>();
   for (const a of anoints) for (const s of a.stats) for (const w of statWords(s)) words.add(w);
-  const keys = new Set(words);
-  for (const longer of words) {
-    if (longer.includes('-')) continue;
-    for (const shorter of words) if (shorter !== longer && startsWithCi(longer, shorter)) keys.delete(longer);
-  }
-  const dict = new Map<string, number>();
-  for (const key of keys) {
-    let count = 0;
-    for (const a of anoints) for (const s of a.stats) count += countIn(s, key);
-    dict.set(key, count);
-  }
-  return dict;
+  const low = [...words].map((word) => ({ word, lower: word.toLowerCase() }));
+  const keys = low.filter((l) => l.word.includes('-') || !low.some((s) => s !== l && l.lower.startsWith(s.lower)));
+  const text = anoints.flatMap((a) => a.stats).join('\n');
+  return new Map(keys.map(({ word }) => [word, countIn(text, word)]));
 }
 
 export function keywordOf(word: string, dict: ReadonlyMap<string, number>): string {

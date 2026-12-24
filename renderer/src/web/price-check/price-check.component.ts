@@ -7,6 +7,7 @@ import { PriceEstimateComponent } from './action-bar/price-estimate.component';
 import { ResultOptionsComponent } from './action-bar/result-options.component';
 import { ItemFiltersComponent } from './filters/item-filters.component';
 import { StatListComponent } from './filters/stat-list.component';
+import { GameTextService } from './game-text.service';
 import { ItemTitleComponent } from './header/item-title.component';
 import { PriceTopbarComponent } from './header/price-topbar.component';
 import { AugmentEditorComponent } from './item-editor/augment-editor.component';
@@ -68,6 +69,7 @@ export class PriceCheckComponent implements AfterViewInit, OnDestroy {
     });
     // Warm-up so the first check does not wait for the network; a failure here is reported again by the check itself.
     void this.svc.prepare().catch(() => null);
+    inject(GameTextService).prepare();
   }
 
   ngAfterViewInit(): void {

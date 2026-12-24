@@ -1,5 +1,6 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, inject } from '@angular/core';
 import { bridge } from '../background/bridge';
+import { DataService } from '../background/data.service';
 import { ItemArtService } from './item-art.service';
 import { ItemInfoState } from './item-info.state';
 import { ItemLangService } from './item-lang.service';
@@ -24,6 +25,8 @@ export class ItemInfoComponent implements AfterViewInit, OnDestroy {
   constructor() {
     document.body.classList.add('hud-mode');
     inject(ItemArtService).load();
+    // Read while the window is still hidden, so the first Portuguese item doesn't wait for the lists.
+    if (inject(DataService).namesMode() === 'pt') void this.lang.load();
     this.state.unsub = bridge.item.onShow((text) => {
       this.state.expanded.set(false);
       this.state.raw.set(text);

@@ -133,7 +133,8 @@ function buildMapTokensPt(defs: MapModDef[]): Map<string, string> {
       // Snippet that crosses a space: each piece with at least 2 letters ("da d" hits too much text).
       if (tok.split(' ').some((w) => w.length === 1)) return false;
       const rx = new RegExp(tok);
-      return inEach(rx) && !hitsNamePt(tok) && !banned.some((b) => rx.test(b));
+      // The names come last: that check is by far the slowest.
+      return inEach(rx) && !banned.some((b) => rx.test(b)) && !hitsNamePt(tok);
     };
     let segs = segments(lines[0]);
     const pick = (allowSpace: boolean) => {

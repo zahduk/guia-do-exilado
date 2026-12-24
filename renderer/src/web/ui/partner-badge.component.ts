@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { ChannelService } from '../background/channel.service';
 import { PARTNERS } from '../background/partners';
 import { TPipe } from '../i18n/i18n';
+import { MotionService } from './motion.service';
 
 const ROTATE_MS = 5000;
 const ROLL_MS = 450;
@@ -79,6 +80,7 @@ const ROLL_MS = 450;
 })
 export class PartnerBadgeComponent {
   private readonly ch = inject(ChannelService);
+  private readonly motion = inject(MotionService);
   protected readonly reel = PARTNERS.length > 1 ? [...PARTNERS, PARTNERS[0]] : [...PARTNERS];
   protected readonly pos = signal(0);
   protected readonly moving = signal(false);
@@ -89,7 +91,8 @@ export class PartnerBadgeComponent {
     if (PARTNERS.length < 2) return;
     let snap: ReturnType<typeof setTimeout> | null = null;
     const timer = setInterval(() => {
-      this.moving.set(true);
+      // Behind the game the name changes without rolling, so the window doesn't keep drawing.
+      this.moving.set(this.motion.loops());
       this.pos.update((p) => p + 1);
       if (this.pos() < PARTNERS.length) return;
       // Landed on the repeated first name: go back to the real one without animating.

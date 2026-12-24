@@ -266,11 +266,17 @@ export class ModRegexComponent {
 
   private readonly picked = computed(() => this.possible().filter((l) => l.key in this.sel().mods));
 
+  // Kept apart from the choices: it remembers the snippets already worked out.
+  private readonly tokens = computed(() => {
+    const data = this.modData();
+    return data ? modTokens(data, this.lang()) : null;
+  });
+
   protected readonly result = computed(() => {
     const data = this.modData();
-    if (!data) return { text: '', over: false, cut: [] as string[] };
-    const lang = this.lang();
-    return selectionSearch({ kind: this.kind(), sel: this.sel(), data, tokens: modTokens(data, lang), lang, all: this.allMods() });
+    const tokens = this.tokens();
+    if (!data || !tokens) return { text: '', over: false, cut: [] as string[] };
+    return selectionSearch({ kind: this.kind(), sel: this.sel(), data, tokens, lang: this.lang(), all: this.allMods() });
   });
 
   private keyName(key: string): string {
