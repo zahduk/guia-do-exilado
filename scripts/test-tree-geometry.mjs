@@ -69,6 +69,14 @@ const near = (a, b, msg, eps = 1e-6) => ok(Math.abs(a - b) <= eps, `${msg}: ${a}
   same(at(2, 1, 1), ['Vida', '10% de vida'], 'outra ascendência: texto comum');
   same(at(2, 1, 2), ['Só outro nome', '10% de vida'], 'troca só da ascendência herda o efeito');
   same([nodeFor(t, 99, 1, 0), nodeFor(null, 1, 1, 0)], [undefined, undefined], 'ponto que não existe');
+  const named = (tree, ...names) => {
+    const c = diffMod.classIds(t.classes, tree, ...names);
+    return at(1, c.classId, c.ascendClassId);
+  };
+  same(named({}, 'witch', 'Lich'), ['Lacaios', '10% de dano de lacaio'], 'árvore do Maxroll ou do Mobalytics: a classe vem do nome na build');
+  same(diffMod.classIds(t.classes, {}, 'Witch', 'lich'), { classId: 1, ascendClassId: 2 }, 'a ascendência também vem do nome');
+  same(named({ classId: 2, ascendClassId: 1 }, 'Witch', 'Lich'), ['Vida', '10% de vida'], 'o número que veio na árvore vale antes do nome');
+  same([diffMod.classIds(t.classes, {}, '', ''), diffMod.classIds(t.classes, {}, 'Druida', '')], [{}, {}], 'classe que não veio ou não existe na árvore: texto comum');
 }
 
 {
