@@ -137,6 +137,84 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   ok(store.write({ x: 1 }) === false, 'store: não grava por cima de uma pasta');
 }
 
+{
+  // An antivirus holding the file for a moment: the save waits instead of warning that the progress may be lost.
+  const { store, problems } = newStore();
+  store.write({ v: 1 });
+  const rename = fs.renameSync;
+  let left = 2;
+  fs.renameSync = (...args) => {
+    if (left-- > 0) throw Object.assign(new Error('locked'), { code: 'EPERM' });
+    return rename(...args);
+  };
+  ok(store.write({ v: 2 }) === true, 'store: arquivo preso por um instante grava mesmo assim');
+  fs.renameSync = rename;
+  same([store.read(), problems], [{ v: 2 }, []], 'store: sem aviso de erro');
+}
+
+// ---------- JsonStore.save: the campaign progress, written without holding the main thread ----------
+{
+  const { store, problems, dir } = newStore('state');
+  const sync = ['writeFileSync', 'renameSync', 'copyFileSync', 'readFileSync', 'existsSync'];
+  const real = sync.map((k) => fs[k]);
+  let used = 0;
+  sync.forEach((k, i) => (fs[k] = (...args) => (used++, real[i](...args))));
+  const first = store.save({ v: 1 });
+  same(store.read(), { v: 1 }, 'save: quem lê antes do fim recebe o dado novo');
+  void store.save({ v: 2 });
+  const last = store.save({ v: 3 });
+  same([await first, await last], [true, true], 'save: devolve true');
+  same([await store.save({ v: 3 }), await store.save({ v: 4 })], [true, true], 'save: gravar igual devolve true');
+  sync.forEach((k, i) => (fs[k] = real[i]));
+  same(used, 0, 'save: nenhuma chamada que segura o app');
+  same(JSON.parse(fs.readFileSync(store.file, 'utf8')), { v: 4 }, 'save: o último dado fica no arquivo');
+  same(JSON.parse(fs.readFileSync(store.backup, 'utf8')), { v: 3 }, 'save: a cópia guarda a versão anterior (a do meio nem foi gravada)');
+  same(fs.readdirSync(dir).sort(), ['state.bak.json', 'state.json'], 'save: não sobra arquivo temporário');
+  same(problems, [], 'save: sem problema');
+}
+{
+  // Closing the app in the middle of a save: the newest data reaches the disk and the older one never comes back.
+  const { store } = newStore('state');
+  await store.save({ v: 1 });
+  const slow = store.save({ v: 2 });
+  void store.save({ v: 3 });
+  store.flush();
+  same(JSON.parse(fs.readFileSync(store.file, 'utf8')), { v: 3 }, 'flush: o dado mais novo já está no disco');
+  await slow;
+  await new Promise((r) => setTimeout(r, 50));
+  same(store.read(), { v: 3 }, 'flush: a gravação antiga não volta por cima');
+  store.write({ v: 4 });
+  store.flush();
+  same(store.read(), { v: 4 }, 'flush: sem nada pendente não muda nada');
+  // The rename of the older save was already with the system, and only happens after the newer write.
+  const rename = fs.promises.rename;
+  let queued;
+  const waiting = new Promise((r) => (queued = r));
+  let go;
+  fs.promises.rename = (...args) => new Promise((r) => ((go = () => r(rename(...args))), queued()));
+  const late = store.save({ v: 5 });
+  await waiting;
+  store.write({ v: 6 });
+  go();
+  await late;
+  fs.promises.rename = rename;
+  same(JSON.parse(fs.readFileSync(store.file, 'utf8')), { v: 6 }, 'write: uma gravação antiga que termina depois não fica por cima');
+}
+{
+  const { store, problems } = newStore('state');
+  const rename = fs.promises.rename;
+  fs.promises.rename = async () => {
+    throw Object.assign(new Error('cheio'), { code: 'ENOSPC' });
+  };
+  same(await store.save({ v: 1 }), false, 'save: falha devolve false');
+  fs.promises.rename = rename;
+  same(problems.map((p) => [p.kind, p.error]), [['write', 'ENOSPC']], 'save: falha avisa');
+  ok((await store.save({ v: 1 })) === true, 'save: a próxima grava de novo');
+  const circular = {};
+  circular.self = circular;
+  same([await store.save(circular), store.read()], [false, { v: 1 }], 'save: dado que não vira texto não estraga o arquivo');
+}
+
 // ---------- Broken items (main/src/host-files/config-items.cjs) ----------
 const { openConfig } = require('../main/src/host-files/config-items.cjs');
 const good = { id: 'u1', name: 'Minha', category: 'Vendedor', variants: ['"x"'] };

@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { pipeline } = require('stream');
 const { tr } = require('../app/lang.cjs');
+const { fileType } = require('../app/file-types.cjs');
 
 const PAGE = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Guia do Exilado - OBS</title>
@@ -333,9 +334,7 @@ class ObsServer {
     }
     const file = path.normalize(path.join(root, rel));
     if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return void res.writeHead(404).end();
-    const ext = path.extname(file).toLowerCase();
-    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ico': 'image/x-icon' };
-    res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': APP_FILES_CACHE });
+    res.writeHead(200, { 'Content-Type': fileType(file), 'Cache-Control': APP_FILES_CACHE });
     pipeFile(file, res);
   }
 

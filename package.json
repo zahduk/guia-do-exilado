@@ -106,6 +106,7 @@
     "test:weapon-set": "node --no-warnings scripts/test-pob-weapon-set.mjs",
     "test:pob-engine": "node --no-warnings scripts/test-pob-engine.mjs",
     "test:upgrader-screen": "node --no-warnings scripts/test-upgrader-screen.mjs",
+    "test:app-windows": "node --no-warnings scripts/test-app-windows.mjs",
     "test:widget-place": "node --no-warnings scripts/test-widget-place.mjs",
     "test:ultrawide": "node --no-warnings scripts/test-ultrawide.mjs",
     "test:channel": "node --no-warnings scripts/test-channel-status.mjs",

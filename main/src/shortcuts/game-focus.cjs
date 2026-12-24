@@ -3,6 +3,7 @@ const { BrowserWindow, powerMonitor } = require('electron');
 const { foregroundInfo, foregroundGameElevated, restoreForeground, gameWindowExists, setExtraTitle, foregroundHandle, gameWindowBelow } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
+const clipboardWatch = require('./clipboard-watch.cjs');
 const hotkeys = require('./hotkeys.cjs');
 const macroMenu = require('../windowing/macro-menu.cjs');
 const overlays = require('../windowing/overlays.cjs');
@@ -80,6 +81,7 @@ function syncHotkeys(fg = stableForeground()) {
     // Never the window title, which may hold personal data.
     if (fg.via && fg.via !== 'classe+título') dlog('jogo reconhecido por estratégia alternativa', { via: fg.via, classe: fg.className });
     shared.hotkeysActive = want;
+    clipboardWatch.syncCtrlPoll();
     hotkeys.registerHotkeys();
   }
   overlayLifecycle.trackGameForOverlays(fg.available && fg.poeFocused);

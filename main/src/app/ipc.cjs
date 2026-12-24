@@ -130,7 +130,8 @@ function registerAppIpc() {
   ipcMain.handle('state:set', (_e, data) => {
     // Same cap as config:set, so a page bug cannot grow state.json without limit.
     if (!data || typeof data !== 'object' || JSON.stringify(data).length > 2 * 1024 * 1024) return false;
-    return shared.stateStore.write(data);
+    // The page's last save comes while the app closes: nothing may be left for later then.
+    return shared.quitting ? shared.stateStore.write(data) : shared.stateStore.save(data);
   });
   ipcMain.on('env:key-capture', (e, on) => {
     if (e.sender === shared.mainWin?.webContents) shared.keyCapture = on === true;

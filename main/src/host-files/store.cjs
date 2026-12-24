@@ -2,14 +2,31 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// An antivirus scan can hold the file for a moment: retried before the older backup is used.
-function readWithRetry(file) {
+// An antivirus scan or a backup program can hold the file for a moment.
+const LOCK_TRIES = 4;
+const READ_WAIT_MS = 100;
+// Shorter: the save runs while the game is in front.
+const WRITE_WAIT_MS = 20;
+const isLocked = (err) => ['EBUSY', 'EPERM', 'EACCES'].includes(err?.code);
+
+function retryLocked(run, waitMs) {
   for (let i = 0; ; i++) {
     try {
-      return fs.readFileSync(file, 'utf8');
+      return run();
     } catch (err) {
-      if (i >= 4 || !err || (err.code !== 'EBUSY' && err.code !== 'EPERM')) throw err;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+      if (i >= LOCK_TRIES || !isLocked(err)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+    }
+  }
+}
+
+async function retryLockedLater(run, waitMs) {
+  for (let i = 0; ; i++) {
+    try {
+      return await run();
+    } catch (err) {
+      if (i >= LOCK_TRIES || !isLocked(err)) throw err;
+      await new Promise((done) => setTimeout(done, waitMs));
     }
   }
 }
@@ -21,13 +38,21 @@ class JsonStore {
     this.file = path.join(dir, name + '.json');
     this.backup = path.join(dir, name + '.bak.json');
     this.onProblem = onProblem || (() => {});
+    // What the file holds, as far as this store knows.
+    this.saved = null;
+    // save(): the text waiting its turn, the one being written and the loop that writes them.
+    this.next = null;
+    this.current = null;
+    this.saving = null;
     fs.mkdirSync(dir, { recursive: true });
   }
 
   read() {
+    const unsaved = this.next ?? this.current;
+    if (unsaved !== null) return this.parse(unsaved);
     let text;
     try {
-      text = readWithRetry(this.file);
+      text = retryLocked(() => fs.readFileSync(this.file, 'utf8'), READ_WAIT_MS);
     } catch (err) {
       if (err && err.code === 'ENOENT') return null; // first launch
       this.onProblem({ kind: 'write', file: this.file, error: String((err && err.code) || err) });
@@ -35,7 +60,9 @@ class JsonStore {
     }
     try {
       // Notepad saves UTF-8 with a BOM, which JSON.parse rejects.
-      return this.parse(text);
+      const data = this.parse(text);
+      this.saved = text;
+      return data;
     } catch {
       // Keeps the damaged file for the player (or for support) and falls back to the last good copy.
       try {
@@ -93,22 +120,78 @@ class JsonStore {
   // false when the data could not be saved.
   write(data) {
     const tmp = this.file + '.tmp';
+    // Newer than anything save() still holds.
+    this.next = null;
+    this.current = null;
     try {
       const text = JSON.stringify(data, null, 2);
       if (this.isSaved(text)) return true;
-      fs.writeFileSync(tmp, text, 'utf8');
+      retryLocked(() => fs.writeFileSync(tmp, text, 'utf8'), WRITE_WAIT_MS);
       // The previous version becomes the backup; it is only replaced by a file that was written completely.
       try {
         if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.backup);
       } catch {
         // Best effort: a backup locked for a moment (antivirus) keeps the older copy and must not cost the save itself.
       }
-      fs.renameSync(tmp, this.file);
+      retryLocked(() => fs.renameSync(tmp, this.file), WRITE_WAIT_MS);
+      this.saved = text;
       return true;
     } catch (err) {
       this.onProblem({ kind: 'write', file: this.file, error: String((err && err.code) || err) });
       return false;
     }
+  }
+
+  // Same steps as write() without holding the main thread (hotkeys and mouse wait for it): for data saved every few
+  // seconds while the player fights. One write at a time; only the newest data waits.
+  save(data) {
+    try {
+      this.next = JSON.stringify(data, null, 2);
+    } catch (err) {
+      this.onProblem({ kind: 'write', file: this.file, error: String((err && err.code) || err) });
+      return Promise.resolve(false);
+    }
+    this.saving ??= this.saveAll();
+    return this.saving;
+  }
+
+  async saveAll() {
+    let ok = true;
+    while (this.next !== null) {
+      this.current = this.next;
+      this.next = null;
+      ok = await this.saveText(this.current);
+    }
+    this.current = null;
+    this.saving = null;
+    return ok;
+  }
+
+  async saveText(text) {
+    if (text === this.saved) return true;
+    // Its own temporary file: flush() may write while this one is halfway.
+    const tmp = this.file + '.save.tmp';
+    const flushed = () => this.current !== text;
+    try {
+      await retryLockedLater(() => fs.promises.writeFile(tmp, text, 'utf8'), WRITE_WAIT_MS);
+      if (flushed()) return true;
+      await fs.promises.copyFile(this.file, this.backup).catch(() => undefined);
+      if (flushed()) return true;
+      await retryLockedLater(() => (flushed() ? undefined : fs.promises.rename(tmp, this.file)), WRITE_WAIT_MS);
+      // A rename the system had already queued can land after write(): the newer data goes back on top.
+      if (!flushed()) this.saved = text;
+      else if (this.saved !== null && this.saved !== text) retryLocked(() => fs.writeFileSync(this.file, this.saved, 'utf8'), WRITE_WAIT_MS);
+      return true;
+    } catch (err) {
+      this.onProblem({ kind: 'write', file: this.file, error: String((err && err.code) || err) });
+      return false;
+    }
+  }
+
+  // On quit: what save() still holds goes to the disk before the app ends.
+  flush() {
+    const text = this.next ?? this.current;
+    if (text !== null) this.write(JSON.parse(text));
   }
 }
 
