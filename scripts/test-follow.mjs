@@ -44,6 +44,19 @@ const hints = {
   'Acts 4-6': { level: null, act: 4 },
   'Atos 1 a 3': { level: null, act: 1 },
   'Acts 4 to 6 (lvl 42)': { level: 42, act: 4 },
+  // Map tiers, prices, links and passive points are not levels.
+  'Maps Tier 11-15': { level: null, act: null },
+  'Tier 15-16 lvl 85+': { level: 85, act: null },
+  'T1-5 Maps 65-75': { level: 65, act: null },
+  'Endgame T15+': { level: null, act: null },
+  'Endgame (5-10 div)': { level: null, act: null },
+  'Endgame (50+ div)': { level: null, act: null },
+  '20-40 ex': { level: null, act: null },
+  '4-6 Link': { level: null, act: null },
+  '60-70 pontos': { level: null, act: null },
+  'Level 90 Divine Farm': { level: 90, act: null },
+  'Level 20-40 exalted gear': { level: 20, act: null },
+  'Nível 40 pontos': { level: 40, act: null },
   '': { level: null, act: null },
 };
 for (const [t, want] of Object.entries(hints)) same(model.levelHints(t), want, `nível no título "${t}"`);
@@ -307,6 +320,20 @@ const typedBuild = { ...twoStages, name: 'Minha Sorc', stages: twoStages.stages.
 const again = followPob.refreshFromXml(typedBuild, xml.replace('Elemental Storm', 'Spark'), 2);
 same([again.name, again.stages[0].userLevel, again.pob.mtimeMs, again.pob.profileId], ['Minha Sorc', 42, 2, 'pob-1'], 'PoB editado: nome, nível digitado e ligação continuam');
 ok(again.stages[0].groups[0].gems[0].name === 'Spark', 'PoB editado: etapas lidas de novo');
+
+{
+  // Marks follow the stage, not its place in the list.
+  const st = (id, title, over = {}) => ({ id, title, userLevel: null, skipped: false, ...over });
+  const old = [st('1', 'Leveling'), st('2', 'Hybrid branch', { skipped: true }), st('3', 'Endgame', { userLevel: 65 })];
+  const marks = (list, kind = 'pob') => followPob.keepMarks(list, old, kind).map((s) => [s.title, s.userLevel, s.skipped]);
+  same(marks([st('1', 'Campaign start'), st('2', 'Leveling'), st('3', 'Hybrid branch'), st('4', 'Endgame')]), [['Campaign start', null, false], ['Leveling', null, false], ['Hybrid branch', null, true], ['Endgame', 65, false]], 'marcas: etapa nova no começo');
+  same(marks([st('1', 'Hybrid branch'), st('2', 'Endgame')]), [['Hybrid branch', null, true], ['Endgame', 65, false]], 'marcas: primeira etapa apagada');
+  same(marks([st('1', 'Leveling'), st('2', 'Ramo híbrido'), st('3', 'Endgame')]), [['Leveling', null, false], ['Ramo híbrido', null, true], ['Endgame', 65, false]], 'marcas: etapa que mudou de nome');
+  same(marks([st('1', ''), st('2', ''), st('3', '')]).map((m) => m.slice(1)), [[null, false], [null, true], [65, false]], 'marcas: etapas sem nome vão pela posição');
+  const twins = [st('1', 'Swap', { userLevel: 30 }), st('2', 'Swap', { userLevel: 60 })];
+  same(followPob.keepMarks([st('1', 'Swap'), st('2', 'Swap')], twins, 'pob').map((s) => s.userLevel), [30, 60], 'marcas: dois nomes iguais vão pela posição');
+  same(marks([st('2', 'Endgame'), st('3', 'Outro nome')], 'mobalytics'), [['Endgame', null, true], ['Outro nome', 65, false]], 'marcas: Mobalytics tem código próprio por etapa');
+}
 
 const mobLinked = { ...mobWithPob, pob: { profileId: 'm1', xmlPath: 'C:/x/m.xml', mtimeMs: 1 } };
 const mobAgain = followPob.refreshFromXml(mobLinked, xml, 9);

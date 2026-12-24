@@ -148,11 +148,7 @@ function asLinkedProfile(build) {
 }
 
 function keepPlayerChanges(build, known) {
-  const mine = new Map(known.stages.map((s) => [s.id, s]));
-  const stages = build.stages.map((s) => {
-    const old = mine.get(s.id);
-    return old ? { ...s, userLevel: old.userLevel ?? s.userLevel, skipped: old.skipped === true } : s;
-  });
+  const stages = followPob.keepMarks(build.stages, known.stages, build.source.kind);
   return withPobXml({ ...build, id: known.id, name: known.name || build.name, stages }, pobXmlOf(build));
 }
 

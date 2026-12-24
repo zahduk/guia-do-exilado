@@ -16,17 +16,40 @@ function pobPathAllowed(xmlPath, profiles, managedDir) {
 
 const stageKey = (s) => String(s.title || '').trim().toLowerCase();
 
-// Stages read again from the edited PoB file; the start levels typed and stages skipped stay (same stage id, else same title).
+// The start levels typed and the stages skipped follow each stage into the build read again. The ids of most sources are
+// positions, so a stage added or removed would hand the marks to its neighbour: a title that is unique on both sides goes
+// first, then the id for stages nobody claimed (renamed, no title). Mobalytics has real ids.
+function keepMarks(fresh, old, sourceKind) {
+  const once = (list) => {
+    const seen = new Map();
+    for (const s of list) if (stageKey(s)) seen.set(stageKey(s), seen.has(stageKey(s)) ? null : s);
+    return seen;
+  };
+  const [newByTitle, oldByTitle] = [once(fresh), once(old)];
+  const byId = new Map(old.map((s) => [s.id, s]));
+  const pairs = new Map();
+  const taken = new Set();
+  const claim = (s, was) => {
+    if (!was || pairs.has(s) || taken.has(was)) return;
+    pairs.set(s, was);
+    taken.add(was);
+  };
+  const claimIds = () => fresh.forEach((s) => claim(s, byId.get(s.id)));
+  if (sourceKind === 'mobalytics') claimIds();
+  for (const s of fresh) if (newByTitle.get(stageKey(s)) === s) claim(s, oldByTitle.get(stageKey(s)));
+  claimIds();
+  return fresh.map((s) => {
+    const was = pairs.get(s);
+    return was ? { ...s, userLevel: was.userLevel ?? s.userLevel, skipped: was.skipped === true } : s;
+  });
+}
+
+// Stages read again from the edited PoB file.
 // Stages that came from the site (Mobalytics, Maxroll) stay: there the PoB file only feeds the Upgrader.
 function refreshFromXml(old, xml, mtimeMs) {
   if (old.source.kind === 'mobalytics' || old.source.kind === 'maxroll') return { ...old, pob: { ...old.pob, mtimeMs } };
   const fresh = buildFromPobXml(xml, { id: old.id, name: old.name, sourceKind: old.source.kind, sourceUrl: old.source.url, importedAt: old.importedAt });
-  const mine = new Map();
-  for (const s of old.stages) mine.set(s.id, s).set('t:' + stageKey(s), s);
-  const stages = fresh.stages.map((s) => {
-    const was = mine.get(s.id) ?? mine.get('t:' + stageKey(s));
-    return was ? { ...s, userLevel: was.userLevel ?? s.userLevel, skipped: was.skipped === true } : s;
-  });
+  const stages = keepMarks(fresh.stages, old.stages, old.source.kind);
   return { ...fresh, name: old.name || fresh.name, stages, pob: { ...old.pob, mtimeMs } };
 }
 
@@ -83,4 +106,4 @@ function toBuildData(build, current, stageName, bases = []) {
   };
 }
 
-Object.assign(exports, { pobPathAllowed, refreshFromXml, fromProfile, toBuildData });
+Object.assign(exports, { pobPathAllowed, keepMarks, refreshFromXml, fromProfile, toBuildData });

@@ -31,13 +31,16 @@ const RE_RANGE = /(?:^|[^\d])(\d{1,3})\s*(?:-|–|ao|a|to)\s*(\d{1,3})(?!\d)/;
 const RE_UP_TO = /\b(?:ate|up to|until|till)\s+(?:o\s+)?(?:level|lvl|lv|nivel|nv)?\.?\s*\d{1,3}\b/;
 const RE_LABELED = /\b(?:level|lvl|lv|nivel|nv)\.?\s*(\d{1,3})\b/;
 const RE_PLUS = /(?:^|[^\d])(\d{1,3})\s*\+/;
+const RE_TIER = /\b(?:t|tiers?)\s*\d{1,2}(?:\s*(?:-|–|ao|a|to)\s*t?\d{1,2})?(?!\d)\s*\+?/g;
+// Not after "level" ("Level 90 Divine Farm", "Level 20-40 exalted gear").
+const RE_AMOUNT = /(?<!(?:level|lvl|lv|nivel|nv)\.?\s*)(?<!\d\s*(?:-|–|ao|a|to)\s*|\d)\d+(?:\s*(?:-|–|ao|a|to)\s*\d+)?\s*\+?\s*(?:divs?|divines?|ex|exalt(?:s|ed)?|chaos|links?|points?|pontos?)\b/g;
 
 // Start level and act written in a stage title, in English or Portuguese ("Level 15-28 (Act 2)", "Do 15 ao 30", "59+", "Até level 14").
 function levelHints(title) {
   const t = fold(cleanTitle(title));
   const act = RE_ACT.exec(t);
-  // "Act 4+" and "Acts 4-6" name acts, not levels.
-  const lv = t.replace(/\b(?:acts?|atos?)\s*\d(?:\s*(?:-|–|ao|a|to)\s*\d\b)?\s*\+?/g, ' ');
+  // "Act 4+" and "Acts 4-6" name acts, "T15+" a map tier and "5-10 div" a price: none is a level.
+  const lv = t.replace(/\b(?:acts?|atos?)\s*\d(?:\s*(?:-|–|ao|a|to)\s*\d\b)?\s*\+?/g, ' ').replace(RE_TIER, ' ').replace(RE_AMOUNT, ' ');
   const range = RE_RANGE.exec(lv);
   const labeled = RE_LABELED.exec(lv);
   const plus = RE_PLUS.exec(lv);

@@ -107,6 +107,8 @@ export class TreeOverlayComponent implements AfterViewInit, OnDestroy {
   protected readonly opacityMin = TREE_OPACITY_MIN;
   private readonly trees = new Map<string, Pob2Tree>();
   private profileId = '';
+  // Index of the tree of the player's stage at the last opening.
+  private activeAt = -1;
   private loadSeq = 0;
   private drag: { x: number; y: number; from: Point } | null = null;
   private lastCfgTree = '';
@@ -282,7 +284,10 @@ export class TreeOverlayComponent implements AfterViewInit, OnDestroy {
     const keep = res.data.profileId === this.profileId && specs.length === this.specs().length;
     this.profileId = res.data.profileId;
     this.specs.set(specs);
-    if (!keep) this.index.set(startIndex(specs));
+    // The tree picked by hand stays only while the player is at the same stage.
+    const active = startIndex(specs);
+    if (!keep || active !== this.activeAt) this.index.set(active);
+    this.activeAt = active;
     await this.loadTree(seq);
   }
 

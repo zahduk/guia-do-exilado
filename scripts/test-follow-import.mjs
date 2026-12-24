@@ -1016,6 +1016,22 @@ same(busy?.code, 'cancelled', 'importação em andamento usa o código "cancelle
   Object.assign(page, keep);
   same(seen, [['fetch', { silent: true }], ['capture', true]], 'conferência ao abrir: janelas dos sites em modo silencioso');
 }
+{
+  // A site that never answers: the wait ends with an error instead of blocking every later import.
+  const { until } = require('../main/src/follow/page-window.cjs');
+  const now = Date.now;
+  let skew = 0;
+  Date.now = () => now() + skew;
+  const forever = new Promise(() => {});
+  const state = { closedByUser: false, failed: false, shown: false, loaded: false, loadedAt: 0, win: { isDestroyed: () => false, webContents: { executeJavaScript: () => forever } } };
+  const realSetTimeout = globalThis.setTimeout;
+  // Every wait passes at once, and the clock with it.
+  globalThis.setTimeout = (fn, ms, ...args) => realSetTimeout(() => ((skew += ms), fn(...args)), 0);
+  const err = await until(state, () => forever).then(() => null, (e) => e);
+  globalThis.setTimeout = realSetTimeout;
+  Date.now = now;
+  same(err?.code, 'network', 'site que nunca responde: erro de rede, a importação não fica presa');
+}
 // --- saved builds ---
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-follow-'));
 try {
