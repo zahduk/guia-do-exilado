@@ -43,14 +43,23 @@ export class CraftCardComponent {
     let allAdded: CraftMod[] = [];
     let lastRemoved: CraftMod[] = [];
     let lastRerolled = false;
+    const skippedCount = new Map<string, number>();
+    const lastSkipped = new Set<string>();
     while (res.ok) {
       done++;
       cur = res.item;
       allAdded = res.added;
       lastRemoved = res.removed;
       lastRerolled = res.rerolled;
+      lastSkipped.clear();
+      if (res.skippedOmens?.length) {
+        for (const id of res.skippedOmens) {
+          skippedCount.set(id, (skippedCount.get(id) ?? 0) + 1);
+          lastSkipped.add(id);
+        }
+      }
       if (done >= n) break;
-      if (!keep) live = [];
+      if (!keep) live = os.filter((o) => lastSkipped.has(o.id));
       res = apply(cur, d, m, live, Math.random);
       if (!res.ok) err = res;
     }
@@ -64,10 +73,13 @@ export class CraftCardComponent {
     this.state.item.set(cur);
     this.state.used.update((u) => {
       const out = { ...u, [m.id]: (u[m.id] ?? 0) + done };
-      for (const o of os) out[o.id] = (out[o.id] ?? 0) + (keep ? done : 1);
+      for (const o of os) {
+        const appliedCount = keep ? Math.max(0, done - (skippedCount.get(o.id) ?? 0)) : lastSkipped.has(o.id) ? 0 : 1;
+        if (appliedCount > 0) out[o.id] = (out[o.id] ?? 0) + appliedCount;
+      }
       return out;
     });
-    if (os.length && !keep) this.state.omens.set([]);
+    if (os.length && !keep) this.state.omens.set(os.filter((o) => lastSkipped.has(o.id)));
     const ids = new Set(allAdded.map((x) => x.uid));
     if (lastRerolled) for (const x of cur.mods) ids.add(x.uid);
     this.state.flashUids(ids);

@@ -1,4 +1,28 @@
-import type { Action, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, Material, Omen, Rarity } from './craft-types';
+import type { Action, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, DesecrateRevealConfig, Material, Omen, Rarity } from './craft-types';
+
+export const DESECRATE_REVEAL_DEFAULT: DesecrateRevealConfig = {
+  mode: 'structural',
+  exclusiveCountWeights: [0.85, 0.14, 0.01],
+  isEstimate: true,
+  sampleSize: 563,
+};
+
+export function normalizeDesecrateWeights(
+  weights: readonly [number, number, number],
+  validKs: readonly number[],
+): { k: number; p: number }[] {
+  if (!validKs.length) return [];
+  const entries = validKs.map((k) => {
+    const raw = k >= 1 && k <= 3 ? Number(weights[k - 1]) : 0;
+    return { k, w: Number.isFinite(raw) && raw > 0 ? raw : 0 };
+  });
+  const sum = entries.reduce((s, e) => s + e.w, 0);
+  if (sum <= 0) {
+    const p = 1 / validKs.length;
+    return validKs.map((k) => ({ k, p }));
+  }
+  return entries.filter((e) => e.w > 0).map((e) => ({ k: e.k, p: e.w / sum }));
+}
 
 // PoE2 craft rules (patch 1.0). Pure functions.
 
@@ -117,13 +141,16 @@ export function baseHint(b: CraftBase, data: CraftClassData, lang: 'en' | 'pt'):
   return same.length ? (lines(b).find((l) => !taken.has(l)) ?? '') : '';
 }
 
+const ABYSS_MARK_FAM = 'EssenceAbyss';
+
 export function essenceMaterials(data: CraftClassData): Material[] {
   const out: Material[] = [];
   const byName = new Map<string, CraftRow[]>();
   for (const r of data.essences) {
     const name = r.essence?.en ?? '';
     if (!name || r.alloy) continue;
-    const key = name + '|' + r.gen;
+    const isAbyssMark = r.fam === ABYSS_MARK_FAM;
+    const key = isAbyssMark ? name : name + '|' + r.gen;
     (byName.get(key) ?? byName.set(key, []).get(key)!).push(r);
   }
   const canRoll = new Set(data.mods.map((r) => r.fam));
@@ -133,10 +160,12 @@ export function essenceMaterials(data: CraftClassData): Material[] {
     const rows = own.length ? own : all;
     const r = rows[0];
     const name = r.essence?.en ?? '';
+    const isAbyssMark = r.fam === ABYSS_MARK_FAM;
     // Corrupted essences (Hysteria, Delirium, Abyss...) act like Perfect ones: they remove a modifier and guarantee the new one.
     const tier = /^Lesser /.test(name) ? 'lesser' : /^Greater /.test(name) ? 'greater' : /^Perfect /.test(name) || r.perfect ? 'perfect' : r.removes ? 'corrupted' : 'normal';
-    const several = new Set(rows.map((x) => x.fam)).size > 1;
-    out.push({ id: 'essence:' + name + (r.gen === 2 ? ':s' : ''), action: 'essence', name, minLvl: 0, tier, row: several ? r : essenceRow(r, data), ...(several ? { rows: rows.map((x) => essenceRow(x, data)) } : {}) });
+    const several = isAbyssMark ? rows.length > 1 : new Set(rows.map((x) => x.fam)).size > 1;
+    const id = isAbyssMark ? 'essence:' + name : 'essence:' + name + (r.gen === 2 ? ':s' : '');
+    out.push({ id, action: 'essence', name, minLvl: 0, tier, row: several ? r : essenceRow(r, data), ...(several ? { rows: rows.map((x) => essenceRow(x, data)) } : {}) });
   }
   return out;
 }
@@ -336,7 +365,8 @@ export function chaosPoolItem(item: CraftItem, side?: 1 | 2): CraftItem {
 
 export const sideOf = (omens: Omen[]): 1 | 2 | undefined => (omens.some((o) => o.effect === 'sinistral') ? 1 : omens.some((o) => o.effect === 'dextral') ? 2 : undefined);
 
-const LORDS: string[] = ['kurgal', 'amanamu', 'ulaman'];
+export const LORD_OMEN_EFFECTS: readonly Omen['effect'][] = ['kurgal', 'amanamu', 'ulaman'];
+export const isLordOmen = (o: Omen): boolean => LORD_OMEN_EFFECTS.includes(o.effect);
 
 export function whyNot(item: CraftItem, data: CraftClassData, mat: Material, omen: Omen[]): { key: string; params?: Record<string, string | number> } | null {
   const r = apply(item, data, mat, omen, () => 0.5);
@@ -345,13 +375,16 @@ export function whyNot(item: CraftItem, data: CraftClassData, mat: Material, ome
 
 export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[], rnd: () => number = Math.random): ApplyResult {
   if (omens.some((o) => !o.actions.includes(mat.action))) return fail('craft.err.omen');
+  const lordOmens = omens.filter(isLordOmen);
+  if (lordOmens.length > 1) return fail('craft.err.omenLordMultiple');
   const has = (e: Omen['effect']): boolean => omens.some((o) => o.effect === e);
-  const lordOmen = omens.find((o) => LORDS.includes(o.effect));
+  const lordOmen = lordOmens[0];
   if (src.corrupted) return fail('craft.err.corrupted');
   if (src.sanctified) return fail('craft.err.sanctified');
   const item = clone(src);
   const added: CraftMod[] = [];
   const removed: CraftMod[] = [];
+  let skippedOmens: string[] | undefined;
   const min = mat.minLvl;
   const side = sideOf(omens);
   switch (mat.action) {
@@ -453,7 +486,7 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
       if (src.rarity !== 'rare') return fail('craft.err.needRare');
       if (mat.maxIlvl && src.ilvl > mat.maxIlvl) return fail('craft.err.maxIlvl', { n: mat.maxIlvl });
       if (mat.minLvl > src.ilvl) return fail('craft.err.ilvlLow', { n: mat.minLvl });
-      if (lordOmen && !['weapon', 'jewellery'].includes(data.group)) return fail('craft.err.omenLord');
+      if (lordOmen && !['weapon', 'jewellery'].includes(data.group) && data.kind !== 'quiver') return fail('craft.err.omenLord');
       if (src.mods.some((m) => m.src === 'desecrated')) return fail('craft.err.hasDesecrated');
       if (has('putrefaction')) {
         // A fractured modifier is locked and keeps its place.
@@ -465,6 +498,30 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
           if (slotOpen(item, gen)) added.push(unrevealed(item, gen));
         }
         item.corrupted = true;
+        break;
+      }
+      const mark = item.mods.find((m) => m.row.fam === ABYSS_MARK_FAM);
+      if (mark) {
+        // Mark of the Abyssal Lord forces desecration onto its own side (ignoring Sinistral/Dextral Necromancy)
+        // and is replaced by the unrevealed desecrated modifier even when the item is full (e.g. 3P/3S).
+        const gen = mark.row.gen;
+        if (lordOmen) {
+          const lvls = data.desecrated.filter((r) => r.lord === lordOmen.effect && r.gen === gen).map((r) => r.lvl);
+          if (!lvls.length) return fail('craft.err.noDesecratedSide');
+          if (src.ilvl < Math.min(...lvls)) return fail('craft.err.ilvlLow', { n: Math.min(...lvls) });
+        }
+        item.mods.splice(item.mods.indexOf(mark), 1);
+        removed.push(mark);
+        const u = unrevealed(item, gen);
+        if (lordOmen) u.lord = lordOmen.effect;
+        if (mat.altered) u.altered = true;
+        const markMinLvl = Math.floor(src.ilvl * 0.4);
+        u.minLvl = Math.max(mat.minLvl || 0, markMinLvl);
+        const skipped = omens
+          .filter((o) => o.effect === 'sinistral' || o.effect === 'dextral')
+          .map((o) => o.id);
+        if (skipped.length) skippedOmens = skipped;
+        added.push(u);
         break;
       }
       const sides = desecrateSides(data).filter((g) => !side || g === side);
@@ -536,6 +593,21 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
       const breach = BREACH.test(mat.name);
       if (breach && src.mods.some((m) => m.fractured)) return fail('craft.err.alreadyFractured');
       if (perfect) {
+        if (row.fam === ABYSS_MARK_FAM) {
+          // Essence of the Abyss: Crystallisation controls which mod is removed, while the Mark lands on a random open side.
+          const out = removeOne(item, rnd, side);
+          if (!out) return fail(side ? 'craft.err.noSideMods' : 'craft.err.noRemovable');
+          removed.push(out);
+          const openSides = ([1, 2] as const).filter((g) => slotOpen(item, g));
+          if (!openSides.length) return fail('craft.err.full');
+          const targetGen = openSides[Math.floor(rnd() * openSides.length)];
+          if (item.mods.filter((m) => m.src === 'essence').length >= essenceMax(item)) return fail(essenceMax(item) > 1 ? 'craft.err.essenceLimitMax' : 'craft.err.essenceLimit');
+          const markRow = data.essences.find((r) => r.fam === ABYSS_MARK_FAM && r.gen === targetGen) ?? { ...row, gen: targetGen };
+          const m = makeMod(markRow, rnd, 'essence');
+          item.mods.push(m);
+          added.push(m);
+          break;
+        }
         // If the side of the guaranteed modifier is full, the removal comes from that side (otherwise it would not fit).
         const from = side ?? (slotOpen(item, row.gen) ? undefined : row.gen);
         const out = removeOne(item, rnd, from);
@@ -551,12 +623,15 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
       break;
     }
   }
-  return { ok: true, item, added, removed, rerolled: false };
+  return { ok: true, item, added, removed, rerolled: false, ...(skippedOmens ? { skippedOmens } : {}) };
 }
 
-// PoE2DB: Body Armour, Gloves, Boots and Helmet (and shields) have no prefix desecrated modifiers. A class with none at all (Sceptres) takes either side.
+// Desecration can target any side that has rollable modifiers (normal or Abyss-only).
+// Armours/shields have no Abyss-exclusive prefixes, but Sinistral Necromancy rolls normal prefixes.
 export function desecrateSides(data: CraftClassData): (1 | 2)[] {
-  const sides = ([1, 2] as const).filter((g) => data.desecrated.some((r) => r.gen === g));
+  const sides = ([1, 2] as const).filter(
+    (g) => data.mods.some((r) => r.gen === g && r.w > 0) || data.desecrated.some((r) => r.gen === g && r.w > 0),
+  );
   return sides.length ? [...sides] : [1, 2];
 }
 
@@ -600,25 +675,119 @@ export function addManual(src: CraftItem, row: CraftRow, rnd: () => number = Mat
 
 export const firstUnrevealed = (item: CraftItem): CraftMod | undefined => item.mods.find((m) => m.unrevealed);
 
-// Options roll by weight among normal and Abyss mods; a lord omen guarantees one option from that lord.
-export function revealOptions(item: CraftItem, data: CraftClassData, rnd: () => number = Math.random): CraftRow[] {
+// Options roll with structural separation by default (at least 1 desecrated-only mod when eligible).
+// When a lord omen is active, one option is guaranteed from that lord and remaining slots follow the structural model.
+export function revealOptions(
+  item: CraftItem,
+  data: CraftClassData,
+  rnd: () => number = Math.random,
+  desecrateReveal: DesecrateRevealConfig = DESECRATE_REVEAL_DEFAULT,
+): CraftRow[] {
   const u = firstUnrevealed(item);
   if (!u) return [];
   const fams = new Set(item.mods.map((m) => m.row.fam));
   const other = u.altered ? (data.sources ?? []).filter((s) => s.id === 'otherworldly').flatMap((s) => s.rows) : [];
   const ok = (r: CraftRow): boolean => r.w > 0 && fitsItem(item, r) && r.gen === u.row.gen && r.lvl <= item.ilvl && !fams.has(r.fam);
-  const pool = aboveMinimum([...data.mods, ...data.desecrated, ...other].filter(ok), u.minLvl ?? 0, item.ilvl);
+  const min = u.minLvl ?? 0;
+
+  const desecRows = aboveMinimum(data.desecrated.filter(ok), min, item.ilvl);
+  const normRows = aboveMinimum([...data.mods, ...other].filter(ok), min, item.ilvl);
+
+  if (desecrateReveal.mode === 'raw') {
+    const pool = aboveMinimum([...data.mods, ...data.desecrated, ...other].filter(ok), min, item.ilvl);
+    const out: CraftRow[] = [];
+    const take = (from: CraftRow[]) => {
+      const row = pickWeighted(
+        from.filter((r) => !out.some((o) => o.fam === r.fam)),
+        rnd,
+      );
+      if (row) out.push(row);
+    };
+    if (u.lord) take(pool.filter((r) => r.lord === u.lord));
+    const max = new Set(pool.map((r) => r.fam)).size;
+    while (out.length < 3 && out.length < max) take(pool);
+    return out;
+  }
+
+  const desecByFam = new Map<string, CraftRow[]>();
+  for (const r of desecRows) {
+    let list = desecByFam.get(r.fam);
+    if (!list) desecByFam.set(r.fam, (list = []));
+    list.push(r);
+  }
+  const normFams = new Set(normRows.map((r) => r.fam));
+  const allFams = new Set([...desecByFam.keys(), ...normFams]);
+  const windowSize = Math.min(3, allFams.size);
+  if (windowSize === 0) return [];
+
+  const nDesec = desecByFam.size;
+  const nNorm = normFams.size;
   const out: CraftRow[] = [];
-  const take = (from: CraftRow[]) => {
-    const row = pickWeighted(
-      from.filter((r) => !out.some((o) => o.fam === r.fam)),
+  const pickedFams = new Set<string>();
+
+  if (u.lord) {
+    const lordRow = pickWeighted(
+      [...desecRows, ...normRows].filter((r) => r.lord === u.lord),
       rnd,
     );
-    if (row) out.push(row);
-  };
-  if (u.lord) take(pool.filter((r) => r.lord === u.lord));
-  const max = new Set(pool.map((r) => r.fam)).size;
-  while (out.length < 3 && out.length < max) take(pool);
+    if (lordRow) {
+      out.push(lordRow);
+      pickedFams.add(lordRow.fam);
+    }
+  }
+
+  if (nDesec > 0) {
+    const kMin = Math.max(1, windowSize - nNorm);
+    const kMax = Math.min(windowSize, nDesec);
+    const validKs: number[] = [];
+    for (let k = kMin; k <= kMax; k++) validKs.push(k);
+    const dist = normalizeDesecrateWeights(desecrateReveal.exclusiveCountWeights, validKs);
+    let targetK = validKs[0] ?? 1;
+    let roll = rnd();
+    for (const entry of dist) {
+      roll -= entry.p;
+      if (roll <= 0) {
+        targetK = entry.k;
+        break;
+      }
+    }
+    const desecAlready = out.filter((r) => desecByFam.has(r.fam)).length;
+    const extraNeeded = Math.max(0, targetK - desecAlready);
+    // Sample distinct remaining desecrated-only families uniformly (weights are placeholder w=1).
+    const remDesecFams = [...desecByFam.keys()].filter((f) => !pickedFams.has(f));
+    for (let i = 0; i < extraNeeded && out.length < windowSize && remDesecFams.length > 0; i++) {
+      const fIdx = Math.min(remDesecFams.length - 1, Math.floor(rnd() * remDesecFams.length));
+      const fam = remDesecFams.splice(fIdx, 1)[0];
+      const rows = desecByFam.get(fam)!;
+      const row = rows[Math.min(rows.length - 1, Math.floor(rnd() * rows.length))];
+      out.push(row);
+      pickedFams.add(fam);
+    }
+  }
+
+  // Fill remaining slots from normal (+ otherworldly) pool weighted by r.w.
+  while (out.length < windowSize) {
+    const row = pickWeighted(
+      normRows.filter((r) => !pickedFams.has(r.fam)),
+      rnd,
+    );
+    if (!row) break;
+    out.push(row);
+    pickedFams.add(row.fam);
+  }
+
+  // If overlapping families drained normRows before reaching windowSize, top up from remaining desecrated families.
+  if (out.length < windowSize && nDesec > 0) {
+    const remDesecFams = [...desecByFam.keys()].filter((f) => !pickedFams.has(f));
+    while (out.length < windowSize && remDesecFams.length > 0) {
+      const fIdx = Math.min(remDesecFams.length - 1, Math.floor(rnd() * remDesecFams.length));
+      const fam = remDesecFams.splice(fIdx, 1)[0];
+      const rows = desecByFam.get(fam)!;
+      out.push(rows[Math.min(rows.length - 1, Math.floor(rnd() * rows.length))]);
+      pickedFams.add(fam);
+    }
+  }
+
   return out;
 }
 
