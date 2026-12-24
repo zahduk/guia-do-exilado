@@ -110,6 +110,11 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
       border-radius: 8px;
       background: rgba(255, 255, 255, 0.02);
       color: var(--text-2);
+      &:focus-visible,
+      &.open {
+        border-color: var(--copper);
+        background: var(--panel-2);
+      }
     }
     .pre {
       flex: none;
@@ -379,6 +384,11 @@ export class SelectComponent {
       }
     } else if (ev.key === 'Tab') {
       this.close();
+      // The search box goes away with the list, and the focus would go with it.
+      if (this.searchable()) {
+        ev.preventDefault();
+        this.focusButton();
+      }
     }
   }
 

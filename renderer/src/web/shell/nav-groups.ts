@@ -101,4 +101,9 @@ export function findNav(path: string, tab: string | null): NavMatch | null {
   return null;
 }
 
+// Same page and same menu entry: only a tab inside the screen changed.
+export function sameScreen(a: { route: unknown; path: string; tab: string | null }, b: { route: unknown; path: string; tab: string | null }): boolean {
+  return a.route === b.route && findNav(a.path, a.tab)?.link === findNav(b.path, b.tab)?.link;
+}
+
 export const linkKey = (l: NavLink): string => (l.tab ? `${l.path}?tab=${l.tab}` : l.path);

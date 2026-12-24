@@ -64,7 +64,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 14px 10px 6px;
+  height: 14px; /* the same with and without the text, so the icons stay in place when the menu opens */
+  margin: 8px 10px 4px;
   font-family: var(--font-title);
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -254,15 +255,14 @@
 @mixin side-icons {
   .lab,
   .fi .badge,
-  .cap-t,
-  .side-dot {
+  .cap-t {
     display: none;
   }
   .side-nav {
     padding: 6px 10px 8px;
   }
   .cap {
-    margin: 12px 6px 6px;
+    margin-inline: 6px;
     &::after {
       background: var(--line-2);
     }
@@ -272,7 +272,8 @@
     justify-content: center;
     padding: 0;
   }
-  .fi .dot {
+  .fi .dot,
+  .side-dot {
     position: absolute;
     top: 5px;
     right: 9px;
@@ -291,15 +292,16 @@
 .side.auto {
   width: 68px;
   // On hover it opens over the screen instead of pushing it: the negative margin keeps the column 68px wide.
+  // Keyboard focus opens it too; the focus a click leaves behind does not, or it would stay over the screen.
   transition:
     width var(--dur) var(--ease-out),
     margin var(--dur) var(--ease-out),
     box-shadow var(--dur) var(--ease-out);
-  &:not(:hover):not(:focus-within) {
+  &:not(:hover):not(:has(:focus-visible)) {
     @include side-icons;
   }
   &:hover,
-  &:focus-within {
+  &:has(:focus-visible) {
     width: 236px;
     margin-right: -168px;
     box-shadow: 18px 0 40px rgba(0, 0, 0, 0.55);
@@ -307,7 +309,7 @@
   }
 }
 :host ::ng-deep .side.mini .side-nav .slide-ind--y::after,
-:host ::ng-deep .side.auto:not(:hover):not(:focus-within) .side-nav .slide-ind--y::after {
+:host ::ng-deep .side.auto:not(:hover):not(:has(:focus-visible)) .side-nav .slide-ind--y::after {
   left: -10px;
 }
 
@@ -318,9 +320,6 @@
   }
   .fi {
     height: 35px;
-  }
-  .cap {
-    margin: 9px 10px 4px;
   }
 }
 

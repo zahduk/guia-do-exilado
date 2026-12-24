@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNextRender, computed, effect, inject, output, signal } from '@angular/core';
 import type { ServiceCurrency, ServiceDraft, ServiceEta, ServiceKind } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { BusyDirective } from '../ui/busy.directive';
@@ -84,6 +84,9 @@ export class ServicesCreateComponent {
   });
 
   constructor() {
+    // Tab goes on inside the dialog, not in the page behind it.
+    const host = inject<ElementRef<HTMLElement>>(ElementRef);
+    afterNextRender(() => host.nativeElement.querySelector<HTMLElement>('.modal')?.focus());
     effect(() => {
       const types = typesOf(this.kind());
       if (!types.includes(this.type())) this.type.set(types[0]);

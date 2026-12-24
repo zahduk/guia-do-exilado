@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { NAV_GROUPS, findNav, linkKey } from '../renderer/src/web/shell/nav-groups.ts';
+import { NAV_GROUPS, findNav, linkKey, sameScreen } from '../renderer/src/web/shell/nav-groups.ts';
 
 const WEB = path.resolve(import.meta.dirname, '../renderer/src/web');
 const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
@@ -24,6 +24,13 @@ assert.equal(findNav('/economia', null)?.group.id, 'featured');
 assert.equal(findNav('/ferramentas', 'live')?.group.id, 'tools');
 assert.equal(findNav('/ferramentas', null)?.link.label, 'tools.tab.macros', 'sem ?tab= abre Macros');
 assert.equal(findNav('/configuracoes', null), null);
+
+// The page animation is skipped only for a tab inside the same screen.
+const at = (route, path, tab = null) => ({ route, path, tab });
+assert.equal(sameScreen(at('s', '/servicos'), at('s', '/servicos', 'mine')), true, 'abas de Serviços');
+assert.equal(sameScreen(at('r', '/regex', 'vendor'), at('r', '/regex', 'waystone')), true, 'abas do Regex');
+assert.equal(sameScreen(at('t', '/ferramentas', 'alarm'), at('t', '/ferramentas', 'notes')), false, 'telas diferentes do menu na mesma rota');
+assert.equal(sameScreen(at('c', '/campanha'), at('f', '/filtro')), false, 'telas diferentes');
 
 const routes = read('app.routes.ts');
 const icons = read('ui/icon.component.ts');

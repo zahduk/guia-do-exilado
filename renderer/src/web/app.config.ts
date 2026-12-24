@@ -1,5 +1,5 @@
 import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter, withHashLocation, withViewTransitions } from '@angular/router';
+import { ActivatedRouteSnapshot, provideRouter, withHashLocation, withViewTransitions } from '@angular/router';
 import { routes } from './app.routes';
 import { bridge } from './background/bridge';
 import { ConfigService } from './background/config.service';
@@ -11,10 +11,18 @@ import { ObsAppViewService } from './background/obs-app-view.service';
 import { PersistedStateService } from './leveling/persisted-state.service';
 import { TimerService } from './leveling/timer.service';
 import { UpdateService } from './background/update.service';
+import { sameScreen } from './shell/nav-groups';
 import { MotionService } from './ui/motion.service';
 
 // Overlay windows only display data and must skip the full start: it would run twice, and in OBS it breaks the page.
 const isHudWindow = () => /^#\/(hud|item|compare|macros|price|widget|regex-quick|layouts|gems|tree|whiteboard|stash-prices|runes|follow|notice|live-card|castles-card|trade-requests-card|rewards)\b/.test(location.hash);
+
+function screenOf(root: ActivatedRouteSnapshot) {
+  let leaf = root;
+  while (leaf.firstChild) leaf = leaf.firstChild;
+  const path = '/' + leaf.pathFromRoot.flatMap((r) => r.url.map((s) => s.path)).join('/');
+  return { route: leaf.routeConfig, path, tab: leaf.queryParamMap.get('tab') };
+}
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -24,9 +32,9 @@ export const appConfig: ApplicationConfig = {
       withHashLocation(),
       withViewTransitions({
         skipInitialTransition: true,
-        // Main window only, and never with animations off.
-        onViewTransitionCreated: ({ transition }) => {
-          const off = inject(MotionService).level() === 'off';
+        // Main window only, never with animations off, and not for a tab inside a screen: the page takes no clicks while it plays.
+        onViewTransitionCreated: ({ transition, from, to }) => {
+          const off = inject(MotionService).level() === 'off' || sameScreen(screenOf(from), screenOf(to));
           if (!off && document.documentElement.classList.contains('app-main')) return;
           // Skipping rejects these promises; nothing waits on them.
           transition.ready.catch(() => undefined);

@@ -285,14 +285,14 @@ html.motion-off *::after {
   }
 }
 
-// Sliding indicator (default: a line of light with a diamond on the container's bottom edge).
+// Sliding indicator (default: a line of light with a diamond under the active tab, also when the tabs wrap).
 .slide-ind {
   position: absolute;
   left: 0;
-  bottom: -1px;
+  top: 0;
   height: 2px;
   width: var(--ind-w, 0);
-  transform: translateX(var(--ind-x, 0));
+  transform: translate(var(--ind-x, 0), calc(var(--ind-y, 0px) + var(--ind-h, 0px) - 1px));
   background: var(--copper-2);
   box-shadow: 0 0 12px var(--ember), 0 0 2px #fff3e2;
   pointer-events: none;
@@ -322,8 +322,6 @@ html.motion-off *::after {
 
 // Vertical variant: a glowing card behind the active row (the list's rows sit above it with z-index 1).
 .slide-ind--y {
-  top: 0;
-  bottom: auto;
   width: var(--ind-w, 0);
   height: var(--ind-h, 0);
   transform: translate(var(--ind-x, 0), var(--ind-y, 0));

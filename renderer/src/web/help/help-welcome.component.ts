@@ -10,7 +10,7 @@ import { hotkeyState } from '../ui/hotkey-state';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="back" role="presentation">
-      <div class="box" role="dialog" aria-modal="true" [attr.aria-label]="'help.welcome' | t" (keydown.escape)="close.emit()">
+      <div class="box" role="dialog" aria-modal="true" [attr.aria-label]="'help.welcome' | t" (document:keydown.escape)="close.emit()">
         <h2>{{ 'help.welcome' | t }}</h2>
         <ol>
           <li><b>1</b><span>{{ 'help.welcome.1' | t }}</span></li>
