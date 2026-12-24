@@ -82,7 +82,7 @@ try {
   };
   const endgame = await atLevel(90);
   const resist = async (level, penalty) => (await atLevel(level, penalty)).FireResistTotal - endgame.FireResistTotal;
-  assert.deepEqual([await resist(10), await resist(20), await resist(40), await resist(60), await resist(65)], [60, 50, 40, 10, 0], 'penalidade de cada ato');
+  assert.deepEqual([await resist(10), await resist(32), await resist(33), await resist(45), await resist(60), await resist(61), await resist(65)], [60, 50, 40, 40, 20, 10, 0], 'penalidade de cada ato');
   assert.equal(await resist(20, -30), 30, 'a penalidade escolhida no PoB2 vale mais');
   assert.ok((await atLevel(20)).CombinedDPS > 0);
 

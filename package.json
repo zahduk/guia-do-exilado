@@ -105,6 +105,8 @@
     "test:sessions": "node --no-warnings scripts/test-sessions.mjs",
     "test:weapon-set": "node --no-warnings scripts/test-pob-weapon-set.mjs",
     "test:pob-engine": "node --no-warnings scripts/test-pob-engine.mjs",
+    "test:pob-loadouts": "node --no-warnings scripts/test-pob-loadouts.mjs",
+    "test:pob-types": "node --no-warnings scripts/test-pob-types.mjs",
     "test:upgrader-screen": "node --no-warnings scripts/test-upgrader-screen.mjs",
     "test:app-windows": "node --no-warnings scripts/test-app-windows.mjs",
     "test:widget-place": "node --no-warnings scripts/test-widget-place.mjs",

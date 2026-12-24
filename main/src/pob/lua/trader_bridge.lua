@@ -53,6 +53,7 @@ local IGNORED_PSEUDO = {
 }
 
 local _queryModsCache = nil
+local _completedTypes = {}
 
 -- Stats only a Bloodmarked mod gives (Mageblood's "Legacy of Granite"). The trade site keeps them under "fractured." ids,
 -- so an "explicit." filter finds nothing and only pushes the real belt mods out of the search.
@@ -88,7 +89,50 @@ local function get_query_mods()
 	end
 	drop_bloodmarked(mod_data.Explicit)
 	_queryModsCache = mod_data
+	_completedTypes = {}
 	return _queryModsCache
+end
+
+-- PoB2 0.28 split "Shield" and "Staff" into these types, and its QueryMods.lua has almost none of their mods.
+local NEW_TYPES = {
+	["Targe"] = "Targe", ["Tower Shield"] = "TowerShield", ["Crest Shield"] = "CrestShield", ["Buckler"] = "Buckler",
+	["Quarterstaff"] = "Quarterstaff",
+}
+
+-- PoB's own rule: the first weight whose tag the base has decides.
+local function mod_can_spawn(mod, tags)
+	for i, key in ipairs(mod.weightKey or {}) do
+		if key ~= "default" and tags[key] then return (mod.weightVal[i] or 0) > 0 end
+	end
+	return false
+end
+
+-- Adds the missing mods from PoB's own list, with PoB's own ProcessMod (idea and method from ExileLens). It only reads what
+-- PoB ships, and changes nothing once its QueryMods.lua is complete.
+local function complete_new_type(mod_data, item, category)
+	local base = item and item.base
+	local tags = base and base.tags
+	if not tags or NEW_TYPES[item.type or base.type] ~= category or _completedTypes[category] then return end
+	_completedTypes[category] = true
+	pcall(function()
+		if not common.classes.TradeQueryGenerator then
+			-- Its file asks for PoB's network library, used only to download what already ships with PoB.
+			local curl = package.loaded["lcurl.safe"]
+			package.loaded["lcurl.safe"] = curl or {}
+			local ok, err = pcall(LoadModule, "Classes/TradeQueryGenerator")
+			package.loaded["lcurl.safe"] = curl
+			if not ok then error(err) end
+		end
+		local gen = setmetatable({ modData = mod_data }, { __index = common.classes.TradeQueryGenerator })
+		local only = { [category] = true }
+		for _, source in ipairs({ "Item", "Desecrated", "Corruption" }) do
+			for _, mod in pairs(data.itemMods[source] or {}) do
+				if type(mod.tradeHashes) == "table" and mod_can_spawn(mod, tags) then
+					pcall(gen.ProcessMod, gen, mod, only, only)
+				end
+			end
+		end
+	end)
 end
 
 local function num(v, fallback)
@@ -321,6 +365,9 @@ local function resolve_category(slot_name, existing_item, jewel_type)
 		cat = "LifeFlask"
 	elseif cat == "Mana Flask" then
 		cat = "ManaFlask"
+	elseif cat == "Targe" then
+		-- PoB2 0.28 answers "armour.focus" here.
+		q_str = "armour.targe"
 	end
 	return q_str, cat
 end
@@ -863,6 +910,7 @@ function M.list_slot_mods(params)
 		if not item_category then
 			return { mods = {} }
 		end
+		complete_new_type(mod_data, active_item, item_category)
 
 		local mods = {}
 		local included = {}
@@ -922,6 +970,7 @@ function M.generate_query(params)
 		if not item_category or not item_category_q then
 			error({ code = "SLOT_UNSUPPORTED", message = "Slot is not supported for trade upgrade search: " .. tostring(phys_slot) })
 		end
+		complete_new_type(mod_data, active_item, item_category)
 
 		local stat_weights = resolve_stat_weights(params.stat_weights)
 		local test_item_type = active_item and active_item.baseName or "Diamond"

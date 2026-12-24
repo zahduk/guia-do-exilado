@@ -93,8 +93,9 @@ local CONTEXT_INPUTS = {
 -- Area level of the first waystone tier.
 local ENDGAME_LEVEL = 65
 
--- { last character level, penalty }: none in Act 1, -10% for each later act. PoB always defaults to the endgame -60%.
-local RESIST_PENALTY = { { 15, 0 }, { 30, -10 }, { 44, -20 }, { 53, -30 }, { 59, -40 }, { 64, -50 } }
+-- { last character level, penalty }: none in Act 1, -10% for each later act, with the acts at PoB's own levels
+-- (Build.lua "acts"). PoB always defaults to the endgame -60%.
+local RESIST_PENALTY = { { 15, 0 }, { 32, -10 }, { 45, -20 }, { 53, -30 }, { 60, -40 }, { 64, -50 } }
 local ENDGAME_RESIST_PENALTY = -60
 
 local function resist_penalty(level)
@@ -549,7 +550,7 @@ local function resolve_compatible_slots_for_item(item)
 	elseif item.base.tags and item.base.tags.twohand and #weapon_slots == 0 then
 		layout = "UNSUPPORTED_EQUIPMENT_LAYOUT"
 		layout_reason = "two-hand weapon is not compatible with the current weapon layout"
-	elseif (item.type == "Shield" or item.type == "Focus" or item.type == "Quiver") and #weapon_slots == 0 then
+	elseif (item.type == "Focus" or item.type == "Quiver" or (item.base.tags and item.base.tags.shield)) and #weapon_slots == 0 then
 		layout = "UNSUPPORTED_EQUIPMENT_LAYOUT"
 		layout_reason = "off-hand item is not compatible with the current weapon layout"
 	end
@@ -903,10 +904,23 @@ local function active_loadout_name()
 	return spec and (spec.title or "Default") or nil
 end
 
+-- A tree by its own title: PoB writes "[0.5] " before the name of a tree of an older game version and then
+-- doesn't find it by the name of the loadout.
+local function tree_id_by_title(tree_tab, name)
+	for id, spec in ipairs((tree_tab and tree_tab.specList) or {}) do
+		if (spec.title or "Default") == name then return id end
+	end
+	return nil
+end
+
 -- Fallback for PoB2 builds without GetLoadoutByName/SetActiveLoadout; a loadout needs all its sets to resolve.
 function M.resolve_loadout_compat(build_mode, name)
 	if type(build_mode.GetLoadoutByName) == "function" and type(build_mode.SetActiveLoadout) == "function" then
-		return build_mode:GetLoadoutByName(name), "native"
+		local loadout = build_mode:GetLoadoutByName(name)
+		if loadout then loadout.specId = loadout.specId or tree_id_by_title(build_mode.treeTab, name) end
+		-- Without a tree PoB changes nothing: the numbers would be the ones of the loadout before.
+		if not (loadout and loadout.specId) then return nil, "not_found" end
+		return loadout, "native"
 	end
 
 	local tree_tab = build_mode.treeTab
@@ -944,7 +958,7 @@ function M.resolve_loadout_compat(build_mode, name)
 				return id
 			end
 		end
-		return linked_set_id(special_links, value)
+		return tree_id_by_title(tree_tab, value) or linked_set_id(special_links, value)
 	end
 
 	local one_skill = #skills_tab.skillSetOrderList == 1
@@ -993,16 +1007,28 @@ function M.activate_loadout_compat(build_mode, loadout, api)
 	end
 end
 
-local function legacy_loadouts()
-	local loadouts = {}
+local function is_complete_loadout(name)
+	local ok, loadout = pcall(M.resolve_loadout_compat, build, name)
+	return ok and loadout and loadout.specId and loadout.itemSetId and loadout.skillSetId and loadout.configSetId
+end
+
+-- The ones PoB leaves out of loadoutsList: linked by "{1}" (only in its dropdown) and with a tree of an older game version.
+local function other_loadouts(loadouts)
 	local seen = {}
-	local controls = build.controls and build.controls.buildLoadouts
-	for _, name in ipairs((controls and controls.list) or {}) do
-		local loadout, api = M.resolve_loadout_compat(build, name)
-		if loadout and api == "legacy" and not seen[name] then
+	for _, entry in ipairs(loadouts) do seen[entry.name] = true end
+	local function add(name)
+		if not seen[name] and is_complete_loadout(name) then
 			loadouts[#loadouts + 1] = { name = name, index = #loadouts + 1 }
 			seen[name] = true
 		end
+	end
+	local controls = build.controls and build.controls.buildLoadouts
+	for _, name in ipairs((controls and controls.list) or {}) do
+		if type(name) == "string" and name:match("%{%w+%}$") then add(name) end
+	end
+	for _, spec in ipairs((build.treeTab and build.treeTab.specList) or {}) do
+		local name = spec.title or "Default"
+		if not name:match("%{[%w,]+%}") then add(name) end
 	end
 	return loadouts
 end
@@ -1040,6 +1066,30 @@ local function set_active_tree_set(tree_set_id)
 	return list_tree_sets()
 end
 
+local function sets_in_use(loadout)
+	local tree, items, skills, config = build.treeTab, build.itemsTab, build.skillsTab, build.configTab
+	if not (tree and items and skills and config) then
+		return false
+	end
+	return loadout.specId ~= nil and loadout.specId == tree.activeSpec
+		and loadout.itemSetId ~= nil and loadout.itemSetId == items.activeItemSetId
+		and loadout.skillSetId ~= nil and loadout.skillSetId == skills.activeSkillSetId
+		and loadout.configSetId ~= nil and loadout.configSetId == config.activeConfigSetId
+end
+
+-- The tree "Mapa {1,2}" is used by "Mapa {1}" and by "Mapa {2}": the active one is the one with all its sets in use.
+local function active_among(loadouts)
+	local name = active_loadout_name()
+	for _, entry in ipairs(loadouts) do
+		if entry.name == name then return name end
+	end
+	for _, entry in ipairs(loadouts) do
+		local ok, loadout = pcall(M.resolve_loadout_compat, build, entry.name)
+		if ok and loadout and sets_in_use(loadout) then return entry.name end
+	end
+	return name
+end
+
 local function list_loadouts()
 	sync_loadouts()
 	local loadouts = {}
@@ -1049,10 +1099,8 @@ local function list_loadouts()
 			index = index,
 		}
 	end
-	if #loadouts == 0 then
-		loadouts = legacy_loadouts()
-	end
-	local active = active_loadout_name()
+	other_loadouts(loadouts)
+	local active = active_among(loadouts)
 	STATE.active_loadout = active
 	return {
 		loadouts = loadouts,
@@ -1103,17 +1151,7 @@ local settle_main_effect
 
 -- Re-activating the active loadout with no recalc pending is a no-op; skip the costly full recalc.
 local function loadout_is_active(loadout)
-	if build.buildFlag then
-		return false
-	end
-	local tree, items, skills, config = build.treeTab, build.itemsTab, build.skillsTab, build.configTab
-	if not (tree and items and skills and config) then
-		return false
-	end
-	return loadout.specId ~= nil and loadout.specId == tree.activeSpec
-		and loadout.itemSetId ~= nil and loadout.itemSetId == items.activeItemSetId
-		and loadout.skillSetId ~= nil and loadout.skillSetId == skills.activeSkillSetId
-		and loadout.configSetId ~= nil and loadout.configSetId == config.activeConfigSetId
+	return not build.buildFlag and sets_in_use(loadout)
 end
 
 local function set_active_loadout(name, force)
@@ -2226,7 +2264,8 @@ local function floats_close(a, b, tol)
 	if (a == nil) ~= (b == nil) then return false end
 	a = num(a)
 	b = num(b)
-	if a == b then return true end
+	-- NaN is not equal to itself: the same broken stat before and after is still a correct restore.
+	if a == b or (a ~= a and b ~= b) then return true end
 	return math.abs(a - b) <= tol
 end
 
@@ -3241,8 +3280,10 @@ local function tx_begin(params)
 	-- Raw node references: jewels that replace node data or masteries need the actual prior value restored.
 	ctx.true_alloc_snapshot = {}
 	ctx.true_granted_snapshot = {}
+	ctx.true_alloc_modes = {}
 	for id, node in pairs(build.spec.allocNodes or {}) do
 		ctx.true_alloc_snapshot[id] = node
+		ctx.true_alloc_modes[id] = node.allocMode
 		ctx.true_granted_snapshot[id] = node.isGrantedPassive
 	end
 	ctx.true_hash_overrides_snapshot = {}
@@ -3376,6 +3417,14 @@ local function repair_tree_allocation(ctx)
 			spec.allocNodes[id] = nil
 		end
 	) then changed = true end
+	-- PoB forgets the weapon set of a passive it takes out: back without it, the passive would count in both sets.
+	for id, mode in pairs(ctx.true_alloc_modes or {}) do
+		local node = spec.nodes[id]
+		if node and node.allocMode ~= mode then
+			node.allocMode = mode
+			changed = true
+		end
+	end
 	-- Removing the jewel doesn't undo ReplaceNode; re-apply it as PoB's load path does.
 	if repair_id_table(
 		spec.hashOverrides or {},
