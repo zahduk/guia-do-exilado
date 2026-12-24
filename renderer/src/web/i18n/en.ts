@@ -1961,7 +1961,7 @@ export const EN: Record<string, string> = {
   'craft.tierName.normal': 'Normal',
   'craft.tierName.greater': 'Greater',
   'craft.tierName.perfect': 'Perfect',
-  'craft.minLvl': 'Only rolls modifiers of level {n} or higher.',
+  'craft.minLvl': 'Rolls modifiers of level {n} or higher; a type with no tier that high rolls its best one.',
   'craft.blocked': 'Can\'t be used now: {why}',
   'craft.applied': '{name} applied',
   'craft.added': 'Added: {mod}',

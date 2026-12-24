@@ -147,6 +147,18 @@ const idOf = (hover) => decodeURIComponent(String(hover ?? '')).replace(/^[?]s=/
 const tagsOf = (row) => (row.mod_no ?? []).map((h) => (/data-tag="([^"]+)"/.exec(h) || [])[1]).filter(Boolean);
 const linkName = (html) => text(/>([^<]+)<\/a>/.exec(String(html))?.[1] ?? html);
 
+// PoE2DB leaves these without text in English: the line as PoB2 and the trade site write it.
+const EN_FIXES = {
+  'Habilidades passivas notáveis ao alcance também concedem Velocidade de recarregamento de besta aumentada em ': 'Notable Passive Skills in Radius also grant {n}% increased Crossbow Reload speed',
+};
+
+function fixedEn(pt) {
+  const m = /^(.*?)(\([\d.]+—[\d.]+\)|[\d.]+)%$/.exec(pt);
+  const en = m && EN_FIXES[m[1]];
+  if (!en) console.warn('modificador sem texto em inglês:', pt || '(nem em português)');
+  return en ? en.replace('{n}', m[2]) : '';
+}
+
 function modRow(r, pt, src) {
   const out = {
     id: r.hover ? idOf(r.hover) : r.Code ?? '',
@@ -158,6 +170,7 @@ function modRow(r, pt, src) {
     en: noInternal(text(r.str)),
     pt: pt ? noInternal(text(pt.str)) : '',
   };
+  if (!out.en) out.en = fixedEn(out.pt);
   if (src === 'normal') out.name = { en: r.Name, pt: pt?.Name ?? r.Name };
   // PoE2DB writes a bare number 1 (real weights come as strings) when it has no weight for the modifier.
   if (src === 'normal' && r.DropChance === 1) out.unk = true;

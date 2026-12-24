@@ -132,6 +132,7 @@ function frequency(d, ilvl, n = 20000) {
 const t0 = Date.now();
 for (const c of index.classes) {
   const d = load(c.slug);
+  for (const r of [...d.mods, ...d.essences, ...(d.alloys ?? []), ...d.desecrated]) assert.ok(r.en && r.pt, `${c.slug}: modificador sem texto (${r.fam})`);
   for (const ilvl of [20, 45, 68, 82, 86]) for (let i = 0; i < RUNS; i++) craftOnce(d, ilvl);
   const worst = frequency(d, 82);
   console.log(`ok ${c.slug.padEnd(26)} ${E.categoryOf(c).padEnd(9)} ${String(d.bases.length).padStart(2)} bases · pior desvio ${worst.toFixed(1)}`);

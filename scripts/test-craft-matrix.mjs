@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import * as E from '../renderer/src/web/craft/craft-engine.ts';
+import { minLevelOk } from './fixtures/craft-min-level.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const load = (slug) => JSON.parse(fs.readFileSync(path.join(root, `renderer/public/data/craft/${slug}.json`), 'utf8'));
@@ -55,7 +56,7 @@ function post(before, r, d, mat, oms, ctx) {
   if (!has('putrefaction') && mat.action !== 'alchemy') {
     for (const m of before.mods.filter((x) => x.fractured)) assert.ok(it.mods.some((x) => x.uid === m.uid && x.fractured), `${ctx}: o fraturado saiu`);
   }
-  for (const m of r.added) if (m.src === 'explicit') assert.ok(m.row.lvl >= mat.minLvl, `${ctx}: nível ${m.row.lvl} abaixo do mínimo ${mat.minLvl}`);
+  for (const m of r.added) if (m.src === 'explicit') assert.ok(minLevelOk(m.row, mat.minLvl, d.mods, it.ilvl), `${ctx}: nível ${m.row.lvl} abaixo do mínimo ${mat.minLvl}`);
   switch (mat.action) {
     case 'transmute':
       assert.ok(it.rarity === 'magic' && n(it) === 1, ctx);
@@ -260,7 +261,7 @@ for (const c of index.classes) {
         for (const o of opts) {
           assert.equal(o.gen, u.row.gen, `${c.slug}: opção do lado errado`);
           assert.ok(!st.item.mods.some((m) => m.row.fam === o.fam), `${c.slug}: opção de família que o item já tem`);
-          assert.ok(o.lvl <= ilvl && o.lvl >= (u.minLvl ?? 0), `${c.slug}: opção com nível fora`);
+          assert.ok(o.lvl <= ilvl && minLevelOk(o, u.minLvl ?? 0, [...d.mods, ...d.desecrated, ...(d.sources ?? []).flatMap((s) => s.rows)], ilvl), `${c.slug}: opção com nível fora`);
         }
         const rv = E.reveal(st.item, opts[0], rnd);
         assert.ok(rv && !rv.item.mods.some((m) => m.uid === u.uid), `${c.slug}: revelar falhou`);

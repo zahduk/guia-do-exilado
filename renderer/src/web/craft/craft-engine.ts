@@ -166,7 +166,10 @@ function rangesOf(text: string): [number, number][] {
   return [...text.matchAll(RANGE)].map((m) => [Number(m[1]), Number(m[2])]);
 }
 
-const roll = (min: number, max: number, rnd: () => number): number => {
+// Some texts write the range from high to low ("(5—3)% less").
+const roll = (a: number, b: number, rnd: () => number): number => {
+  const min = Math.min(a, b);
+  const max = Math.max(a, b);
   const dec = Math.max(String(min).split('.')[1]?.length ?? 0, String(max).split('.')[1]?.length ?? 0);
   if (dec) return Math.round((min + rnd() * (max - min)) * 10 ** dec) / 10 ** dec;
   return Math.floor(min + rnd() * (max - min + 1));
@@ -186,7 +189,8 @@ export type TierMap = Map<string, number>;
 
 // One family can hold several lines (staff "+# to Level of all Spell Skills" and "... Fire Spell Skills"): each line has its own tiers.
 export const variantOf = (row: CraftRow): string => row.en.replace(RANGE, '#').replace(/\d+(?:\.\d+)?/g, '#');
-const variantKey = (r: CraftRow): string => r.fam + '|' + r.gen + '|' + variantOf(r);
+// "Loads an additional bolt" and "Loads 2 additional bolts" are tiers of the same line.
+const variantKey = (r: CraftRow): string => r.fam + '|' + r.gen + '|' + variantOf(r).replace(/\ban additional (\w+)$/, '# additional $1s');
 
 // T1 = the line's highest level (as in game). Each source ranks on its own, so essence levels don't shift the base tiers.
 export function tierMap(data: CraftClassData): TierMap {
@@ -213,12 +217,24 @@ const count = (item: CraftItem, gen: 1 | 2): number => item.mods.filter((m) => m
 
 const slotOpen = (item: CraftItem, gen: 1 | 2, rarity: Rarity = item.rarity): boolean => count(item, gen) < sideMax(item, gen, rarity);
 
+// Minimum Modifier Level (Greater, Perfect, Ancient): "at least that level, except where a modifier type would be excluded
+// entirely" (poe2db.tw). So a type with no tier that high keeps its best one. Not usable on an item below that level.
+function aboveMinimum(rows: CraftRow[], min: number, ilvl: number): CraftRow[] {
+  if (!min) return rows;
+  if (min > ilvl) return [];
+  const best = new Map<string, number>();
+  for (const r of rows) {
+    const k = variantKey(r);
+    best.set(k, Math.max(best.get(k) ?? 0, r.lvl));
+  }
+  return rows.filter((r) => r.lvl >= Math.min(min, best.get(variantKey(r))!));
+}
+
 function eligibleRows(item: CraftItem, data: CraftClassData, opts: { minLvl?: number; side?: 1 | 2; rarity?: Rarity } = {}): CraftRow[] {
   const fams = new Set(item.mods.map((m) => m.row.fam));
   const rarity = opts.rarity ?? item.rarity;
-  return data.mods.filter(
-    (r) => r.w > 0 && r.lvl <= item.ilvl && r.lvl >= (opts.minLvl ?? 0) && !fams.has(r.fam) && (!opts.side || r.gen === opts.side) && slotOpen(item, r.gen, rarity),
-  );
+  const rows = data.mods.filter((r) => r.w > 0 && r.lvl <= item.ilvl && !fams.has(r.fam) && (!opts.side || r.gen === opts.side) && slotOpen(item, r.gen, rarity));
+  return aboveMinimum(rows, opts.minLvl ?? 0, item.ilvl);
 }
 
 function pickWeighted<T extends { w: number }>(rows: T[], rnd: () => number): T | null {
@@ -370,7 +386,7 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
         item.sanctified = true;
         return { ok: true, item, added, removed, rerolled: true };
       }
-      for (const m of item.mods) m.vals = rollValues(m.row, rnd);
+      for (const m of item.mods) if (!m.fractured) m.vals = rollValues(m.row, rnd);
       return { ok: true, item, added, removed, rerolled: true };
     }
     case 'fracture': {
@@ -535,9 +551,8 @@ export function revealOptions(item: CraftItem, data: CraftClassData, rnd: () => 
   if (!u) return [];
   const fams = new Set(item.mods.map((m) => m.row.fam));
   const other = u.altered ? (data.sources ?? []).filter((s) => s.id === 'otherworldly').flatMap((s) => s.rows) : [];
-  const min = u.minLvl ?? 0;
-  const ok = (r: CraftRow): boolean => r.w > 0 && r.gen === u.row.gen && r.lvl <= item.ilvl && r.lvl >= min && !fams.has(r.fam);
-  const pool = [...data.mods.filter(ok), ...[...data.desecrated, ...other].filter(ok)];
+  const ok = (r: CraftRow): boolean => r.w > 0 && r.gen === u.row.gen && r.lvl <= item.ilvl && !fams.has(r.fam);
+  const pool = aboveMinimum([...data.mods, ...data.desecrated, ...other].filter(ok), u.minLvl ?? 0, item.ilvl);
   const out: CraftRow[] = [];
   const take = (from: CraftRow[]) => {
     const row = pickWeighted(

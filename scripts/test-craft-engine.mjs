@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import * as E from '../renderer/src/web/craft/craft-engine.ts';
+import { minLevelOk } from './fixtures/craft-min-level.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const data = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/Bows.json'), 'utf8'));
@@ -33,7 +34,38 @@ const om = E.OMENS.find((o) => o.id === 'om-sin-exal');
 let t = E.apply(fresh(), data, cur('alchemy'), [], rnd).item;
 const before = t.mods.filter((m) => m.row.gen === 1).length;
 if (before < 3) { const s2 = E.apply(t, data, cur('exalt'), [om], rnd); assert.ok(s2.ok && s2.added[0].row.gen === 1); }
-for (let i = 0; i < 50; i++) { const x = E.apply(fresh(), data, cur('transmute:perfect'), [], rnd); if (x.ok) assert.ok(x.item.mods[0].row.lvl >= 70); }
+for (let i = 0; i < 50; i++) { const x = E.apply(fresh(), data, cur('transmute:perfect'), [], rnd); if (x.ok) assert.ok(minLevelOk(x.item.mods[0].row, 70, data.mods, 82)); }
+{
+  // A minimum level never takes a whole type of modifier out of the pool, and is refused on an item below it.
+  const types = (d, it, opts) => new Set(E.poolGroups(it, d, opts).groups.filter((x) => x.chance > 0).flatMap((x) => x.lines.map((l) => l.row.fam + E.variantOf(l.row))));
+  for (const slug of ['Rings', 'Boots_dex', 'Ruby']) {
+    const d = JSON.parse(fs.readFileSync(path.join(root, `renderer/public/data/craft/${slug}.json`), 'utf8'));
+    const it = { slug, base: d.bases.at(-1), ilvl: 82, rarity: 'magic', mods: [], sockets: 0, socketed: [] };
+    assert.deepEqual([...types(d, it, { minLvl: 70 })].sort(), [...types(d, it, {})].sort(), `${slug}: tipos com nível mínimo`);
+    const rows = E.poolGroups(it, d, { minLvl: 70 }).groups.flatMap((x) => x.rows).filter((x) => x.chance > 0);
+    assert.ok(rows.every((x) => minLevelOk(x.row, 70, d.mods, 82)), `${slug}: só o melhor tier fica abaixo do mínimo`);
+    assert.equal(E.poolGroups({ ...it, ilvl: 60 }, d, { minLvl: 70 }).totalWeight, 0, `${slug}: item abaixo do nível mínimo`);
+  }
+  // Tiers of one line written in the singular and in the plural.
+  const bows = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/Crossbows.json'), 'utf8'));
+  const crossbow = { slug: 'Crossbows', base: bows.bases.at(-1), ilvl: 82, rarity: 'magic', mods: [], sockets: 0, socketed: [] };
+  const bolts = (opts) => E.poolGroups(crossbow, bows, opts).groups.flatMap((x) => x.rows).filter((x) => x.chance > 0 && x.row.fam === 'AdditionalAmmo').map((x) => x.row.en);
+  assert.deepEqual([bolts({}).length, bolts({ minLvl: 70 })], [2, ['Loads 2 additional bolts']], 'Crossbow: o tier de um virote só não passa do nível mínimo');
+  // A fractured modifier keeps its values with a Divine Orb.
+  const life = data.mods.find((m) => /\(\d+.\d+\)/.test(m.en) && m.lvl <= 82);
+  const fr = E.addManual(fresh(), life, () => 0.5, 'fractured').item;
+  const kept = [...fr.mods[0].vals];
+  for (let i = 0; i < 30; i++) {
+    const x = E.apply(fr, data, cur('divine'), [], rnd);
+    assert.ok(x.ok && x.rerolled);
+    assert.deepEqual(x.item.mods[0].vals, kept, 'Divine no fraturado');
+  }
+  // Ranges written from high to low reach both ends.
+  const row = { ...life, en: '(5—3)% less', pt: '' };
+  const got = new Set();
+  for (let i = 0; i < 300; i++) got.add(E.addManual(fresh(), row, rnd).item.mods[0].vals[0]);
+  assert.deepEqual([...got].sort(), [3, 4, 5], 'faixa escrita do maior para o menor');
+}
 const mats = E.essenceMaterials(data);
 assert.ok(mats.length > 5, 'essências');
 const es = mats.find((m) => m.tier === 'normal' && m.row.lvl <= 82);

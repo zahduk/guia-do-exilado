@@ -1955,7 +1955,7 @@ export const PT_BR: Record<string, string> = {
   'craft.tierName.normal': 'Normal',
   'craft.tierName.greater': 'Greater',
   'craft.tierName.perfect': 'Perfect',
-  'craft.minLvl': 'Só rola modificadores de nível {n} ou mais.',
+  'craft.minLvl': 'Rola modificadores de nível {n} ou mais; um tipo sem nenhum tier tão alto rola o melhor que tem.',
   'craft.blocked': 'Não dá para usar agora: {why}',
   'craft.applied': '{name} aplicada',
   'craft.added': 'Adicionado: {mod}',
