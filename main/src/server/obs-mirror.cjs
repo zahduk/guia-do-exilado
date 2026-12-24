@@ -135,7 +135,7 @@ function obsPushWindow(win) {
   const now = Date.now();
   if (now - st.pushAt < DRAG_MS) return;
   st.pushAt = now;
-  sendLayer(st, place, st.z, originOf(win, place, gameScreen || screen.getPrimaryDisplay().bounds));
+  sendLayer(st, place, st.z, originOf(place));
 }
 
 function hook(win) {
@@ -248,7 +248,7 @@ function layerOrder(wins) {
   });
 }
 
-// The monitor the game was last seen on: the overlays are placed over the game, not over the main monitor.
+// The monitor the game was last seen on: its size is the one of the picture.
 let gameScreen = null;
 
 function obsScreen() {
@@ -257,8 +257,12 @@ function obsScreen() {
   return gameScreen || screen.getPrimaryDisplay().bounds;
 }
 
-// The main window may be on a monitor without the game: it is drawn where it is on its own one.
-const originOf = (win, place, overlaysFrom) => (win === shared.mainWin ? screen.getDisplayMatching(place.bounds).bounds : overlaysFrom);
+// A window left on the main monitor while the game is on another one is still drawn where it is on its own.
+function originOf(place) {
+  const main = screen.getPrimaryDisplay().bounds;
+  const own = screen.getDisplayMatching(place.bounds).bounds;
+  return own.x === main.x && own.y === main.y ? main : gameScreen || main;
+}
 
 function obsMirrorTick() {
   if (!shared.obs?.running) return;
@@ -281,7 +285,7 @@ function obsMirrorTick() {
         st.sent = '';
         return;
       }
-      if (connected) sendLayer(st, place, order[i], originOf(win, place, d));
+      if (connected) sendLayer(st, place, order[i], originOf(place));
     });
     for (const [id, st] of recs) {
       if (seen.has(id)) continue;
