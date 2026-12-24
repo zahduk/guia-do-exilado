@@ -308,4 +308,5 @@ ok(/'rscan:close', \(\) => \{\s*if \(!busy\)/.test(src['rewards-scan.cjs']), 'fe
 ok(/catch \(err\) \{[\s\S]*error: 'failed'/.test(scanFn), 'erro inesperado mostra o motivo');
 
 console.log(errors ? `${errors} erro(s) em ${checked} conferências` : `ok: ${checked} conferências`);
-process.exit(errors ? 1 : 0);
+// Not process.exit(): right after a worker thread, Node sometimes never ends (3 in 60 runs).
+process.exitCode = errors ? 1 : 0;

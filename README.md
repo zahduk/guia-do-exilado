@@ -61,10 +61,11 @@ O Guia do Exilado é e sempre vai ser gratuito, sem anúncios. Se ele te ajuda e
 
 ## Para desenvolvedores
 
-Requisitos: Node.js 22+.
+Requisitos: Node.js 24+.
 
     npm install
     npm run dev     # app com recarga
+    npm test        # todos os testes
     npm run dist    # gera instalador e portátil em release/
 
 ## Licença

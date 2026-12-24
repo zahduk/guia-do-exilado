@@ -7,7 +7,7 @@ import { registerHooks } from 'node:module';
 registerHooks({
   resolve: (spec, ctx, next) => (spec.startsWith('./') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
-const { statLines, modTokens, numberAtLeast, hasMin, mergeModData } = await import('../renderer/src/web/stash-search/mod-regex.ts');
+const { statLines, modTokens, numberAtLeast, hasMin } = await import('../renderer/src/web/stash-search/mod-regex.ts');
 const { BASE_CLASS_IDS } = await import('../renderer/src/web/stash-search/base-classes.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -121,43 +121,6 @@ for (const [id, lang, line] of [
   const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
   if (!statLines(data).some((l) => l[lang] === line && !l.old)) fail(`${id}: falta "${line}"`);
 }
-
-// "All equipment": every class gets every equipment modifier; each token must still find only its own line.
-const equip = BASE_CLASS_IDS.map((id) => {
-  const file = path.join(dir, `${id}.json`);
-  if (!fs.existsSync(file)) fail(`classe ${id} sem arquivo de dados`);
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-}).filter(Boolean);
-let mergedChecked = 0;
-for (const [i, own] of equip.entries()) {
-  const merged = mergeModData(own, equip);
-  const lines = statLines(merged);
-  const ownKeys = new Set(statLines(own).map((l) => l.key));
-  if (lines.filter((l) => ownKeys.has(l.key)).length !== ownKeys.size) fail(`${BASE_CLASS_IDS[i]}: perdeu mods próprios ao juntar`);
-  for (const l of statLines(own)) if (lines.find((x) => x.key === l.key).gen !== l.gen) fail(`${BASE_CLASS_IDS[i]}: "${l.en}" trocou de lado (prefixo/sufixo) ao juntar`);
-  for (const lang of ['en', 'pt']) {
-    const tokens = modTokens(merged, lang);
-    const of = (l) => (lang === 'pt' ? l.pt : l.en);
-    const texts = [...lines.map(of), ...lines.flatMap((x) => x.alt.map((a) => a[lang])), ...merged.extra[lang]];
-    for (const l of lines) {
-      const term = tokens.term(l.key);
-      if (!term) {
-        fail(`todos (${BASE_CLASS_IDS[i]}) ${lang}: sem token para "${of(l)}"`);
-        continue;
-      }
-      const rx = new RegExp(term, 'i');
-      mergedChecked++;
-      if (!rx.test(sample(of(l), 7))) fail(`todos (${BASE_CLASS_IDS[i]}) ${lang}: "${term}" não acha "${of(l)}"`);
-      const own = [of(l), ...l.alt.map((a) => a[lang])].map((o) => o.toLowerCase());
-      for (const o of texts) if (!own.includes(o.toLowerCase()) && rx.test(sample(o, 7))) fail(`todos (${BASE_CLASS_IDS[i]}) ${lang}: "${term}" de "${of(l)}" também acha "${o}"`);
-      if (hasMin(l)) {
-        const min = new RegExp(tokens.term(l.key, 45), 'i');
-        if (!min.test(sample(of(l), 45)) || min.test(sample(of(l), 12))) fail(`todos (${BASE_CLASS_IDS[i]}) ${lang}: mínimo errado em "${of(l)}" (${min.source})`);
-      }
-    }
-  }
-}
-if (!mergedChecked) fail('nenhum mod conferido em "todos os equipamentos"');
 
 const { buildVendorRegex, VENDOR_CLASSES, VENDOR_GROUPS } = await import('../renderer/src/web/stash-search/vendor-regex.ts');
 const { recoverVendorSel } = await import('../renderer/src/web/stash-search/vendor-regex-recover.ts');
@@ -349,5 +312,5 @@ for (const id of ['rings', 'foci', 'crossbows']) {
   }
 }
 
-console.log(errors ? `${errors} erro(s) em ${checked} buscas` : `Tudo certo: ${checked} buscas conferidas (${mergedChecked} com todos os equipamentos).`);
+console.log(errors ? `${errors} erro(s) em ${checked} buscas` : `Tudo certo: ${checked} buscas conferidas.`);
 process.exit(errors ? 1 : 0);
