@@ -30,7 +30,7 @@
   </div>
 </header>
 
-<aside class="side" [class.mini]="mini()" [class.auto]="autoMini()" [attr.aria-label]="'nav.groups' | t">
+<aside class="side" [class.mini]="mini()" [class.auto]="autoMini()" (click)="releaseFocus($event)" [attr.aria-label]="'nav.groups' | t">
   <nav class="side-nav" [attr.aria-label]="'nav.groups' | t" appSlideInd=".side-item.active" slideAxis="y">
     @for (g of groups; track g.id) {
       <div class="cap" role="presentation"><span class="cap-t">{{ g.label | t }}</span></div>

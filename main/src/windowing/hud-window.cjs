@@ -129,6 +129,8 @@ function createHudWindow() {
   shared.hudWin.webContents.on('did-finish-load', () => applyZoom(shared.hudWin));
   shared.hudWin.on('closed', () => (shared.hudWin = null));
   reloadOnCrash(shared.hudWin, 'hud', () => overlays.overlayUrl('hud'));
+  // The buttons of a crashed page would keep holding clicks over the game.
+  shared.hudWin.webContents.on('render-process-gone', () => (hudRects = []));
   shared.hudWin.on('resize', () => {
     const b = shared.hudWin.getBounds();
     if (b.width !== hudSize().width || b.height !== hudSize().height) shared.hudWin.setBounds({ x: b.x, y: b.y, ...hudSize() });

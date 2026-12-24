@@ -152,6 +152,13 @@ test('a slot where no mod helps gets a plain message, in both languages', () => 
   assert.ok(PT_BR['pob.up.err.NO_MODS'] && EN['pob.up.err.NO_MODS']);
 });
 
+test('mods that could not be read get their own message, not "no mod helps"', () => {
+  for (const texts of [PT_BR, EN]) {
+    assert.ok(texts['pob.up.err.TYPE_MODS_FAILED']);
+    assert.notEqual(texts['pob.up.err.TYPE_MODS_FAILED'], texts['pob.up.err.NO_MODS']);
+  }
+});
+
 test('Comparar: anel novo procura o melhor espaço, e só a escolha do jogador fica', () => {
   const rings = [{ pob_slot: 'Ring 1' }, { pob_slot: 'Ring 2' }];
   assert.equal(keepsPickedSlot('Ring 1', 'Ring 1', rings), false);

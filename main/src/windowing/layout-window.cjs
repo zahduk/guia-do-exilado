@@ -135,6 +135,8 @@ function registerLayoutIpc() {
 function resizeLayoutWindow() {
   if (!shared.layoutWin || shared.layoutWin.isDestroyed()) return;
   applyZoom(shared.layoutWin);
+  // Without a saved place it would follow the mouse to another monitor.
+  if (layoutState.visible && overlayDrag.savedPos('layouts') && !drag.isDragging()) return placeLayoutWindow();
   const b = shared.layoutWin.getBounds();
   const { width, height } = windowSize();
   shared.layoutWin.setBounds(overlayDrag.clampToScreen(b.x, b.y, width, height));

@@ -30,7 +30,7 @@ function hotkeyEnabled(c: AppConfig, id: HotkeyId): boolean {
     case 'runeshape':
       return c.runes?.enabled !== false;
     case 'rewardsScan':
-      return c.rewardsScan?.enabled !== false;
+      return c.rewardsScan?.enabled === true;
     case 'followBuild':
       return c.follow?.enabled !== false;
     case 'whiteboard':

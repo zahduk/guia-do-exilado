@@ -136,12 +136,11 @@ Depois de baixar, deixe o jogo em **janela** ou **tela cheia sem bordas**, abra 
 
 ## Para desenvolvedores
 
-Requisitos: Node.js 24+.
+Requisitos: Node.js 22+.
 
 ```sh
 npm install
 npm run dev     # app com recarga
-npm test        # todos os testes
 npm run dist    # gera instalador e portátil em release/
 ```
 

@@ -111,7 +111,10 @@ if (versions[0] === real.version) {
   const now = Object.values(tree.nodes)
     .filter((n) => Array.isArray(n.recipe) && n.recipe.length === 3)
     .map((n) => line(n.name, n.recipe));
-  same(real.recipes.map((r) => line(r.name, r.recipe)).sort(), now.sort(), 'lista do app igual ao PoB2 (rodar npm run instills:data)');
+  const app = real.recipes.map((r) => line(r.name, r.recipe));
+  // An older PoB2 with the same tree number has fewer recipes: only a newer one asks for a new list.
+  if (now.length < app.length) console.log(`PoB2 instalado é mais antigo que a lista do app (${now.length} de ${app.length} receitas).`);
+  else same(app.sort(), now.sort(), 'lista do app igual ao PoB2 (rodar npm run instills:data)');
   console.log(`PoB2 ${versions[0]}: ${now.length} receitas, ${realDict.size} palavras-chave`);
 } else console.log('PoB2 desta árvore não instalado: só a lista do app.');
 

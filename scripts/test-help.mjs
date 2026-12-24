@@ -12,7 +12,7 @@ const tx = await import(web + 'help/help-text.ts');
 const hk = await import(web + 'ui/hotkey-state.ts');
 const { HELP_PT } = await import(web + 'help/help-content.pt.ts');
 const { HELP_EN } = await import(web + 'help/help-content.en.ts');
-const { HOTKEY_COLUMNS, GAME_HOTKEYS, LISTED_HOTKEYS, TOP_HOTKEYS, hasConflict, hotkeyColumns } = await import(web + 'help/help-hotkeys.ts');
+const { HOTKEY_COLUMNS, GAME_HOTKEYS, LISTED_HOTKEYS, TOP_HOTKEYS, hasConflict } = await import(web + 'help/help-hotkeys.ts');
 const { FIX_FLOWS, FIX_NODES, flowTextKeys } = await import(web + 'help/help-fix.ts');
 const swap = await import(web + 'ui/hotkey-swap.ts');
 
@@ -101,9 +101,7 @@ for (const g of groups) {
     for (const id of row.keys) ok((swap.hotkeyGroup(id) !== 'global') === !!g.single, `${id}: grupo de tecla única diferente do da troca`);
   }
 }
-const shownKeys = (experimental) => hotkeyColumns(experimental).flat().flatMap((g) => g.rows.flatMap((r) => r.keys));
-ok(!shownKeys(false).includes('rewardsScan') && shownKeys(true).includes('rewardsScan'), 'atalho experimental só aparece com a função ligada');
-ok(!LISTED_HOTKEYS.includes('rewardsScan'), 'pesquisa não acha atalho experimental');
+ok(LISTED_HOTKEYS.includes('rewardsScan') && GAME_HOTKEYS.includes('rewardsScan'), 'leitura do Ritual aparece na lista de atalhos');
 ok(!GAME_HOTKEYS.some((id) => swap.hotkeyGroup(id) !== 'global'), '"Qual atalho?" não lista tecla de painel aberto');
 ok(hasConflict('ctrl+f8', ['Ctrl+F8']), 'conflito sem diferença de maiúsculas');
 ok(!hasConflict('', ['']), 'tecla vazia nunca é conflito');

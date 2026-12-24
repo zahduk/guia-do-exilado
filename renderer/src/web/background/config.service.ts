@@ -7,7 +7,7 @@ import { refreshSavedSearches } from '../stash-search/vendor-regex-recover';
 const SEED_IDS = ['seed-ms', 'seed-res', 'seed-life', 'seed-lvl'];
 
 /** Config format version; goes up when a default changes and needs migration. */
-const CONFIG_VERSION = 22;
+const CONFIG_VERSION = 23;
 
 export const APP_SCALE_DEFAULT = 1;
 
@@ -35,7 +35,7 @@ const DEFAULT_CONFIG: AppConfig = {
   // --- slot: runes ---
   runes: { enabled: true, pos: null, pinned: false },
   // --- slot: rewards ---
-  rewardsScan: { enabled: true, minExalted: 50 },
+  rewardsScan: { enabled: false, minExalted: 50 },
   // --- slot: follow ---
   follow: { enabled: true, activeId: '', notify: true, pos: null, pinned: false },
   // --- slot: live ---
@@ -315,6 +315,11 @@ export class ConfigService {
       // v22: "show optionals" became a guide style; off = Rush, on or missing = Complete.
       const { showOptionals, ...guide } = cfg.guide as AppConfig['guide'] & { showOptionals?: unknown };
       cfg = { ...cfg, version: 22, guide: { ...guide, style: showOptionals === false ? 'rush' : 'complete' } };
+    }
+    if ((cfg.version ?? 1) < 23) {
+      // v23: the reward reading was hidden but saved as on; it stays on only for whoever had picked a key.
+      const enabled = cfg.rewardsScan.enabled && !!cfg.hotkeys.rewardsScan;
+      cfg = { ...cfg, version: 23, rewardsScan: { ...cfg.rewardsScan, enabled } };
     }
     if (!cfg.regex.seeded) {
       const lg = cfg.ui.lang;

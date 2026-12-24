@@ -111,6 +111,28 @@ export const totalsOf = (b: Board, tier4: boolean): Partial<Record<StatId, numbe
 
 export const countRooms = (b: Board): number => [...reachable(b)].filter((i) => isBonusRoom(b[i]!.id)).length;
 
+// 1 to 3 per tile, biggest snake first; 0 = empty, the entrance or not linked. Each snake leaves by its own side of the entrance.
+export function snakesOf(b: Board): number[] {
+  const seen = new Set([ENTRANCE]);
+  const groups: number[][] = [];
+  for (const first of linked(b, ENTRANCE)) {
+    if (seen.has(first)) continue;
+    seen.add(first);
+    const group = [first];
+    for (const i of group) {
+      for (const j of linked(b, i)) {
+        if (seen.has(j)) continue;
+        seen.add(j);
+        group.push(j);
+      }
+    }
+    groups.push(group);
+  }
+  const of = b.map(() => 0);
+  groups.sort((x, y) => y.length - x.length).forEach((g, n) => g.forEach((i) => (of[i] = n + 1)));
+  return of;
+}
+
 export function goalChecks(b: Board, goal: Goal): GoalCheck[] {
   const on = reachable(b);
   const linkedRoom = (id: RoomId) => on.has(b.findIndex((c) => c?.id === id));

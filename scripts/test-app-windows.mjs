@@ -84,7 +84,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Crashed page (crash-reload.cjs) ----------
 {
-  const { reloadOnCrash, RELOAD_GAP_MS } = requireMain('windowing/crash-reload.cjs', { electron: {}, real });
+  const calls = [];
+  const { reloadOnCrash, RELOAD_GAP_MS } = requireMain('windowing/crash-reload.cjs', { electron: {}, real: [...real, 'app/lang.cjs'], calls });
   const waits = [];
   const savedTimeout = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms) => (waits.push(ms), fn());
@@ -100,6 +101,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   crash({}, { reason: 'killed' });
   same(loads.length, 2, 'página travada: fechando o app não recarrega');
   shared.quitting = false;
+  globalThis.setTimeout = savedTimeout;
+
+  const savedNow = Date.now;
+  let clock = savedNow();
+  Date.now = () => clock;
+  globalThis.setTimeout = (fn, ms) => ((clock += ms), fn());
+  const notices = () => calls.filter(([, fn]) => fn === 'notify').length;
+  loads.length = 0;
+  reloadOnCrash(win, 'hud', () => 'x');
+  for (let i = 0; i < 10; i++) crash({}, { reason: 'crashed' }), (clock += 1000);
+  same([loads.length, notices()], [2, 1], 'página que sempre trava: para na terceira queda seguida e avisa uma vez');
+  loads.length = 0;
+  reloadOnCrash(win, 'hud', () => 'x');
+  for (let i = 0; i < 10; i++) crash({}, { reason: 'crashed' }), (clock += 10 * 60_000);
+  same([loads.length, notices()], [10, 1], 'quedas longe uma da outra: sempre recarrega');
+  Date.now = savedNow;
   globalThis.setTimeout = savedTimeout;
 }
 
@@ -128,15 +145,46 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- Two monitors: area layouts after a smaller screen (layout-window.cjs) and OBS layers (obs-mirror.cjs) ----------
 {
   const small = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
+  const big = { bounds: { x: 0, y: 0, width: 3840, height: 1080 }, workArea: { x: 0, y: 0, width: 3840, height: 1040 } };
+  let display = small;
+  let savedAt = null;
+  let nearest = () => display;
+  const mouse = () => ({ x: 0, y: 0, mouse: true });
+  const drag = requireMain('windowing/overlay-drag.cjs', { electron: { screen: { getDisplayNearestPoint: (p) => nearest(p), getCursorScreenPoint: mouse }, ipcMain: { on() {} } }, real });
   const layouts = requireMain('windowing/layout-window.cjs', {
-    electron: { screen: { getDisplayNearestPoint: () => small }, ipcMain: { on() {} } },
-    real: [...real, 'windowing/overlay-drag.cjs'],
-    stubs: { 'windowing/zoom.cjs': { kindZoom: () => 1 } },
+    electron: { screen: { getDisplayNearestPoint: (p) => nearest(p), getCursorScreenPoint: mouse }, ipcMain: { on() {} } },
+    real: [...real],
+    stubs: {
+      'windowing/zoom.cjs': { kindZoom: () => 1 },
+      'app/win32.cjs': { foregroundInfo: () => ({ poeFocused: true }) },
+      'windowing/overlay-drag.cjs': { ...drag, savedPos: () => savedAt },
+      'windowing/game-place.cjs': { uiWorkArea: (d) => d.workArea },
+    },
   });
   let bounds = { x: 2100, y: 300, width: 370, height: 440 };
   shared.layoutWin = { isDestroyed: () => false, getBounds: () => bounds, setBounds: (b) => (bounds = b) };
   layouts.resizeLayoutWindow();
   same(bounds, { x: 1550, y: 300, width: 370, height: 440 }, 'tela menor: os layouts da área voltam para dentro dela');
+  // Open while the big screen goes away and comes back: it returns to where the player left it.
+  display = big;
+  savedAt = { x: 2100, y: 300 };
+  Object.assign(shared.layoutWin, { __ready: true, showInactive() {}, hide() {} });
+  await layouts.toggleLayouts();
+  const seen = [bounds.x];
+  for (const d of [small, big]) {
+    display = d;
+    layouts.resizeLayoutWindow();
+    seen.push(bounds.x);
+  }
+  same(seen, [2100, 1550, 2100], 'tela grande de volta: os layouts abertos voltam para onde o jogador deixou');
+  // Never moved by the player: it stays in its monitor, wherever the mouse is.
+  savedAt = null;
+  bounds = { x: 1550, y: 300, width: 370, height: 440 };
+  const second = { bounds: { x: 1920, y: 0, width: 1920, height: 1080 }, workArea: { x: 1920, y: 0, width: 1920, height: 1040 } };
+  nearest = (p) => (p.mouse || p.x >= 1920 ? second : small);
+  layouts.resizeLayoutWindow();
+  same(bounds.x, 1550, 'layouts sem posição salva: mudar o tamanho não troca de monitor');
+  layouts.closeLayouts();
   shared.layoutWin = null;
 }
 {

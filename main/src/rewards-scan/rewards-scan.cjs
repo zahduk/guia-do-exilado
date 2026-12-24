@@ -1,5 +1,5 @@
 'use strict';
-// Experimental (experimental.json): one key press = one picture of the game window, read once and only shown to the player.
+// One key press = one picture of the game window, read once and only shown to the player.
 // No click, no key sent, no timer reading the screen again.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,7 +8,7 @@ const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { RENDERER_DIR } = require('../app/constants.cjs');
 const { foregroundInfo, gameClientRect } = require('../app/win32.cjs');
-const { experimental, rewardsScanAvailable } = require('./experimental.cjs');
+const { experimental, isRewardsScanOn } = require('./experimental.cjs');
 const { recognize, startOcr, stopOcr } = require('./ocr.cjs');
 const { findIconsOffThread, stopIconWorker } = require('./icon-search.cjs');
 const { panelRegion, namesRegion, classifyScreen, ritualGrid, wellSlot, rewardsPayload } = require('./scan-parse.cjs');
@@ -187,7 +187,6 @@ function stopRewardsScan() {
 }
 
 function registerRewardsIpc() {
-  ipcMain.handle('rscan:available', () => rewardsScanAvailable());
   // The page closes its own error pill after a few seconds; a reading in progress keeps the window.
   ipcMain.on('rscan:close', () => {
     if (!busy) rewardsWindow.hideRewards();
@@ -195,7 +194,6 @@ function registerRewardsIpc() {
   ipcMain.on('rscan:painted', () => rewardsWindow.painted());
 }
 
-// Read by hotkeys.cjs: no file, no key.
-const rewardsScanOn = () => rewardsScanAvailable() && shared.config?.rewardsScan?.enabled !== false;
+const rewardsScanOn = () => isRewardsScanOn(shared.config);
 
 module.exports = { scanOnce, registerRewardsIpc, rewardsScanOn, prepareRewardsScan, stopRewardsScan };

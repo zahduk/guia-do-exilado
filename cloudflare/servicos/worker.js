@@ -19,6 +19,8 @@ const MAX_ACTIVE = { service: 2, sell: 4 };
 const LIST_MAX = 100;
 const LIST_CACHE_MS = 60e3;
 const VOUCH_REPEAT = 30 * DAY;
+// How long a card Discord refuses to delete is still tried.
+const CARD_QUEUE_TTL = 7 * DAY;
 // Logins started in the last STATE_TTL; above this /oauth/start answers 429 instead of writing.
 const MAX_OPEN_STATES = 2000;
 // Voters need a verified character or a Discord account at least this old.
@@ -31,6 +33,11 @@ const DEFAULT_BASE = 'https://guia-servicos.zahduk.workers.dev';
 const RETRY_AFTER_S = 60;
 const LEAGUE_TTL = 60e3;
 const EDGE_MAX_AGE_S = 60;
+const DISCORD_TIMEOUT_MS = 5000;
+// Discord may create the card and answer late: giving up early would lose its id, and nobody could delete it.
+const POST_TIMEOUT_MS = 20e3;
+// Longest pause asked by Discord that is worth waiting for.
+const MAX_RETRY_WAIT_S = 5;
 const VERIFIER_COOKIE = 'gde_v';
 const DAILY = { service: 10, renew: 10, request: 20, vouch: 20, link: 5, login: 30 };
 const KINDS = ['service', 'sell'];
@@ -427,6 +434,7 @@ async function discordApi(env, method, path, body) {
       method,
       headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(method === 'POST' ? POST_TIMEOUT_MS : DISCORD_TIMEOUT_MS),
     });
     // 404 means "not a member of the server", which is expected for many users.
     if (!res.ok && res.status !== 404) console.error(`discord ${method} ${path.split('/')[1]} -> ${res.status}`);
@@ -457,12 +465,38 @@ async function postMessage(env, channelId, message) {
   }
 }
 
-const deletePost = (env, r) => discordApi(env, 'DELETE', `/channels/${r.post_channel}/messages/${r.post_message}`);
+// Cards Discord did not delete wait in `limits` (discord_id = this key, count = tries), with nothing about the player.
+const CARD = 'card:';
+const cardKey = (r) => `${CARD}${r.post_channel}/messages/${r.post_message}`;
+// 404: someone already deleted it.
+const isGone = (res) => !!res && (res.ok || res.status === 404);
+
+// Tries once more when Discord asks for a short pause; budget.calls caps the calls.
+async function deleteCard(env, key, budget = { calls: 2 }) {
+  const send = () => {
+    budget.calls--;
+    return discordApi(env, 'DELETE', `/channels/${key.slice(CARD.length)}`);
+  };
+  const res = await send();
+  const wait = res && res.status === 429 ? Number(res.headers.get('retry-after')) : 0;
+  if (!(wait > 0 && wait <= MAX_RETRY_WAIT_S) || budget.calls < 1) return res;
+  await new Promise((done) => setTimeout(done, wait * 1000));
+  return send();
+}
+
+async function deleteCards(env, keys, now) {
+  const left = [];
+  await Promise.all(keys.map(async (key) => isGone(await deleteCard(env, key)) || left.push(key)));
+  if (!left.length) return;
+  await env.DB.prepare("INSERT OR IGNORE INTO limits (discord_id, day, kind, count) SELECT value, ?, 'card', 0 FROM json_each(?)")
+    .bind(utcDay(now + CARD_QUEUE_TTL), JSON.stringify(left))
+    .run();
+}
 
 // The card goes with the ad, whoever takes it down: it names the player, and a later "Pedir" click would only find nothing.
 function deletePosts(c, rows) {
-  const posts = rows.filter((r) => r.post_channel && r.post_message);
-  if (posts.length) c.ctx.waitUntil(Promise.all(posts.map((r) => deletePost(c.env, r))));
+  const keys = rows.filter((r) => r.post_channel && r.post_message).map(cardKey);
+  if (keys.length) c.ctx.waitUntil(deleteCards(c.env, keys, c.now));
 }
 
 async function postAd(c, channel, service) {
@@ -471,7 +505,7 @@ async function postAd(c, channel, service) {
   try {
     const saved = await c.env.DB.prepare('UPDATE services SET post_channel = ?, post_message = ? WHERE id = ?').bind(channel, messageId, service.id).run();
     // The ad was deleted while its card was on the way.
-    if (saved.meta && !saved.meta.changes) await deletePost(c.env, { post_channel: channel, post_message: messageId });
+    if (saved.meta && !saved.meta.changes) await deleteCards(c.env, [cardKey({ post_channel: channel, post_message: messageId })], c.now);
   } catch (err) {
     console.error(`post id not saved: ${err && err.message}`);
   }
@@ -890,29 +924,27 @@ async function vouchFor(c, user, requestId, starsIn, textIn, source) {
 
 async function deleteUserData(c, id) {
   const DB = c.env.DB;
-  const [ads, voted] = await withNewCols(
-    (cols) =>
-      DB.batch([
-        DB.prepare(`SELECT league${cols} FROM services WHERE discord_id = ?`).bind(id),
-        DB.prepare(
-          'SELECT discord_id AS provider_id, rep_total, rep_good, rep_sum FROM users WHERE discord_id IN (SELECT provider_id FROM vouches WHERE voter_id = ? AND provider_id <> ?)',
-        ).bind(id, id),
-      ]),
-    POST_COLS,
-  );
+  const voted = await DB.prepare(
+    'SELECT discord_id AS provider_id, rep_total, rep_good, rep_sum FROM users WHERE discord_id IN (SELECT provider_id FROM vouches WHERE voter_id = ? AND provider_id <> ?)',
+  )
+    .bind(id, id)
+    .all();
   const votedIds = JSON.stringify(voted.results.map((r) => r.provider_id));
   // Ratings they received stay (with their requests): leaving must not wipe a bad history. Login recomputes them.
-  await DB.batch([
+  const wipe = (cols) => [
+    DB.prepare(`DELETE FROM services WHERE discord_id = ? RETURNING league${cols}`).bind(id),
     DB.prepare('DELETE FROM vouches WHERE voter_id = ? OR request_id IN (SELECT id FROM requests WHERE requester_id = ?)').bind(id, id),
     DB.prepare('DELETE FROM requests WHERE requester_id = ? OR (provider_id = ? AND id NOT IN (SELECT request_id FROM vouches WHERE provider_id = ?))').bind(id, id, id),
     DB.prepare('DELETE FROM verify_codes WHERE link_id IN (SELECT id FROM links WHERE discord_id = ?)').bind(id),
-    DB.prepare('DELETE FROM services WHERE discord_id = ?').bind(id),
     DB.prepare('DELETE FROM links WHERE discord_id = ?').bind(id),
     DB.prepare('DELETE FROM sessions WHERE discord_id = ?').bind(id),
     DB.prepare('DELETE FROM oauth_states WHERE discord_id = ?').bind(id),
     DB.prepare('DELETE FROM users WHERE discord_id = ?').bind(id),
     DB.prepare(REP_RECOMPUTE).bind(votedIds),
-  ]);
+  ];
+  const [ads] = await withNewCols((cols) => DB.batch(wipe(cols)), POST_COLS);
+  for (const league of new Set(ads.results.map((r) => r.league))) invalidate(c, league);
+  deletePosts(c, ads.results);
   if (voted.results.length) {
     listMemo.clear();
     // Losing this voter can drop a provider a tier; the Discord role must follow.
@@ -922,8 +954,6 @@ async function deleteUserData(c, id) {
     const after = new Map(now.results.map((r) => [r.discord_id, toRep(r).tier]));
     c.ctx.waitUntil(Promise.all(voted.results.map((r) => syncTier(c.env, r.provider_id, toRep(r).tier, after.get(r.provider_id) || 'none'))));
   }
-  for (const league of new Set(ads.results.map((r) => r.league))) invalidate(c, league);
-  deletePosts(c, ads.results);
 }
 
 // ---------- OAuth (app login) ----------
@@ -1788,39 +1818,47 @@ async function registerCommands(env) {
   await discordApi(env, 'PUT', `/applications/${env.DISCORD_CLIENT_ID}/guilds/${env.GUILD_ID}/commands`, COMMANDS);
 }
 
-// Cards of expired ads deleted per daily run, one at a time: Discord slows a bot down, and the Worker has a cap on outside calls.
-const CARDS_PER_RUN = 40;
+// Discord calls per daily run to delete cards, retries included: the Worker has a cap on outside calls.
+const CARDS_PER_RUN = 200;
 
-async function deleteExpiredCards(env, now) {
-  const { results } = await env.DB.prepare('SELECT id, post_channel, post_message FROM services WHERE expires_at <= ? AND post_message IS NOT NULL ORDER BY expires_at LIMIT ?')
-    .bind(now, CARDS_PER_RUN)
-    .all();
-  const done = [];
-  for (const r of results) {
-    const res = await deletePost(env, r);
-    // 404: the card is already gone. Anything else waits for the next run.
-    if (res && (res.ok || res.status === 404)) done.push(r.id);
-    else if (!res || res.status === 429) break;
+// Fewest tries first, so a card Discord always refuses does not hold the others.
+async function deleteQueuedCards(env) {
+  const DB = env.DB;
+  const { results } = await DB.prepare(`SELECT discord_id AS card FROM limits WHERE discord_id GLOB '${CARD}*' ORDER BY count, day LIMIT ?`).bind(CARDS_PER_RUN).all();
+  const budget = { calls: CARDS_PER_RUN };
+  const gone = [];
+  const failed = [];
+  for (const { card } of results) {
+    if (budget.calls < 1) break;
+    const res = await deleteCard(env, card, budget);
+    (isGone(res) ? gone : failed).push(card);
+    // No answer or a long pause: the rest waits for the next run.
+    if (!res || res.status === 429) break;
   }
-  await env.DB.prepare('DELETE FROM services WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(done)).run();
+  if (!results.length) return;
+  await DB.batch([
+    DB.prepare('DELETE FROM limits WHERE discord_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(gone)),
+    DB.prepare('UPDATE limits SET count = count + 1 WHERE discord_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(failed)),
+  ]);
 }
 
 async function cleanup(env, now) {
   const DB = env.DB;
-  // The ad's row holds the card's id, so it stays (hidden, past its date) until the card is gone, up to one more week.
-  const waiting = await withNewCols(async (cols) => {
-    if (cols) await deleteExpiredCards(env, now);
-    return cols ? ` AND (post_message IS NULL OR expires_at <= ${now - SERVICE_TTL})` : '';
-  }, POST_COLS);
-  await DB.batch([
-    DB.prepare(`DELETE FROM services WHERE expires_at <= ?${waiting}`).bind(now),
+  const queueExpired = DB.prepare(
+    `INSERT OR IGNORE INTO limits (discord_id, day, kind, count) SELECT '${CARD}' || post_channel || '/messages/' || post_message, ?, 'card', 0 FROM services ` +
+      'WHERE expires_at <= ? AND post_channel IS NOT NULL AND post_message IS NOT NULL',
+  ).bind(utcDay(now + CARD_QUEUE_TTL), now);
+  const clean = [
+    DB.prepare('DELETE FROM services WHERE expires_at <= ?').bind(now),
     DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
     DB.prepare('DELETE FROM oauth_states WHERE created_at < ?').bind(now - DAY),
     DB.prepare('DELETE FROM verify_codes WHERE expires_at <= ?').bind(now),
     DB.prepare('DELETE FROM limits WHERE day < ?').bind(utcDay(now - 2 * DAY)),
     // Past VOUCH_MAX an unrated request can never be rated again.
     DB.prepare('DELETE FROM requests WHERE vouched = 0 AND created_at < ?').bind(now - VOUCH_MAX - DAY),
-  ]);
+  ];
+  await withNewCols((cols) => DB.batch(cols ? [queueExpired, ...clean] : clean), POST_COLS);
+  await deleteQueuedCards(env);
 }
 
 export default {

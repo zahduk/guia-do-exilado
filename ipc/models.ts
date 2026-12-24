@@ -281,7 +281,7 @@ export interface AppConfig {
     lastWhisperThanks: string;
     // --- slot: whiteboard ---
     whiteboard: string;
-    // --- slot: rewards --- (experimental.json only; empty by default)
+    // --- slot: rewards --- (empty by default)
     rewardsScan: string;
   };
   // pos/pinned are changed only by the main process; turns: "<area> <drawing>" -> quarter turns 0-3 and flip.
@@ -305,7 +305,7 @@ export interface AppConfig {
   runes: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
 
   // --- slot: rewards ---
-  // Experimental Ritual / Well of Souls reading (only with experimental.json); minExalted = rewards worth this much are highlighted.
+  // Ritual / Well of Souls / Remnant reading, off by default; minExalted = rewards worth this much are highlighted.
   rewardsScan: { enabled: boolean; minExalted: number };
 
   // --- slot: follow ---

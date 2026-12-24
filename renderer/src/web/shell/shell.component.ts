@@ -145,6 +145,11 @@ export class ShellComponent {
     this.cfgSvc.patch('ui', { sidePinned: this.autoMini(), sideMini: false });
   }
 
+  // The next key pressed would turn the focus a mouse click leaves into a visible one and open the menu again.
+  protected releaseFocus(ev: MouseEvent): void {
+    if (ev.detail > 0) (document.activeElement as HTMLElement | null)?.blur();
+  }
+
   protected isActive(link: NavLink): boolean {
     const cur = this.current()?.link;
     return !!cur && linkKey(cur) === linkKey(link);

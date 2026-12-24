@@ -7,7 +7,6 @@ de terceiros: cada tecla ou clique seu faz no máximo uma ação no jogo, e nada
 
 - Ler ou alterar a memória do jogo.
 - Injetar DLL ou código no jogo.
-- Capturar a tela ou ler o que aparece nela (OCR).
 - Fazer mais de uma ação por tecla, ou qualquer ação sem você apertar uma tecla ou clicar.
 - Pedir sua senha ou o seu POESESSID.
 
@@ -18,9 +17,8 @@ de terceiros: cada tecla ou clique seu faz no máximo uma ação no jogo, e nada
   próprio Ctrl+C. O que outros programas copiam não é lido. Com "Devolver a área de transferência" ligado (Configurações → Preço),
   o app guarda o que já estava copiado antes do Ctrl+C e põe de volta logo depois, sem olhar nem enviar nada.
 - **Qual janela está na frente**: para os atalhos só funcionarem com o PoE2 em foco.
-- **A posição e os cliques do mouse**: só enquanto uma janela do app está aberta por cima do jogo ou sendo arrastada, ou com
-  a fonte do OBS ligada. Serve para fechar um menu quando você clica fora dele, para o desenho acompanhar quando você arrasta
-  a árvore do jogo (Alt+T) e para os preços seguirem a aba do baú que você clicou (F7). Nada da tela é lido.
+- **A posição e os cliques do mouse**: só com a árvore de passivas aberta (Alt+T), para o desenho acompanhar quando você
+  arrasta a árvore do jogo, e com o F7 segurado, para os preços seguirem a aba do baú que você clicou.
 - **Seu filtro de itens**: o filtro que o jogo baixou, para a aba Filtro.
 
 ## O que o app envia ao jogo
@@ -37,8 +35,7 @@ Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
 - O preço vem do site de trade oficial e do poe.ninja. O app respeita o limite de buscas do site e para de buscar
   quando o site pede para esperar.
 - O login no site de trade é opcional e feito na página oficial. O app não vê sua senha e não faz nada na sua
-  conta sozinho: busca itens, acompanha a busca ao vivo que você ligou, lê o preço das suas abas públicas quando você
-  atualiza o Stash Tracker e, quando você clica, vai ao esconderijo do vendedor.
+  conta: só busca itens.
 
 ## Atualizações
 
@@ -61,7 +58,6 @@ each key press or click of yours does at most one action in the game, and nothin
 
 - Read or change the game's memory.
 - Inject DLLs or code into the game.
-- Capture the screen or read what is on it (OCR).
 - Do more than one action per key press, or any action without you pressing a key or clicking.
 - Ask for your password or your POESESSID.
 
@@ -72,9 +68,8 @@ each key press or click of yours does at most one action in the game, and nothin
   Ctrl+C. What other programs copy is not read. With "Give the clipboard back" on (Settings → Price), the app keeps
   what was already copied before the Ctrl+C and puts it back right after, without looking at it or sending it anywhere.
 - **Which window is in front**: so the hotkeys only work with PoE2 focused.
-- **The mouse position and clicks**: only while one of the app's windows is open over the game or being dragged, or while the
-  OBS source is on. It closes a menu when you click outside it, keeps the drawing in place when you drag the game's tree
-  (Alt+T) and makes the prices follow the stash tab you clicked (F7). Nothing on the screen is read.
+- **The mouse position and clicks**: only with the passive tree open (Alt+T), so the drawing follows when you drag the
+  game's tree, and while F7 is held, so the prices follow the stash tab you clicked.
 - **Your item filter**: the filter the game downloaded, for the Filter tab.
 
 ## What the app sends to the game
@@ -91,8 +86,7 @@ Always from a key press or click of yours, only with PoE2 focused:
 - Prices come from the official trade site and poe.ninja. The app respects the site's search limits and stops
   searching when the site asks it to wait.
 - Signing in to the trade site is optional and done on the official page. The app never sees your password and does
-  nothing on your account by itself: it searches for items, follows the live search you turned on, reads the prices of your
-  public tabs when you refresh the Stash Tracker and, when you click, travels to the seller's hideout.
+  nothing on your account: it only searches for items.
 
 ## Updates
 

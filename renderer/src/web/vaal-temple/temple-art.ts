@@ -11,6 +11,9 @@ const FILES: Readonly<Partial<Record<RoomId, string>>> = {
 const url = (file: string): string => `art/temple/${file}.webp`;
 
 export const roomArt = (id: RoomId): string => (FILES[id] ? url(FILES[id]) : '');
+// The drawing is not in the middle of these files; share of the image width that centres it.
+const OFF_CENTRE: Readonly<Partial<Record<RoomId, readonly [number, number]>>> = { armoury: [-0.042, 0.017], smithy: [-0.034, 0.042], synth: [-0.034, 0] };
+export const artShift = (id: RoomId): readonly [number, number] => OFF_CENTRE[id] ?? [0, 0];
 export const ATZIRI_ART = url('IconAtziri');
 export const MEDALLIONS: Readonly<Record<MedallionId, { readonly name: string; readonly art: string }>> = {
   lock: { name: 'Juatalotli', art: url('MedallionPreventDeletionOfRoom') },

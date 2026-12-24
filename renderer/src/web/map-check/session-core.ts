@@ -95,7 +95,7 @@ export function areaKind(areaId: string | null | undefined): AreaKind {
   if (!id) return 'other';
   if (id.includes('hideout')) return 'hideout';
   if (id.endsWith('town')) return 'town';
-  if (id.startsWith('map') || runWithoutMapId(id)) return 'map';
+  if (id.startsWith('map') || runWithoutMapId(id) || isInsideMap(id)) return 'map';
   return 'other';
 }
 

@@ -1,4 +1,4 @@
-// Usage: npm run test:rewards-scan (experimental Ritual / Well of Souls reading: switch file, OCR answer, screen type, icon search, GGG rules)
+// Usage: npm run test:rewards-scan (Ritual / Well of Souls reading: switch, OCR answer, screen type, icon search, GGG rules)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
 const dir = path.join(root, 'main/src/rewards-scan');
-const { readExperimental } = require(path.join(dir, 'experimental.cjs'));
+const { readExperimental, isRewardsScanOn } = require(path.join(dir, 'experimental.cjs'));
 const { parseOcrOutput } = require(path.join(dir, 'ocr.cjs'));
 const { panelRegion, namesRegion, classifyScreen, ritualGrid, wellSlot, rewardsPayload } = require(path.join(dir, 'scan-parse.cjs'));
 const { findInGrid, iconFeature } = require(path.join(dir, 'icon-match.cjs'));
@@ -22,7 +22,7 @@ const ok = (cond, msg) => {
 };
 const same = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 
-// --- experimental.json: off unless it says exactly true ---
+// --- experimental.json: only calibration, never the feature itself ---
 const fakeFs = (text, size = text?.length ?? 0) => ({
   statSync: () => {
     if (text === null) throw new Error('ENOENT');
@@ -30,14 +30,19 @@ const fakeFs = (text, size = text?.length ?? 0) => ({
   },
   readFileSync: () => text,
 });
-same(readExperimental('x', fakeFs(null)).rewardsScan, false, 'sem arquivo: desligado');
-same(readExperimental('x', fakeFs('{"rewardsScan": true}')).rewardsScan, true, 'arquivo com true: ligado');
-same(readExperimental('x', fakeFs('\uFEFF{"rewardsScan": true}')).rewardsScan, true, 'arquivo com BOM do Bloco de Notas');
-same(readExperimental('x', fakeFs('{"rewardsScan": "true"}')).rewardsScan, false, 'texto "true" não liga');
-same(readExperimental('x', fakeFs('{"rewardsScan": true}', 10_000)).rewardsScan, false, 'arquivo grande demais');
-same(readExperimental('x', fakeFs('not json')).rewardsScan, false, 'arquivo quebrado');
-same(readExperimental('x', fakeFs('[true]')).rewardsScan, false, 'lista não vale');
-same(readExperimental('x', fakeFs('{"rewardsScan":true,"ritualGrid":{"cellFrac":0.04,"top":2,"left":"x"}}')).ritualGrid, { cellFrac: 0.04 }, 'grade: só números entre 0 e 1');
+const OFF = { saveCaptures: false, ritualGrid: null };
+same(readExperimental('x', fakeFs(null)), OFF, 'sem arquivo: nada salvo');
+same(readExperimental('x', fakeFs('{"rewardsScan": true}')), OFF, 'o arquivo não liga a leitura');
+same(readExperimental('x', fakeFs('\uFEFF{"saveCaptures": true}')).saveCaptures, true, 'arquivo com BOM do Bloco de Notas');
+same(readExperimental('x', fakeFs('{"saveCaptures": "true"}')).saveCaptures, false, 'texto "true" não liga');
+same(readExperimental('x', fakeFs('{"saveCaptures": true}', 10_000)), OFF, 'arquivo grande demais');
+same(readExperimental('x', fakeFs('not json')), OFF, 'arquivo quebrado');
+same(readExperimental('x', fakeFs('[true]')), OFF, 'lista não vale');
+same(readExperimental('x', fakeFs('{"ritualGrid":{"cellFrac":0.04,"top":2,"left":"x"}}')).ritualGrid, { cellFrac: 0.04 }, 'grade: só números entre 0 e 1');
+
+// --- the switch in the settings: only an explicit true turns the key on ---
+for (const [cfg, want] of [[undefined, false], [{}, false], [{ enabled: false }, false], [{ enabled: 'true' }, false], [{ enabled: true }, true]]) same(isRewardsScanOn({ rewardsScan: cfg }), want, `leitura com ${JSON.stringify(cfg)}`);
+same(isRewardsScanOn(null), false, 'sem configuração: desligada');
 
 // --- OCR helper answer ---
 const good = parseOcrOutput('{"lang":"en-US","lines":[{"t":" +92 to maximum Life ","x":10.4,"y":-3,"w":100,"h":20},{"t":""},{"x":1}]}');
@@ -277,9 +282,13 @@ same(Object.keys(src).filter((f) => /desktopCapturer\.getSources/.test(src[f])),
 ok(!/\b(keybd_event|sendInput|SendInput|sendItemCopy|mouse_event)\b/.test(Object.values(src).join('\n')), 'nenhuma tecla ou clique mandado ao jogo');
 ok(/if \(!foregroundInfo\(\)\.poeFocused\) return/.test(src['rewards-scan.cjs']), 'só com o jogo em foco');
 const hotkeys = fs.readFileSync(path.join(root, 'main/src/shortcuts/hotkeys.cjs'), 'utf8');
-ok(/if \(rewardsScan\.rewardsScanOn\(\) && hk\.rewardsScan\) \{\s*bindFn\(hk\.rewardsScan/.test(hotkeys), 'tecla só registrada com o arquivo experimental');
+ok(/if \(rewardsScan\.rewardsScanOn\(\) && hk\.rewardsScan\) \{\s*bindFn\(hk\.rewardsScan/.test(hotkeys), 'tecla só registrada com a opção ligada');
+ok(hotkeys.indexOf('rewardsScan.stopRewardsScan()') < hotkeys.indexOf('if (!shared.hotkeysActive) return;'), 'desligar encerra o leitor na hora, mesmo com o jogo fora de foco');
 const cfgSrc = fs.readFileSync(path.join(root, 'renderer/src/web/background/config.service.ts'), 'utf8');
 ok(/rewardsScan: ''/.test(cfgSrc), 'tecla vazia por padrão');
+ok(/rewardsScan: \{ enabled: false,/.test(cfgSrc), 'desligada por padrão');
+const ipcSrc = fs.readFileSync(path.join(root, 'main/src/app/ipc.cjs'), 'utf8');
+ok(/const switched = \[[^\]]*'rewardsScan'/.test(ipcSrc), 'ligar ou desligar registra as teclas de novo na hora');
 ok(!/-EncodedCommand/.test(src['ocr.cjs']), 'sem comando codificado (o caminho da imagem vai por variável de ambiente)');
 ok(/mkdtemp\(/.test(src['ocr.cjs']) && /clearLeftovers\(root\)/.test(src['ocr.cjs']), 'OCR em pasta própria, sobras apagadas antes');
 ok(!/icon-match\.cjs|findInGrid\(|nativeImage/.test(src['rewards-scan.cjs']), 'busca de ícones fora da thread principal');

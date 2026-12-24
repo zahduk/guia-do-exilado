@@ -24,6 +24,8 @@ const HEAVY_METHODS = new Set([
   'trader_parse_url',
 ]);
 const STDERR_TAIL_LIMIT = 50;
+// What trader_bridge.lua reports with ConPrintf; the other lines are PoB's own chatter.
+const LUA_REPORT = '[pob-lua] [upgrader] ';
 const PATH_PARAMS = ['pob_path', 'build_path', 'saved_path'];
 
 class PobWorker {
@@ -113,6 +115,7 @@ class PobWorker {
         if (!line) continue;
         this.stderrTail.push(line);
         if (this.stderrTail.length > STDERR_TAIL_LIMIT) this.stderrTail.shift();
+        if (line.startsWith(LUA_REPORT)) this.log('pob-lua', { msg: line.slice(LUA_REPORT.length) });
       }
     };
 

@@ -64,10 +64,18 @@ function endgameIndex(stages: readonly FollowStage[]): number {
 
 const TIERS: readonly RegExp[] = [/early|starter/i, /\bmid\b/i, /\blate\b/i, /high/i, /mirror/i];
 const LEVELING = /\b(levell?ing|campaign|campanha)\b/i;
-// "1-20 points" and "4 link start" are named after how far the character is: with a low number, also the campaign.
-const AMOUNT = /^\W*(\d+)(?:\s*(?:-|–|ao|a|to)\s*\d+)?\s*(?:links?|points?|pontos?)\b/i;
-const isLeveling = (s: FollowStage): boolean => LEVELING.test(s.title) || Number(AMOUNT.exec(s.title)?.[1] ?? ENDGAME_LEVEL) < ENDGAME_LEVEL;
 const tierOf = (s: FollowStage): number => TIERS.findIndex((re) => re.test(s.title));
+// "1-20 points" and "4 link start" are named after how far the character is: with a low number, also the campaign.
+const AMOUNT = /^\W*(\d+)(?:\s*(?:-|–|ao|a|to)\s*\d+)?[\s-]*(?:(links?)|points?|pontos?)\b/i;
+// Five and six links are the finished build.
+const ENDGAME_LINKS = 5;
+
+function isLeveling(s: FollowStage): boolean {
+  if (LEVELING.test(s.title)) return true;
+  const amount = AMOUNT.exec(s.title);
+  if (!amount || RE_ENDGAME_TITLE.test(s.title) || tierOf(s) > 0) return false;
+  return Number(amount[1]) < (amount[2] ? ENDGAME_LINKS : ENDGAME_LEVEL);
+}
 
 // Creators who list the finished build first: those stages go after the campaign ones, cheapest first. A level typed by the player never moves a stage.
 export function progressionOrder(stages: readonly FollowStage[]): FollowStage[] {

@@ -219,9 +219,8 @@ function browserFallback(): ExiladoBridge {
     },
 
     // --- slot: rewards ---
-    // Browser test: #/rewards?demo=1 (Well of Souls), ?demo=ritual, ?demo=remnant, ?demo=progress, ?demo=items or ?demo=fail; the settings block shows with localStorage gde-rscan = 1.
+    // Browser test: #/rewards?demo=1 (Well of Souls), ?demo=ritual, ?demo=remnant, ?demo=progress, ?demo=items or ?demo=fail.
     rewardsScan: {
-      available: async () => localStorage.getItem('gde-rscan') === '1',
       onShow: (cb) => {
         const demo = /[?&]demo=(\w+)/.exec(location.hash)?.[1];
         if (demo) setTimeout(() => cb(demoRewardsPayload(demo)), 0);

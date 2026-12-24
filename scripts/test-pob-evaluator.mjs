@@ -239,7 +239,7 @@ test('same verdict: the higher score wins; same score: the bigger damage gain wi
   assert.equal(b.recommended_slot, 'Ring 2');
 });
 
-test('a slot that worsens a resistance below the cap loses to a clean one, even with a higher score (ExileLens)', () => {
+test('a slot that worsens a resistance below the cap loses to a clean one, even with a higher score', () => {
   const out = evaluate(
     fakeHost({
       baseline: base({ FireResist: 72 }),

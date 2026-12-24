@@ -184,11 +184,14 @@ class JsonStore {
       // A rename the system had already queued can land after write(): the newer data goes back on top.
       if (!flushed()) this.saved = text;
       else if (this.wanted !== text) {
-        retryLocked(() => fs.writeFileSync(this.file, this.wanted, 'utf8'), WRITE_WAIT_MS);
+        retryLocked(() => fs.writeFileSync(tmp, this.wanted, 'utf8'), WRITE_WAIT_MS);
+        retryLocked(() => fs.renameSync(tmp, this.file), WRITE_WAIT_MS);
         this.saved = this.wanted;
       }
       return true;
     } catch (err) {
+      // What the file holds is no longer certain: the next save writes even the same text.
+      this.saved = null;
       this.onProblem({ kind: 'write', file: this.file, error: String((err && err.code) || err) });
       return false;
     }

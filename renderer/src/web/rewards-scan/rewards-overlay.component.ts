@@ -43,7 +43,7 @@ interface PriceView {
 
 const tierSpan = ({ info }: WellChoice): string => (info.tierMax > info.tier ? `T${info.tier}–T${info.tierMax}` : `T${info.tier}`);
 
-// Experimental (experimental.json). Shows what one key press read from the game window; the window never takes the mouse.
+// Shows what one key press read from the game window; the window never takes the mouse.
 @Component({
   selector: 'app-rewards-overlay',
   imports: [TPipe, IconComponent],

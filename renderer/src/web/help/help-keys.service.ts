@@ -1,5 +1,4 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { bridge } from '../background/bridge';
 import { ConfigService, defaultHotkeys } from '../background/config.service';
 import { LogWatcherService } from '../background/log-watcher.service';
 import { isLayoutKey } from '../ui/key-label';
@@ -7,7 +6,7 @@ import { MOVED_NOTE_MS, movedTexts } from '../ui/hotkey-moved';
 import { assignHotkeys, movedActions } from '../ui/hotkey-swap';
 import { I18n } from '../i18n/i18n';
 import { hotkeyState, type HotkeyId, type HotkeyState } from '../ui/hotkey-state';
-import { hasConflict, hotkeyColumns } from './help-hotkeys';
+import { HOTKEY_COLUMNS, hasConflict } from './help-hotkeys';
 
 @Injectable()
 export class HelpKeysService {
@@ -16,17 +15,15 @@ export class HelpKeysService {
   private i18n = inject(I18n);
   private movedTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly defaults = defaultHotkeys();
-  private readonly experimental = signal(false);
   private readonly conflicts = computed(() => this.log.env().hotkeyConflicts ?? []);
 
-  readonly columns = computed(() => hotkeyColumns(this.experimental()));
+  readonly columns = HOTKEY_COLUMNS;
 
   // Actions left without their key by the last restore, under the row that was restored.
   readonly moved = signal<{ ids: readonly HotkeyId[]; texts: string[] }>({ ids: [], texts: [] });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.movedTimer));
-    void bridge.rewardsScan.available().then((on) => this.experimental.set(on === true), () => undefined);
   }
 
   state(id: HotkeyId): HotkeyState {

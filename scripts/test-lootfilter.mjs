@@ -159,7 +159,7 @@ test('removing the last base switches the block off instead of leaving it empty'
 });
 
 test('a switched-off block with any condition the game has can be switched on', () => {
-  const lines = ['FracturedItem True', 'SynthesisedItem False', 'Exceptional True', 'Vestigial True', 'Replica False', 'LinkedSockets >= 5', 'BaseDefencePercentile >= 80'];
+  const lines = ['FracturedItem True', 'Fractured True', 'Synthesised False', 'SynthesisedItem False', 'Exceptional True', 'Vestigial True', 'Replica False', 'LinkedSockets >= 5', 'BaseDefencePercentile >= 80'];
   const text = `#Show # $type->rare $tier->extra\n${lines.map((l) => `#\t${l}\n`).join('')}`;
   const on = intent({ type: 'set-enabled', target: { type: 'rare', tier: 'extra' }, enabled: true });
   const { filter, unresolved } = applyIntents(parseFilter(text), [on]);

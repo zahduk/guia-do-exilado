@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createRequire, registerHooks } from 'node:module';
-import { requireMain } from './fixtures/test-harness.mjs';
+import { installTsHarness, provide, requireMain } from './fixtures/test-harness.mjs';
 
 // The app imports TypeScript files without extension.
 registerHooks({ resolve: (spec, ctx, next) => next(/^\.\.?\/.*\/[^.]+$/.test(spec) && ctx.parentURL?.endsWith('.ts') ? spec + '.ts' : spec, ctx) });
@@ -358,6 +358,40 @@ await test('sair: sem resposta do servidor continua conectado e avisa; insistir 
     assert.deepEqual(await run(code, true), ['', ''], `${code}, de novo`);
   }
   assert.match(m.errorText('logout'), /só neste computador/);
+});
+
+await test('sair: só um segundo clique logo em seguida sai sem o servidor', async () => {
+  class ConfigService {}
+  class I18n {}
+  const asked = [];
+  const bridge = {
+    services: {
+      logout: async (anyway) => {
+        asked.push(anyway);
+        return anyway ? { ok: true, data: { loggedIn: false } } : { ok: false, code: 'logout', error: 'x' };
+      },
+    },
+  };
+  installTsHarness({ virtual: { '../background/bridge': { bridge }, '../background/config.service': { ConfigService }, '../i18n/i18n': { I18n } } });
+  provide(ConfigService, {});
+  provide(I18n, {});
+  const { ServicesState } = await import('../renderer/src/web/services/services.state.ts');
+  const state = new ServicesState();
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  try {
+    await state.logout();
+    clock += 10_000;
+    await state.logout();
+    await state.logout();
+    clock += 3600_000;
+    await state.logout();
+  } finally {
+    Date.now = realNow;
+    state.stop();
+  }
+  assert.deepEqual(asked, [false, true, false, false]);
 });
 
 console.log(errors ? `\n${errors} de ${checked} teste(s) falharam.` : `serviços: ${checked} testes OK`);

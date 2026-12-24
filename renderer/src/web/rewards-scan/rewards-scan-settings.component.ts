@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
 import { IconsService } from '../background/icons.service';
@@ -9,7 +8,7 @@ import { SettingsState } from '../settings/settings.state';
 
 const MAX_EXALTED = 100_000;
 
-// Settings › General and interface. Shows nothing unless experimental.json turns the feature on.
+// Settings › General and interface.
 @Component({
   selector: 'app-rewards-scan-settings',
   imports: [TPipe, IconComponent],
@@ -24,11 +23,9 @@ export class RewardsScanSettingsComponent {
   private data = inject(DataService);
   private icons = inject(IconsService);
 
-  protected readonly available = signal(false);
   protected readonly open = signal(false);
 
   constructor() {
-    void bridge.rewardsScan.available().then((on) => this.available.set(on === true), () => undefined);
     this.icons.load().catch(() => undefined);
   }
 

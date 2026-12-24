@@ -181,7 +181,6 @@ contextBridge.exposeInMainWorld('exilado', {
 
   // --- slot: rewards ---
   rewardsScan: {
-    available: () => ipcRenderer.invoke('rscan:available'),
     onShow: on('rscan:show'),
     painted: () => ipcRenderer.send('rscan:painted'),
     close: () => ipcRenderer.send('rscan:close'),

@@ -17,141 +17,204 @@ svg {
     }
   }
 }
-.frame {
-  fill: #12100e;
-  stroke: var(--copper-dim);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
+// Tones of the tiles: centre, edge and outline. s1 to s3 are the snakes, biggest first.
+@mixin tone($in, $out, $line) {
+  --t-in: #{$in};
+  --t-out: #{$out};
+  --t-line: #{$line};
+}
+.s1 {
+  @include tone(#734a2a, #33210f, #d9965a);
+}
+.s2 {
+  @include tone(#66396f, #2f1a35, #b07abd);
+}
+.s3 {
+  @include tone(#3f7799, #1b3648, #93cff2);
+}
+.stone {
+  @include tone(#3b3025, #221b15, #a37a4e);
+}
+.loose {
+  @include tone(#3b1d19, #241210, #a2493d);
+}
+.gold {
+  @include tone(#77551f, #38280f, #f0b04f);
+}
+.g stop {
+  stop-color: var(--t-in);
+  &:last-child {
+    stop-color: var(--t-out);
+  }
+}
+.floor stop {
+  stop-color: #2a2119;
+  &:nth-child(2) {
+    stop-color: #1a1613;
+  }
+  &:last-child {
+    stop-color: #181613;
+    stop-opacity: 0;
+  }
+}
+.glow stop {
+  stop-color: var(--ember);
+  stop-opacity: 0.5;
+  &:last-child {
+    stop-opacity: 0;
+  }
+}
+.still,
+.slab,
+.shine,
+.halo,
+.link,
+.arm,
+.art,
+.cross,
+.tier,
+.axis,
+.throne,
+.gate {
+  pointer-events: none;
+}
+.dim {
+  opacity: 0.3;
+}
+g {
+  transition: opacity 0.15s;
+}
+.slab {
+  fill: #0b0908;
+}
+.shine {
+  fill: none;
+  stroke: rgba(255, 240, 220, 0.13);
+}
+.halo {
+  fill: none;
+  stroke: rgba(255, 155, 74, 0.4);
+  stroke-width: 6;
 }
 .cell {
-  fill: #1c1916;
-  stroke: #2f2923;
-  stroke-width: 1.2;
+  stroke: var(--t-line);
+  stroke-width: 1.6;
   cursor: pointer;
-  transition: fill 0.12s;
   outline: none;
   &:hover {
-    fill: #28221c;
-    stroke: #6a5139;
+    filter: brightness(1.25);
   }
-  &.path {
-    fill: #241d16;
-    stroke: #5a4530;
-  }
-  &.room {
-    fill: #2b2119;
-    stroke: #a87545;
-    stroke-width: 1.6;
-  }
-  &.special {
-    fill: #2a2230;
-    stroke: #8d6fae;
-    stroke-width: 1.6;
-  }
-  &.open {
-    fill: rgba(255, 155, 74, 0.13);
-    stroke: #d99250;
-    stroke-dasharray: 5 4;
-    stroke-width: 1.6;
-    &:hover {
-      fill: rgba(255, 155, 74, 0.34);
-    }
-  }
-  &.off {
-    fill: #241614;
-    stroke: #a2493d;
+  &:not(.path, .room, .special) {
+    fill: #1d1a17;
+    stroke: #574b3e;
+    stroke-width: 1.2;
     stroke-dasharray: 4 4;
   }
-  &.route {
-    stroke: #6fc7c0;
-    stroke-width: 2.2;
+  &.special {
+    stroke: #f0b04f;
   }
-  &.mark {
-    fill: #4a2f1c;
-    stroke: #ffc58c;
+  &.loose {
+    stroke-dasharray: 4 4;
+  }
+  &.open {
+    fill: rgba(255, 155, 74, 0.17);
+    stroke: #ffab63;
+    stroke-width: 2;
+    stroke-dasharray: 5 4;
+    &:hover {
+      fill: rgba(255, 155, 74, 0.36);
+    }
+  }
+  &.route {
+    stroke: #8fe39c;
     stroke-width: 2.6;
   }
-  &.lost {
-    fill: #2c1512;
-    stroke: #d4604f;
-    stroke-width: 2.2;
-  }
-  &.sel {
+  &.mark {
     stroke: #ffe0b8;
     stroke-width: 3;
   }
+  &.lost {
+    stroke: #e06a58;
+    stroke-width: 2.6;
+    stroke-dasharray: none;
+  }
+  &.sel {
+    stroke: #fff0d8;
+    stroke-width: 3.2;
+    stroke-dasharray: none;
+  }
   &:focus-visible {
     stroke: #fff3e2;
-    stroke-width: 3.5;
+    stroke-width: 3.6;
   }
+}
+.throne {
+  stroke: #f0b04f;
+  stroke-width: 2.4;
+}
+.gate {
+  fill: var(--ember);
+  stroke: #5c3517;
+  stroke-width: 3;
 }
 .arm {
-  stroke: #8a653f;
-  stroke-width: 9;
-  pointer-events: none;
-  &.off {
-    stroke: #6b3a33;
-  }
-}
-.join {
-  stroke: #f0b878;
-  stroke-width: 4.5;
+  stroke: var(--t-line);
+  stroke-width: 8;
   stroke-linecap: round;
-  pointer-events: none;
+  opacity: 0.8;
+}
+.link {
+  line {
+    stroke: #b9ab97;
+    stroke-width: 2.6;
+  }
+  circle {
+    fill: #d9ccb7;
+  }
   &.off {
-    stroke: #a2493d;
+    line {
+      stroke: #a2493d;
+    }
+    circle {
+      fill: #d4604f;
+    }
   }
 }
-.art {
-  pointer-events: none;
-  &.off {
-    opacity: 0.45;
-    filter: grayscale(0.8);
-  }
-  &.door {
-    opacity: 0.75;
-    filter: grayscale(0.6);
-  }
+.art.off {
+  opacity: 0.45;
+  filter: grayscale(0.8);
 }
 .cross {
   fill: none;
   stroke: #ff8f7d;
   stroke-width: 4;
   stroke-linecap: round;
-  pointer-events: none;
 }
 .tier {
-  font: 700 13px var(--font-title);
-  fill: #f1ebe0;
+  font: 700 12px var(--font-title);
+  fill: #f0d9b8;
   text-anchor: middle;
-  pointer-events: none;
   paint-order: stroke;
-  stroke: #14100d;
-  stroke-width: 3.5px;
+  stroke: #100c09;
+  stroke-width: 2.4px;
   &.t3 {
     fill: #ffc58c;
   }
   &.t4 {
+    font-size: 11px;
     fill: #ff9b4a;
   }
 }
 .axis {
-  font: 600 14px var(--font-body);
+  font: 600 13px var(--font-body);
   fill: #a3988a;
   text-anchor: middle;
-  pointer-events: none;
 }
 .entry-text {
   font-size: 12px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  fill: #cdb48f;
-}
-.entry {
-  fill: #ff9b4a;
-  stroke: #5c3517;
-  stroke-width: 4;
-  pointer-events: none;
+  fill: #ffc58c;
 }
 .num {
   pointer-events: none;

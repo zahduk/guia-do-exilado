@@ -914,13 +914,17 @@ local function tree_id_by_title(tree_tab, name)
 end
 
 -- Fallback for PoB2 builds without GetLoadoutByName/SetActiveLoadout; a loadout needs all its sets to resolve.
-function M.resolve_loadout_compat(build_mode, name)
-	if type(build_mode.GetLoadoutByName) == "function" and type(build_mode.SetActiveLoadout) == "function" then
-		local loadout = build_mode:GetLoadoutByName(name)
-		if loadout then loadout.specId = loadout.specId or tree_id_by_title(build_mode.treeTab, name) end
-		-- Without a tree PoB changes nothing: the numbers would be the ones of the loadout before.
-		if not (loadout and loadout.specId) then return nil, "not_found" end
-		return loadout, "native"
+local function resolve_by_name(build_mode, name)
+	local native = type(build_mode.GetLoadoutByName) == "function" and type(build_mode.SetActiveLoadout) == "function"
+	if native then
+		-- PoB breaks on a "{2}" that none of its sets has any more.
+		local ok, loadout = pcall(build_mode.GetLoadoutByName, build_mode, name)
+		if ok then
+			if loadout then loadout.specId = loadout.specId or tree_id_by_title(build_mode.treeTab, name) end
+			-- With a set missing PoB opens the first one in its place: the numbers would be of a mix.
+			if not (loadout and loadout.specId and loadout.itemSetId and loadout.skillSetId and loadout.configSetId) then return nil, "not_found" end
+			return loadout, "native"
+		end
 	end
 
 	local tree_tab = build_mode.treeTab
@@ -933,7 +937,7 @@ function M.resolve_loadout_compat(build_mode, name)
 		and type(items_tab.SetActiveItemSet) == "function"
 		and type(skills_tab.SetActiveSkillSet) == "function"
 		and type(config_tab.SetActiveConfigSet) == "function") then
-		return nil, "unsupported"
+		return nil, native and "not_found" or "unsupported"
 	end
 
 	local function linked_set_id(special_links, value)
@@ -980,7 +984,18 @@ function M.resolve_loadout_compat(build_mode, name)
 		itemSetId = item_id,
 		skillSetId = skill_id,
 		configSetId = config_id,
-	}, "legacy"
+	}, native and "native" or "legacy"
+end
+
+function M.resolve_loadout_compat(build_mode, name)
+	local loadout, api = resolve_by_name(build_mode, name)
+	if loadout or api ~= "not_found" then return loadout, api end
+	-- The sets may carry the whole name PoB gives to a tree of an older game version ("[0_5] Mapa").
+	local tree_tab = build_mode.treeTab
+	local id = tree_id_by_title(tree_tab, name)
+	local full = id and type(tree_tab.GetSpecList) == "function" and tree_tab:GetSpecList()[id]
+	if not full or full == name then return nil, api end
+	return resolve_by_name(build_mode, full)
 end
 
 function M.activate_loadout_compat(build_mode, loadout, api)

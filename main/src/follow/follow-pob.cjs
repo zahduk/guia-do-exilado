@@ -68,6 +68,15 @@ function inShownOrder(build, shown) {
   return { ...build, stages: kept.sort((a, b) => at.get(a.id) - at.get(b.id)) };
 }
 
+// A stage added or removed in PoB2 a moment ago: the published index is of the old list, so its stage is found by name.
+function shownStage(build, shown, at) {
+  const key = shown?.id === build.id && shown.stages?.[at] ? stageKey(shown.stages[at]) : '';
+  const kept = build.stages.filter((s) => !s.skipped);
+  if (!key || (kept[at] && stageKey(kept[at]) === key)) return at;
+  const found = kept.findIndex((s) => stageKey(s) === key);
+  return found >= 0 ? found : at;
+}
+
 // Caps on a gem and Alt+T read the followed build in the shape of a PoB build: one gem set and one tree per stage.
 function toBuildData(build, current, stageName, bases = []) {
   // Skipped stages (branches the player does not take) are left out; "current" counts only the others, as the Alt+B card gets them.
@@ -115,4 +124,4 @@ function toBuildData(build, current, stageName, bases = []) {
   };
 }
 
-Object.assign(exports, { pobPathAllowed, keepMarks, refreshFromXml, fromProfile, inShownOrder, toBuildData });
+Object.assign(exports, { pobPathAllowed, keepMarks, refreshFromXml, fromProfile, inShownOrder, shownStage, toBuildData });

@@ -226,8 +226,7 @@ const count = (item: CraftItem, gen: 1 | 2): number => item.mods.filter((m) => m
 
 const slotOpen = (item: CraftItem, gen: 1 | 2, rarity: Rarity = item.rarity): boolean => count(item, gen) < sideMax(item, gen, rarity);
 
-// Minimum Modifier Level (Greater, Perfect, Ancient): "at least that level, except where a modifier type would be excluded
-// entirely" (poe2db.tw). So a type with no tier that high keeps its best one. Not usable on an item below that level.
+// Minimum Modifier Level (Greater, Perfect, Ancient): a type with no tier that high keeps its best one. Not usable on an item below that level.
 function aboveMinimum(rows: CraftRow[], min: number, ilvl: number): CraftRow[] {
   if (!min) return rows;
   if (min > ilvl) return [];

@@ -348,7 +348,7 @@ function resistRows(resists) {
   return rows;
 }
 
-// ExileLens best_slot, plus Spirit: a slot that breaks resistances, mana, Spirit or the main skill is never the recommended one.
+// A slot that breaks resistances, mana, Spirit or the main skill is never the recommended one.
 function guardrailPenalty(warnings) {
   const codes = new Set(warnings.map((w) => w.code));
   let penalty = 0;

@@ -41,18 +41,10 @@ export const HOTKEY_COLUMNS: readonly (readonly HotkeyGroup[])[] = [
   ],
 ];
 
-// Listed only when experimental.json turns the feature on (bridge.rewardsScan.available).
-const EXPERIMENTAL_HOTKEYS: ReadonlySet<HotkeyId> = new Set<HotkeyId>(['rewardsScan']);
-
-export function hotkeyColumns(experimental: boolean): readonly (readonly HotkeyGroup[])[] {
-  if (experimental) return HOTKEY_COLUMNS;
-  return HOTKEY_COLUMNS.map((col) => col.map((g) => ({ ...g, rows: g.rows.filter((r) => !r.keys.some((k) => EXPERIMENTAL_HOTKEYS.has(k))) })));
-}
-
 const keysOf = (groups: readonly HotkeyGroup[]): HotkeyId[] => groups.flatMap((g) => g.rows.flatMap((r) => r.keys));
-export const LISTED_HOTKEYS: readonly HotkeyId[] = [...TOP_HOTKEYS, ...keysOf(hotkeyColumns(false).flat())];
+export const LISTED_HOTKEYS: readonly HotkeyId[] = [...TOP_HOTKEYS, ...keysOf(HOTKEY_COLUMNS.flat())];
 // Keys that work over the game, without the ones read inside an open overlay.
-export const GAME_HOTKEYS: readonly HotkeyId[] = [...TOP_HOTKEYS, ...keysOf(hotkeyColumns(false).flat().filter((g) => !g.single))];
+export const GAME_HOTKEYS: readonly HotkeyId[] = [...TOP_HOTKEYS, ...keysOf(HOTKEY_COLUMNS.flat().filter((g) => !g.single))];
 
 // Windows reports a refused key the way Electron names it; the config may differ in case.
 export function hasConflict(key: string, conflicts: readonly string[]): boolean {

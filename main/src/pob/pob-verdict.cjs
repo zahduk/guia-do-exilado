@@ -283,7 +283,7 @@ function equipWarnings(item, rawCur, rawCand, equipped) {
   return [{ code: 'EQUIP_REQUIREMENT_NOT_MET', severity: 'critical', metric: f.metric, values: { cand: f.have, cap: f.need }, explains: failed.map((x) => x.metric) }];
 }
 
-// An attribute the item itself lacks is its own warning, not "other items" too (ExileLens).
+// An attribute the item itself lacks is its own warning, not "other items" too.
 function wearWarnings(item, rawCur, rawCand, equipped) {
   const equip = equipWarnings(item, rawCur, rawCand, equipped);
   const explained = new Set(equip.flatMap((w) => w.explains));
@@ -297,7 +297,7 @@ function manaState(cost, regen) {
   return regen >= cost * MANA_COVERAGE - 1e-9 ? 1 : 2;
 }
 
-// Only what the item changes counts, like ExileLens.
+// Only what the item changes counts.
 function manaWarning(rawCur, rawCand) {
   const cost = [num(rawCur, 'ManaPerSecondCost'), num(rawCand, 'ManaPerSecondCost')];
   const regen = [num(rawCur, 'ManaRegenRecovery'), num(rawCand, 'ManaRegenRecovery')];
@@ -476,7 +476,7 @@ const AILMENTS = ['Poison', 'Ignite', 'Bleed'];
 const pctChange = (before, after) => (before === null || after === null || Math.abs(before) <= OFFENSE_EPS ? null : (after / before - 1) * 100);
 const dotRate = (raw) => num(raw, 'TotalDotDPS') ?? AILMENTS.reduce((s, a) => s + zero(raw, `${a}DPS`), 0);
 
-// ExileLens ailment checks: the scored number alone does not show which way the total damage went.
+// The scored number alone does not show which way the total damage went.
 function ailmentDisagrees(primary, rawCur, rawCand) {
   if (primary.owner !== 'PLAYER') return false;
   if (!AILMENTS.some((a) => zero(rawCur, `${a}DPS`) > OFFENSE_EPS || zero(rawCand, `${a}DPS`) > OFFENSE_EPS)) return false;

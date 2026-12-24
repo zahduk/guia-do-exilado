@@ -195,8 +195,14 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   const late = store.save({ v: 5 });
   await waiting;
   store.write({ v: 6 });
+  // Straight over the file, a power cut in the middle would leave half of it.
+  const writeSync = fs.writeFileSync;
+  const direct = [];
+  fs.writeFileSync = (file, ...rest) => (direct.push(file === store.file), writeSync(file, ...rest));
   go();
   await late;
+  fs.writeFileSync = writeSync;
+  same(direct.includes(true), false, 'save: o dado mais novo volta por um arquivo temporário');
   // Closing the app right when the rename is done: what it wrote is the newest and stays.
   fs.promises.rename = async (...args) => {
     await rename(...args);
@@ -218,6 +224,25 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   fs.promises.rename = rename;
   same(problems.map((p) => [p.kind, p.error]), [['write', 'ENOSPC']], 'save: falha avisa');
   ok((await store.save({ v: 1 })) === true, 'save: a próxima grava de novo');
+  // The older save lands after write() and the newer data cannot go back: the next save must not think it is there.
+  const lateStore = newStore('state').store;
+  let release;
+  const reached = new Promise((r) => {
+    fs.promises.rename = (...args) => new Promise((done) => ((release = () => done(rename(...args))), r()));
+  });
+  const old = lateStore.save({ v: 1 });
+  await reached;
+  lateStore.write({ v: 2 });
+  const renameSync = fs.renameSync;
+  const writeFileSync = fs.writeFileSync;
+  fs.renameSync = fs.writeFileSync = () => {
+    throw Object.assign(new Error('cheio'), { code: 'ENOSPC' });
+  };
+  release();
+  same(await old, false, 'save: não conseguiu devolver o dado mais novo');
+  [fs.renameSync, fs.writeFileSync, fs.promises.rename] = [renameSync, writeFileSync, rename];
+  await lateStore.save({ v: 2 });
+  same(JSON.parse(fs.readFileSync(lateStore.file, 'utf8')), { v: 2 }, 'save: depois dessa falha a próxima grava mesmo');
   const circular = {};
   circular.self = circular;
   same([await store.save(circular), store.read()], [false, { v: 1 }], 'save: dado que não vira texto não estraga o arquivo');
@@ -452,6 +477,22 @@ for (const [label, guide, want] of [
   same(DEFAULTS.guide.style, 'complete', 'defaults: estilo do guia Completo');
   const again = await load({ ...cfg, guide: { ...cfg.guide, showOptionals: true } });
   same(again.cfg.guide.style, 'rush', 'v22: config já migrada não é migrada de novo');
+}
+
+// v23: the Ritual / Well / Remnant reading is open to everyone and starts off; every old config was saved with it on.
+for (const [label, key, enabled, want] of [
+  ['sem tecla', '', true, false],
+  ['com tecla escolhida', 'Alt+R', true, true],
+  ['com tecla e desligada', 'Alt+R', false, false],
+]) {
+  const { cfg, error } = await load({ version: 22, ui: { lang: 'en' }, hotkeys: { rewardsScan: key }, rewardsScan: { enabled, minExalted: 80 }, regex: { seeded: true, saved: [] } });
+  ok(!error, `v23 ${label}: não quebra`);
+  same([cfg.rewardsScan, cfg.hotkeys.rewardsScan], [{ enabled: want, minExalted: 80 }, key], `v23 ${label}`);
+}
+{
+  const { cfg } = await load({ version: 23, ui: { lang: 'en' }, rewardsScan: { enabled: true, minExalted: 50 }, regex: { seeded: true, saved: [] } });
+  same(cfg.rewardsScan.enabled, true, 'v23: ligada antes de escolher a tecla continua ligada');
+  same([DEFAULTS.rewardsScan.enabled, DEFAULTS.hotkeys.rewardsScan], [false, ''], 'defaults: leitura desligada e sem tecla');
 }
 
 // Missing sections / missing hotkeys.

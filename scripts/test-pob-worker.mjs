@@ -73,6 +73,21 @@ await test('a network path never reaches the host', async () => {
   stopIdle(w);
 });
 
+await test('a problem the Lua side reports reaches the app log, the rest of its output does not', async () => {
+  const logs = [];
+  const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), send: (msg) => child.emit('message', { id: msg.id, ok: true, data: {} }) });
+  class LoggingWorker extends PobWorker {
+    _spawnHostProcess() {
+      return child;
+    }
+  }
+  const w = new LoggingWorker(os.tmpdir(), (...a) => logs.push(a));
+  await w.request('ping', {}, 1000);
+  child.stderr.emit('data', '[pob-lua] Unable to match\n[pob-lua] [upgrader] mods of Buckler: broken\n');
+  assert.deepEqual(logs, [['pob-lua', { msg: 'mods of Buckler: broken' }]]);
+  stopIdle(w);
+});
+
 const { deflateFor, inflateAny } = require('../main/src/pob/pob-zip.cjs');
 // Search id as the trade site returns it (20/12/2026): gzip of the bare query, base64url without padding.
 const SITE_ID = 'H4sIAAAAAAAAA1WPQQqEMAxF75K1zAF6FZEh1jgUnKaTpIhI7z5VN-0uIe-_8E9Yw2YkCu6Eb1D_bvYlKM4bLeBW3JSGnhVhuW4ncLLAERzcGJRSBrAjUetqRo9GH5aji-6EieNr5h1qWlCC9UDkmGP45dtfETW0qhsb9Tg9fyuNcYEyPVTWTqTks1y9qugP_fenCf8AAAA';

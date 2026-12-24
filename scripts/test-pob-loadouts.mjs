@@ -32,10 +32,10 @@ const withLoadouts = (names, version) => {
     .replace(items, each(items))
     .replace(config, each(config));
 };
-const newest = fs
+const [newest, older] = fs
   .readdirSync(path.join(pobPath, 'TreeData'))
   .filter((v) => /^\d+_\d+$/.test(v))
-  .sort((a, b) => Number(b.split('_')[0]) - Number(a.split('_')[0]) || Number(b.split('_')[1]) - Number(a.split('_')[1]))[0];
+  .sort((a, b) => Number(b.split('_')[0]) - Number(a.split('_')[0]) || Number(b.split('_')[1]) - Number(a.split('_')[1]));
 
 const worker = new PobWorker(dir, () => {});
 let failed = false;
@@ -58,6 +58,31 @@ try {
     assert.deepEqual(await on(names[0]), { names, active: names[0], tree: 1, items: 1 }, `${label}: de volta ao primeiro`);
     const missing = await worker.loadBuild({ pobPath, buildPath, context: 'MAP', itemSet: '', treeSet: '', loadout: 'Apagado' });
     assert.equal(missing.code, 'LOADOUT_NOT_FOUND', `${label}: um que não existe avisa, em vez de mostrar os números de outro`);
+  }
+  // The loadout chosen before is gone from the build: PoB2's own search breaks on a "{2}" that no set has any more.
+  for (const [names, i] of [[['Mapa {1}', 'Extra {3}'], 0], [['Mapa {1}'], 1], [['Mapa', 'Chefe'], 2]]) {
+    const buildPath = path.join(dir, `gone${i}.xml`);
+    fs.writeFileSync(buildPath, withLoadouts(names, newest));
+    const load = (loadout) => worker.loadBuild({ pobPath, buildPath, context: 'MAP', itemSet: '', treeSet: '', loadout });
+    const gone = await load('Chefe {2}');
+    assert.equal(gone.code, 'LOADOUT_NOT_FOUND', `${names}: "{2}" que sumiu (${gone.error})`);
+    assert.equal((await load(names[0])).data?.presets.loadouts.active, names[0], `${names}: o motor segue bom depois disso`);
+  }
+  // The item set of "Chefe" was renamed in PoB2: its tree with the items of "Mapa" would be a mix.
+  for (const [i, version] of ['', newest].entries()) {
+    const buildPath = path.join(dir, `half${i}.xml`);
+    fs.writeFileSync(buildPath, withLoadouts(['Mapa', 'Chefe'], version).replace(/(<ItemSet [^>]*title=")Chefe"/, '$1Boss"'));
+    const half = await worker.loadBuild({ pobPath, buildPath, context: 'MAP', itemSet: '', treeSet: '', loadout: 'Chefe' });
+    assert.equal(half.code, 'LOADOUT_NOT_FOUND', 'conjunto pela metade avisa, em vez de misturar');
+  }
+  // PoB2 names the loadout of an older tree "[0_5] Mapa"; the sets were given that name by hand.
+  const prefixed = path.join(dir, 'prefixed.xml');
+  fs.writeFileSync(prefixed, withLoadouts(['Mapa', 'Chefe'], older).replace(/(<(?:ItemSet|ConfigSet) [^>]*title=")/g, `$1[${older}] `));
+  for (const [loadout, active, i] of [['Chefe', 'Chefe', 2], ['Mapa', 'Mapa', 1]]) {
+    const r = await worker.loadBuild({ pobPath, buildPath: prefixed, context: 'MAP', itemSet: '', treeSet: '', loadout });
+    assert.ok(r.ok, `"[${older}] ${loadout}" abre: ${r.code}`);
+    const { loadouts, tree_sets, item_sets } = r.data.presets;
+    assert.deepEqual([loadouts.loadouts.map((l) => l.name), loadouts.active, tree_sets.active_index, Number(item_sets.active_id)], [['Mapa', 'Chefe'], active, i, i], `"[${older}] ${loadout}"`);
   }
   // The build as it is, with one of each: a tree of an older game version used to show up twice, as "Default" and "[0_5] Default".
   const plain = path.join(dir, 'plain.xml');

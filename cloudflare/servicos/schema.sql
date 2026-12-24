@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS verify_codes (
   account       TEXT
 );
 
+-- Daily caps per person (or hashed IP), and the Discord cards still to delete: 'card:<channel>/messages/<id>', count = tries.
 CREATE TABLE IF NOT EXISTS limits (
   discord_id    TEXT NOT NULL,
   day           TEXT NOT NULL,                  -- YYYY-MM-DD (UTC)

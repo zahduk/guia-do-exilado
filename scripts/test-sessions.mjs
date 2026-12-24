@@ -28,7 +28,7 @@ for (const [id, kind] of [
   ['MapUberBoss_Ritual', 'map'],
   ['MapSpring_', 'map'],
   ['Abyss_Hub', 'other'],
-  ['Abyss_Depths1', 'other'],
+  ['Abyss_Depths1', 'map'],
   ['ExpeditionLogBook_Tundra', 'map'],
   ['RitualLeagueBoss', 'map'],
   ['BreachDomain_01', 'map'],

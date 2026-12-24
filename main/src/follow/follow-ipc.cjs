@@ -317,7 +317,8 @@ function followBuildData() {
   }
   const { publishedBuild, publishedStage, publishedBases } = require('../windowing/follow-window.cjs');
   const name = (n) => tr(`Etapa ${n}`, `Stage ${n}`);
-  const data = followPob.toBuildData(followPob.inShownOrder(build, publishedBuild()), publishedStage(), name, publishedBases());
+  const shown = followPob.inShownOrder(build, publishedBuild());
+  const data = followPob.toBuildData(shown, followPob.shownStage(shown, publishedBuild(), publishedStage()), name, publishedBases());
   return { ok: true, data: { ...data, treeSpecs: data.treeSpecs.map((t) => withTreeClass(t, build)) } };
 }
 

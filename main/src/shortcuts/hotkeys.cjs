@@ -102,6 +102,12 @@ function registerHotkeys() {
   // --- slot: follow ---
   if (!followWindow.isFollowPinned() || shared.config?.follow?.enabled === false) followWindow.closeFollow();
 
+  // --- slot: rewards ---
+  if (!rewardsScan.rewardsScanOn() || !shared.config?.hotkeys?.rewardsScan) {
+    rewardsScan.stopRewardsScan();
+    rewardsWindow.freeRewards();
+  }
+
   globalShortcut.unregisterAll();
   pressGuard.reset();
   if (!shared.hotkeysActive) return;
@@ -160,13 +166,10 @@ function registerHotkeys() {
   bindFn(hk.lastWhisperHideout, () => tradeRequestsIpc.lastWhisperAction('hideout', hk.lastWhisperHideout));
   bindFn(hk.lastWhisperThanks, () => tradeRequestsIpc.lastWhisperAction('thanks', hk.lastWhisperThanks));
 
-  // --- slot: rewards --- (experimental.json only; empty by default; one press = one capture)
+  // --- slot: rewards --- (off and without a key by default; one press = one capture)
   if (rewardsScan.rewardsScanOn() && hk.rewardsScan) {
     bindFn(hk.rewardsScan, () => rewardsScan.scanOnce());
     rewardsScan.prepareRewardsScan();
-  } else {
-    rewardsScan.stopRewardsScan();
-    rewardsWindow.freeRewards();
   }
 
   if (shared.config?.price?.enabled !== false) {

@@ -17,6 +17,7 @@ const NOTE_MS = 4000;
 // A long text stays long enough to be read.
 const NOTE_MS_PER_LETTER = 60;
 const TICK_MS = 30_000;
+const LOGOUT_AGAIN_MS = 2 * 60_000;
 const EMPTY_LISTS: PerKind<ServiceItem[] | null> = { service: null, sell: null };
 
 // One per open tab (provided by ServicesComponent): nothing keeps running after the tab closes.
@@ -225,17 +226,17 @@ export class ServicesState {
     });
   }
 
-  // Set when the server did not confirm: the next click signs out here even without it.
-  private logoutFailed = false;
+  // When the server last did not confirm: another click soon after signs out here even without it.
+  private logoutFailedAt = 0;
 
   async logout(): Promise<boolean> {
     if (this.busy()) return false;
     // Signing out takes the user's ads down, so the lists reload too.
-    const ok = await this.run('logout', () => bridge.services.logout(this.logoutFailed), (me) => {
+    const ok = await this.run('logout', () => bridge.services.logout(Date.now() - this.logoutFailedAt < LOGOUT_AGAIN_MS), (me) => {
       this.changed(me);
       this.requests.set(null);
     });
-    this.logoutFailed = !ok;
+    this.logoutFailedAt = ok ? 0 : Date.now();
     return ok;
   }
 

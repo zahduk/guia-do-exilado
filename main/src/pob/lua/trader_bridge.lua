@@ -54,6 +54,7 @@ local IGNORED_PSEUDO = {
 
 local _queryModsCache = nil
 local _completedTypes = {}
+local _failedTypes = {}
 
 -- Stats only a Bloodmarked mod gives (Mageblood's "Legacy of Granite"). The trade site keeps them under "fractured." ids,
 -- so an "explicit." filter finds nothing and only pushes the real belt mods out of the search.
@@ -90,6 +91,7 @@ local function get_query_mods()
 	drop_bloodmarked(mod_data.Explicit)
 	_queryModsCache = mod_data
 	_completedTypes = {}
+	_failedTypes = {}
 	return _queryModsCache
 end
 
@@ -98,6 +100,24 @@ local NEW_TYPES = {
 	["Targe"] = "Targe", ["Tower Shield"] = "TowerShield", ["Crest Shield"] = "CrestShield", ["Buckler"] = "Buckler",
 	["Quarterstaff"] = "Quarterstaff",
 }
+local NEW_SHIELDS = { "Targe", "TowerShield", "CrestShield", "Buckler" }
+
+-- A failure is remembered this long: each try goes through PoB's whole mod list.
+local RETRY_SECONDS = 60
+
+-- The tags most bases of the type have: an odd one (Golden Shield) must not decide the mods of the others.
+local function type_tags(item_type)
+	local count, total = {}, 0
+	for _, base in pairs(data.itemBases) do
+		if base.type == item_type and not base.hidden then
+			total = total + 1
+			for tag in pairs(base.tags or {}) do count[tag] = (count[tag] or 0) + 1 end
+		end
+	end
+	local tags = {}
+	for tag, n in pairs(count) do tags[tag] = n > total / 2 or nil end
+	return tags
+end
 
 -- PoB's own rule: the first weight whose tag the base has decides.
 local function mod_can_spawn(mod, tags)
@@ -107,32 +127,83 @@ local function mod_can_spawn(mod, tags)
 	return false
 end
 
--- Adds the missing mods from PoB's own list, with PoB's own ProcessMod (idea and method from ExileLens). It only reads what
--- PoB ships, and changes nothing once its QueryMods.lua is complete.
+local function query_generator(mod_data)
+	if not common.classes.TradeQueryGenerator then
+		-- Its file asks for PoB's network library, used only to download what already ships with PoB.
+		local curl = package.loaded["lcurl.safe"]
+		package.loaded["lcurl.safe"] = curl or {}
+		local ok, err = pcall(LoadModule, "Classes/TradeQueryGenerator")
+		package.loaded["lcurl.safe"] = curl
+		if not ok then error(err, 0) end
+	end
+	return setmetatable({ modData = mod_data }, { __index = common.classes.TradeQueryGenerator })
+end
+
+-- PoB keeps the stats of an implicit in its Exclusive list, found by the text of the line.
+local function implicit_mods(item_type)
+	local lines, mods = {}, {}
+	for _, base in pairs(data.itemBases) do
+		if base.type == item_type and not base.hidden then
+			for line in tostring(base.implicit or ""):gmatch("[^\n]+") do lines[line] = true end
+		end
+	end
+	for _, mod in pairs(data.itemMods.Exclusive or {}) do
+		if lines[mod[1]] and type(mod.tradeHashes) == "table" then
+			t_insert(mods, { type = "Implicit", tradeHashes = mod.tradeHashes })
+		end
+	end
+	return mods
+end
+
+-- PoB still files the runes of any armour under "Shield" only; the ones of a single kind of shield are already under it.
+local function copy_armour_runes(mod_data)
+	for _, entry in pairs(mod_data.Rune or {}) do
+		local own = false
+		for _, shield in ipairs(NEW_SHIELDS) do own = own or entry[shield] ~= nil end
+		if entry.Shield and not own then
+			for _, shield in ipairs(NEW_SHIELDS) do entry[shield] = entry.Shield end
+		end
+	end
+end
+
+local function add_type_mods(mod_data, item_type, category)
+	local gen = query_generator(mod_data)
+	local tags = type_tags(item_type)
+	local only = { [category] = true }
+	local tried, failed, last_error = 0, 0, nil
+	local function add(mod)
+		local ok, err = pcall(gen.ProcessMod, gen, mod, only, only)
+		tried = tried + 1
+		if not ok then failed, last_error = failed + 1, err end
+	end
+	for _, source in ipairs({ "Item", "Desecrated", "Corruption" }) do
+		for _, mod in pairs(data.itemMods[source] or {}) do
+			if type(mod.tradeHashes) == "table" and mod_can_spawn(mod, tags) then add(mod) end
+		end
+	end
+	if tried == 0 then error("PoB2 lists no mods for this type", 0) end
+	for _, mod in ipairs(implicit_mods(item_type)) do add(mod) end
+	if failed == tried then error(last_error, 0) end
+	copy_armour_runes(mod_data)
+end
+
+-- Adds the missing mods from PoB's own list, with PoB's own ProcessMod: nothing changes once its QueryMods.lua is complete.
+-- Returns why it could not, or nil.
 local function complete_new_type(mod_data, item, category)
-	local base = item and item.base
-	local tags = base and base.tags
-	if not tags or NEW_TYPES[item.type or base.type] ~= category or _completedTypes[category] then return end
-	_completedTypes[category] = true
-	pcall(function()
-		if not common.classes.TradeQueryGenerator then
-			-- Its file asks for PoB's network library, used only to download what already ships with PoB.
-			local curl = package.loaded["lcurl.safe"]
-			package.loaded["lcurl.safe"] = curl or {}
-			local ok, err = pcall(LoadModule, "Classes/TradeQueryGenerator")
-			package.loaded["lcurl.safe"] = curl
-			if not ok then error(err) end
-		end
-		local gen = setmetatable({ modData = mod_data }, { __index = common.classes.TradeQueryGenerator })
-		local only = { [category] = true }
-		for _, source in ipairs({ "Item", "Desecrated", "Corruption" }) do
-			for _, mod in pairs(data.itemMods[source] or {}) do
-				if type(mod.tradeHashes) == "table" and mod_can_spawn(mod, tags) then
-					pcall(gen.ProcessMod, gen, mod, only, only)
-				end
-			end
-		end
-	end)
+	local item_type = item and item.base and (item.type or item.base.type)
+	if not item_type or NEW_TYPES[item_type] ~= category or _completedTypes[category] then return nil end
+	local last = _failedTypes[category]
+	if last and os.time() - last.at < RETRY_SECONDS then return last.reason end
+	local ok, err = pcall(add_type_mods, mod_data, item_type, category)
+	if ok then
+		_completedTypes[category] = true
+		_failedTypes[category] = nil
+		return nil
+	end
+	local reason = tostring(err):gsub("%s+", " ")
+	_failedTypes[category] = { at = os.time(), reason = reason }
+	ConPrintf("[upgrader] mods of " .. category .. ": " .. reason)
+	return reason
 end
 
 local function num(v, fallback)
@@ -970,7 +1041,7 @@ function M.generate_query(params)
 		if not item_category or not item_category_q then
 			error({ code = "SLOT_UNSUPPORTED", message = "Slot is not supported for trade upgrade search: " .. tostring(phys_slot) })
 		end
-		complete_new_type(mod_data, active_item, item_category)
+		local incomplete = complete_new_type(mod_data, active_item, item_category)
 
 		local stat_weights = resolve_stat_weights(params.stat_weights)
 		local test_item_type = active_item and active_item.baseName or "Diamond"
@@ -1192,6 +1263,10 @@ function M.generate_query(params)
 			})
 		end
 
+		-- What is left without the type's own mods (runes, the few PoB2 0.28 has) would pass for a complete answer.
+		if incomplete and #and_filters == 0 then
+			error({ code = "TYPE_MODS_FAILED", message = "Could not read the mods of " .. item_category .. " from PoB2: " .. incomplete })
+		end
 		if #weight_filters == 0 and #and_filters == 0 then
 			error({ code = "NO_MODS", message = "Could not generate search, found no positive-weight modifiers for this build/slot." })
 		end

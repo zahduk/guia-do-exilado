@@ -55,6 +55,20 @@ same(E.blockReason(build('E8:garrison'), at('E7'), 'vault', 15, false), null, 'r
 ok(build('E8:garrison E7:spymaster')[at('E8')].id === 'legion', 'Garrison ao lado de Spymaster vira Legion');
 ok(build('E8:garrison E7:synth')[at('E8')].id === 'transcendent', 'Garrison ao lado de Synthflesh vira Transcendent');
 
+// --- Snakes: rooms linked to each other without going through the entrance; the biggest is the first.
+{
+  const count = (b) => E.snakesOf(b).reduce((n, k) => (k ? { ...n, [k]: (n[k] ?? 0) + 1 } : n), {});
+  same(count(E.start()), {}, 'templo vazio: nenhuma snake');
+  same(count(build('E8:garrison')), { 1: 1 }, 'uma sala é uma snake');
+  const three = build('E8:garrison F9:smithy F8:golem G8:smithy D9:smithy D8:golem');
+  same(count(three), { 1: 3, 2: 2, 3: 1 }, 'três saídas, da maior para a menor');
+  const of = E.snakesOf(three);
+  same([of[at('F9')], of[at('D9')], of[at('E8')], of[E.ENTRANCE]], [1, 2, 3, 0], 'cada saída com a sua snake, entrada fora');
+  same(count(READY_LAYOUTS.full.reduce((b, s) => E.putRoom(b, s.i, s.card, 3), E.start())), { 1: 64, 2: 4, 3: 1 }, 'templo inteiro pronto');
+  same(E.snakesOf(build('E8:garrison A1:architect'))[at('A1')], 0, 'sala sem ligação fica sem snake');
+  same(E.snakesOf(E.removeRoom(build('E8:path E7:path E6:garrison'), at('E7'), 4))[at('E6')], 0, 'sala solta fica sem snake');
+}
+
 // --- Edits.
 const b1 = build('E8:garrison E7:commander');
 same(E.removeRoom(b1, E.ENTRANCE, 4), b1, 'a entrada não sai');

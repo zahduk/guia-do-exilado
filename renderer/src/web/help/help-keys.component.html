@@ -6,7 +6,7 @@
 <app-help-top-keys />
 
 <div class="cols">
-  @for (col of keys.columns(); track $index) {
+  @for (col of keys.columns; track $index) {
     <div class="col">
       @for (g of col; track g.id) {
         <section class="card panel">

@@ -194,11 +194,26 @@ test('the same buyer asking for two items with the same name makes two requests'
   assert.deepEqual(c.list.map((r) => [r.id, r.left]), [['r1', 1], ['r2', 2]]);
   const repriced = list.addRequest(c.list, { ...at(1, 1), priceText: '3 divine' }, 12_000, id);
   assert.deepEqual([repriced.isNew, repriced.list[0].priceText], [false, '3 divine'], 'same place, new price: the same sale');
-  // A bulk whisper has no place: the amount tells two apart.
-  const bulk = (priceText) => ({ player: 'Lumen', item: 'Exalted Orb', tab: '', left: null, top: null, priceText });
-  const d = list.addRequest([], bulk('10 Chaos Orb'), 0, id);
-  assert.equal(list.addRequest(d.list, bulk('20 Chaos Orb'), 1000, id).isNew, true);
-  assert.equal(list.addRequest(d.list, bulk('10 Chaos Orb'), 1000, id).isNew, false);
+  // A bulk whisper has no place: the amount, part of the item, tells two apart.
+  const bulk = (n, priceText) => ({ player: 'Lumen', item: `${n} Exalted Orb`, tab: '', left: null, top: null, priceText });
+  const d = list.addRequest([], bulk(40, '10 Chaos Orb'), 0, id);
+  assert.equal(list.addRequest(d.list, bulk(80, '20 Chaos Orb'), 1000, id).isNew, true);
+  const offer = list.addRequest(d.list, bulk(40, '12 Chaos Orb'), 1000, id);
+  assert.deepEqual([offer.isNew, offer.list.length, offer.list[0].priceText], [false, 1, '12 Chaos Orb'], 'same amount, new price: the same sale');
+});
+
+test('a buyer who asks for many items never pushes the others out', () => {
+  let n = 0;
+  const id = () => `r${++n}`;
+  let reqs = [];
+  const ask = (player, left) => (reqs = list.addRequest(reqs, { player, item: 'Waystone (Tier 15)', tab: 'mapas', left, top: 1 }, n * 1000, id).list);
+  ask('Ana', 1);
+  ask('Beto', 2);
+  for (let i = 0; i < 12; i++) ask('Caio', 10 + i);
+  assert.equal(reqs.length, list.MAX_REQUESTS);
+  assert.deepEqual(['Ana', 'Beto'].map((p) => reqs.some((r) => r.player === p)), [true, true]);
+  assert.equal(reqs[0].left, 21, 'the newest one is always there');
+  assert.deepEqual(reqs.map((r) => r.at), reqs.map((r) => r.at).sort((a, b) => b - a), 'newest first');
 });
 
 test('old requests expire even without new whispers', () => {
