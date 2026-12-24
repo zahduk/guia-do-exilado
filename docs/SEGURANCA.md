@@ -37,7 +37,8 @@ Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
 - O preço vem do site de trade oficial e do poe.ninja. O app respeita o limite de buscas do site e para de buscar
   quando o site pede para esperar.
 - O login no site de trade é opcional e feito na página oficial. O app não vê sua senha e não faz nada na sua
-  conta sozinho: busca itens, acompanha a busca ao vivo que você ligou e, quando você clica, vai ao esconderijo do vendedor.
+  conta sozinho: busca itens, acompanha a busca ao vivo que você ligou, lê o preço das suas abas públicas quando você
+  atualiza o Stash Tracker e, quando você clica, vai ao esconderijo do vendedor.
 
 ## Atualizações
 
@@ -90,8 +91,8 @@ Always from a key press or click of yours, only with PoE2 focused:
 - Prices come from the official trade site and poe.ninja. The app respects the site's search limits and stops
   searching when the site asks it to wait.
 - Signing in to the trade site is optional and done on the official page. The app never sees your password and does
-  nothing on your account by itself: it searches for items, follows the live search you turned on and, when you click, travels
-  to the seller's hideout.
+  nothing on your account by itself: it searches for items, follows the live search you turned on, reads the prices of your
+  public tabs when you refresh the Stash Tracker and, when you click, travels to the seller's hideout.
 
 ## Updates
 
