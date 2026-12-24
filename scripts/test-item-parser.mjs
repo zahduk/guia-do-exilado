@@ -479,6 +479,38 @@ if (!translate) {
   });
 }
 
+// Without the trade lists: the names the app ships and its own wordings are enough.
+{
+  const lang = await import('../renderer/src/parser/item-lang.ts');
+  const { PT_WORDINGS } = await import('../renderer/src/parser/stat-wordings-pt.ts');
+  const names = { bases: { 'Divine Crown': 'Coroa Divina' }, uniques: { 'Cornathaums Reach': 'Alcance de Cornathaum' }, classes: { Helmets: 'Elmos' } };
+  const own = lang.buildDicts(names, lang.buildStatMap([], []));
+  const helmet = (rarity, name, ...rest) => parseItem(lang.translateItemText(['Classe do Item: Elmos', `Raridade: ${rarity}`, name, '--------', 'Nível do Item: 80', '--------', ...rest].join('\n'), own));
+
+  test('PT: "Coroa Divina Superior" e "Excepcional" viram a base que o site conhece', () => {
+    for (const name of ['Coroa Divina', 'Coroa Divina Superior', 'Coroa Divina Excepcional']) {
+      assert.equal(helmet('Normal', name).base, 'Divine Crown', name);
+      assert.equal(helmet('Raro', name, 'Não identificado').base, 'Divine Crown', name + ' não identificado');
+    }
+    assert.equal(helmet('Mágico', 'Coroa Divina Superior', 'Não identificado').base, 'Divine Crown');
+    const mail = lang.buildDicts({ bases: { 'Runefathers Mail': 'Malha do Pai das Runas' }, classes: names.classes }, lang.buildStatMap([], []), new Map([["Runefather's Mail", "Runefather's Mail"]]));
+    assert.match(lang.translateItemText(['Classe do Item: Elmos', 'Raridade: Normal', 'Malha do Pai das Runas Superior'].join('\n'), mail), /\nSuperior Runefather's Mail$/, 'com o apóstrofo do site');
+    assert.equal(helmet('Normal', 'Coroa Desconhecida Superior').base, 'Coroa Desconhecida Superior', 'nome que o app não conhece fica como veio');
+  });
+
+  test('PT: único metalizado e cabeçalho com ranque', () => {
+    assert.equal(helmet('Único', 'Alcance de Cornathaum\nCoroa Divina', 'Único Metalizado').foil, true);
+    const mod = helmet('Raro', 'Nome Raro\nCoroa Divina', '{ Prefixo Modificador "Teste" (Ranque: 2) — Vida }', '+50 à vida máxima').mods[0];
+    assert.deepEqual([mod.kind, mod.name, mod.tier], ['prefix', 'Teste', 2]);
+  });
+
+  test('PT: os textos trocados pelo jogo falam das mesmas joias e do mesmo dano nos dois idiomas', () => {
+    const same = [[/joias? rubi/, /Ruby/], [/joias? esmeralda/, /Emerald/], [/joias? safira/, /Sapphire/], [/joias (rubi|esmeralda|safira)/, /Jewels/], [/dano físico/, /physical/i], [/dano de fogo/, /fire/i]];
+    const wrong = PT_WORDINGS.filter(([p, e]) => same.some(([a, b]) => a.test(p) && !b.test(e)));
+    assert.deepEqual(wrong, []);
+  });
+}
+
 test('item que o personagem não pode usar: o aviso não vira o nome', () => {
   const it = parseItem(byName('items/snare-trap-cannot-use.txt'));
   assert.deepEqual([it.itemClass, it.rarity, it.name, it.base, it.itemLevel], ['Traps', 'Rare', 'Dread Tool', 'Snare Trap', 53]);

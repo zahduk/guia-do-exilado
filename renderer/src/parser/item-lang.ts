@@ -274,6 +274,7 @@ const FLAGS: Record<string, string> = {
   Santificado: 'Sanctified',
   'Não Modificável': 'Unmodifiable',
   'Item Rompido': 'Fractured Item',
+  'Único Metalizado': 'Foil Unique',
   // Unrevealed desecrated mod (EE2 VEILED_PREFIX/VEILED_SUFFIX).
   'Prefixo Profanado': 'Desecrated Prefix',
   'Sufixo Profanado': 'Desecrated Suffix',
@@ -315,7 +316,7 @@ function translateHeader(raw: string): string {
   // Without the word "Modificador" (Corruption Enhancement / Enhancement).
   const enh = /^\{\s*Melhoria(\s+de\s+Corrup[çc][ãa]o)?\s*(?:—\s*(.+?))?\s*\}$/i.exec(line);
   if (enh) return `{ ${enh[1] ? 'Corruption Enhancement' : 'Enhancement'}${enh[2] ? ` — ${enh[2]}` : ''} }`;
-  const m = /^\{\s*(.*?)\s*(?:"([^"]+)")?\s*(?:\((?:Nível|Nivel|Categoria|Tier|Rank)\s*:\s*(\d+)\))?\s*(?:—\s*(.+?))?\s*\}$/i.exec(line);
+  const m = /^\{\s*(.*?)\s*(?:"([^"]+)")?\s*(?:\((?:Nível|Nivel|Categoria|Tier|Rank|Ranque)\s*:\s*(\d+)\))?\s*(?:—\s*(.+?))?\s*\}$/i.exec(line);
   if (!m) return line;
   const words = m[1].toLowerCase();
   const origin = /rompid|fratur/.test(words) ? 'Fractured' : /profan/.test(words) ? 'Desecrated' : /cri(ou|ado)|mestre/.test(words) ? 'Crafted' : /ess[êe]ncia/.test(words) ? 'Essence' : /corromp/.test(words) ? 'Corrupted' : '';
@@ -412,6 +413,25 @@ function magicBasePt(line: string, d: PtDicts): string | null {
   return best ? (d.bases.get(best) ?? d.names.get(best) ?? null) : null;
 }
 
+const knownName = (line: string, d: PtDicts): string | undefined => d.uniques.get(line) ?? d.bases.get(line) ?? d.items.get(line) ?? d.names.get(line);
+
+// The name as the trade site writes it, with its apostrophes.
+const exactName = (name: string, d: PtDicts): string => d.exact?.get(name.toLowerCase().replace(/[’']/g, '')) ?? name;
+
+// The game puts these after the base in Portuguese and before it in English.
+const QUALITY_NAMES: [RegExp, string][] = [
+  [/ Superior$/, 'Superior '],
+  [/ Excepciona(l|is)$/, 'Exceptional '],
+];
+
+function qualityName(line: string, d: PtDicts): string | undefined {
+  for (const [suffix, prefix] of QUALITY_NAMES) {
+    const base = suffix.test(line) ? knownName(line.replace(suffix, ''), d) : undefined;
+    if (base) return prefix + exactName(base, d);
+  }
+  return undefined;
+}
+
 export function translateItemText(raw: string, d: PtDicts): string {
   if (!isPtItemText(raw)) return raw;
   const lines = raw.replace(/\r/g, '').split('\n');
@@ -445,7 +465,7 @@ export function translateItemText(raw: string, d: PtDicts): string {
         out.push(p);
         continue;
       }
-      const known = d.uniques.get(line) ?? d.bases.get(line) ?? d.items.get(line) ?? d.names.get(line);
+      const known = knownName(line, d) ?? qualityName(line, d);
       if (!known && rarity === 'Magic') {
         // Magic item: the line becomes the English base, or the base search would find nothing.
         const base = magicBasePt(line, d);
@@ -454,7 +474,7 @@ export function translateItemText(raw: string, d: PtDicts): string {
           continue;
         }
       }
-      out.push(known ? (d.exact?.get(known.toLowerCase().replace(/[’']/g, '')) ?? known) : line);
+      out.push(known ? exactName(known, d) : line);
       continue;
     }
     if (FLAGS[line]) {
