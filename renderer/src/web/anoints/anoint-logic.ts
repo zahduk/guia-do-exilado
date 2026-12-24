@@ -71,9 +71,12 @@ function treeOrder(version: string): number {
   return (major || 0) * 1000 + (minor || 0);
 }
 
-// The app's own list, unless the player's PoB2 already has a newer tree.
+// The app's own list, unless the player's PoB2 has a newer tree or the same one: a game patch changes passives without
+// a new tree version, and PoB2 gets it first.
 export function newestList(own: AnointList, pob: AnointList | null | undefined): AnointList {
-  return pob?.recipes.length && treeOrder(pob.version) > treeOrder(own.version) ? pob : own;
+  if (!pob?.recipes.length) return own;
+  const newer = treeOrder(pob.version) - treeOrder(own.version);
+  return newer > 0 || (newer === 0 && pob.recipes.length >= own.recipes.length) ? pob : own;
 }
 
 // "Diluted Liquid Ire" -> "Ire", "Ira Líquida Diluída" -> "Ira".
