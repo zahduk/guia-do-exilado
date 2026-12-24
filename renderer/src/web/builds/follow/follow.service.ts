@@ -53,7 +53,7 @@ export class FollowService {
   readonly progress = computed<StageProgress>(() => ({ level: this.level(), act: this.act() }));
   readonly current = computed(() => {
     const b = this.build();
-    return b ? currentStageIndex(b.stages, this.progress(), this.acts()) : -1;
+    return b ? currentStageIndex(b.stages, this.progress(), this.acts(), this.saved()?.stages) : -1;
   });
   // Stage on screen in Minha build, Alt+B and Alt+T alike: a pick (tab or Q/E) holds until the level moves to another stage.
   readonly viewed = linkedSignal({
@@ -246,7 +246,7 @@ export class FollowService {
     const b = this.build();
     const cfg = this.cfg.config().follow;
     if (!b || cfg?.enabled === false || cfg?.notify === false) return;
-    const idx = enteredStage(b.stages, from, to, this.acts());
+    const idx = enteredStage(b.stages, from, to, this.acts(), this.saved()?.stages);
     if (idx == null) return;
     bridge.follow.notify(this.noticeFor(b, idx, to.level ?? 0));
   }

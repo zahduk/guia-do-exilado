@@ -64,6 +64,9 @@ function endgameIndex(stages: readonly FollowStage[]): number {
 
 const TIERS: readonly RegExp[] = [/early|starter/i, /\bmid\b/i, /\blate\b/i, /high/i, /mirror/i];
 const LEVELING = /\b(levell?ing|campaign|campanha)\b/i;
+// "1-20 points" and "4 link start" are named after how far the character is: with a low number, also the campaign.
+const AMOUNT = /^\W*(\d+)(?:\s*(?:-|–|ao|a|to)\s*\d+)?\s*(?:links?|points?|pontos?)\b/i;
+const isLeveling = (s: FollowStage): boolean => LEVELING.test(s.title) || Number(AMOUNT.exec(s.title)?.[1] ?? ENDGAME_LEVEL) < ENDGAME_LEVEL;
 const tierOf = (s: FollowStage): number => TIERS.findIndex((re) => re.test(s.title));
 
 // Creators who list the finished build first: those stages go after the campaign ones, cheapest first. A level typed by the player never moves a stage.
@@ -71,7 +74,7 @@ export function progressionOrder(stages: readonly FollowStage[]): FollowStage[] 
   const first = stages.findIndex((s) => s.act != null || (s.level != null && s.level < ENDGAME_LEVEL));
   if (first <= 0) return [...stages];
   const ahead = stages.slice(0, first);
-  if (ahead.some((s) => LEVELING.test(s.title))) return [...stages];
+  if (ahead.some(isLeveling)) return [...stages];
   const from = tierOf(ahead[0]);
   const to = tierOf(ahead[ahead.length - 1]);
   return [...stages.slice(first), ...(from > to && to >= 0 ? ahead.reverse() : ahead)];
@@ -134,9 +137,21 @@ export function previousStageIndex(stages: readonly FollowStage[], idx: number, 
 
 
 // The furthest stage the character has reached; stages without a start or skipped are never picked on their own.
-export function currentStageIndex(stages: readonly FollowStage[], progress: StageProgress | number | null, acts: ReadonlyMap<number, number>): number {
+// "listed" = the creator's order, which says what the endgame stage comes after; on screen it may be behind a "Level 80+".
+export function currentStageIndex(
+  stages: readonly FollowStage[],
+  progress: StageProgress | number | null,
+  acts: ReadonlyMap<number, number>,
+  listed: readonly FollowStage[] = stages,
+): number {
   if (!stages.length) return -1;
-  const p = progressOf(progress);
+  const at = furthestReached(listed, progressOf(progress), acts);
+  if (at >= 0) return stages.indexOf(listed[at]);
+  const first = stages.findIndex((s) => !s.skipped);
+  return first >= 0 ? first : 0;
+}
+
+function furthestReached(stages: readonly FollowStage[], p: StageProgress, acts: ReadonlyMap<number, number>): number {
   let best = -1;
   let bestRank = -Infinity;
   for (let i = 0; i < stages.length; i++) {
@@ -149,9 +164,7 @@ export function currentStageIndex(stages: readonly FollowStage[], progress: Stag
       bestRank = rank;
     }
   }
-  if (best >= 0) return best;
-  const first = stages.findIndex((s) => !s.skipped);
-  return first >= 0 ? first : 0;
+  return best;
 }
 
 // The next stage that starts above the current level (for "next stage at level N").
@@ -183,14 +196,16 @@ export function enteredStage(
   from: StageProgress | number | null,
   to: StageProgress | number,
   acts: ReadonlyMap<number, number>,
+  listed: readonly FollowStage[] = stages,
 ): number | null {
   const a = progressOf(from);
   const b = progressOf(to);
   if (a.level == null || b.level == null || b.level < a.level) return null;
-  const before = currentStageIndex(stages, a, acts);
-  const after = currentStageIndex(stages, b, acts);
-  if (after === before || !reached(stages, after, b, acts)) return null;
-  return (stageRank(stages, after, acts) ?? -Infinity) > (stageRank(stages, before, acts) ?? -Infinity) ? after : null;
+  const before = currentStageIndex(stages, a, acts, listed);
+  const after = currentStageIndex(stages, b, acts, listed);
+  const [was, now] = [before, after].map((i) => listed.indexOf(stages[i]));
+  if (after === before || !reached(listed, now, b, acts)) return null;
+  return (stageRank(listed, now, acts) ?? -Infinity) > (stageRank(listed, was, acts) ?? -Infinity) ? after : null;
 }
 
 export interface NoticeGroup {

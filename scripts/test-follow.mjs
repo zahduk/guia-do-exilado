@@ -293,6 +293,23 @@ same(shown(giga.map((s, i) => (i === 0 ? { ...s, userLevel: 10 } : s))), shown(g
 same(walked(stage.progressionOrder(giga)), [0, 1, 2, 3, 4, 4, 5, 5], 'a etapa atual é a mesma depois de ordenar');
 same(walked(stage.progressionOrder(oil)), [0, 2, 3, 4, 5, 5, 7, 7], 'a etapa atual da Oil Barrage é a mesma depois de ordenar');
 same(shown(titles(['Leveling', 'Level 40', 'Endgame'])), [0, 1, 2], 'na tela: "Leveling" sem nível continua no começo');
+same(shown(titles(['1-20 points', 'Level 30-50', 'Endgame'])), [0, 1, 2], 'na tela: etapa de começo com o número de pontos continua no começo');
+same(shown(titles(['98 points', 'Act 1', 'Act 2'])), [1, 2, 0], 'na tela: a build pronta com o número de pontos vai para o fim');
+// The stage is chosen in the creator's order and shown in the order it is played.
+for (const l of [oil, giga, tactician, mob, vault, ...['Endgame', 'Endgame (50+ div)', 'Endgame T15+'].map((t) => titles([t, 'Act 1', 'Act 2', 'Act 3', 'Act 4', 'Interludes', 'Early maps (Level 65+)', 'Level 80+']))]) {
+  const played = stage.progressionOrder(l);
+  same(walk.map((p) => played[stage.currentStageIndex(played, p, acts, l)].title), walked(l).map((i) => l[i].title), `"${l[0].title}" primeiro: a ordem da tela não troca a etapa atual`);
+}
+{
+  const l = titles(['Endgame (50+ div)', 'Act 1', 'Act 2', 'Early maps (Level 65+)', 'Level 80+']);
+  const played = stage.progressionOrder(l);
+  const at = (level, act) => played[stage.currentStageIndex(played, { level, act }, acts, l)].title;
+  same([at(66, 9), at(82, 9), at(null, null)], ['Early maps (Level 65+)', 'Level 80+', 'Act 1'], 'endgame com preço no começo da lista não toma o lugar das etapas de nível; sem nível, a primeira da tela');
+  same(played[stage.enteredStage(played, { level: 79, act: 9 }, { level: 80, act: 9 }, acts, l)]?.title, 'Level 80+', 'e o aviso sai ao chegar na etapa de nível');
+  const byLevel = titles(['Endgame', 'Level 20', 'Level 40']);
+  const levels = stage.progressionOrder(byLevel);
+  same([[19, 20], [39, 40]].map(([a, b]) => stage.enteredStage(levels, a, b, acts, byLevel)), [null, 1], 'aviso com o endgame no começo da lista: só ao mudar de etapa');
+}
 const endFirst = titles(['Endgame', 'Act 1', 'Act 2']);
 same(walked(endFirst).slice(-2), [0, 0], 'única etapa de endgame antes dos atos também entra no endgame');
 same([10, 40, 70].map((level) => stage.currentStageIndex(titles(['Endgame', 'Do 1 ao 30', 'Do 31 ao 59']), { level, act: level < 60 ? 2 : 9 }, acts)), [1, 2, 0], 'endgame antes de etapas de nível da campanha');

@@ -1103,10 +1103,11 @@ try {
     'conferência ao abrir: com link sim; editada no PoB2, sem link: não',
   );
   {
+    const sent = [];
     const overlaysPath = require.resolve('../main/src/windowing/overlays.cjs');
-    require.cache[overlaysPath] = { id: overlaysPath, filename: overlaysPath, loaded: true, exports: { send: () => undefined, broadcastConfig: () => undefined } };
+    require.cache[overlaysPath] = { id: overlaysPath, filename: overlaysPath, loaded: true, exports: { send: (_win, channel) => sent.push(channel), broadcastConfig: () => undefined } };
     const shared = require('../main/src/app/shared.cjs');
-    const { followProfile, stop } = require('../main/src/follow/follow-ipc.cjs');
+    const { activeBuild, followProfile, stop } = require('../main/src/follow/follow-ipc.cjs');
     const xmlPath = path.join(tmp, 'minha.xml');
     fs.copyFileSync(path.join(root, 'scripts/fixtures/follow/pob-zahduk.xml'), xmlPath);
     const before = [shared.config, shared.configStore];
@@ -1118,6 +1119,13 @@ try {
     const later = new Date(Date.now() + 5000);
     fs.utimesSync(xmlPath, later, later);
     same(followProfile('mine').pob.edited, true, 'editada no PoB2 enquanto não era a seguida: marcada, a conferência ao abrir não desfaz');
+    sent.length = 0;
+    activeBuild();
+    same(sent, [], 'Alt+T sem mudança no arquivo: nada a avisar');
+    const again = new Date(Date.now() + 9000);
+    fs.utimesSync(xmlPath, again, again);
+    activeBuild();
+    same(sent, ['follow:changed'], 'Alt+T logo depois de salvar no PoB2: a janela principal também recebe as etapas novas');
     stop();
     store.removeBuild(first.id);
     [shared.config, shared.configStore] = before;
