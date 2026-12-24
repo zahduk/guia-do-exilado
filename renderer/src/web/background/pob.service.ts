@@ -334,6 +334,16 @@ export class PobService implements OnDestroy {
     this.cfg.patch('pob', { activeProfileId: nextActive, profiles: remaining });
   }
 
+  private patchProfile(id: string, patch: Partial<PobBuildProfile>): void {
+    this.cfg.update((c) => ({
+      ...c,
+      pob: {
+        ...c.pob,
+        profiles: (c.pob.profiles ?? []).map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)),
+      },
+    }));
+  }
+
   private loadSeq = 0;
 
   async loadActiveProfile(): Promise<boolean> {
@@ -359,6 +369,13 @@ export class PobService implements OnDestroy {
       });
       // A build chosen meanwhile has its own load: this older answer is dropped.
       if (seq !== this.loadSeq) return false;
+      // The build was updated without the chosen loadout: it opens as it was saved, and the message says so.
+      if (!res.ok && res.code === 'LOADOUT_NOT_FOUND' && prof.loadoutId) {
+        this.patchProfile(prof.id, { loadoutId: '' });
+        const loaded = await this.loadActiveProfile();
+        if (loaded) this.setErr(res);
+        return loaded;
+      }
       if (!res.ok) {
         this.setErr(res);
         return false;
@@ -382,15 +399,7 @@ export class PobService implements OnDestroy {
     if (!prof) return false;
     // PoB2 applies the sets after the loadout: older choices would undo it.
     const patch = change.loadoutId ? { ...change, itemSetId: '', treeSetId: '' } : change;
-    this.cfg.update((c) => ({
-      ...c,
-      pob: {
-        ...c.pob,
-        profiles: (c.pob.profiles ?? []).map((p) =>
-          p.id === prof.id ? { ...p, ...patch, updatedAt: Date.now() } : p,
-        ),
-      },
-    }));
+    this.patchProfile(prof.id, patch);
     if (!bridge.isElectron) return this.loadActiveProfile();
     this.busy.set(true);
     this.clearError();
@@ -508,4 +517,5 @@ const ERROR_KEYS: Record<string, string> = {
   BUILD_NOT_FOUND: 'pob.err.build',
   BUILD_PARSE_FAILED: 'pob.err.build',
   NO_BUILD_LOADED: 'pob.err.noBuild',
+  LOADOUT_NOT_FOUND: 'pob.err.loadout',
 };
