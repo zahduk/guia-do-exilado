@@ -104,6 +104,7 @@ export const GAME_TERMS: Record<string, GameTerm> = {
   'craft.currencies': { en: 'Currencies', pt: 'Moedas' },
   'craft.essences': { en: 'Essences', pt: 'Essências' },
   'craft.desecrate': { en: 'Desecrate', pt: 'Profanar' },
+  'craft.forgemarks': { en: 'Forgemarks', pt: 'Forgemarks' },
   'craft.alloys': { en: 'Alloys', pt: 'Ligas' },
   'temple.path': { en: 'Path', pt: 'Caminho', enPl: 'Paths', ptPl: 'Caminhos' },
   'temple.garrison': { en: 'Garrison', pt: 'Guarnição', enPl: 'Garrisons', ptPl: 'Guarnições', g: 'f' },

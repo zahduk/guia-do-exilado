@@ -4,7 +4,7 @@ import { I18n } from '../i18n/i18n';
 import { parseItem } from '../../parser/item-parser';
 import { CraftDataService } from './craft-data.service';
 import { canImport, importCandidates, importItem } from './craft-import';
-import { CURRENCIES, FLUXES, alloyMaterials, boneMaterials, dataFor, defaultSockets, essenceMaterials, essenceType, modText, rareCap, rollsRing, sideMax, socketMaterials, tierMap, tierOf, whyNot, withRingMods } from './craft-engine';
+import { CURRENCIES, FLUXES, alloyMaterials, boneMaterials, dataFor, defaultSockets, essenceMaterials, essenceType, forgemarkMaterials, modText, rareCap, rollsRing, sideMax, socketMaterials, tierMap, tierOf, whyNot, withRingMods } from './craft-engine';
 import type { CraftClassData, CraftItem, CraftMod, CraftRow, Material, Omen } from './craft-types';
 
 export interface Step {
@@ -25,6 +25,7 @@ interface ModView {
   name: string;
   fractured: boolean;
   unrevealed: boolean;
+  marked: boolean;
   origin: 'explicit' | 'essence' | 'desecrated';
   lord: string;
 }
@@ -146,9 +147,12 @@ export class CraftState {
   readonly essenceMats = computed(() => (this.data() ? essenceMaterials(this.data()!) : []));
   readonly alloyMats = computed(() => (this.data() ? alloyMaterials(this.data()!) : []));
   readonly bones = computed(() => (this.data() ? boneMaterials(this.data()!) : []));
+  readonly forgemarkMats = computed(() => (this.data() ? forgemarkMaterials(this.data()!) : []));
   readonly socketMats = computed(() => (this.data() ? socketMaterials(this.data()!) : []));
 
-  readonly allMats = computed(() => [...CURRENCIES, ...this.essenceMats(), ...this.alloyMats(), ...this.bones(), ...FLUXES, ...this.socketMats()]);
+  readonly hasMarked = computed(() => Boolean(this.item()?.mods.some((m) => m.marked)));
+
+  readonly allMats = computed(() => [...CURRENCIES, ...this.essenceMats(), ...this.alloyMats(), ...this.bones(), ...this.forgemarkMats(), ...FLUXES, ...this.socketMats()]);
 
   readonly blocked = computed(() => {
     const it = this.item();
@@ -174,6 +178,7 @@ export class CraftState {
       name: m.row.name ? m.row.name[lang] : '',
       fractured: m.fractured,
       unrevealed: !!m.unrevealed,
+      marked: !!m.marked,
       origin: m.src,
       lord: m.row.lord ?? '',
     });
@@ -374,6 +379,11 @@ export class CraftState {
         const s = m.socket!;
         return this.i18n.t('craft.desc.socket') + ' ' + (lang === 'pt' && s.pt ? s.pt : s.en);
       }
+      case 'forgemark':
+        if (m.bloodvial) return this.i18n.t('craft.desc.bloodmark');
+        return this.i18n.t(m.upgrade ? 'craft.desc.forgemarkUpgrade' : 'craft.desc.forgemark')
+          + (m.minLvl ? ' ' + this.i18n.t('craft.minLvlReq', { n: m.minLvl }) : '')
+          + (m.maxIlvl ? ' ' + this.i18n.t('craft.maxIlvl', { n: m.maxIlvl }) : '');
       default:
         return this.i18n.t('craft.desc.' + m.action);
     }

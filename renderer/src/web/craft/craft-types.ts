@@ -83,6 +83,9 @@ export interface CraftIndex {
 
 export type Rarity = 'normal' | 'magic' | 'rare';
 
+export type ForgemarkSlotGroup = 'weapon_or_quiver' | 'armour_or_belt' | 'amulet_or_ring' | 'jewel';
+export type BloodvialId = 'komaki' | 'eldra' | 'rithva' | 'sevira';
+
 export interface CraftMod {
   uid: number;
   row: CraftRow;
@@ -90,11 +93,18 @@ export interface CraftMod {
   vals: number[];
   src: 'explicit' | 'essence' | 'desecrated';
   fractured: boolean;
+  bloodforged?: boolean;
   // Takes the slot; `row.gen` tells the side.
   unrevealed?: boolean;
   altered?: boolean;
   minLvl?: number;
   lord?: string;
+  marked?: {
+    materialId: string;
+    minLvl: number;
+    upgradeKey?: string;
+    blood?: BloodvialId;
+  };
 }
 
 export interface CraftItem {
@@ -111,7 +121,7 @@ export interface CraftItem {
   cap?: number;
 }
 
-export type Action = 'transmute' | 'augment' | 'regal' | 'alchemy' | 'chaos' | 'exalt' | 'annul' | 'divine' | 'fracture' | 'essence' | 'desecrate' | 'flux' | 'socket';
+export type Action = 'transmute' | 'augment' | 'regal' | 'alchemy' | 'chaos' | 'exalt' | 'annul' | 'divine' | 'fracture' | 'essence' | 'desecrate' | 'flux' | 'socket' | 'forgemark' | 'reforge';
 
 export interface Material {
   id: string;
@@ -122,8 +132,12 @@ export interface Material {
   row?: CraftRow;
   // Essence of the Infinite: one of these at random (Strength, Dexterity or Intelligence).
   rows?: CraftRow[];
+  minItemLvl?: number;
   maxIlvl?: number;
   altered?: boolean;
+  upgrade?: boolean;
+  bloodvial?: BloodvialId;
+  forgemarkGroup?: ForgemarkSlotGroup;
   flux?: { from: string[]; to: string };
   socket?: CraftSocket;
 }
