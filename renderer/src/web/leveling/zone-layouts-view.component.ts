@@ -4,7 +4,7 @@ import { DataService } from '../background/data.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { ZoneLayoutsIndexService } from './zone-layouts-index.service';
-import { asTurn, labelView, normalizeAreaId, pickKey, trimOldest, turnCss, validPath, variantNumber, viewOf, type LabelView, type Turn } from './zone-layouts';
+import { asTurn, flipped, labelView, normalizeAreaId, pickKey, trimOldest, turnCss, validPath, variantNumber, viewOf, type LabelView, type Turn } from './zone-layouts';
 
 // The overlay (gde://) and the main window (file://) have separate storages, so turns live in the config.
 const STORE_KEY = 'gde.zoneLayouts.v1';
@@ -138,7 +138,7 @@ export class ZoneLayoutsViewComponent {
     if (!this.cfg.loaded()) return;
     const k = `${this.area()} ${t.id}`;
     const cur = asTurn(this.turns()[k]);
-    const next: Turn = what === 'restore' ? { r: 0, f: false } : what === 'rotate' ? { r: (cur.r + 1) % 4, f: cur.f } : { r: cur.r, f: !cur.f };
+    const next: Turn = what === 'restore' ? { r: 0, f: false } : what === 'rotate' ? { r: (cur.r + 1) % 4, f: cur.f } : flipped(cur);
     const turns = { ...this.turns() };
     delete turns[k];
     if (next.r || next.f) turns[k] = next;
