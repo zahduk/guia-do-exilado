@@ -115,6 +115,18 @@ const { amountText } = await import(web + 'live-search/live-view.ts');
   for (let i = 0; i < 4; i++) tools.addAlarm(60_000 * (i + 1), 'alarme ' + (i + 1));
   tools.alarms.update((l) => l.map((x, i) => (i === 3 ? { ...x, state: 'ringing', endsAt: null, left: 0 } : x)));
   t.same(tools.hudAlarms().map((x) => [x.label, x.ringing]), [['alarme 4', true], ['alarme 1', false], ['alarme 2', false]], 'HUD: o quarto alarme tocando aparece');
+
+  const [last] = tools.alarms().slice(-1);
+  const now = () => tools.alarms().find((x) => x.id === last.id);
+  tools.snoozeAlarm(last.id);
+  t.same([now().left, now().total, Math.round(tools.pctOf(now()))], [300_000, 240_000, 0], '"Mais 5 min" conta 5 minutos e guarda a duração do alarme');
+  tools.restartAlarm(last.id);
+  t.same([now().left, Math.round(tools.pctOf(now()))], [240_000, 0], 'recomeçar volta para a duração original');
+  tools.addAlarmAt(0, 'pela hora');
+  const [clock] = tools.alarms().slice(-1);
+  tools.snoozeAlarm(clock.id);
+  tools.restartAlarm(clock.id);
+  t.same(tools.alarms().slice(-1)[0].left, 300_000, 'alarme pela hora recomeça com os 5 minutos');
 }
 
 // --- Live search prices

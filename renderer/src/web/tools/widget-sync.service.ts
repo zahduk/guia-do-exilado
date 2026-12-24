@@ -21,7 +21,7 @@ export class WidgetSyncService {
           label: a.label || clock(a.total),
           time: a.state === 'ringing' ? this.i18n.t('tools.done') : a.at && a.endsAt !== null ? hhmm(a.endsAt) : clock(left),
           state: a.state,
-          pct: a.state === 'ringing' ? 100 : a.total ? Math.round(100 - (left / a.total) * 100) : 0,
+          pct: Math.round(this.tools.pctOf(a)),
           at: !!a.at,
           detail: a.state !== 'ringing' ? '' : this.tools.ringDetail(a),
         };

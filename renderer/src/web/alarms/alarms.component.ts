@@ -125,7 +125,7 @@ export class AlarmsComponent {
   }
 
   protected pct(a: Alarm): number {
-    return a.state === 'ringing' ? 100 : a.total ? 100 - (this.left(a) / a.total) * 100 : 0;
+    return this.tools.pctOf(a);
   }
 
   protected alarmIcon(a: Alarm): string {
