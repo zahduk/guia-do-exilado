@@ -1216,13 +1216,25 @@ export interface RewardsScanLine {
   h: number;
 }
 export interface RewardsScanItem {
-  // Lower-case name from the app's icon list; cat = poe.ninja page in lower case.
+  // Lower-case name from the app's icon list ('' = not recognised); cat = poe.ninja page in lower case, or 'unique'.
   name: string;
   cat: string;
   score: number;
   x: number;
   y: number;
   size: number;
+  // Bigger than one cell (size = one cell).
+  w?: number;
+  h?: number;
+  // The app's own picture of a unique.
+  art?: string;
+}
+export interface RewardsScanPicture {
+  w: number;
+  h: number;
+  cols: number;
+  rows: number;
+  bgra: Uint8Array;
 }
 export interface RewardsScanSlot {
   w: number;
@@ -1243,9 +1255,13 @@ export interface RewardsScanPayload {
   items: RewardsScanItem[];
   // Ritual: where its reward grid is.
   grid?: { x: number; y: number; cell: number; cols: number; rows: number };
+  // Ritual: its grid made small, for naming the uniques.
+  picture?: RewardsScanPicture;
   // Well: the window title and the picture of the item in it.
   header?: RewardsScanLine;
   slot?: RewardsScanSlot | null;
+  // Well: the item's text, when the key was pressed with the mouse on it ('' = no hidden modifier came).
+  item?: string;
   step?: RewardsScanStep;
   // The key was pressed again while reading.
   busy?: boolean;

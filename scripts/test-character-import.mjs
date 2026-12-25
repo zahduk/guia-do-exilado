@@ -102,6 +102,19 @@ fs.renameSync = renameSync;
 same(fs.readdirSync(dir), [CHARACTER_FILE], 'e nenhum arquivo temporário sobra');
 ok(fs.readFileSync(path.join(dir, CHARACTER_FILE), 'utf8').startsWith('<?xml'), 'falhas não estragam o personagem salvo');
 
+// --- an antivirus holding the file ---
+const rename = fs.renameSync;
+const holdFor = (times) => (fs.renameSync = (from, to) => {
+  if (times-- > 0) throw Object.assign(new Error('busy'), { code: 'EPERM' });
+  return rename(from, to);
+});
+holdFor(2);
+same((await characterIpc.importCharacter(code, deps(''))).ok, true, 'arquivo ocupado por um instante: salva');
+holdFor(Infinity);
+same((await characterIpc.importCharacter(code, deps(''))).ok, false, 'arquivo ocupado o tempo todo: não diz que salvou');
+fs.renameSync = rename;
+same(fs.readdirSync(dir), [CHARACTER_FILE], 'e não sobra arquivo pela metade');
+
 // --- opened from a PoB2 file ---
 const fileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'exilado-character-file-'));
 const own = path.join(fileDir, 'meu.xml');

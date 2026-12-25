@@ -180,6 +180,16 @@ const tier = (list, o) => {
 const tCh = wm.wellChoices(tOpts, tFits);
 same(tOpts.map((o) => tier(tCh, o)), [[2, 2, 8], [1, 1, 3], [2, 2, 6]], 'well: tiers da Ancestral Tiara');
 same(tCh.map((c) => c.rank), [1, 2, 3], 'well: ordem');
+// Rarity is (16-19)% as a prefix and (15-18)% as a suffix: the other options tell the side, and alone it is not certain.
+same([tCh[0].info.min, tCh[0].info.max], [16, 19], 'well: as outras opções dizem que é prefixo');
+{
+  const only = wm.wellOptions([L('17% INCREASED RARITY OF ITEMS FOUND', 0, 0, 9, 9)]);
+  const helmet = classes.filter((c) => c.slug === 'Helmets_int');
+  same(wm.wellChoices(only, wm.classFits(only, helmet, 'en'))[0].info.sure, false, 'well: mod que existe dos dois lados não é certeza');
+  const prefixes = helmet.map((c) => ({ ...c, rows: c.rows.filter((r) => r.gen === 1) }));
+  const sure = wm.wellChoices(only, wm.classFits(only, prefixes, 'en'))[0].info;
+  same([sure.sure, sure.min, sure.max], [true, 16, 19], 'well: com o lado do item copiado, certeza');
+}
 const mk = (tier, tiers, roll) => ({ tier, tiers, min: 1, max: 9, value: 5, roll });
 const three = [0, 1, 2].map((i) => ({ text: String(i), x: 0, y: i, w: 1, h: 1 }));
 // "Flask Effect Duration" read right: a class that only has the look-alike "Charm Effect Duration" does not count.
@@ -189,6 +199,8 @@ const three = [0, 1, 2].map((i) => ({ text: String(i), x: 0, y: i, w: 1, h: 1 })
   const charm = cls('b', '(5—10)% increased Charm Effect Duration');
   const read = (t) => wm.classFits(wm.wellOptions([L(t, 0, 0, 9, 9)]), [flask, charm], 'en').map((f) => f.slug);
   same(read('9% increased Flask Effect Duration'), ['a'], 'well: texto exato numa classe tira as parecidas');
+  const known = wm.classFits(wm.wellOptions([L('9% increased Flask Effect Duration', 0, 0, 9, 9)]), [charm], 'en', [flask, charm]);
+  same(known, [], 'well: item copiado não puxa a opção para um mod parecido da classe dele');
   same(read('9% increased Flosk Effect Duration').includes('a'), true, 'well: letra lida errado ainda acha');
 }
 same(wm.wellChoices(three, [{ slug: 'a', art: [], tiers: [mk(3, 10, 1), mk(2, 3, 0), mk(2, 3, 0.5)] }]).map((c) => c.option.text), ['2', '1', '0'], 'well: tier mais alto primeiro, depois a rolagem');
@@ -231,6 +243,72 @@ const shock = wm.wellOptions([L('ADDS 1 TO 81 LIGHTNING DAMACE', 976, 1049, 558,
 const shockInfo = wm.wellChoices(shock, wm.classFits(shock, classes.filter((c) => c.slug === 'Bows'), 'en'))[0].info;
 same([shock[0].text, shockInfo.tier, shockInfo.value], ['ADDS 1 TO 81 LIGHTNING DAMAGE', 5, 81], 'well: dano "de X a Y" mostra o maior número');
 ok(shockInfo.min <= 81 && shockInfo.max >= 81, 'well: faixa do maior número');
+
+// Half-read options: in place, a cut line or half of a two-line modifier never gets the tier of another modifier.
+{
+  const UHD = { imgH: 2160, left: 0 };
+  const one = (lines, slug, lang = 'en', place = UHD) => {
+    const o = wm.wellOptions(lines, place);
+    return wm.wellChoices(o, wm.classFits(o, classes.filter((c) => c.slug === slug), lang, classes)).map((c) => [c.info.tier, c.info.tierMax]);
+  };
+  same(wm.wellOptions(tiara, UHD).map((o) => o.text), tOpts.map((o) => o.text), 'well no lugar: as mesmas três opções da foto real, sem o botão');
+  same(wm.wellOptions(bow, UHD).length, 3, 'well no lugar: as três do arco');
+  const at = (k, lines) => lines.map((l) => ({ ...l, x: (l.x * k) / 2, y: (l.y * k) / 2, w: (l.w * k) / 2, h: (l.h * k) / 2 }));
+  same(wm.wellOptions(at(1, tiara), { imgH: 1080, left: 0 }).length, 3, 'well no lugar: 1080p');
+  same(wm.wellOptions(tiara.map((l) => ({ ...l, x: l.x + 640 })), { imgH: 2160, left: 640 }).length, 3, 'well no lugar: ultrawide');
+  same(wm.wellOptions(tiara.map((l) => ({ ...l, x: l.x + 90 })), UHD).length, 3, 'well no lugar: janela mais para o lado, as linhas concordam entre si');
+  same(wm.wellOptions(tiara.filter((l) => l !== tiara[3]), UHD).length, 2, 'well: metade de um mod duplo fica sem resposta');
+  same(wm.wellOptions(tiara.filter((l) => l !== tiara[2]), UHD).length, 2, 'well: só a segunda linha do duplo também');
+  same(one([L('+137 DE ARMADURA', 1100, 1027, 312, 31)], 'Body_Armours_str_dex_int', 'pt'), [], 'well: duplo de armadura e evasão pela metade não vira o tier da armadura');
+  same(one([L('+12% À RESISTÊNCIA A DANO DE CAOS E', 900, 1049, 560, 31)], 'Rings', 'pt'), [], 'well: linha cortada no fim fica sem resposta');
+  same(wm.wellOptions([L('+35% DE DANO MÁGICO', 1085, 1049, 380, 31)], UHD).length, 1, 'well: caractere invisível no começo do dano mágico não conta como corte');
+  same(wm.wellOptions([L('+3596 DE DANO MÁGICO', 1085, 1049, 380, 31)], UHD).length, 1, 'well: o mesmo com o "%" lido como 96');
+  const dano = (t) => one([L(t, 700, 1049, 1112, 31)], 'Rings', 'pt');
+  same(dano('6.5% DO DANO FÍSICO DE ATAQUES ROUBADO COMO'), [], 'well: fim perdido não escolhe entre vida e mana');
+  const near = { slug: 'x', art: [], rows: ['Life', 'Mana'].map((v, i) => ({ fam: v, gen: 1, lvl: 1, own: false, pt: '', en: `Leeches (5—9)% of Physical Damage as ${v} per second`, i })) };
+  const leech = (t) => wm.classFits(wm.wellOptions([L(t, 0, 0, 9, 9)]), [near], 'en').length;
+  same([leech('Leeches 6% of Physical Damage as per second'), leech('Leeches 6% of Physical Damage as Lite per second')], [0, 1], 'well: dois textos igualmente parecidos, sem resposta');
+}
+// A letter stuck to a number, or "+" read as "4": no answer.
+{
+  const read = (t, slug, lang = 'en') => {
+    const o = wm.wellOptions([L(t, 0, 0, 9, 9)]);
+    return wm.classFits(o, classes.filter((c) => c.slug === slug), lang, classes).length;
+  };
+  for (const t of ['+l7% TO FIRE RESISTANCE', '+l 7% TO FIRE RESISTANCE', '+1 O% TO FIRE RESISTANCE', '+12O TO MAXIMUM LIFE', '+I31 TO MAXIMUM LIFE', '+S6 TO MAXIMUM LIFE', '+13B TO MAXIMUM LIFE', '46 TO MAXIMUM MANA']) same(read(t, 'Rings'), 0, `well: "${t}" fica sem resposta`);
+  for (const t of ['+17% TO FIRE RESISTANCE', '+120 TO MAXIMUM LIFE', '56 TO MAXIMUM MANA', '+46 TO MAXIMUM MANA', '+17% TO F1RE RESISTANCE'.replace('1R', 'IR')]) same(read(t, 'Rings') > 0, true, `well: "${t}" continua certo`);
+  same(read('PROJECTILES DEAL 65% INCREASED DAMAGE WITH HITS AGAINST ENEMIES FURTHER THAN 6M', 'Bows') > 0, true, 'well: "6m" é do próprio jogo');
+}
+// "%" misread in Portuguese, over every modifier of the game's own text.
+{
+  const roll = (t) => t.replace(/\(([+-]?[\d.]+)[—–-]([+-]?[\d.]+)\)/g, '$2');
+  const bad = [];
+  const flat = [];
+  for (const t of new Set(classes.flatMap((c) => c.rows.flatMap((r) => (r.pt || r.en).split('\n'))))) {
+    const good = roll(t).toUpperCase();
+    // "2% de vida" and "2 de vida" both exist: left alone.
+    if (/^[^%]*\d%[^%]*$/.test(good) && !/MINION AREA|% DE (VIDA|MANA|GLÓRIA)|SURPASSING/.test(good)) for (const wrong of ['96', '0/0', '0,6', '0.6']) if (wm.fixPercent(good.replace('%', wrong)) !== good) bad.push(good.replace('%', wrong));
+    if (!/%/.test(good)) for (const n of ['196', '10.6']) if (wm.fixPercent(good.replace(/\d+(?:\.\d+)?/, n)) !== good.replace(/\d+(?:\.\d+)?/, n)) flat.push(good);
+  }
+  same([...new Set(bad)].slice(0, 5), [], 'well: % mal lido em português volta a ser %');
+  same(flat.slice(0, 5), [], 'well: número sem % em português não muda');
+  same(['INCREASED ENERGY SHIELD RECHARGE RATE', 'INCREASED ACCURACY RATING'].map((t) => wm.fixPercent('170,6 ' + t)), ['17% INCREASED ENERGY SHIELD RECHARGE RATE', '17% INCREASED ACCURACY RATING'], 'well: % lido como 0,6 em inglês');
+}
+// "Best" only when nothing can beat it.
+{
+  const c = (tier, tierMax = tier, roll = 0.5, sure = true) => ({ option: { y: 0 }, info: { ...mk(tier, 9, roll), tierMax, sure } });
+  const best = (list) => list.indexOf(wm.bestChoice(list));
+  same(best([c(1), c(2), c(5)]), 0, 'melhor: tier mais alto');
+  same(best([c(2, 2, 0.9), c(2, 2, 0.1), c(5)]), 0, 'melhor: mesmo tier, a melhor rolagem');
+  same(best([c(1), c(2)]), -1, 'melhor: faltou ler uma opção, nenhuma');
+  same(best([c(1), c(2), c(3, 3, 0.5, false)]), -1, 'melhor: tier incerto, nenhuma');
+  same([best([c(1, 2), c(2), c(5)]), best([c(2), c(1, 3), c(5)]), best([c(1, 2), c(1, 2), c(5)])], [-1, -1, -1], 'melhor: faixas que se cruzam, nenhuma');
+  same(best([c(1, 2), c(3), c(3, 4)]), 0, 'melhor: faixa que ganha em qualquer caso');
+  same([wm.askKey([c(1), c(2)], undefined), wm.askKey([c(1), c(2)], 'x'), wm.askKey([c(1), c(2), c(3)], 'x')], ['rscan.unread', 'rscan.unread', ''], 'aviso: opção sem resposta');
+  const doubt = [c(1), c(2), c(3, 3, 0.5, false)];
+  same([wm.askKey(doubt, undefined), wm.askKey(doubt, '')], ['rscan.hover', 'rscan.noCopy'], 'aviso: tier que depende do item');
+  for (const f of ['pt-BR.ts', 'en.ts']) ok(/'rscan\.unread': '[^']*\{key\}/.test(fs.readFileSync(path.join(root, 'renderer/src/web/i18n', f), 'utf8')), `${f}: aviso da opção sem resposta`);
+}
 
 // Remnant: name and amount of each line.
 const rm = await import(web + 'rewards-scan/remnant-match.ts');

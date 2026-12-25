@@ -1,6 +1,6 @@
 'use strict';
 // One key press = one picture of the game window, read once and only shown to the player.
-// No click, no key sent, no timer reading the screen again.
+// No click and no timer reading the screen again. The only key ever sent is one Ctrl+C, when the mouse is on the item in the Well (well-copy.cjs).
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, desktopCapturer, ipcMain, screen } = require('electron');
@@ -11,12 +11,15 @@ const { foregroundInfo, gameClientRect } = require('../app/win32.cjs');
 const { experimental, isRewardsScanOn } = require('./experimental.cjs');
 const { recognize, startOcr, stopOcr } = require('./ocr.cjs');
 const { findIconsOffThread, stopIconWorker } = require('./icon-search.cjs');
-const { panelRegion, namesRegion, classifyScreen, ritualGrid, wellSlot, rewardsPayload } = require('./scan-parse.cjs');
+const { panelRegion, namesRegion, classifyScreen, ritualGrid, wellSlot, isUnrevealed, rewardsPayload } = require('./scan-parse.cjs');
+const { copyWellItem } = require('./well-copy.cjs');
 const { sideBand, ultrawideMode } = require('../windowing/ultrawide.cjs');
 const rewardsWindow = require('./rewards-window.cjs');
 
 const KEEP_CAPTURES = 10;
 const JPEG_QUALITY = 92;
+// The page compares the uniques of the Ritual at this size per cell.
+const CELL_PX = 28;
 // The page compares the item's art at this size.
 const SLOT_PX = { width: 120, height: 210 };
 
@@ -64,6 +67,15 @@ async function ritualItems(panel, region, grid) {
   }
 }
 
+function gridPicture(img, grid) {
+  const { width, height } = img.getSize();
+  const rect = { x: Math.round(grid.x), y: Math.round(grid.y), width: Math.round(grid.cell * grid.cols), height: Math.round(grid.cell * grid.rows) };
+  if (rect.x < 0 || rect.y < 0 || rect.x + rect.width > width || rect.y + rect.height > height) return undefined;
+  const small = img.crop(rect).resize({ width: CELL_PX * grid.cols, height: CELL_PX * grid.rows, quality: 'best' });
+  const size = small.getSize();
+  return { w: size.width, h: size.height, cols: grid.cols, rows: grid.rows, bgra: new Uint8Array(small.toBitmap()) };
+}
+
 // The item's picture in the Well, for telling its class when the options do not.
 function slotPicture(img, header) {
   const { width, height } = img.getSize();
@@ -80,7 +92,7 @@ function saveCapture(img, result) {
     fs.mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     fs.writeFileSync(path.join(dir, `scan-${stamp}.jpg`), img.toJPEG(JPEG_QUALITY));
-    fs.writeFileSync(path.join(dir, `scan-${stamp}.json`), JSON.stringify({ ...result, slot: undefined }));
+    fs.writeFileSync(path.join(dir, `scan-${stamp}.json`), JSON.stringify({ ...result, slot: undefined, picture: undefined }));
     const old = fs.readdirSync(dir).filter((f) => /^scan-.*\.(png|jpg|json)$/.test(f)).sort().reverse().slice(KEEP_CAPTURES * 2);
     for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
   } catch (err) {
@@ -107,8 +119,8 @@ async function remnantAgain(img, imgW, imgH, left, first) {
   return again.kind === 'remnant' && again.lines.length >= first.lines.length ? again : first;
 }
 
-// One picture → what the page shows. mark(name) times each part for the log.
-async function readPanel(img, mark) {
+// One picture → what the page shows. copy = the item under the mouse (copyWellItem); mark(name) times each part for the log.
+async function readPanel(img, copy, mark) {
   const { width: imgW, height: imgH } = img.getSize();
   const left = sideBand(imgW, imgH, ultrawideMode(shared.config));
   const region = panelRegion(imgW, imgH, left);
@@ -117,17 +129,19 @@ async function readPanel(img, mark) {
   const ocr = await readText(img, region, panel);
   mark('texto');
   if (!ocr.ok) return rewardsPayload({ error: ocr.error, imgW, imgH });
-  const read = classifyScreen(ocr.lines, imgH, left);
+  const item = await copy;
+  mark('item');
+  const read = classifyScreen(ocr.lines, imgH, left, isUnrevealed(item));
   const found = read.kind === 'ritual' || read.kind === 'well' ? read : await remnantAgain(img, imgW, imgH, left, read);
   const base = { kind: found.kind, imgW, imgH, left, lines: found.lines };
-  if (found.kind === 'well') return rewardsPayload({ ...base, header: found.header, slot: slotPicture(img, found.header) });
+  if (found.kind === 'well') return rewardsPayload({ ...base, header: found.header, item: item === null ? undefined : isUnrevealed(item) ? item : '', slot: slotPicture(img, found.header) });
   if (found.kind !== 'ritual') return rewardsPayload(base);
   await showStep('items');
   if (closed()) return rewardsPayload(base);
   const grid = ritualGrid(found.header, imgW, imgH, experimental().ritualGrid, left);
   const items = await ritualItems(panel, region, grid);
   mark('itens');
-  return rewardsPayload({ ...base, items, grid });
+  return rewardsPayload({ ...base, items, grid, picture: gridPicture(img, grid) });
 }
 
 async function scanOnce() {
@@ -144,6 +158,7 @@ async function scanOnce() {
   const ms = {};
   const mark = (name) => (ms[name] = Date.now() - t0);
   try {
+    const copy = copyWellItem(shared.config?.hotkeys?.rewardsScan || '');
     // The pill replaces the last result before the picture; it sits above the part that is read (PANEL.top).
     await showStep('read');
     await rewardsWindow.whenPainted();
@@ -156,7 +171,7 @@ async function scanOnce() {
       return dlog('recompensas: captura falhou');
     }
     if (closed()) return dlog('recompensas: fechada antes de ler');
-    const payload = await readPanel(img, mark);
+    const payload = await readPanel(img, copy, mark);
     await show(payload);
     mark('total');
     dlog('recompensas: leitura', { tipo: payload.kind, linhas: payload.lines.length, itens: payload.items.length, ms, erro: payload.error || '-' });

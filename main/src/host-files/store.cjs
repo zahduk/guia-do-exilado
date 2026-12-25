@@ -55,9 +55,7 @@ function replaceOnDisk(file, tmp, text) {
 }
 
 class JsonStore {
-  // objectOnly: a file holding null or a list counts as damaged too.
-  constructor(dir, name, onProblem, { objectOnly = false } = {}) {
-    this.objectOnly = objectOnly;
+  constructor(dir, name, onProblem) {
     this.file = path.join(dir, name + '.json');
     this.backup = path.join(dir, name + '.bak.json');
     this.onProblem = onProblem || (() => {});
@@ -111,7 +109,8 @@ class JsonStore {
 
   parse(text) {
     const data = JSON.parse(text.replace(/^\uFEFF/, ''));
-    if (this.objectOnly && (!data || typeof data !== 'object' || Array.isArray(data))) throw new Error('not an object');
+    // Every file the app keeps holds an object: null or a list counts as damaged too.
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('not an object');
     return data;
   }
 

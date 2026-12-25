@@ -255,6 +255,9 @@ li {
   &.bad {
     border-color: #b8452f;
   }
+  &.ask {
+    padding: 0 18px;
+  }
   .x {
     color: #ff8a78;
     font-weight: 700;
@@ -308,4 +311,7 @@ li {
   background: rgba(18, 14, 11, 0.8);
   color: #cfc3b1;
   font-size: 14px;
+  b {
+    color: #e9dfd0;
+  }
 }

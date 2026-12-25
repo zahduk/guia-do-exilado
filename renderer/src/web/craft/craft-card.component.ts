@@ -121,8 +121,7 @@ export class CraftCardComponent {
     const it = this.state.item();
     const d = this.state.data();
     if (!it || !d || !firstUnrevealed(it)) return;
-    this.state.sel.set(null);
-    this.state.revealing.set({ opts: revealOptions(it, d), rerolled: false, for: it });
+    this.state.showReveal(it, () => revealOptions(it, d));
   }
 
   protected range(n: number): number[] {

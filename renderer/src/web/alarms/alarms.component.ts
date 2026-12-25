@@ -12,7 +12,8 @@ type Mode = 'in' | 'at';
 
 interface Draft {
   label: string;
-  min: number;
+  // null = the field is empty while a new number is typed.
+  min: number | null;
   icon: string;
   // Time of day in minutes.
   at: number | null;
@@ -161,7 +162,7 @@ export class AlarmsComponent {
   }
 
   protected setDraftMin(v: unknown): void {
-    this.patchDraft({ min: clampInt(v, MAX_MIN) || 1 });
+    this.patchDraft({ min: v === null || v === '' ? null : clampInt(v, MAX_MIN) });
   }
 
   // Past the limit the kept number may not change, so the field would go on showing what was typed.
@@ -189,7 +190,7 @@ export class AlarmsComponent {
     const old = this.tools.presets().find((p) => p.id === this.editing());
     if (!old) return this.editing.set(null);
     // Unchanged minutes keep the saved seconds (e.g. 1 min 30 s).
-    const secs = d.min === editorMin(old.secs) ? old.secs : Math.max(1, d.min) * 60;
+    const secs = d.min === null || d.min === editorMin(old.secs) ? old.secs : Math.max(1, d.min) * 60;
     this.tools.savePreset({ id: old.id, label: d.label, secs, icon: d.icon, at: d.at ?? undefined });
     this.editing.set(null);
   }

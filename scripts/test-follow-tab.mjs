@@ -199,9 +199,9 @@ mock.timers.tick(8_000);
   // Antivirus holding the PoB file while the app writes it.
   const rename = fs.renameSync;
   const file = before.pob.xmlPath;
-  const lock = () =>
+  const lock = (times = Infinity) =>
     mock.method(fs, 'renameSync', (from, to) => {
-      if (to === file) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      if (to === file && times-- > 0) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
       return rename(from, to);
     });
   let locked = lock();
@@ -216,6 +216,13 @@ mock.timers.tick(8_000);
   const byHand = (await ask('follow:import', LINK)).data;
   locked.mock.restore();
   same([byHand.id, byHand.stages.map((s) => s.title), byHand.pob?.xmlPath], [before.id, STAGES, file], 'arquivo do PoB ocupado ao importar o link de novo: etapas novas, e o Upgrader não perde a build');
+  locked = lock(2);
+  sites[RAW] = code(pob(now));
+  await ask('follow:import', LINK);
+  same(fs.readFileSync(file, 'utf8'), pob(now), 'arquivo ocupado só por um instante: grava mesmo assim');
+  sites[RAW] = code(pob(STAGES));
+  await ask('follow:import', LINK);
+  locked.mock.restore();
 
   saveInPob(file, pob(['Minha']));
   same(await open(code(pob(STAGES))), [0, 0, []], 'build mexida no PoB2: abrir o app não desfaz o que o jogador fez');
@@ -284,7 +291,10 @@ mock.timers.tick(8_000);
   same([during, (await ask('follow:active')).data?.id], [null, data.id], 'arquivo da build ocupado por um instante: ela volta sozinha');
   fs.writeFileSync(record, '{ "format": 1, "stages": [');
   app = startApp();
-  same([(await ask('follow:active')).data, saved.follow.activeId], [null, ''], 'arquivo da build estragado: a aba abre vazia, sem travar');
+  same([(await ask('follow:active')).data?.id, saved.follow.activeId], [data.id, data.id], 'arquivo da build estragado: ela volta da cópia');
+  fs.writeFileSync(record.replace('.json', '.bak'), '');
+  app = startApp();
+  same([(await ask('follow:active')).data, saved.follow.activeId], [null, ''], 'arquivo e cópia estragados: a aba abre vazia, sem travar');
   const none = app.followBuildData();
   setLang('en');
   same([none.code, none.error, app.followBuildData().error], ['NO_BUILD', 'Você ainda não escolheu a sua build. Escolha uma na aba Build do guia.', 'You have not picked your build yet. Pick one in the Guide build tab.'], 'Alt+T sem build: diz o que fazer, nas duas línguas');

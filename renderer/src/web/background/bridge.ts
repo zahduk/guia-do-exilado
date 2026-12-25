@@ -220,7 +220,7 @@ function browserFallback(): ExiladoBridge {
     },
 
     // --- slot: rewards ---
-    // Browser test: #/rewards?demo=1 (Well of Souls), ?demo=ritual, ?demo=remnant, ?demo=progress, ?demo=items or ?demo=fail.
+    // Browser test: #/rewards?demo=1 (Well of Souls), ?demo=doubt, ?demo=ritual, ?demo=remnant, ?demo=progress, ?demo=items or ?demo=fail.
     rewardsScan: {
       onShow: (cb) => {
         const demo = /[?&]demo=(\w+)/.exec(location.hash)?.[1];

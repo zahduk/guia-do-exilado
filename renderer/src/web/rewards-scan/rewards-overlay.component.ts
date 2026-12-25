@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
-import type { RewardsScanPayload } from '../background/bridge';
+import type { RewardsScanItem, RewardsScanPayload } from '../../../../ipc/types';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
@@ -12,9 +12,12 @@ import { IconComponent } from '../ui/icon.component';
 import { ninjaImage } from '../ui/ninja-image';
 import { DEMO_EX_PER_DIV, DEMO_PRICES } from './rewards-scan-demo';
 import { bestReward, remnantRows, type RemnantRow } from './remnant-match';
-import { failKey, frac, pagesFor, progressSteps, ritualCardBox, ritualRows, wellCenter, type PriceLine, type RitualRow, type StepView } from './rewards-logic';
+import { addPrice, failKey, frac, pagesFor, progressSteps, ritualCardBox, ritualRows, wellCenter, type PriceLine, type RitualRow, type StepView } from './rewards-logic';
+import { findUniques, toItems, uniqueArts } from './ritual-art';
 import { narrowByArt } from './well-art';
-import { classFits, classesDisagree, wellChoices, wellOptions, type WellChoice } from './well-match';
+import { isPtItemText } from '../../parser/item-lang';
+import { classesFor, wellItem, type PtNames } from './well-item';
+import { askKey, bestChoice, classFits, classesDisagree, wellChoices, wellOptions, type WellChoice } from './well-match';
 
 const DIVINE = 'Divine Orb';
 const EXALTED = 'Exalted Orb';
@@ -42,7 +45,7 @@ interface PriceView {
   cur: string;
 }
 
-const tierSpan = ({ info }: WellChoice): string => (info.tierMax > info.tier ? `T${info.tier}–T${info.tierMax}` : `T${info.tier}`);
+const tierSpan = ({ info }: WellChoice): string => (!info.sure ? '?' : info.tierMax > info.tier ? `T${info.tier}–T${info.tierMax}` : `T${info.tier}`);
 
 // Shows what one key press read from the game window; the window never takes the mouse.
 @Component({
@@ -61,6 +64,10 @@ export class RewardsOverlayComponent implements OnDestroy {
   protected readonly scan = signal<RewardsScanPayload | null>(null);
   // null = still being worked out.
   protected readonly choices = signal<WellChoice[] | null>(null);
+  // Base of the item copied from the Well.
+  protected readonly base = signal('');
+  private readonly uniques = signal<RewardsScanItem[]>([]);
+  protected readonly naming = signal(false);
   private readonly rewards = signal<{ name: string; cat: string }[] | null>(null);
   private readonly prices = signal<Map<string, PriceLine>>(new Map());
   private readonly exPerDiv = signal<number | null>(null);
@@ -75,11 +82,8 @@ export class RewardsOverlayComponent implements OnDestroy {
   protected readonly tagWidth = TAG_WIDTH;
   protected readonly tagChars = TAG_CHARS;
 
-  // A single option read has nothing to be better than.
-  protected readonly highlight = computed(() => {
-    const list = this.choices() ?? [];
-    return list.length > 1 ? list[0] : null;
-  });
+  protected readonly ask = computed(() => askKey(this.choices() ?? [], this.scan()?.item));
+  protected readonly highlight = computed(() => bestChoice(this.choices() ?? []));
   protected readonly wellX = computed(() => this.left(wellCenter((this.choices() ?? []).map((c) => c.option), this.scan()?.header)));
 
   protected readonly ritualBox = computed(() => {
@@ -99,12 +103,13 @@ export class RewardsOverlayComponent implements OnDestroy {
   protected readonly rows = computed<RitualRow[]>(() => {
     const s = this.scan();
     if (!s || s.kind !== 'ritual') return [];
-    return ritualRows(s.items, this.prices(), this.exPerDiv(), this.cfg.config().rewardsScan?.minExalted ?? 50);
+    return ritualRows([...s.items, ...this.uniques()], this.prices(), this.exPerDiv(), this.cfg.config().rewardsScan?.minExalted ?? 50);
   });
+  protected readonly named = computed(() => this.rows().filter((r) => r.item.name));
   // Rows come sorted by price: without one (still loading, no internet) nothing is "worth most".
   protected readonly topRow = computed(() => this.rows().find((r) => r.div !== null) ?? null);
-  protected readonly cardRows = computed(() => this.rows().slice(0, CARD_ROWS));
-  protected readonly moreRows = computed(() => Math.max(0, this.rows().length - CARD_ROWS));
+  protected readonly cardRows = computed(() => this.named().slice(0, CARD_ROWS));
+  protected readonly moreRows = computed(() => Math.max(0, this.named().filter((r) => r.div !== null).length - CARD_ROWS));
 
   // progress = the pill while reading (the Well tier tables load here too); fail = the pill with the reason.
   protected readonly mode = computed(() => {
@@ -130,6 +135,7 @@ export class RewardsOverlayComponent implements OnDestroy {
   });
 
   protected readonly closeKey = computed(() => closeKey(this.cfg.config()));
+  protected readonly scanKey = computed(() => this.cfg.config().hotkeys.rewardsScan || 'F9');
   protected readonly priceKey = computed(() => this.cfg.config().hotkeys.priceCheck || 'Ctrl+D');
 
   constructor() {
@@ -138,6 +144,7 @@ export class RewardsOverlayComponent implements OnDestroy {
     this.icons.load().catch(() => undefined);
     // Loaded with the hidden page, so the first reading does not wait for them.
     void allClasses();
+    void uniqueArts();
     this.rewardsReady = fetch('data/runeshape-rewards.json')
       .then((r) => (r.ok ? (r.json() as Promise<RewardFile>) : null))
       .then((f) => this.rewards.set(Array.isArray(f?.rewards) ? f.rewards : []))
@@ -158,11 +165,14 @@ export class RewardsOverlayComponent implements OnDestroy {
   private onShow(p: RewardsScanPayload): void {
     const my = ++this.shown;
     this.choices.set(null);
+    this.base.set('');
+    this.uniques.set([]);
+    this.naming.set(p.kind === 'ritual');
     this.scan.set(p);
     // Two frames: the first draws this payload, the second only comes after it is on screen.
     requestAnimationFrame(() => requestAnimationFrame(() => bridge.rewardsScan.painted()));
-    if (p.kind === 'well') void this.readWell(p).then((c) => my === this.shown && this.choices.set(c));
-    if (p.kind === 'ritual' && p.items.length) void this.loadPrices(pagesFor(p.items));
+    if (p.kind === 'well') void this.readWell(p, my);
+    if (p.kind === 'ritual') void this.readRitual(p, my);
     if (p.kind === 'remnant') void this.rewardsReady.then(() => (my === this.shown ? this.loadPrices(this.rewardPages()) : undefined));
   }
 
@@ -170,12 +180,35 @@ export class RewardsOverlayComponent implements OnDestroy {
     return [...new Set([...(this.rewards() ?? []).map((r) => r.cat), ...REMNANT_EXTRA])];
   }
 
-  // The item's class comes from the options themselves; its picture only decides when the classes left disagree.
-  private async readWell(p: RewardsScanPayload): Promise<WellChoice[]> {
-    const options = wellOptions(p.lines);
-    const lang = this.cfg.config().ui.gameNames === 'pt' ? 'pt' : 'en';
-    const fits = classFits(options, await allClasses(), lang);
-    return wellChoices(options, classesDisagree(fits) ? await narrowByArt(fits, p.slot).catch(() => fits) : fits);
+  private async readRitual(p: RewardsScanPayload, my: number): Promise<void> {
+    const { picture, grid } = p;
+    const known = grid ? p.items.map((i) => ({ c: Math.round((i.x - grid.x) / grid.cell), r: Math.round((i.y - grid.y) / grid.cell) })) : [];
+    const found = picture && grid ? toItems(findUniques(picture, await uniqueArts(), known), grid) : [];
+    if (my !== this.shown) return;
+    this.uniques.set(found);
+    this.naming.set(false);
+    const items = [...p.items, ...found];
+    if (items.some((i) => i.name)) await this.loadPrices(pagesFor(items));
+  }
+
+  // The copied item gives the class. Without it, the options themselves do; its picture only decides when the classes left disagree.
+  private async readWell(p: RewardsScanPayload, my: number): Promise<void> {
+    const options = wellOptions(p.lines, { imgH: p.imgH, left: p.left ?? 0 });
+    const item = wellItem(p.item, p.item && isPtItemText(p.item) ? await this.ptNames() : undefined);
+    const lang = item?.lang ?? (this.cfg.config().ui.gameNames === 'pt' ? 'pt' : 'en');
+    const classes = await allClasses();
+    const own = classesFor(item, classes);
+    const fits = classFits(options, own, lang, classes);
+    const choices = wellChoices(options, classesDisagree(fits) ? await narrowByArt(fits, p.slot).catch(() => fits) : fits);
+    if (my !== this.shown) return;
+    this.base.set(item && own !== classes ? item.base : '');
+    this.choices.set(choices);
+  }
+
+  private ptNames(): Promise<PtNames> {
+    return fetch('data/names-pt.json')
+      .then((r) => (r.ok ? (r.json() as Promise<PtNames>) : {}))
+      .catch(() => ({}));
   }
 
   private async loadPrices(wanted: string[]): Promise<void> {
@@ -203,7 +236,7 @@ export class RewardsOverlayComponent implements OnDestroy {
       for (const r of answers) {
         if (!r.ok || !r.data) continue;
         if (Number.isFinite(r.data.rates['exalted'])) this.exPerDiv.set(r.data.rates['exalted']);
-        for (const line of Object.values(r.data.lines)) map.set(line.name.toLowerCase(), { name: line.name, div: line.value, image: ninjaImage(line.image ?? '') });
+        for (const line of Object.values(r.data.lines)) addPrice(map, { name: line.name, base: line.base, div: line.value, image: ninjaImage(line.image ?? '') });
       }
       this.prices.set(map);
     } finally {
@@ -224,7 +257,7 @@ export class RewardsOverlayComponent implements OnDestroy {
   }
 
   protected icon(r: RitualRow): string {
-    return this.icons.get(r.name) || r.image;
+    return r.item.art || this.icons.get(r.name) || r.image;
   }
 
   // Big amounts in Divine Orbs, the rest in Exalted Orbs (always with the currency picture).

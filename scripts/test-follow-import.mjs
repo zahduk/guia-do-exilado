@@ -1241,6 +1241,32 @@ try {
   same([huge.notes.length, huge.stages.length], [8000, 200], 'build enorme é cortada no limite');
   const skippedBack = store.cleanBuild(store.withStageSkip(saved, saved.stages[0].id, true));
   same([skippedBack.stages[0].skipped, store.cleanBuild(saved).stages[0].skipped], [true, false], 'etapa pulada fica guardada');
+  {
+    const marked = store.withStageSkip({ ...saved, id: 'cortada' }, saved.stages[0].id, true);
+    const file = path.join(tmp, 'cortada.json');
+    store.saveBuild(marked);
+    const whole = fs.readFileSync(file, 'utf8');
+    const reads = [whole.slice(0, whole.length / 2), '', 'null', '\uFEFF' + whole].map((text) => {
+      fs.writeFileSync(file, text);
+      return store.loadBuild('cortada')?.stages[0].skipped;
+    });
+    same(reads, [true, true, true, true], 'arquivo da build danificado: volta da cópia, com as etapas puladas');
+    fs.writeFileSync(file, '');
+    const read = fs.readFileSync;
+    fs.readFileSync = (f, ...rest) => {
+      if (String(f).endsWith('.bak')) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      return read(f, ...rest);
+    };
+    try {
+      same([store.loadBuild('cortada', { busy: true }), store.loadBuild('cortada')], [undefined, null], 'cópia ocupada por um instante: a build não é esquecida');
+    } finally {
+      fs.readFileSync = read;
+    }
+    fs.unlinkSync(file);
+    same(store.loadBuild('cortada'), null, 'build apagada não volta da cópia');
+    store.removeBuild('cortada');
+    same(fs.readdirSync(tmp).filter((f) => f.startsWith('cortada')), [], 'apagar a build apaga a cópia');
+  }
   for (const f of ['quebrada', 'antiga', 'editada']) store.removeBuild(f);
   for (let i = 0; i < 7; i++) store.saveBuild({ ...saved, id: `b${i}` });
   const left = fs.readdirSync(tmp).filter((f) => f.endsWith('.json'));

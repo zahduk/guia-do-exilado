@@ -3,6 +3,8 @@ import type { RewardsScanItem, RewardsScanLine, RewardsScanPayload, RewardsScanS
 
 export interface PriceLine {
   name: string;
+  // Uniques: the base it was listed on.
+  base?: string;
   // In Divine Orbs (poe.ninja's unit).
   div: number;
   image: string;
@@ -20,9 +22,22 @@ export interface RitualRow {
 // poe.ninja page names, keyed by the lower-case icon file prefix.
 const NINJA_PAGES = ['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium'];
 
+const UNIQUE_PAGES = ['UniqueArmours', 'UniqueWeapons', 'UniqueAccessories', 'UniqueJewels', 'UniqueCharms', 'UniqueFlasks'];
+
 export function pagesFor(items: readonly RewardsScanItem[]): string[] {
   const wanted = new Set(items.map((i) => i.cat));
-  return NINJA_PAGES.filter((p) => wanted.has(p.toLowerCase()));
+  return [...NINJA_PAGES.filter((p) => wanted.has(p.toLowerCase())), ...(wanted.has('unique') ? UNIQUE_PAGES : [])];
+}
+
+// Bases a player improves with a rune: the Ritual only offers the plain one, worth far less.
+const IMPROVED = /^(?:Runemastered|Runeforged) /;
+
+// The same unique can be listed on several bases: the plain one counts, and the cheapest of those.
+export function addPrice(map: Map<string, PriceLine>, line: PriceLine): void {
+  if (IMPROVED.test(line.base ?? '')) return;
+  const key = line.name.toLowerCase();
+  const had = map.get(key);
+  if (!had || !line.base || line.div < had.div) map.set(key, line);
 }
 
 // Most valuable first; null prices last. exPerDiv = Exalted Orbs per Divine Orb.

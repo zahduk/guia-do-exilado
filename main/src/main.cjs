@@ -216,6 +216,10 @@ app.on('select-client-certificate', (e, _wc, _url, _list, done) => {
   done();
 });
 
+// Notes, alarms and map history live in the page's own storage, which Chromium may keep in memory for a minute: a power cut would lose it.
+const PAGE_STORAGE_MS = 10_000;
+app.whenReady().then(() => setInterval(() => session.defaultSession.flushStorageData(), PAGE_STORAGE_MS).unref());
+
 installQuitGuard(app, () => shared.quitting);
 dropCrashedWindows(app);
 
@@ -265,7 +269,7 @@ app.whenReady().then(() => {
   // Config, IPC and the main window are what every later step builds on: a failure there still stops the start.
   splashWindow.showSplash();
   const dataDir = app.getPath('userData');
-  shared.configStore = new JsonStore(dataDir, 'config', storeProblem.report, { objectOnly: true });
+  shared.configStore = new JsonStore(dataDir, 'config', storeProblem.report);
   shared.stateStore = new JsonStore(dataDir, 'state', storeProblem.report);
   widgets.loadWidgetPositions(dataDir);
   shared.config = security.sanitizeStoredConfig(openConfig(shared.configStore));

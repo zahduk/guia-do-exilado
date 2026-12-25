@@ -4,6 +4,7 @@ const { foregroundInfo, foregroundGameElevated, restoreForeground, gameWindowExi
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const clipboardWatch = require('./clipboard-watch.cjs');
+const { play } = require('./controller-play.cjs');
 const hotkeys = require('./hotkeys.cjs');
 const macroMenu = require('../windowing/macro-menu.cjs');
 const overlays = require('../windowing/overlays.cjs');
@@ -333,7 +334,7 @@ function pollEnv() {
     }
   }
   const ours = BrowserWindow.getFocusedWindow() !== null;
-  const idleSec = powerMonitor.getSystemIdleTime();
+  const idleSec = play.idle(powerMonitor.getSystemIdleTime());
   const env = { focusDetection: fg.available, poeFocused: fg.poeFocused, appFocused: ours, idleSec, hotkeyConflicts: [...shared.hotkeyConflicts], gameElevated, gameMissing };
   // AFK only matters per whole second.
   const envKey = `${env.focusDetection}|${env.poeFocused}|${env.appFocused}|${Math.floor(idleSec)}|${env.hotkeyConflicts.join(',')}|${gameElevated}|${gameMissing}`;

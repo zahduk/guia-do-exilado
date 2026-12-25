@@ -16,13 +16,14 @@ desk.gameWindow = MONITOR;
 const VK = { Q: 0x51, E: 0x45, F: 0x46, V: 0x56, Ctrl: 0x11, Mouse: 0x01 };
 // What the app typed, and where it landed.
 const typed = [];
+let systemIdle = 0;
 const copied = [];
 const keys = new Set();
 const electron = {
   ...desk.electron,
   clipboard: { writeText: async (text) => void copied.push(text) },
   globalShortcut: { register: (key) => !!keys.add(key), unregister: (key) => void keys.delete(key) },
-  powerMonitor: { getSystemIdleTime: () => 0 },
+  powerMonitor: { getSystemIdleTime: () => systemIdle },
 };
 const win32 = {
   ...desk.win32,
@@ -41,8 +42,8 @@ lazy('windowing/price-tip.cjs', { hideLiveTip: () => undefined });
 
 const windowing = (name) => `windowing/${name}.cjs`;
 const panels = ['gems-window', 'runes-window', 'live-window', 'follow-window', 'notice-window', 'stash-window'].map(windowing);
-const helpers = ['refit', 'crash-reload', 'click-outside', 'overlay-drag', 'overlay-exclusive', 'overlay-lifecycle', 'overlay-show', 'overlays', 'zoom', 'game-place', 'ultrawide'].map(windowing);
-const app = { electron, real: ['app/shared.cjs', 'app/constants.cjs', 'follow/follow-payloads.cjs', ...panels, ...helpers], stubs: { 'app/win32.cjs': win32 } };
+const helpers = ['refit', 'crash-reload', 'click-outside', 'overlay-drag', 'overlay-exclusive', 'overlay-lifecycle', 'overlay-resize', 'overlay-show', 'overlays', 'zoom', 'game-place', 'ultrawide'].map(windowing);
+const app = { electron, real: ['app/shared.cjs', 'app/constants.cjs', 'follow/follow-payloads.cjs', 'shortcuts/controller-play.cjs', ...panels, ...helpers], stubs: { 'app/win32.cjs': win32 } };
 const { pollEnv, syncHotkeys } = requireMain('shortcuts/game-focus.cjs', app);
 const { watchScreens } = requireMain(windowing('refit'), app);
 const { dropCrashedWindows } = requireMain(windowing('crash-reload'), app);
@@ -289,6 +290,22 @@ const copyGem = async (name = 'Ice Shot') => {
   same([await passes(1200, 900), await passes(200, 130), await passes(1200, 900)], [true, false, true], 'baú: o clique passa para o jogo, menos em cima das abas do Guia');
   await altTab('navegador');
   ok(!shared.stashWin.isVisible(), 'baú: saiu do jogo com a tecla apertada, os preços somem');
+}
+
+// ---------- Only a controller: the main window is told the player is there ----------
+{
+  const { play } = require('../main/src/shortcuts/controller-play.cjs');
+  const sent = [];
+  const send = page(shared.mainWin).send;
+  page(shared.mainWin).send = (channel, data) => (channel === 'env:update' && sent.push(data.idleSec), send.call(page(shared.mainWin), channel, data));
+  systemIdle = 1800;
+  await desk.wait(1100);
+  play.action(systemIdle);
+  await desk.wait(1100);
+  play.away();
+  await desk.wait(1100);
+  same([sent[0], sent[1], sent.at(-1) >= 10], [1800, 0, true], 'controle: parado, trocou de área e depois AFK do jogo');
+  systemIdle = 0;
 }
 
 done();

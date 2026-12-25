@@ -34,6 +34,11 @@ const RE_TIME = /^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})/;
 // Area done loading; "(null)" and "(unknown)" show up between areas and at the login screen.
 const RE_SCENE = /^[^\]]*\] \[SCENE\] Set Source \[(?!\(null\)\]|\(unknown\)\])([^\]]+)\]/;
 
+const RE_PASSIVE = /^[^\]]*\] Successfully (?:un)?allocated passive skill id/;
+// The game's own AFK; other languages are not known yet.
+const RE_AWAY = /^[^\]]*\] : (?:AFK mode is now ON|Modo LDT ativado)/;
+const RE_BACK = /^[^\]]*\] : AFK mode is now OFF/;
+
 // Bugged area IDs in PoE2.
 const BUGGED_IDS = { c_g2_9_2_: 'c_g2_9_2', c_g3_16_: 'c_g3_16' };
 
@@ -59,6 +64,9 @@ function parseLine(line) {
   const whisper = parseWhisperLine(line);
   if (whisper) return { type: 'whisper', ...whisper, time };
   if (RE_LOGIN.test(line)) return { type: 'login', time };
+  if (RE_PASSIVE.test(line)) return { type: 'passive', time };
+  if (RE_AWAY.test(line)) return { type: 'away', time };
+  if (RE_BACK.test(line)) return { type: 'back', time };
   return null;
 }
 

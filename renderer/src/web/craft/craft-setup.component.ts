@@ -65,18 +65,21 @@ export class CraftSetupComponent {
     this.state.resetItem(this.state.data()?.bases[i]);
   }
 
-  protected setIlvl(v: string): void {
-    const n = Math.max(1, Math.min(100, Math.round(Number(v)) || 82));
+  // The field gets the number in use back: a kept value would leave the typed text there.
+  protected setIlvl(field: HTMLInputElement): void {
+    const n = Math.max(1, Math.min(100, Math.round(Number(field.value)) || 82));
+    field.value = String(n);
     this.state.ilvl.set(n);
     const it = this.state.item();
     if (it) this.state.item.set({ ...it, ilvl: n });
   }
 
-  protected setSockets(v: string): void {
+  protected setSockets(field: HTMLInputElement): void {
     const it = this.state.item();
     if (!it) return;
     const bound = it.socketed.filter(isBound).length;
-    const n = Math.max(bound, Math.min(this.socketMax(), Math.round(Number(v)) || 0));
+    const n = Math.max(bound, Math.min(this.socketMax(), Math.round(Number(field.value)) || 0));
+    field.value = String(n);
     this.state.item.set({ ...it, sockets: n, socketed: [...it.socketed.filter(isBound), ...it.socketed.filter((s) => !isBound(s))].slice(0, n) });
   }
 }

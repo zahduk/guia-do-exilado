@@ -22,14 +22,15 @@ const desk = fakeDesktop({ monitors: [BIG], userData });
 const windowing = (name) => `windowing/${name}.cjs`;
 const app = ['shared', 'constants', 'ipc', 'security', 'permissions', 'debug-log'].map((name) => `app/${name}.cjs`);
 const windows = ['main-window', 'hud-window', 'widgets', 'tree-window', 'macro-menu', 'regex-menu', 'requests-window', 'castles-window'].map(windowing);
-const helpers = ['refit', 'crash-reload', 'overlays', 'overlay-show', 'zoom', 'widget-place', 'game-place', 'ultrawide'].map(windowing);
+const helpers = ['refit', 'crash-reload', 'overlays', 'overlay-show', 'zoom', 'widget-place', 'game-place', 'ultrawide', 'overlay-resize', 'overlay-drag'].map(windowing);
 // The HUD was left on a second monitor that is no longer there.
 const config = { hud: { enabled: true, pos: { x: 3000, y: 700 }, posV: 3 }, tree: { enabled: true } };
 // The keys the app holds, and what a page asks Windows for.
 const keys = new Map();
 const globalShortcut = { register: (key, run) => !!keys.set(key, run), unregister: (key) => void keys.delete(key), unregisterAll: () => keys.clear() };
 const asked = {};
-const defaultSession = { setPermissionRequestHandler: (fn) => (asked.request = fn), setPermissionCheckHandler: (fn) => (asked.check = fn) };
+let pageSaves = 0;
+const defaultSession = { flushStorageData: () => void pageSaves++, setPermissionRequestHandler: (fn) => (asked.request = fn), setPermissionCheckHandler: (fn) => (asked.check = fn) };
 const logged = () => fs.readFileSync(path.join(userData, 'debug.log'), 'utf8').trimEnd().split('\n').map((line) => line.replace(/^\S+ /, ''));
 let sitePage = null;
 const calls = [];
@@ -401,6 +402,7 @@ for (const [name, win] of [['janela principal', shared.mainWin], ['HUD', shared.
   await desk.wait(100);
   const pending = save({ step: 2 });
   desk.electron.app.emit('before-quit');
+  ok(pageSaves > 0, 'notas e alarmes: a página grava no disco de tempos em tempos, sem esperar o app fechar');
   // From here on nothing is awaited: Electron does not wait for promises when it closes.
   same(onDisk('state'), { step: 2 }, 'fechar o app: o progresso que ainda ia para o disco é gravado antes');
   same([onDisk('config')?.tree?.opacity, onDisk('config')?.tree?.scale], [0.5, 1.5], 'fechar o app logo depois de mexer na árvore: o ajuste fica gravado');

@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { FOLLOW_FORMAT, MAX_NODES, treeSets, gameIcon } = require('./follow-model.cjs');
+const { FOLLOW_FORMAT, MAX_NODES, cleanTitle, treeSets, gameIcon } = require('./follow-model.cjs');
 const { MAX_STAGES } = require('./follow-payloads.cjs');
 const { replaceOnDisk } = require('../host-files/store.cjs');
 const { OLD_TREE, gemName } = require('../pob/pob-build-data.cjs');
@@ -32,6 +32,8 @@ function newId() {
 
 const validId = (id) => typeof id === 'string' && RE_ID.test(id);
 const fileOf = (id) => path.join(dir, id + '.json');
+// Same content as the last good save: the levels typed and stages skipped are nowhere else.
+const copyOf = (id) => path.join(dir, id + '.bak');
 const str = (v, max = MAX.text) => (typeof v === 'string' ? v.slice(0, max) : '');
 const level = (v) => (Number.isInteger(v) && v >= 1 && v <= MAX_LEVEL ? v : null);
 const int = (v) => (Number.isInteger(v) ? v : null);
@@ -87,7 +89,7 @@ function cleanStage(s) {
   if (!isObj(s)) return null;
   return {
     id: str(s.id),
-    title: str(s.title),
+    title: cleanTitle(str(s.title)),
     level: level(s.level),
     levelFrom: LEVEL_FROM.has(s.levelFrom) ? s.levelFrom : null,
     act: int(s.act),
@@ -134,12 +136,22 @@ const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'EMFILE']);
 function loadBuild(id, { busy = false } = {}) {
   if (!dir || !validId(id)) return null;
   try {
-    const file = fileOf(id);
-    if (fs.statSync(file).size > MAX_FILE_BYTES) return null;
-    return cleanBuild(JSON.parse(fs.readFileSync(file, 'utf8')));
+    const build = readBuild(fileOf(id));
+    if (build) return build;
+  } catch (err) {
+    if (busy && BUSY_CODES.has(err?.code)) return undefined;
+    if (err?.code) return null;
+  }
+  try {
+    return readBuild(copyOf(id));
   } catch (err) {
     return busy && BUSY_CODES.has(err?.code) ? undefined : null;
   }
+}
+
+function readBuild(file) {
+  if (fs.statSync(file).size > MAX_FILE_BYTES) return null;
+  return cleanBuild(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
 }
 
 function listBuilds() {
@@ -190,16 +202,23 @@ function saveBuild(build) {
     }
     return false;
   }
+  try {
+    fs.copyFileSync(file, copyOf(clean.id));
+  } catch {
+    /* the build itself is saved */
+  }
   prune(clean.id);
   return true;
 }
 
 function removeBuild(id) {
   if (!dir || !validId(id)) return;
-  try {
-    fs.unlinkSync(fileOf(id));
-  } catch {
-    /* already gone */
+  for (const file of [fileOf(id), copyOf(id)]) {
+    try {
+      fs.unlinkSync(file);
+    } catch {
+      /* already gone */
+    }
   }
 }
 

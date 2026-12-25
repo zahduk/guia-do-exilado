@@ -130,6 +130,9 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
+// Name of an alarm saved without one.
+const timeName = (secs: number, at?: number): string => (at !== undefined ? hhmm(at, true) : clock(secs * 1000));
+
 export function clock(ms: number, floor = false): string {
   const s = Math.max(0, floor ? Math.floor(ms / 1000) : Math.ceil(ms / 1000));
   const h = Math.floor(s / 3600);
@@ -301,7 +304,10 @@ export class ToolsService {
   savePreset(p: { id?: string; label: string; secs: number; icon: string; at?: number }): void {
     if (!(p.secs >= 1)) return;
     const at = p.at !== undefined && p.at >= 0 && p.at < DAY_MIN ? Math.floor(p.at) : undefined;
-    const label = p.label.trim() || (at !== undefined ? hhmm(at, true) : clock(p.secs * 1000));
+    const old = this.presets().find((x) => x.id === p.id);
+    const typed = p.label.trim();
+    // A name that is only the old time follows the new one.
+    const label = typed && !(old && typed === timeName(old.secs, old.at)) ? typed : timeName(p.secs, at);
     if (p.id) this.presets.update((l) => l.map((x) => (x.id === p.id ? { ...x, label, secs: p.secs, icon: p.icon, at } : x)));
     else this.presets.update((l) => [...l, { id: uid(), label, secs: p.secs, icon: p.icon, at }]);
   }

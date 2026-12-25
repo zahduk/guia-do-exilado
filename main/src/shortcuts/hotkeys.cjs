@@ -169,7 +169,7 @@ function registerHotkeys() {
 
   // --- slot: rewards --- (off and without a key by default; one press = one capture)
   if (rewardsScan.rewardsScanOn() && hk.rewardsScan) {
-    bindFn(hk.rewardsScan, () => rewardsScan.scanOnce());
+    bindFn(hk.rewardsScan, () => rewardsScan.scanOnce(), { fakesRelease: true });
     rewardsScan.prepareRewardsScan();
   }
 

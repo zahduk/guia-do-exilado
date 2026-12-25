@@ -118,7 +118,21 @@ const { amountText } = await import(web + 'live-search/live-view.ts');
   t.same(tools.presets()[0].secs, 999 * 60, 'alarme salvo: até 999 min, como no alarme novo');
   a.editPreset(tools.presets()[0]);
   a.setDraftMin('');
-  t.same(a.draft().min, 1, 'campo vazio vira 1');
+  t.same(a.draft().min, null, 'campo vazio continua vazio enquanto a pessoa digita');
+  a.savePreset();
+  t.same(tools.presets()[0].secs, 999 * 60, 'salvo vazio: fica o tempo que já estava');
+  const rename = (preset, edit) => {
+    tools.savePreset({ label: '', icon: 'hourglass', ...preset });
+    a.editPreset(tools.presets().at(-1));
+    edit();
+    a.savePreset();
+    return tools.presets().at(-1).label;
+  };
+  t.same(
+    [rename({ secs: 600 }, () => a.setDraftMin(40)), rename({ secs: 60, at: 900 }, () => a.draftAtHour(21)), rename({ secs: 600 }, () => a.patchDraft({ label: 'Chá', min: 5 }))],
+    ['40:00', '21:00', 'Chá'],
+    'alarme salvo sem nome: o nome acompanha o tempo novo; nome digitado fica',
+  );
   const field = (value, max) => {
     const target = { value };
     a.fixField({ target }, max);

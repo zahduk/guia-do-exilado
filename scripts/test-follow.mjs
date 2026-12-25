@@ -122,6 +122,7 @@ const hints = {
 };
 for (const [t, want] of Object.entries(hints)) same(model.levelHints(t), want, `nível no título "${t}"`);
 same(model.cleanTitle('  Act 1 {1} '), 'Act 1', 'tira a marca {n} do título');
+same([model.cleanTitle('^1Verm ^xFF0000elho'), model.levelHints('^7Lv 30+').level], ['Verm elho', 30], 'tira as cores do PoB do título');
 
 // --- equipment slots from every source ---
 const slots = { 'Weapon 1': 'weapon', 'Weapon 2': 'offhand', 'Body Armour': 'body', 'Ring 2': 'ring2', mainHand: 'weapon', offHand: 'offhand', leftRing: 'ring1', rightRing: 'ring2', extraRing: 'ring3', 'Flask 1': 'flask1', charm2: 'charm2', 'Weapon 1 Swap': null, 'Arm 1': null };
@@ -459,7 +460,7 @@ same(stage.currentStageIndex(titles(['Campanha', 'Mapas iniciais', 'Endgame']), 
 for (const t of ['Campanha até os mapas', 'Leveling até mapas', 'Antes dos mapas', 'Pré-mapas', 'Leveling (sem mapas)', 'Do começo até o fim de jogo', 'Leveling until maps', 'Up to the endgame', 'Campanha até chegar nos mapas', 'Do início aos mapas', 'Leveling until you reach maps']) {
   same(stage.currentStageIndex(titles([t, 'Endgame']), { level: 68, act: 9 }, acts), 1, `"${t}" acaba quando os mapas abrem`);
 }
-for (const t of ['Pre-Endgame', 'Pré-endgame', 'Use until Mageblood - Endgame']) {
+for (const t of ['Pre-Endgame', 'Pré-endgame', 'Use until Mageblood - Endgame', 'Up to T15 maps', 'Até T15 mapas', 'Until tier 15 maps']) {
   same(stage.currentStageIndex(titles(['Ato 3', 'Ato 4', t, 'Endgame']), { level: 68, act: 9 }, acts), 2, `"${t}" é a primeira etapa dos mapas`);
 }
 same(stage.currentStageIndex(titles(['Ato 1', 'Até os mapas']), { level: 68, act: 9 }, acts), 1, '"Até os mapas" vale nos mapas quando nenhuma etapa é do endgame');

@@ -112,6 +112,7 @@ const real = [
   'shortcuts/clip-content.cjs',
   'shortcuts/clip-restore.cjs',
   'shortcuts/chat.cjs',
+  'shortcuts/controller-play.cjs',
   'shortcuts/hotkeys.cjs',
   'shortcuts/one-press.cjs',
   'windowing/whiteboard-window.cjs',

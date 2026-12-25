@@ -29,7 +29,7 @@ export class CraftRevealComponent {
     if (!it || !d || !r || r.rerolled || !o) return;
     this.state.used.update((u) => ({ ...u, [o.id]: (u[o.id] ?? 0) + 1 }));
     if (!this.state.keepOmens()) this.state.omens.set(this.state.omens().filter((x) => x.id !== o.id));
-    this.state.revealing.set({ opts: revealOptions(it, d), rerolled: true, for: it });
+    this.state.keepReveal({ opts: revealOptions(it, d), rerolled: true, for: it });
   }
 
   protected pickReveal(row: CraftRow): void {

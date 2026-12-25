@@ -27,9 +27,10 @@ function validLevel(n) {
   return Number.isInteger(n) && n >= 1 && n <= MAX_LEVEL ? n : null;
 }
 
-// Mobalytics adds "{3}" ordering marks to titles ("Act 1 {1}").
+// Mobalytics adds "{3}" ordering marks to titles ("Act 1 {1}"); PoB colours text with ^0-^9 and ^xRRGGBB.
 function cleanTitle(title) {
   return String(title || '')
+    .replace(/\^(?:x[0-9a-f]{6}|\d)/gi, '')
     .slice(0, MAX_TITLE)
     .replace(/\{[^{}]*\}/g, ' ')
     .replace(/\s+/g, ' ')

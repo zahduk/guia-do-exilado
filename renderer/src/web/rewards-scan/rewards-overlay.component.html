@@ -21,20 +21,23 @@
           <div><b>{{ 'rscan.best' | t }}</b></div>
         </div>
       }
+      @if (ask(); as key) {
+        <div class="prog bad ask" role="status">{{ key | t: { key: scanKey() } }}</div>
+      }
     }
     @case ('ritual') {
       @for (r of rows(); track $index) {
-        <span class="tag" [class.best]="r.hot" [class.long]="(price(r.div)?.text ?? '').length > tagChars" [style.left.%]="left(r.item.x + r.item.size / 2)" [style.top.%]="top(r.item.y + r.item.size * tagMiddle)" [style.min-width.%]="left(r.item.size * tagWidth)">
+        <span class="tag" [class.best]="r.hot" [class.long]="(price(r.div)?.text ?? '').length > tagChars" [style.left.%]="left(r.item.x + (r.item.w ?? r.item.size) / 2)" [style.top.%]="top(r.item.y + (r.item.h ?? r.item.size) - r.item.size * (1 - tagMiddle))" [style.min-width.%]="left(r.item.size * tagWidth)">
           @if (price(r.div); as p) {
             <span class="n">{{ p.text }}</span><img [src]="p.icon" [alt]="p.cur" draggable="false" />
           } @else {
-            <span class="n">{{ loading() ? '…' : '?' }}</span>
+            <span class="n">{{ loading() && r.item.name ? '…' : '?' }}</span>
           }
         </span>
       }
       <aside class="side" [style.left.%]="ritualBox()?.left" [style.top.%]="ritualBox()?.top" [style.width.%]="ritualBox()?.width">
         <div class="panel">
-          @if (rows().length) {
+          @if (named().length) {
             @if (topRow(); as b) {
               <div class="top">
                 <div class="kicker">{{ 'rscan.top' | t }}</div>
@@ -61,7 +64,7 @@
                 <li class="muted">{{ moreKey() | t: { n: moreRows() } }}</li>
               }
             </ul>
-          } @else {
+          } @else if (!naming()) {
             <p class="msg">{{ 'rscan.ritualEmpty' | t }}</p>
           }
           <p class="note">{{ 'rscan.unknown' | t: { key: priceKey() } }}</p>
@@ -119,6 +122,6 @@
     }
   }
   @if (mode() === 'well' || mode() === 'ritual' || mode() === 'remnant') {
-    <span class="hint">{{ (closeKey() ? 'rscan.hint' : 'rscan.hintNoKey') | t: { time: time(), key: closeKey() } }}</span>
+    <span class="hint">@if (mode() === 'well' && base()) {<b>{{ name(base()) }}</b> · }{{ (closeKey() ? 'rscan.hint' : 'rscan.hintNoKey') | t: { time: time(), key: closeKey() } }}</span>
   }
 </div>

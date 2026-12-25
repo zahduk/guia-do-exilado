@@ -44,6 +44,9 @@ export interface Reveal {
   for: CraftItem;
 }
 
+// What the options depend on.
+const rollKey = (it: CraftItem): string => [it.ilvl, ...it.mods.map((m) => m.uid)].join('|');
+
 @Injectable()
 export class CraftState {
   private readonly cd = inject(CraftDataService);
@@ -106,6 +109,8 @@ export class CraftState {
   readonly open = signal<Set<string>>(new Set());
 
   readonly revealing = signal<Reveal | null>(null);
+  // Rolled once per hidden modifier, as in the game: closing, clicking again, undoing or changing the sockets shows the same options.
+  private readonly rolled = new Map<string, Reveal>();
   // Only open while the item is the one it was rolled for.
   readonly openReveal = computed(() => {
     const r = this.revealing();
@@ -267,6 +272,7 @@ export class CraftState {
     this.toast.set(null);
     this.open.set(new Set());
     this.revealing.set(null);
+    this.rolled.clear();
   }
 
   icon(name: string): string {
@@ -298,6 +304,17 @@ export class CraftState {
     if (n > 0 && n < 0.01) return n.toLocaleString(this.i18n.locale(), { maximumSignificantDigits: 2 });
     const r = n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;
     return r.toLocaleString(this.i18n.locale());
+  }
+
+  showReveal(it: CraftItem, options: () => Reveal['opts']): void {
+    this.sel.set(null);
+    const held = this.rolled.get(rollKey(it));
+    this.keepReveal(held ? { ...held, for: it } : { opts: options(), rerolled: false, for: it });
+  }
+
+  keepReveal(r: Reveal): void {
+    this.rolled.set(rollKey(r.for), r);
+    this.revealing.set(r);
   }
 
   closeReveal(): void {

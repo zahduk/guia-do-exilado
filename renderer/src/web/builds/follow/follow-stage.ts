@@ -40,6 +40,8 @@ const RE_ENDGAME_TITLE = /end\s*game|fim\s+de\s+jogo|atlas|\bmap(?:a?s?|ping|eam
 const RE_BEFORE_ENDGAME = /(?:^|[^\wà-ú])(?:(?:at[eé]|antes\s+d[eo]s?|until|till|up\s+to|before)(?:\s+[\wà-ú]+){0,3}\s+|aos?\s+|(?:pr[eé]|sem)(?:\s+(?:os?|the))?[\s-]+)$/i;
 // "Pré-endgame" is not the campaign: it is the first maps.
 const RE_PRE_ENDGAME = /(?:^|[^\wà-ú])pr[eé][\s-]+(?:end|fim)/i;
+// "Up to T15 maps": the tier says it is a stage of the maps.
+const RE_MAP_TIER = /\bt(?:iers?)?\s*\d/i;
 // Maps open at this level; a stage that starts before it belongs to the campaign.
 const ENDGAME_LEVEL = 65;
 const RE_OPTIONAL = /opcional|optional|alternativ/i;
@@ -60,7 +62,10 @@ const isEndgame = (s: FollowStage): boolean => !s.skipped && s.level == null && 
 // The first stage named after the endgame ("Early Endgame", "Maps") starts there; some creators list the final ones before the acts.
 function endgameIndex(stages: readonly FollowStage[]): number {
   const lastAct = stages.reduce((last, s, i) => (s.act != null ? i : last), -1);
-  const endsBefore = (s: FollowStage): boolean => !RE_PRE_ENDGAME.test(s.title) && RE_BEFORE_ENDGAME.test(s.title.slice(0, s.title.search(RE_ENDGAME_TITLE)));
+  const endsBefore = (s: FollowStage): boolean => {
+    const before = s.title.slice(0, s.title.search(RE_ENDGAME_TITLE));
+    return !RE_PRE_ENDGAME.test(s.title) && !RE_MAP_TIER.test(before) && RE_BEFORE_ENDGAME.test(before);
+  };
   const named = stages.filter(isEndgame);
   const list = named.some((s) => !endsBefore(s)) ? named.filter((s) => !endsBefore(s)) : named;
   const after = stages.findIndex((s, i) => i > lastAct && list.includes(s));

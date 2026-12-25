@@ -491,5 +491,21 @@ await test('formatSeconds: minutes, hours, rounding down, negatives', () => {
   for (const [s, want] of cases) assert.equal(formatSeconds(s), want, String(s));
 });
 
+await test('progresso gravado em formato errado: a campanha abre sem a parte estragada', async () => {
+  const good = { id: 'a', startedAt: '2026-12-20T10:00:00.000Z', acts: [1, 2, 3, 4, 5, 6], finished: true };
+  const { PersistedStateService } = await import('../renderer/src/web/leveling/persisted-state.service.ts');
+  const load = async (raw) => {
+    globalThis.__gdeBridge.state.get = async () => raw;
+    const { timer, history } = await new PersistedStateService().load();
+    return [timer.run?.id ?? null, history.map((r) => r.id)];
+  };
+  try {
+    assert.deepEqual(await load({ timer: { run: good }, history: [good, { id: 'b' }, null, 'x'] }), ['a', ['a']]);
+    assert.deepEqual(await load({ timer: { run: { id: 'c' } }, history: { 0: good } }), [null, []]);
+  } finally {
+    globalThis.__gdeBridge.state.get = async () => null;
+  }
+});
+
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `cronômetro da campanha: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);

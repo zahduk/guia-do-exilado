@@ -215,11 +215,14 @@ const release = async (list) => {
   same([shown().length, c.loading()], [2, false], 'ritual: sem internet mostra os itens lidos e para de carregar');
   net.online = true;
 
-  scan('well', { lines: [line('+58 TO MAXIMUM ENERGY SHIELD', 400), line('37% INCREASED ENERGY SHIELD', 600), line('+28 TO MAXIMUM MANA', 630)] });
+  // Centred, at the places of the first two options.
+  const option = (t, y) => ({ ...line(t, y), x: 478 });
+  scan('well', { lines: [option('+58 TO MAXIMUM ENERGY SHIELD', 517), option('37% INCREASED ENERGY SHIELD', 588), option('+28 TO MAXIMUM MANA', 608)] });
   same(c.mode(), 'progress', 'poço: calcula os tiers');
   await wait(50);
   same([c.mode(), c.choices().map((x) => [x.rank, c.tierText(x)])], ['well', [[1, 'T2'], [2, 'T2']]], 'poço: tiers na ordem');
-  scan('well', { lines: [line('+28 TO MAXIMUM MANA', 400)] });
+  same([c.highlight(), c.ask()], [null, 'rscan.unread'], 'poço: com uma opção sem leitura, nenhuma é a melhor e o card avisa');
+  scan('well', { lines: [option('+28 TO MAXIMUM MANA', 517)] });
   same(c.mode(), 'progress', 'poço: outra leitura não mostra os tiers da anterior enquanto calcula');
 
   took();

@@ -11,6 +11,7 @@ const itemWindow = require('../windowing/item-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const priceWindow = require('../windowing/price-window.cjs');
 const clipRestore = require('./clip-restore.cjs');
+const wellCopy = require('../rewards-scan/well-copy.cjs');
 
 let clipTimer = null;
 
@@ -70,7 +71,7 @@ function routeToFeature(text) {
 
 // Past the normal wait (hotkey still held) the copy only counts with the game in front.
 function copyRequested(fg) {
-  return [priceWindow.priceRequestAge(), compareWindow.compareRequestAge()].some((age) => age >= 0 && (age <= COPY_WAIT_MS || fg.poeFocused));
+  return [priceWindow.priceRequestAge(), compareWindow.compareRequestAge(), wellCopy.wellRequestAge()].some((age) => age >= 0 && (age <= COPY_WAIT_MS || fg.poeFocused));
 }
 
 const VK_CONTROL = 0x11;
@@ -172,14 +173,15 @@ async function clipboardTickInner() {
     const isItem = looksLikeItem(text);
     // Our own text: the price check the player asked for keeps waiting for the game's copy.
     if (ownUse && !isItem) return;
-    if (isItem && !priceWindow.hasPendingPrice() && !compareWindow.hasPendingCompare() && (await noteOwnWrite(clipRestore.takeLateCopy(text)))) return;
+    if (isItem && !priceWindow.hasPendingPrice() && !compareWindow.hasPendingCompare() && !wellCopy.hasPendingWell() && (await noteOwnWrite(clipRestore.takeLateCopy(text)))) return;
     // No item copied: a pending price/compare request must not pick up some later copy.
     if (!isItem) {
       const pricePend = priceWindow.takePendingPrice();
       const comparePend = compareWindow.takePendingCompare();
       // Only the fact is logged, never the copied text.
       if (pricePend || comparePend) dlog('cópia sem item (cursor fora do item?)', { preco: !!pricePend, comparar: !!comparePend });
-      if (pricePend || comparePend) await noteOwnWrite(clipRestore.afterNoItem());
+      const wellPend = wellCopy.takeWellCopy('');
+      if (pricePend || comparePend || wellPend) await noteOwnWrite(clipRestore.afterNoItem());
     }
     if (isItem) {
       const fg = foregroundInfo();
@@ -199,6 +201,11 @@ async function clipboardTickInner() {
         if (comparePend && Date.now() < comparePend.until) {
           void compareWindow.showCompare(text);
           await noteOwnWrite(clipRestore.afterItem(seq, text));
+          return;
+        }
+        if (wellCopy.takeWellCopy(text)) {
+          // A price check pressed together took the first copy and closed the save: this one is the late copy.
+          if (!(await noteOwnWrite(clipRestore.afterItem(seq, text)))) await noteOwnWrite(clipRestore.takeLateCopy(text));
           return;
         }
         if (pend || comparePend) await noteOwnWrite(clipRestore.afterNoItem());
@@ -242,7 +249,7 @@ function expectCopy() {
 
 // Called when a price/compare wait gives up, once no other wait is left.
 function copyWaitEnded() {
-  if (priceWindow.hasPendingPrice() || compareWindow.hasPendingCompare()) return;
+  if (priceWindow.hasPendingPrice() || compareWindow.hasPendingCompare() || wellCopy.hasPendingWell()) return;
   void noteOwnWrite(clipRestore.afterNoItem());
 }
 
@@ -253,7 +260,7 @@ function stopClipboardWatch() {
 }
 
 function startClipboardWatch() {
-  const enabled = shared.config?.itemInfo?.enabled !== false || shared.config?.price?.enabled !== false || shared.config?.pob?.enabled === true || anyItemRouteOn();
+  const enabled = shared.config?.itemInfo?.enabled !== false || shared.config?.price?.enabled !== false || shared.config?.pob?.enabled === true || shared.config?.rewardsScan?.enabled === true || anyItemRouteOn();
   if (enabled && !clipTimer) {
     // Not read at start (GGG policy); the Windows sequence number is enough to ignore older copies.
     lastClip = '';

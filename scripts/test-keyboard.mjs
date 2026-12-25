@@ -91,6 +91,26 @@ const web = '../renderer/src/web/';
   state.classData.set(JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer/public/data/craft/Bows.json'), 'utf8')));
   state.resetItem();
   const take = (id) => state.sel.set(state.allMats().find((m) => m.id === id));
+  // The options of a hidden modifier are rolled once: closing and opening again is no free second roll.
+  {
+    const item = state.item();
+    let rolls = 0;
+    const show = (it) => (state.showReveal(it, () => [{ en: `roll ${++rolls}` }]), state.revealing().opts[0].en);
+    const first = show(item);
+    state.closeReveal();
+    const again = show(item);
+    state.closeReveal();
+    const clickedAgain = (show(item), show(item));
+    state.keepReveal({ opts: [{ en: 'echoes' }], rerolled: true, for: item });
+    state.item.set({ ...item });
+    state.revealing.set(null);
+    const undone = [show(item), state.revealing().rerolled];
+    const socketed = show({ ...item, sockets: item.sockets + 1 });
+    const other = [show({ ...item, ilvl: 70 }), show({ ...item, mods: [{ uid: -1 }] })];
+    state.resetItem();
+    t.same([first, again, clickedAgain, ...other], ['roll 1', 'roll 1', 'roll 1', 'roll 2', 'roll 3'], 'revelar: fechar e abrir, ou clicar de novo, mostra as mesmas opções');
+    t.same([undone, socketed], [['echoes', true], 'echoes'], 'revelar: depois do segundo sorteio, desfazer ou mexer nos encaixes mantém as opções do segundo');
+  }
   // What the browser does: the key goes up to the card, and on a socket (a real button) it then becomes a click, which goes up too.
   const press = (on) => {
     let prevented = false;

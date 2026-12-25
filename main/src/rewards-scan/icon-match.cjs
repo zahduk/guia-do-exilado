@@ -6,8 +6,8 @@ const N = 12;
 // Icon pixels more transparent than this show the cell behind them and are left out.
 const MIN_ALPHA = 0.55;
 const MIN_PIXELS = 30;
-// Real captures: right items score 0.87 or more, the best wrong guess 0.71.
-const MIN_SCORE = 0.8;
+// Real captures: right items score 0.87 or more. Pieces of uniques stay under 0.79, an Omen without an icon in the app under 0.81.
+const MIN_SCORE = 0.83;
 const FIRST_LOOK = 0.6;
 // Two names this close share the same art (Orb of Transmutation and its Greater and Perfect kinds).
 const TIE = 0.03;

@@ -91,19 +91,11 @@ for (const [label, text] of [
   same(store.read(), { ui: { lang: 'en' } }, 'store: config editado no Bloco de Notas com BOM é lido');
   same(problems, [], 'store: BOM não é arquivo danificado');
 }
-{
-  // A JSON value that is not an object: the store returns it as is (the callers must check).
-  for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
-    const { store } = newStore();
-    fs.writeFileSync(store.file, text);
-    same(store.read(), JSON.parse(text), `store: JSON válido não-objeto (${text}) volta como está`);
-  }
-}
 // Regression: a config holding null or [] opened the app from zero with a good copy beside it.
 for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   const { dir } = newStore();
   const problems = [];
-  const store = new JsonStore(dir, 'config', (p) => problems.push(p), { objectOnly: true });
+  const store = new JsonStore(dir, 'config', (p) => problems.push(p));
   store.write({ v: 1 });
   store.write({ v: 2 });
   fs.writeFileSync(store.file, text);
