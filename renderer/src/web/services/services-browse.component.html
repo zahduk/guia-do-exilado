@@ -1,15 +1,16 @@
 <aside class="cats" [attr.aria-label]="'svc.type.label' | t">
-  <button type="button" [class.on]="!type()" [attr.aria-pressed]="!type()" (click)="type.set('')"><app-icon name="list" [size]="16" /> <span>{{ 'svc.type.all' | t }}</span> <small>{{ list()?.length ?? '' }}</small></button>
+  <button type="button" [class.on]="!filter().type" [attr.aria-pressed]="!filter().type" (click)="table().patch({ type: '' })"><app-icon name="list" [size]="16" /> <span>{{ 'svc.type.all' | t }}</span> <small>{{ list()?.length ?? '' }}</small></button>
   @for (c of types(); track c.id) {
-    <button type="button" [class.on]="type() === c.id" [attr.aria-pressed]="type() === c.id" [title]="c.full | t" (click)="type.set(type() === c.id ? '' : c.id)"><app-svc-pic [type]="c.id" [small]="true" /> <span>{{ c.label | t }}</span> <small>{{ list() ? c.n : '' }}</small></button>
+    <button type="button" [class.on]="filter().type === c.id" [attr.aria-pressed]="filter().type === c.id" [title]="c.full | t" (click)="table().patch({ type: filter().type === c.id ? '' : c.id })"><app-svc-pic [type]="c.id" [small]="true" /> <span>{{ c.label | t }}</span> <small>{{ list() ? c.n : '' }}</small></button>
   }
-  <label><input type="checkbox" [checked]="nowOnly()" (change)="nowOnly.set($any($event.target).checked)" /> <span>{{ 'svc.nowOnly' | t }}</span></label>
+  <label><input type="checkbox" [checked]="filter().nowOnly" (change)="table().patch({ nowOnly: $any($event.target).checked })" /> <span>{{ 'svc.nowOnly' | t }}</span></label>
 </aside>
 
 <div class="main">
   <div class="line">
-    <input type="search" [value]="query()" (input)="query.set($any($event.target).value)" [placeholder]="placeholder() | t" [attr.aria-label]="placeholder() | t" />
-    <app-select [compact]="true" [options]="sortOptions()" [value]="sort()" [sort]="false" (valueChange)="sort.set($any($event))" [label]="'svc.sort' | t" />
+    <app-svc-search [table]="table()" [placeholder]="placeholder()" />
+    <app-svc-filters [table]="table()" />
+    <app-select [compact]="true" [options]="sortOptions()" [value]="table().sort()" [sort]="false" (valueChange)="table().sort.set($any($event))" [label]="'svc.sort' | t" />
     <button type="button" class="btn renew" (click)="state.refresh()" [disabled]="working()" [attr.aria-busy]="working() || null" [title]="'svc.refresh' | t" [attr.aria-label]="'svc.refresh' | t"><app-icon name="reset" [size]="16" /></button>
   </div>
 

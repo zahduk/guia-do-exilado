@@ -295,20 +295,76 @@ await test('erros: código do servidor ou pelo status, texto nos dois idiomas', 
 });
 
 await test('lista: categoria, busca e só quem está no horário', async () => {
-  const { filterItems } = await import('../renderer/src/web/services/services-view.ts');
+  const { NO_FILTER, filterItems } = await import('../renderer/src/web/services/services-view.ts');
   const now = Date.UTC(2026, 11, 23, 15, 0);
   const open = { days: 127, fromMin: 14 * 60, toMin: 16 * 60, tz: 0 };
   const item = (id, type, title, character, schedule) => ({ id, type, title, character, owner: { name: 'dono' }, schedule });
   const items = [item(1, 'boss', 'Arbiter of Ash', 'Martelo', open), item(2, 'boss', 'Simulacrum', 'Brasa', null), item(3, 'craft', 'Arco', 'Brasa', { ...open, fromMin: 18 * 60, toMin: 20 * 60 })];
-  const ids = (f) => filterItems(items, { type: '', query: '', nowOnly: false, ...f }, now).map((s) => s.id);
+  const ids = (f) => filterItems(items, { ...NO_FILTER, ...f }, now, null).map((s) => s.id);
   assert.deepEqual(ids({}), [1, 2, 3]);
   assert.deepEqual(ids({ type: 'boss' }), [1, 2]);
   assert.deepEqual(ids({ query: ' BRASA ' }), [2, 3]);
   assert.deepEqual(ids({ nowOnly: true }), [1]);
   assert.deepEqual(ids({ type: 'craft', nowOnly: true }), []);
   assert.equal(items.length, 3);
-  assert.deepEqual(filterItems([item(4, 'boss', 'Pedra-guia grátis', 'Ação', null)], { type: '', query: 'gratis', nowOnly: false }, now).map((s) => s.id), [4]);
-  assert.deepEqual(filterItems([item(4, 'boss', 'Pedra-guia', 'Acao', null)], { type: '', query: 'AÇÃO', nowOnly: false }, now).map((s) => s.id), [4]);
+  assert.deepEqual(filterItems([item(4, 'boss', 'Pedra-guia grátis', 'Ação', null)], { ...NO_FILTER, query: 'gratis' }, now, null).map((s) => s.id), [4]);
+  assert.deepEqual(filterItems([item(4, 'boss', 'Pedra-guia', 'Acao', null)], { ...NO_FILTER, query: 'AÇÃO' }, now, null).map((s) => s.id), [4]);
+
+  // Recommended order: hours, then the band of ratings, then who posted or renewed last.
+  const { recommended } = await import('../renderer/src/web/services/services-view.ts');
+  const allDay = { days: 127, fromMin: 0, toMin: 0, tz: 0 };
+  const never = { ...allDay, days: 0 };
+  const tierOf = (n) => (n >= 100 ? 'platinum' : n >= 40 ? 'gold' : n >= 15 ? 'silver' : n >= 5 ? 'bronze' : 'none');
+  const ad = (id, schedule, count, renewedHoursAgo) => ({ id, schedule, rep: { count, average: null, tier: tierOf(count) }, createdAt: 0, expiresAt: now + 7 * 864e5 - renewedHoursAgo * 36e5 });
+  const order = (list) => recommended(list, now).map((s) => s.id);
+  assert.deepEqual(order([ad(5, never, 120, 1), ad(4, allDay, 0, 1), ad(3, allDay, 9, 48), ad(2, allDay, 6, 1), ad(1, allDay, 45, 72)]), [1, 2, 3, 4, 5]);
+  assert.deepEqual(order([ad(1, never, 200, 1), ad(2, allDay, 0, 160)]), [2, 1], 'dentro do horário vem antes de qualquer avaliação');
+  assert.deepEqual(order([ad(1, allDay, 0, 1), ad(2, allDay, 1, 160)]), [2, 1], 'uma avaliação já passa de nenhuma');
+  assert.deepEqual(order([ad(1, allDay, 4, 90), ad(2, allDay, 1, 2)]), [2, 1], 'de 1 a 4 é uma faixa só: vale a renovação');
+  assert.deepEqual(order([ad(1, allDay, 4, 1), ad(2, allDay, 5, 90)]), [2, 1], 'com 5 já é Bronze');
+  assert.deepEqual(order([ad(1, null, 0, 1), ad(2, never, 9, 90), ad(3, allDay, 0, 90)]), [3, 2, 1], 'sem horário fica junto de quem está fora');
+  const before = [ad(1, never, 0, 1), ad(2, allDay, 0, 1)];
+  recommended(before, now);
+  assert.deepEqual(before.map((s) => s.id), [1, 2], 'a lista recebida não muda');
+
+  const rated = (a, average) => ({ ...a, rep: { ...a.rep, average } });
+  assert.deepEqual(order([rated(ad(1, allDay, 120, 1), 3.9), ad(2, allDay, 0, 90), rated(ad(3, allDay, 6, 90), 4), rated(ad(4, never, 200, 1), 5)]), [3, 2, 1, 4], 'média abaixo de 4 vai para o fim do seu grupo de horário');
+  const part = { ...allDay, fromMin: 14 * 60, toMin: 16 * 60 };
+  assert.deepEqual(order([ad(1, allDay, 50, 1), ad(2, part, 45, 90)]), [2, 1], 'na mesma faixa, dia todo perde para um horário de verdade');
+  assert.deepEqual(order([ad(1, allDay, 50, 90), ad(2, part, 9, 1)]), [1, 2], 'mas a faixa continua valendo mais');
+
+  // Titles of the two groups, and stripes that start again in each.
+  const { listRows } = await import('../renderer/src/web/services/services-view.ts');
+  const shown = recommended([ad(1, allDay, 50, 1), ad(2, allDay, 0, 1), ad(3, never, 9, 1)], now);
+  assert.deepEqual(listRows(shown, now, true).map((r) => [r.s.id, r.group, r.striped]), [[1, { open: true, count: 2 }, true], [2, null, false], [3, { open: false, count: 1 }, true]]);
+  assert.deepEqual(listRows(shown, now, false).map((r) => [r.group, r.striped]), [[null, true], [null, false], [null, true]]);
+  assert.deepEqual(listRows([], now, true), []);
+});
+
+await test('filtros: jogador, nível e preço', async () => {
+  const { NO_FILTER, filterItems, playersNamed, tierCounts } = await import('../renderer/src/web/services/services-view.ts');
+  const now = Date.UTC(2026, 11, 23, 15, 0);
+  const rates = { divine: 1, exalted: 1 / 300, chaos: 1 / 25, mirror: 2000 };
+  const item = (id, owner, tier, amount, currency) => ({ id, type: 'boss', title: 'Chefe', character: owner.char, owner: { id: owner.id, name: owner.name }, rep: { tier }, amount, currency, schedule: null });
+  const bruna = { id: '7', char: 'BrasaViva', name: 'bruna' };
+  const alt = { ...bruna, char: 'OutroNome' };
+  const caio = { id: '8', char: 'Brasão', name: 'caio' };
+  const items = [item(1, bruna, 'gold', 2, 'divine'), item(2, alt, 'gold', 700, 'exalted'), item(3, caio, 'none', 40, 'chaos'), item(4, caio, 'none', 1, 'mirror')];
+  const ids = (f, r = rates) => filterItems(items, { ...NO_FILTER, ...f }, now, r).map((s) => s.id);
+
+  assert.deepEqual(ids({ player: { id: '7', name: 'BrasaViva' } }), [1, 2], 'todos os personagens da mesma pessoa');
+  assert.deepEqual(ids({ player: { id: '7', name: 'BrasaViva' }, query: 'outro' }), [2]);
+  assert.deepEqual(ids({ tiers: ['gold'] }), [1, 2]);
+  assert.deepEqual(ids({ tiers: ['gold', 'none'] }), [1, 2, 3, 4]);
+  assert.deepEqual(ids({ max: 2, currency: 'divine' }), [1, 3], '700 Exalted passam de 2 Divine; 40 Chaos não');
+  assert.deepEqual(ids({ max: 600, currency: 'exalted' }), [1, 3], 'o valor exato entra');
+  assert.deepEqual(ids({ max: 0, currency: 'divine' }), [1, 2, 3, 4], 'sem valor não filtra');
+  assert.deepEqual(ids({ max: 1000, currency: 'exalted' }, null), [2], 'sem cotação só vale a mesma moeda');
+
+  assert.deepEqual(tierCounts(items, { ...NO_FILTER, tiers: ['gold'], max: 2 }, now, rates), { platinum: 0, gold: 1, silver: 0, bronze: 0, none: 1 }, 'conta com os outros filtros, sem o próprio nível');
+  assert.deepEqual(playersNamed(items, ' BRAS ').map((p) => [p.id, p.name, p.count]), [['7', 'BrasaViva', 2], ['8', 'Brasão', 2]]);
+  assert.deepEqual(playersNamed(items, 'bruna').map((p) => p.id), ['7'], 'acha também pelo nome do Discord');
+  assert.deepEqual([playersNamed(items, 'chefe'), playersNamed(items, ' ')], [[], []]);
 });
 
 await test('histórico: as estrelas aparecem aos 15 minutos sem ler a lista de novo', async () => {

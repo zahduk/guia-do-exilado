@@ -1,0 +1,83 @@
+:host {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.box {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  &:focus-within {
+    border-color: var(--copper-dim);
+  }
+  &:has(.chip) {
+    padding-left: 5px;
+  }
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  &:focus {
+    outline: none;
+  }
+}
+
+.chip {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 26px;
+  margin-right: 9px;
+  padding: 0 5px 0 10px;
+  border: 1px solid var(--copper);
+  border-radius: 8px;
+  background: #3a2a1c;
+  color: var(--title);
+  font-size: var(--fs-sm);
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  button {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--copper-2);
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--copper);
+    }
+  }
+}
+
+.pop {
+  left: 0;
+  min-width: 18rem;
+}

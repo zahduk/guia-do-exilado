@@ -63,6 +63,20 @@
   text-align: center;
   font-size: var(--fs-sm);
   grid-column: 1 / -1;
+  // Clear of the filter menu that may be open above.
+  &.roomy {
+    padding: 84px 14px 40px;
+  }
+  button {
+    padding: 4px 6px;
+    border: 0;
+    background: none;
+    color: var(--copper-2);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
 }
 
 .muted {
@@ -197,6 +211,34 @@ p.small {
   color: var(--muted);
   font-size: var(--fs-xs);
   font-weight: 600;
+}
+
+// Title above the listings in hours and above the others.
+.group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px 7px;
+  border-bottom: 1px solid var(--line);
+  background: #1c1714;
+  color: var(--copper-2);
+  font: 600 var(--fs-sm) / 1.2 var(--font-title);
+  i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  small {
+    color: var(--muted);
+    font: 400 var(--fs-xs) var(--font-body);
+  }
+  &.in {
+    color: var(--ok);
+    i {
+      background: var(--ok);
+    }
+  }
 }
 
 .tr.row {

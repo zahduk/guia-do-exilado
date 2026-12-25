@@ -137,7 +137,7 @@
           @if (s.kind === 'service') {
             <app-icon name="clock" [size]="12" /> {{ 'svc.eta.' + (s.eta ?? 'deal') | t }}
           } @else {
-            {{ 'svc.mine.stock' | t: { n: s.qty ?? 0, min: s.minQty ?? 0 } }}
+            {{ 'svc.mine.stock' | t: { n: num(s.qty ?? 0), min: num(s.minQty ?? 0) } }}
           }
         </p>
         <app-svc-hours [schedule]="s.schedule" />
@@ -145,7 +145,7 @@
           {{ s.character }}
         </p>
         <div class="foot">
-          <span class="muted small"><app-icon name="clock" [size]="12" /> {{ 'svc.expires' | t: { t: expires(s) } }}</span>
+          <span class="muted small"><app-icon name="clock" [size]="12" /> {{ s.expiresAt > state.now() ? ('svc.expires' | t: { t: expires(s) }) : ('svc.expired' | t) }}</span>
           <span class="grow"></span>
           <button class="btn small renew quiet" [disabled]="!!state.busy()" [appBusy]="state.busy()" (click)="state.renew(s.id)" [title]="'svc.renew.d' | t"><app-icon name="reset" [size]="13" /> {{ 'svc.renew' | t }}</button>
           <button class="btn small ghost danger" [disabled]="!!state.busy()" [appBusy]="state.busy()" (click)="remove(s.id)" [title]="'svc.mine.remove' | t"><app-icon name="trash" [size]="13" /> {{ 'svc.mine.remove' | t }}</button>

@@ -1,0 +1,61 @@
+// Small panel under a control of the search line.
+.pop {
+  position: absolute;
+  top: calc(100% + 5px);
+  z-index: 30;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border: 1px solid var(--copper-dim);
+  border-radius: 12px;
+  background: var(--panel-2);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+  font-size: var(--fs-sm);
+  p {
+    margin: 0;
+    padding: 3px 9px 4px;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+  }
+}
+
+.pop button:not(.coin) {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  &:hover {
+    background: rgba(194, 122, 67, 0.22);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: -2px;
+  }
+  &.on {
+    background: rgba(201, 138, 82, 0.18);
+    color: var(--title);
+  }
+  small {
+    margin-left: auto;
+    padding-left: 10px;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

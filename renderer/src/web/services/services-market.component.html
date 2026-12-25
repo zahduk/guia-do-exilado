@@ -1,4 +1,4 @@
-<app-services-browse kind="sell" placeholder="svc.search.items" [sortOptions]="sortOptions()" [(type)]="type" [(query)]="query" [(nowOnly)]="nowOnly" [(sort)]="sort">
+<app-services-browse #frame [table]="table" placeholder="svc.search.items" [sortOptions]="sortOptions()">
 <div class="table">
   <div class="tr th">
     <span>{{ 'svc.col.item' | t }}</span>
@@ -10,8 +10,12 @@
     <span></span>
   </div>
 
-  @for (s of shown(); track s.id) {
-    <div class="tr row" role="button" tabindex="0" [class.z]="$even" [class.sel]="open() === s.id" [attr.aria-expanded]="open() === s.id" (click)="toggle(s)" (keydown.enter)="$event.target === $event.currentTarget ? toggle(s) : undefined" (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault(); $event.target === $event.currentTarget ? toggle(s) : undefined">
+  @for (r of table.rows(); track r.s.id) {
+    @let s = r.s;
+    @if (r.group; as g) {
+      <div class="group" [class.in]="g.open"><i></i>{{ (g.open ? 'svc.hours.in' : 'svc.hours.out') | t }} <small>{{ g.count }}</small></div>
+    }
+    <div class="tr row" role="button" tabindex="0" [class.z]="r.striped" [class.sel]="open() === s.id" [attr.aria-expanded]="open() === s.id" (click)="toggle(s)" (keydown.enter)="$event.target === $event.currentTarget ? toggle(s) : undefined" (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault(); $event.target === $event.currentTarget ? toggle(s) : undefined">
       <div class="item">
         <app-svc-pic [type]="s.type" [title]="s.title" />
         <div>
@@ -19,11 +23,11 @@
           <div class="cat">{{ 'svc.bulkType.' + s.type | t }}</div>
         </div>
       </div>
-      <app-svc-who class="c-who" [s]="s" [withRep]="true" />
-      <app-svc-hours class="c-hours" [schedule]="s.schedule" />
-      <div class="qty"><b>{{ num(s.qty ?? 0) }}</b><small>{{ 'svc.minN' | t: { n: s.minQty ?? 1 } }}</small></div>
-      <app-svc-price [amount]="s.amount" [currency]="s.currency" />
-      <app-svc-price class="c-lot" [amount]="s.amount * (s.qty ?? 0)" [currency]="s.currency" />
+      <app-svc-who class="c-who" [s]="s" [withRep]="true" [pickable]="true" (pick)="table.pickPlayer(s)" />
+      <app-svc-hours class="c-hours" [schedule]="s.schedule" [under]="r.open" />
+      <div class="qty"><b>{{ num(s.qty ?? 0) }}</b><small>{{ 'svc.minN' | t: { n: num(s.minQty ?? 1) } }}</small></div>
+      <app-svc-price [amount]="s.amount" [currency]="s.currency" [short]="true" />
+      <app-svc-price class="c-lot" [amount]="s.amount * (s.qty ?? 0)" [currency]="s.currency" [short]="true" />
       <div class="go">
         @if (mine(s)) {
           <span class="own">{{ 'svc.yours' | t }}</span>
@@ -41,8 +45,8 @@
           <h3>{{ s.title }}</h3>
           <p class="desc muted">{{ 'svc.deal.sellBy' | t: { name: s.character } }}</p>
           <div class="kv">
-            <span>{{ 'svc.deal.stock' | t }}</span><b>{{ 'svc.unitsN' | t: { n: s.qty ?? 0 } }}</b>
-            <span>{{ 'svc.deal.min' | t }}</span><b>{{ 'svc.unitsN' | t: { n: s.minQty ?? 0 } }}</b>
+            <span>{{ 'svc.deal.stock' | t }}</span><b>{{ 'svc.unitsN' | t: { n: num(s.qty ?? 0) } }}</b>
+            <span>{{ 'svc.deal.min' | t }}</span><b>{{ 'svc.unitsN' | t: { n: num(s.minQty ?? 0) } }}</b>
             <span>{{ 'svc.col.unit' | t }}</span><b><app-svc-price [amount]="s.amount" [currency]="s.currency" size="sm" /></b>
             <span>{{ 'svc.hours.yours' | t }}</span><b>{{ hours(s) }}</b>
           </div>
@@ -56,13 +60,13 @@
             <div class="neg">
               <input type="text" inputmode="numeric" [value]="qtyText()" (input)="qtyText.set($any($event.target).value)" [attr.aria-label]="'svc.deal.qty' | t" />
               <span class="muted">{{ 'svc.units' | t }}</span>
-              <button type="button" class="btn small" (click)="qtyText.set('' + (s.qty ?? 0))">{{ 'svc.deal.all' | t: { n: s.qty ?? 0 } }}</button>
+              <button type="button" class="btn small" (click)="qtyText.set('' + (s.qty ?? 0))">{{ 'svc.deal.all' | t: { n: num(s.qty ?? 0) } }}</button>
               <span class="grow"></span>
               <span class="muted">{{ 'svc.deal.total' | t }}</span>
               <app-svc-price [amount]="s.amount * (qtyProblem() ? 0 : qty())" [currency]="s.currency" size="lg" />
             </div>
             @if (qtyProblem(); as p) {
-              <p class="warn small">{{ p | t: { min: s.minQty ?? 0, max: s.qty ?? 0 } }}</p>
+              <p class="warn small">{{ p | t: { min: num(s.minQty ?? 0), max: num(s.qty ?? 0) } }}</p>
             }
             <div class="acts">
               <button class="btn small ghost" [disabled]="!!state.busy() || !!qtyProblem()" [appBusy]="state.busy()" (click)="whisper($event, s, qty(), 'copy')"><app-icon name="copy" [size]="14" /> {{ 'svc.copy' | t }}</button>
@@ -73,7 +77,11 @@
       </div>
     }
   } @empty {
-    <p class="empty">{{ (all().length ? 'svc.emptyFilter' : 'svc.empty.sell') | t }}</p>
+    @if (table.all().length) {
+      <p class="empty roomy">{{ 'svc.emptyFilter' | t }} <button type="button" (click)="frame.clear()">{{ 'svc.filter.clear' | t }}</button></p>
+    } @else {
+      <p class="empty">{{ 'svc.empty.sell' | t }}</p>
+    }
   }
 </div>
 </app-services-browse>

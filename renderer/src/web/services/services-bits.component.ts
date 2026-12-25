@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import type { ServiceCurrency, ServiceItem, ServiceRep, ServiceSchedule } from '../background/bridge';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import type { ServiceCurrency, ServiceItem, ServiceRep, ServiceRepTier, ServiceSchedule } from '../background/bridge';
 import { IconsService } from '../background/icons.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
@@ -10,7 +10,7 @@ import { CURRENCY_IMAGES, CURRENCY_NAMES, STARS, TYPE_ICONS, TYPE_IMAGES, WEEK, 
 @Component({
   selector: 'app-svc-price',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span class="price" [class]="size()"
+  template: `<span class="price" [class]="size()" [title]="short() ? full() : ''"
     >{{ text() }} <img [src]="img()" [alt]="name()" [title]="name()" width="26" height="26" loading="lazy"
   /></span>`,
   styleUrl: './services-bits.scss',
@@ -20,7 +20,10 @@ export class SvcPriceComponent {
   readonly amount = input.required<number>();
   readonly currency = input.required<ServiceCurrency>();
   readonly size = input<'sm' | 'md' | 'lg'>('md');
-  protected readonly text = computed(() => fmtAmount(this.amount(), this.i18n.lang()));
+  // Table cells: big numbers as "1.2M", the whole number on hover.
+  readonly short = input(false);
+  protected readonly full = computed(() => fmtAmount(this.amount(), this.i18n.lang()));
+  protected readonly text = computed(() => fmtAmount(this.amount(), this.i18n.lang(), this.short()));
   protected readonly img = computed(() => CURRENCY_IMAGES[this.currency()]);
   protected readonly name = computed(() => CURRENCY_NAMES[this.currency()]);
 }
@@ -75,16 +78,32 @@ export class SvcPicComponent {
   }
 }
 
+// Pill of a reputation tier; nothing below Bronze.
+@Component({
+  selector: 'app-svc-tier',
+  imports: [TPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `@if (tier() !== 'none') {
+    <span class="tier" [attr.data-tier]="tier()">{{ 'svc.tier.' + tier() | t }}</span>
+  }`,
+  styleUrl: './services-bits.scss',
+})
+export class SvcTierComponent {
+  readonly tier = input.required<ServiceRepTier>();
+}
+
 // Character, reputation tier and Discord name.
 @Component({
   selector: 'app-svc-who',
-  imports: [TPipe],
+  imports: [TPipe, SvcTierComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="who">
-    <span class="char" [title]="('svc.discord' | t) + ': ' + s().owner.name">{{ s().character }}</span>
-    @if (s().rep.tier !== 'none') {
-      <span class="tier" [attr.data-tier]="s().rep.tier">{{ 'svc.tier.' + s().rep.tier | t }}</span>
+    @if (pickable()) {
+      <button type="button" class="char" [title]="('svc.who.only' | t) + ' · ' + discord()" (click)="$event.stopPropagation(); pick.emit()">{{ s().character }}</button>
+    } @else {
+      <span class="char" [title]="discord()">{{ s().character }}</span>
     }
+    <app-svc-tier [tier]="s().rep.tier" />
     @if (withRep()) {
       <span class="note" [title]="'svc.rep.d' | t">
         @if (s().rep.average !== null) {
@@ -101,6 +120,10 @@ export class SvcWhoComponent {
   readonly s = input.required<ServiceItem>();
   // Rating in one line under the name, for the table.
   readonly withRep = input(false);
+  // The name becomes a button that asks for this player's listings only.
+  readonly pickable = input(false);
+  readonly pick = output<void>();
+  protected readonly discord = computed(() => `${this.i18n.t('svc.discord')}: ${this.s().owner.name}`);
   protected readonly avg = computed(() => fmtAmount(this.s().rep.average ?? 0, this.i18n.lang()));
 }
 
@@ -109,7 +132,7 @@ export class SvcWhoComponent {
   selector: 'app-svc-hours',
   imports: [TPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span class="avail" [class.on]="open()"
+  template: `<span class="avail" [class.on]="open()" [class.said]="schedule() && under() === open()"
       ><i></i>{{ (schedule() ? (open() ? 'svc.hours.in' : 'svc.hours.out') : 'svc.hours.none') | t }}</span
     >
     @if (text()) {
@@ -121,6 +144,8 @@ export class SvcHoursComponent {
   private state = inject(ServicesState);
   private i18n = inject(I18n);
   readonly schedule = input.required<ServiceSchedule | null>();
+  // What the title above says; only a screen reader gets it again, until the hours turn.
+  readonly under = input<boolean | null>(null);
   protected readonly open = computed(() => inHours(this.schedule(), this.state.now()));
   protected readonly text = computed(() => {
     const s = this.schedule();

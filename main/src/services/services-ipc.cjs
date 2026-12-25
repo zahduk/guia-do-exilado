@@ -187,8 +187,8 @@ function registerServicesIpc() {
     return meAfter();
   }));
   ipcMain.handle('services:create', call(async (input) => {
-    await client.call('POST', '/v1/services', { body: m.validateService(input), auth: true });
-    listCache.clear();
+    // Also when the answer got lost: the ad may be on the air.
+    await client.call('POST', '/v1/services', { body: m.validateService(input), auth: true }).finally(() => listCache.clear());
     return meAfter();
   }));
   ipcMain.handle('services:remove', call(async (id) => {

@@ -6,7 +6,7 @@ import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
 import { SvcHoursComponent, SvcPicComponent, SvcPriceComponent } from './services-bits.component';
 import { ServicesState } from './services.state';
-import { MAX_ACTIVE, span, typeKey } from './services-view';
+import { MAX_ACTIVE, fmtAmount, span, typeKey } from './services-view';
 
 const MAX_LINKS = 3;
 
@@ -47,6 +47,10 @@ export class ServicesMineComponent {
     effect(() => {
       if (!this.linkLeague()) this.linkLeague.set(this.state.league());
     });
+  }
+
+  protected num(n: number): string {
+    return fmtAmount(n, this.i18n.lang());
   }
 
   protected expires(s: ServiceItem): string {

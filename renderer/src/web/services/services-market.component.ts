@@ -7,7 +7,8 @@ import { type SelectOption } from '../ui/select.component';
 import { ServicesBrowseComponent } from './services-browse.component';
 import { SvcHoursComponent, SvcPicComponent, SvcPriceComponent, SvcWhoComponent } from './services-bits.component';
 import { ServicesState } from './services.state';
-import { filterItems, fmtAmount, hoursText, priceCompare, repCompare, toViewer, wholeOf } from './services-view';
+import { ServicesChoices, listingsTable } from './services-table';
+import { fmtAmount, hoursText, toViewer, wholeOf } from './services-view';
 
 // Mercado tab: items in bulk, priced per unit; the detail picks how many to whisper for.
 @Component({
@@ -21,30 +22,19 @@ export class ServicesMarketComponent {
   protected readonly state = inject(ServicesState);
   private i18n = inject(I18n);
 
-  protected readonly type = signal('');
-  protected readonly query = signal('');
-  protected readonly sort = signal('price');
-  protected readonly nowOnly = signal(false);
+  protected readonly table = listingsTable(this.state, inject(ServicesChoices), 'sell');
   protected readonly open = signal(0);
   // Quantity typed in the open detail, kept as text: writing the number back would erase it halfway ("1.").
   protected readonly qtyText = signal('');
   protected readonly qty = computed(() => wholeOf(this.qtyText()));
 
-  protected readonly all = computed(() => this.state.lists().sell ?? []);
   protected readonly sortOptions = computed<SelectOption[]>(() => [
+    { value: 'best', label: this.i18n.t('svc.sort.best') },
     { value: 'price', label: this.i18n.t('svc.sort.price') },
     { value: 'qty', label: this.i18n.t('svc.sort.qty') },
     { value: 'rep', label: this.i18n.t('svc.sort.rep') },
   ]);
-  protected readonly shown = computed(() => {
-    const list = filterItems(this.all(), { type: this.type(), query: this.query(), nowOnly: this.nowOnly() }, this.state.now());
-    const by = this.sort();
-    let cmp: (a: ServiceItem, b: ServiceItem) => number = repCompare;
-    if (by === 'qty') cmp = (a, b) => (b.qty ?? 0) - (a.qty ?? 0);
-    if (by === 'price') cmp = priceCompare(this.state.rates(), list);
-    return list.sort(cmp);
-  });
-  protected readonly current = computed(() => this.all().find((s) => s.id === this.open()) ?? null);
+  protected readonly current = computed(() => this.table.all().find((s) => s.id === this.open()) ?? null);
   protected readonly qtyProblem = computed(() => {
     const s = this.current();
     const n = this.qty();

@@ -805,20 +805,32 @@ async function removeLink(c, user, linkId) {
   if (links.results[0].verified_at != null) c.ctx.waitUntil(dropVerifiedRole(c, user.id));
 }
 
+// The same ad again within this time is a repeat of a post whose answer got lost, not a second ad.
+const SAME_AD_MS = 5 * 60 * 1000;
+const SAME_AD_WHERE =
+  'discord_id = ? AND link_id = ? AND kind = ? AND type = ? AND title = ? AND amount = ? AND currency = ? AND qty IS ? AND min_qty IS ? AND eta IS ? AND needs IS ? ' +
+  'AND days IS ? AND from_min IS ? AND to_min IS ? AND tz IS ? AND details IS ? AND created_at > ? AND expires_at > ?';
+
 // fromApp: the app always sends the schedule; Discord's /servico has no fields for it.
 async function createService(c, user, input, fromApp) {
   writer(user);
   const linkId = intId(input.linkId);
   const ad = adOf(input, fromApp);
   const DB = c.env.DB;
-  const [links, active] = await DB.batch([
+  const same = [user.id, linkId, ad.kind, ad.type, ad.title, ad.amount, ad.currency, ad.qty, ad.minQty, ad.eta, ad.needs, ad.days, ad.fromMin, ad.toMin, ad.tz, ad.details, c.now - SAME_AD_MS, c.now];
+  const findSame = DB.prepare(`SELECT ${SERVICE_COLS} FROM services WHERE ${SAME_AD_WHERE} LIMIT 1`).bind(...same);
+  const [links, active, twins] = await DB.batch([
     DB.prepare('SELECT id, character, league, verified_at FROM links WHERE id = ? AND discord_id = ?').bind(linkId, user.id),
     DB.prepare('SELECT COUNT(*) AS n FROM services WHERE discord_id = ? AND kind = ? AND expires_at > ?').bind(user.id, ad.kind, c.now),
+    findSame,
   ]);
   const link = links.results[0];
   if (!link) fail('not_found');
   // Only a character proven by the in-game whisper may advertise; otherwise anyone could post as someone else.
   if (link.verified_at == null) fail('not_verified');
+  const out = async (row) =>
+    serviceOut({ ...row, character: link.character, verified_at: link.verified_at, owner_id: user.id, owner_name: user.name }, await repOf(c, user.id));
+  if (twins.results[0]) return out(twins.results[0]);
   const full = `full_${ad.kind}`;
   if (active.results[0].n >= MAX_ACTIVE[ad.kind]) fail(full);
   await useLimit(c, user.id, 'service');
@@ -826,7 +838,7 @@ async function createService(c, user, input, fromApp) {
   const row = await DB.prepare(
     'INSERT INTO services (link_id, discord_id, kind, type, title, price, amount, currency, qty, min_qty, eta, needs, days, from_min, to_min, tz, details, league, created_at, expires_at) ' +
       "SELECT ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? " +
-      `WHERE (SELECT COUNT(*) FROM services WHERE discord_id = ? AND kind = ? AND expires_at > ?) < ? RETURNING ${SERVICE_COLS}`,
+      `WHERE (SELECT COUNT(*) FROM services WHERE discord_id = ? AND kind = ? AND expires_at > ?) < ? AND NOT EXISTS (SELECT 1 FROM services WHERE ${SAME_AD_WHERE}) RETURNING ${SERVICE_COLS}`,
   )
     .bind(
       link.id,
@@ -852,13 +864,15 @@ async function createService(c, user, input, fromApp) {
       ad.kind,
       c.now,
       MAX_ACTIVE[ad.kind],
+      ...same,
     )
     .first();
-  if (!row) fail(full);
-  const service = serviceOut(
-    { ...row, character: link.character, verified_at: link.verified_at, owner_id: user.id, owner_name: user.name },
-    await repOf(c, user.id),
-  );
+  if (!row) {
+    // The repeat arrived at the same moment as the first one.
+    const twin = await findSame.first();
+    return twin ? out(twin) : fail(full);
+  }
+  const service = await out(row);
   noteLeague(link.league);
   invalidate(c, link.league, ad.kind);
   const channel = ad.kind === 'service' ? c.env[`CHANNEL_${ad.type}`] : c.env.CHANNEL_MARKET;

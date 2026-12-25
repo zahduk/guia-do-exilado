@@ -1,0 +1,39 @@
+<div class="menu">
+  <button type="button" class="top" [class.set]="filter().tiers.length" [class.open]="open() === 'tier'" [attr.aria-expanded]="open() === 'tier'" (click)="toggle('tier')">{{ tierLabel() }} <app-icon name="chevronDown" [size]="14" /></button>
+  @if (open() === 'tier') {
+    <div class="pop" role="group" [attr.aria-label]="'svc.filter.tier' | t">
+      @for (tier of tiers; track tier) {
+        <button type="button" role="checkbox" [class.on]="filter().tiers.includes(tier)" [attr.aria-checked]="filter().tiers.includes(tier)" (click)="toggleTier(tier)">
+          <i class="tick" aria-hidden="true">{{ filter().tiers.includes(tier) ? '✓' : '' }}</i>
+          @if (tier === 'none') {
+            {{ 'svc.tier.none' | t }}
+          } @else {
+            <app-svc-tier [tier]="tier" />
+          }
+          <small>{{ table().tiers()[tier] }}</small>
+        </button>
+      }
+    </div>
+  }
+</div>
+<div class="menu">
+  <button type="button" class="top" [class.set]="filter().max" [class.open]="open() === 'price'" [attr.aria-expanded]="open() === 'price'" (click)="toggle('price')">
+    @if (filter().max) {
+      {{ 'svc.filter.upTo' | t: { n: maxShown() } }} <img [src]="images[filter().currency]" [alt]="names[filter().currency]" />
+    } @else {
+      {{ priceKey() | t }}
+    }
+    <app-icon name="chevronDown" [size]="14" />
+  </button>
+  @if (open() === 'price') {
+    <div class="pop" role="group" [attr.aria-label]="priceKey() | t">
+      <div class="price">
+        <input type="text" inputmode="decimal" maxlength="12" [value]="text()" (input)="setMax($any($event.target).value)" [placeholder]="'svc.filter.amount' | t" [attr.aria-label]="priceKey() | t" />
+        @for (c of coins; track c) {
+          <button type="button" class="coin" [class.on]="filter().currency === c" [attr.aria-pressed]="filter().currency === c" [title]="names[c]" (click)="table().patch({ currency: c })"><img [src]="images[c]" [alt]="names[c]" /></button>
+        }
+      </div>
+      <p>{{ priceHint() | t }}</p>
+    </div>
+  }
+</div>

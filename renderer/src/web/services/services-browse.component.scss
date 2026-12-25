@@ -99,23 +99,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  input {
-    flex: 1;
-    box-sizing: border-box;
-    min-width: 0;
-    height: 38px;
-    padding: 0 13px;
-    border: 1px solid var(--line-2);
-    border-radius: 10px;
-    background: rgba(0, 0, 0, 0.3);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--fs-sm);
-    &:focus {
-      outline: none;
-      border-color: var(--copper-dim);
-    }
-  }
   .btn {
     height: 38px;
     padding: 0 11px;

@@ -74,6 +74,27 @@
   overflow-wrap: anywhere;
 }
 
+button.char {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+  &:hover {
+    color: var(--copper-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+}
+
 .badge,
 .tier {
   display: inline-flex;
@@ -126,6 +147,13 @@
   &.on {
     color: var(--ok);
     font-weight: 600;
+  }
+  &.said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

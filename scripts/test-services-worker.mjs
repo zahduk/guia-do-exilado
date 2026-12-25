@@ -534,7 +534,8 @@ await test('serviços: campos novos validados por tipo de anúncio', async () =>
 await test('serviços: até 2 serviços e 4 vendas no ar por pessoa, 10 por dia', async () => {
   const daily = () => DB.raw.prepare("SELECT count FROM limits WHERE kind = 'service' AND discord_id = ?").get(users.ana.id).count;
   const make = () => call('POST', '/v1/services', { token: tokens.ana, body: ad(anaLink.id, { type: 'craft', title: 'Craft de arma', amount: 5, currency: 'exalted' }) });
-  const sell = () => call('POST', '/v1/services', { token: tokens.ana, body: bulk(anaLink.id) });
+  let lot = 500;
+  const sell = () => call('POST', '/v1/services', { token: tokens.ana, body: bulk(anaLink.id, { qty: ++lot }) });
   // Two services already exist.
   const third = await make();
   assert.deepEqual([third.status, third.data], [409, { error: 'full_service' }]);
@@ -700,6 +701,28 @@ await test('mercado: lista por kind, memória separada por kind, bulk vai para C
 
   const me = await call('GET', '/v1/me', { token: tokens.duda });
   assert.deepEqual(me.data.services.map((s) => s.kind).sort(), ['sell', 'sell', 'sell', 'service']);
+});
+
+await test('serviços: o mesmo anúncio mandado de novo (a resposta se perdeu) não vira dois', async () => {
+  const u = { id: '100000000000007777', username: 'eco' };
+  const token = await login(u);
+  const { link } = (await call('POST', '/v1/links', { token, body: { character: 'EcoDoVale', account: 'eco#7777', league: 'Standard' } })).data;
+  const post = (extra) => call('POST', '/v1/services', { token, body: ad(link.id, extra) });
+  const cards = () => discordCalls(/channels\/800000000000000001\/messages$/, 'POST').length;
+  const before = cards();
+  const [first, twin] = await Promise.all([post(), post()]);
+  const again = await post();
+  assert.deepEqual([first.status, twin.status, again.status], [200, 200, 200]);
+  assert.deepEqual([twin.data.service.id, again.data.service.id], [first.data.service.id, first.data.service.id]);
+  assert.equal(cards() - before, 1, 'one card');
+  const other = await post({ amount: 2 });
+  assert.notEqual(other.data.service.id, first.data.service.id, 'another price is another ad');
+  assert.equal((await post({ amount: 2 })).data.service.id, other.data.service.id, 'a repeat is answered even with no slot left');
+  assert.equal((await post({ amount: 3 })).data.error, 'full_service');
+  await call('DELETE', `/v1/services/${other.data.service.id}`, { token });
+  advance(6 * 60e3);
+  assert.notEqual((await post()).data.service.id, first.data.service.id, 'minutes later it is a new ad on purpose');
+  await call('POST', '/v1/logout', { token });
 });
 
 await test('renovar: só o dono, só anúncio ativo, 10 por dia', async () => {
@@ -994,8 +1017,8 @@ await test('discord: /ligar, /personagem, /servico, /pedir, /vouch e /rep', asyn
   assert.equal(card.fields[0].value, '**2** Exalted');
   assert.ok(!card.fields.some((x) => x.name.startsWith('Horário')), 'no schedule field');
   // /servico goes through the same per-kind cap.
-  assert.match((await servico(2, 'exalted')).data.data.content, /ID \d+/);
-  assert.equal((await servico(2, 'exalted')).data.data.content, 'Você já tem 2 serviços no ar. Apague um para anunciar outro.');
+  assert.match((await servico(3, 'exalted')).data.data.content, /ID \d+/);
+  assert.equal((await servico(4, 'exalted')).data.data.content, 'Você já tem 2 serviços no ar. Apague um para anunciar outro.');
 
   // /pedir only looks at services: a newer bulk ad of the same character is skipped.
   const brunoLink = DB.raw.prepare("SELECT id FROM links WHERE character = 'BrunoBoss'").get().id;

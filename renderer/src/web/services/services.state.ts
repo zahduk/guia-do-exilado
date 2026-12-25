@@ -207,8 +207,10 @@ export class ServicesState {
       const r = await fn();
       if (!r.ok) {
         this.flash(key, r.error, true);
-        // The server knows better: refresh the sign-in or the listing counts.
-        if (r.code === 'login' || r.code === 'full_service' || r.code === 'full_sell') void this.loadMe();
+        // The server knows better: refresh the sign-in or the listing counts. An ad whose answer got lost may be on the air.
+        const lost = key === 'create' && (r.code === 'offline' || r.code === 'server');
+        if (lost) void this.findLostAd();
+        else if (r.code === 'login' || r.code === 'full_service' || r.code === 'full_sell') void this.loadMe();
         return false;
       }
       done?.(r.data);
@@ -216,6 +218,13 @@ export class ServicesState {
     } finally {
       this.busy.set('');
     }
+  }
+
+  private async findLostAd(): Promise<void> {
+    const before = this.me()?.services.length ?? 0;
+    await this.loadMe();
+    const me = this.me();
+    if (me && me.services.length > before) this.changed(me);
   }
 
   // Own listings changed: every list is read again when next shown.
@@ -282,7 +291,11 @@ export class ServicesState {
   request(s: ServiceItem, mode: 'whisper' | 'copy', qty?: number): Promise<boolean> {
     const key = `svc:${s.id}`;
     return this.run(key, () => bridge.services.request(s.id, mode, qty), (r) => {
-      this.flash(key, this.i18n.t(r.copied ? 'svc.copied' : 'svc.sent'), false);
+      const text = this.i18n.t(r.copied ? 'svc.copied' : 'svc.sent');
+      // Without a sign-in nothing is ever saved, so there is nothing to warn about.
+      const unsaved = !r.recorded && this.loggedIn();
+      this.flash(key, unsaved ? `${text} ${this.i18n.t('svc.unsaved')}` : text, false);
+      if (unsaved) void this.loadMe();
     });
   }
 

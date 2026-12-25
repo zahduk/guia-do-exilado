@@ -2,7 +2,7 @@
 # this file documents the same bindings for `wrangler deploy`. No secrets here:
 # DISCORD_BOT_TOKEN and DISCORD_CLIENT_SECRET go in with `wrangler secret put` (or the dashboard).
 # Kept only in the dashboard: DISCORD_CLIENT_ID, DISCORD_PUBLIC_KEY, GUILD_ID, STAFF_ROLES, VERIFY_URL, CHANNEL_MARKET, CHANNEL_VOUCHES,
-# CHANNEL_ascendancy, CHANNEL_boss, CHANNEL_maps, CHANNEL_craft, CHANNEL_other, ROLE_LINKED, ROLE_VERIFIED, ROLE_BRONZE, ROLE_SILVER, ROLE_GOLD, ROLE_PLATINUM. A deploy keeps them because of keep_vars, even if
+# CHANNEL_ascendancy, CHANNEL_boss, CHANNEL_maps, CHANNEL_atlas, CHANNEL_campaign, CHANNEL_craft, CHANNEL_other, ROLE_LINKED (optional), ROLE_VERIFIED, ROLE_BRONZE, ROLE_SILVER, ROLE_GOLD, ROLE_PLATINUM. A deploy keeps them because of keep_vars, even if
 # Wrangler's preview lists them as removed. After the first deploy, check that the dashboard still shows the logs switched on.
 
 name = "guia-servicos"

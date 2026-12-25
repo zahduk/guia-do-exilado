@@ -59,6 +59,7 @@ const { ServicesCreateComponent } = await import('../renderer/src/web/services/s
 const { PT_BR } = await import('../renderer/src/web/i18n/pt-BR.ts');
 const { EN } = await import('../renderer/src/web/i18n/en.ts');
 const { ServicesMarketComponent } = await import('../renderer/src/web/services/services-market.component.ts');
+const { ServicesChoices } = await import('../renderer/src/web/services/services-table.ts');
 const { ServicesRequestsComponent } = await import('../renderer/src/web/services/services-requests.component.ts');
 const { VouchRemindersService } = await import('../renderer/src/web/services/vouch-reminders.service.ts');
 
@@ -276,6 +277,7 @@ function typeIn(run, label, text, source = page) {
     const state = await open();
     state.lists.set({ service: [], sell: [ad] });
     provide(ServicesState, state);
+    provide(ServicesChoices, new ServicesChoices());
     const win = new ServicesMarketComponent();
     const run = (expression, $event) => evaluate(Object.assign(win, { s: ad }), expression, $event);
     win.toggle(ad);

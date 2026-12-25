@@ -1,4 +1,4 @@
-<app-services-browse kind="service" placeholder="svc.search.services" [sortOptions]="sortOptions()" [(type)]="type" [(query)]="query" [(nowOnly)]="nowOnly" [(sort)]="sort">
+<app-services-browse #frame [table]="table" placeholder="svc.search.services" [sortOptions]="sortOptions()">
 <div class="table">
   <div class="tr th">
     <span>{{ 'svc.col.service' | t }}</span>
@@ -9,8 +9,12 @@
     <span></span>
   </div>
 
-  @for (s of shown(); track s.id) {
-    <div class="tr row" role="button" tabindex="0" [class.z]="$even" [class.sel]="open() === s.id" [attr.aria-expanded]="open() === s.id" (click)="toggle(s.id)" (keydown.enter)="$event.target === $event.currentTarget ? toggle(s.id) : undefined" (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault(); $event.target === $event.currentTarget ? toggle(s.id) : undefined">
+  @for (r of table.rows(); track r.s.id) {
+    @let s = r.s;
+    @if (r.group; as g) {
+      <div class="group" [class.in]="g.open"><i></i>{{ (g.open ? 'svc.hours.in' : 'svc.hours.out') | t }} <small>{{ g.count }}</small></div>
+    }
+    <div class="tr row" role="button" tabindex="0" [class.z]="r.striped" [class.sel]="open() === s.id" [attr.aria-expanded]="open() === s.id" (click)="toggle(s.id)" (keydown.enter)="$event.target === $event.currentTarget ? toggle(s.id) : undefined" (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault(); $event.target === $event.currentTarget ? toggle(s.id) : undefined">
       <div class="item">
         <app-svc-pic [type]="s.type" />
         <div>
@@ -18,10 +22,10 @@
           <div class="cat">{{ 'svc.type.' + s.type | t }}</div>
         </div>
       </div>
-      <app-svc-who class="c-who" [s]="s" [withRep]="true" />
-      <app-svc-hours class="c-hours" [schedule]="s.schedule" />
+      <app-svc-who class="c-who" [s]="s" [withRep]="true" [pickable]="true" (pick)="table.pickPlayer(s)" />
+      <app-svc-hours class="c-hours" [schedule]="s.schedule" [under]="r.open" />
       <span class="c-eta">{{ 'svc.eta.' + (s.eta ?? 'deal') | t }}</span>
-      <app-svc-price [amount]="s.amount" [currency]="s.currency" />
+      <app-svc-price [amount]="s.amount" [currency]="s.currency" [short]="true" />
       <div class="go">
         @if (mine(s)) {
           <span class="own">{{ 'svc.yours' | t }}</span>
@@ -63,7 +67,11 @@
       </div>
     }
   } @empty {
-    <p class="empty">{{ (all().length ? 'svc.emptyFilter' : 'svc.empty') | t }}</p>
+    @if (table.all().length) {
+      <p class="empty roomy">{{ 'svc.emptyFilter' | t }} <button type="button" (click)="frame.clear()">{{ 'svc.filter.clear' | t }}</button></p>
+    } @else {
+      <p class="empty">{{ 'svc.empty' | t }}</p>
+    }
   }
 </div>
 </app-services-browse>

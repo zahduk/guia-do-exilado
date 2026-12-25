@@ -161,6 +161,7 @@
     "test:trade-login": "node --no-warnings scripts/test-trade-login.mjs",
     "test:tree-screens": "node --no-warnings scripts/test-tree-screens.mjs",
     "test:vendor-options": "node --no-warnings scripts/test-vendor-options.mjs",
+    "test:services-lists": "node --no-warnings scripts/test-services-lists.mjs",
     "test:waystone-price": "node --no-warnings scripts/test-waystone-price.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
