@@ -95,6 +95,7 @@ function check(screen, find, typed, plain, other) {
     alloyMats: () => [],
     socketMats: () => [],
     bones: () => [],
+    forgemarkMats: () => [],
   };
   give('./craft.state', 'CraftState', state);
   const pool = new (await load('craft/craft-pool.component', 'CraftPoolComponent'))();
