@@ -45,6 +45,15 @@ function showBackdrop(anchor, catchClicks) {
   w.setBounds(area);
 }
 
+// After a screen change, only if it is on screen.
+function refitBackdrop(anchor) {
+  if (!win || win.isDestroyed() || !win.isVisible()) return;
+  const area = gameBounds() || screen.getDisplayNearestPoint(anchor).bounds;
+  // Twice, as when it shows: another scale can place the first one wrong.
+  win.setBounds(area);
+  win.setBounds(area);
+}
+
 function hideBackdrop() {
   if (win && !win.isDestroyed() && win.isVisible()) win.hide();
 }
@@ -58,4 +67,4 @@ function backdropCatchesClicks() {
   return catching && !!win && !win.isDestroyed() && win.isVisible();
 }
 
-Object.assign(exports, { prepareBackdrop: ensureBackdrop, showBackdrop, hideBackdrop, destroyBackdrop, backdropCatchesClicks });
+Object.assign(exports, { prepareBackdrop: ensureBackdrop, showBackdrop, refitBackdrop, hideBackdrop, destroyBackdrop, backdropCatchesClicks });

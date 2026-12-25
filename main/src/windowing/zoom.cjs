@@ -124,4 +124,4 @@ function applyZoom(win) {
   if (win && !win.isDestroyed()) win.webContents.setZoomFactor(zoomOf(win));
 }
 
-Object.assign(exports, { appZoom, hudSize, savedHudWidth, applyZoom, overlayZoom, kindZoom, itemWidth, priceWidth, priceZoom, compareZoom, compareWidth, menuZoom, menuWidth, itemZoom });
+Object.assign(exports, { SIZE_MIN, SIZE_MAX, overlaySize, appZoom, hudSize, savedHudWidth, applyZoom, overlayZoom, kindZoom, itemWidth, priceWidth, priceZoom, compareZoom, compareWidth, menuZoom, menuWidth, itemZoom });

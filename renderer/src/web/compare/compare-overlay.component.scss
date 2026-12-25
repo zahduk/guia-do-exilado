@@ -23,6 +23,18 @@
   }
 }
 
+.card > app-resize-grip {
+  // In sight even while a tall card scrolls.
+  position: sticky;
+  bottom: 1px;
+  display: block;
+  width: fit-content;
+  margin: -22px -14px -12px auto;
+  &.left {
+    margin: -22px auto -12px -14px;
+  }
+}
+
 .acts {
   position: absolute;
   top: 6px;

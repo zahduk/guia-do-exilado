@@ -150,6 +150,7 @@
     "test:page-transition": "node --no-warnings scripts/test-page-transition.mjs",
     "test:package-files": "node --no-warnings scripts/test-package-files.mjs",
     "test:partner-badge": "node --no-warnings scripts/test-partner-badge.mjs",
+    "test:overlay-resize": "node --no-warnings scripts/test-overlay-resize.mjs",
     "test:screens": "node --no-warnings scripts/test-screens.mjs",
     "test:screen-texts": "node --no-warnings scripts/test-screen-texts.mjs",
     "test:pob-profile": "node --no-warnings scripts/test-pob-profile.mjs",

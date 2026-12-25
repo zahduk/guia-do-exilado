@@ -7,6 +7,9 @@ const overlays = require('./overlays.cjs');
 const widgets = require('./widgets.cjs');
 const layoutWindow = require('./layout-window.cjs');
 
+const priceWindow = require('./price-window.cjs');
+const compareWindow = require('./compare-window.cjs');
+
 // --- slot: gems ---
 const gemsWindow = require('./gems-window.cjs');
 
@@ -36,6 +39,8 @@ function refitOverlays() {
   for (const w of overlays.overlayWindows()) applyZoom(w);
   widgets.resizeWidgets();
   layoutWindow.resizeLayoutWindow();
+  priceWindow.refitPriceWindow();
+  compareWindow.refitCompareWindow();
   // --- slot: gems ---
   gemsWindow.resizeGemsWindow();
 

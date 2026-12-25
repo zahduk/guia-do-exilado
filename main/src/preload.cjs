@@ -60,6 +60,13 @@ contextBridge.exposeInMainWorld('exilado', {
     close: () => ipcRenderer.send('macros:close'),
     size: (h) => ipcRenderer.send('macros:size', h),
   },
+  overlay: {
+    resizeStart: (x, y) => ipcRenderer.send('overlay:resize-start', x, y),
+    resizeReset: () => ipcRenderer.send('overlay:resize-reset'),
+    onResizing: on('overlay:resizing'),
+    onSide: on('overlay:side'),
+    askSide: () => ipcRenderer.send('overlay:side-ask'),
+  },
   layouts: {
     onShow: on('layouts:show'),
     onArea: on('layouts:area'),
@@ -333,6 +340,7 @@ contextBridge.exposeInMainWorld('exilado', {
     size: (h) => ipcRenderer.send('price:size', h),
     ready: (token) => ipcRenderer.send('price:ready', token),
     close: () => ipcRenderer.send('price:close'),
+    onMaxHeight: on('price:max-height'),
     dragStart: () => ipcRenderer.send('price:drag-start'),
     dragEnd: () => ipcRenderer.send('price:drag-end'),
     pin: (on) => ipcRenderer.send('price:pin', on),
@@ -355,7 +363,7 @@ contextBridge.exposeInMainWorld('exilado', {
     login: () => ipcRenderer.invoke('trade:auth-login'),
     logout: () => ipcRenderer.invoke('trade:auth-logout'),
     whisper: (text) => ipcRenderer.invoke('price:whisper', text),
-    travel: (token) => ipcRenderer.invoke('price:travel', token),
+    travel: (token, id, queryId) => ipcRenderer.invoke('price:travel', token, id, queryId),
     logUnmatched: (list) => ipcRenderer.send('price:log-unmatched', list),
   },
   widgets: {

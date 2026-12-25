@@ -14,6 +14,7 @@ const out = path.join(root, 'renderer', 'public', 'data', 'stash-tabs.json');
 // box = floor(h / box), gap = round(h * gap[0] / gap[1])
 const TAB_SIZES = {
   abyss: { box: 20, gap: [1, 90] },
+  augments: { box: 20, gap: [1, 80] },
   breach: { box: 20, gap: [1, 80] },
   currency1: { box: 20, gap: [1, 160] },
   delirium: { box: 20, gap: [7, 480] },
@@ -31,13 +32,14 @@ const TAB_SIZES = {
 const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium']);
 const TAB_TYPES = {
   abyss: ['Abyss', 'Fragments', 'Ritual'],
+  augments: ['Abyss', 'SoulCores', 'Runes', 'Idols'],
   breach: ['Breach', 'Fragments'],
   currency1: ['Currency'],
   delirium: ['Delirium', 'Fragments', 'Ritual', 'SoulCores'],
   essences: ['Essences'],
   // poe.ninja lists the Sagas in Ritual and the Verisium and Alloys in Verisium (17/12/2026).
   expedition: ['Expedition', 'Verisium', 'Ritual'],
-  fragments: ['Fragments', 'Breach', 'Ritual', 'SoulCores'],
+  fragments: ['Fragments', 'Breach', 'Ritual'],
   idols: ['Idols'],
   ritual: ['Ritual', 'Fragments'],
   runes1: ['Runes'],
@@ -45,7 +47,26 @@ const TAB_TYPES = {
   soulcores: ['SoulCores'],
 };
 
-const ORDER = ['currency1', 'fragments', 'essences', 'runes1', 'runes2', 'soulcores', 'idols', 'delirium', 'ritual', 'breach', 'expedition', 'abyss'];
+// Items the source names wrong: "tab: name" → what the game has in that slot.
+const RENAMED = { 'fragments: raven-touched shard': ["raven's reflection", 'ravens-reflection'] };
+
+// The source does not have this tab yet: measured on a 4K screenshot (25/12/2026).
+const AUGMENT_ROWS = [
+  [274, 286, ["amanamu's gaze", "tecrod's gaze", "kurgal's gaze", "ulaman's gaze"]],
+  [274, 439, ["guatelitzi's thesis", "citaqualotl's thesis", "jiquani's thesis", "quipolatl's thesis"]],
+  [409, 592, ['raven-touched shard']],
+  [274, 745, ['emergent vigour', 'emergent possibility', 'emergent protection', 'emergent instinct']],
+  [274, 898, ['carved cunning', 'carved majesty', 'carved mischief', 'carved tenacity']],
+];
+const ninjaIdOf = (name) => name.replaceAll("'", '').replaceAll(' ', '-');
+const OWN_TABS = {
+  augments: AUGMENT_ROWS.flatMap(([x, y, names]) => names.map((name, i) => [i ? 0 : x, i ? 0 : y, name, ninjaIdOf(name)])),
+};
+// The game's button of that tab, after the four the source knows.
+const AUGMENTS_BUTTON = [574, 0, 'tab_augments'];
+const SOCKETABLE_TABS = ['runes1', 'runes2', 'soulcores', 'idols', 'augments'];
+
+const ORDER = ['currency1', 'fragments', 'essences', 'runes1', 'runes2', 'soulcores', 'idols', 'augments', 'delirium', 'ritual', 'breach', 'expedition', 'abyss'];
 
 const REF = 1440;
 const FOLDER = 47;
@@ -54,8 +75,16 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const coord = (v) => (Number.isFinite(v) && v !== 0 ? v : null);
 
 const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-const tabs = {};
 const problems = [];
+for (const [id, list] of Object.entries(OWN_TABS)) {
+  if (raw[id]) problems.push(`a fonte já tem a aba ${id}: conferir tamanho e posições e tirar de OWN_TABS`);
+  raw[id] ??= [...raw.idols.filter(([, , name]) => String(name).startsWith('tab_')), ...list];
+}
+for (const id of SOCKETABLE_TABS) {
+  const at = raw[id].findLastIndex(([, , name]) => String(name).startsWith('tab_'));
+  if (raw[id].every(([, , name]) => name !== AUGMENTS_BUTTON[2])) raw[id].splice(at + 1, 0, AUGMENTS_BUTTON);
+}
+const tabs = {};
 for (const id of [...ORDER, ...Object.keys(raw).filter((k) => !ORDER.includes(k))]) {
   const list = raw[id];
   if (!Array.isArray(list)) continue;
@@ -68,7 +97,8 @@ for (const id of [...ORDER, ...Object.keys(raw).filter((k) => !ORDER.includes(k)
   const slots = [];
   const buttons = [];
   for (const entry of list) {
-    const [x, y, name, ninjaId] = entry;
+    const [x, y] = entry;
+    const [name, ninjaId] = RENAMED[`${id}: ${entry[2]}`] ?? entry.slice(2);
     // "tab_runes1": the game's own sub-tab button, not an item.
     if (typeof name === 'string' && name.startsWith('tab_')) {
       buttons.push({ x: coord(x), y: coord(y), tab: name.slice(4) });

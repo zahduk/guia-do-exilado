@@ -49,7 +49,8 @@
 
 .side {
   position: absolute;
-  width: 172px;
+  width: max-content;
+  min-width: 172px;
 }
 
 // The only part that takes the mouse.
@@ -104,6 +105,10 @@
 }
 
 .msg {
+  // As wide as the list, never the one that sets its width.
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
   margin: 6px 0 0;
   padding: 6px 10px;
   border: 1px solid #50392a;

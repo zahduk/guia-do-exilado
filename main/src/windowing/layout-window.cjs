@@ -9,6 +9,7 @@ const { applyZoom, kindZoom } = require('./zoom.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { createCardResize } = require('./overlay-resize.cjs');
 const { uiWorkArea } = require('./game-place.cjs');
 
 // Content size in page pixels; the window is this times the zoom.
@@ -82,6 +83,7 @@ async function openLayouts() {
   overlayExclusive.closeOthers('layouts');
   overlays.send(shared.layoutWin, 'layouts:show', currentArea());
   placeLayoutWindow();
+  resize.sendSide();
   shared.layoutWin.showInactive();
   layoutState.visible = true;
   dlog('layouts: aberto', { area: currentArea()?.areaId || '-' });
@@ -104,7 +106,15 @@ function onAreaChanged() {
   if (layoutState.visible) overlays.send(shared.layoutWin, 'layouts:area', currentArea());
 }
 
-const drag = overlayDrag.createWindowDrag({ getWin: () => shared.layoutWin, onMoved: (b) => overlayDrag.savePos('layouts', b) });
+const savePlace = (b) => overlayDrag.savePos('layouts', b);
+const resize = createCardResize('layouts', { getWin: () => shared.layoutWin, size: windowSize, onResized: savePlace });
+const drag = overlayDrag.createWindowDrag({
+  getWin: () => shared.layoutWin,
+  onMoved: (b) => {
+    savePlace(b);
+    resize.sendSide();
+  },
+});
 
 // Pinned: only × or the key close it.
 function isLayoutsPinned() {
@@ -116,7 +126,7 @@ function registerLayoutIpc() {
   ipcMain.on('layouts:size', (_e, width, height) => {
     layoutState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || layoutState.width)));
     layoutState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || layoutState.height)));
-    if (!shared.layoutWin || shared.layoutWin.isDestroyed() || drag.isDragging()) return;
+    if (!shared.layoutWin || shared.layoutWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
     if (layoutState.visible) placeLayoutWindow();
     else {
       const b = shared.layoutWin.getBounds();
@@ -128,7 +138,9 @@ function registerLayoutIpc() {
   ipcMain.on('layouts:pin', (_e, on) => overlayDrag.setPinned('layouts', on));
   ipcMain.on('layouts:reset-position', () => {
     overlayDrag.resetPos('layouts');
-    if (layoutState.visible) placeLayoutWindow();
+    if (!layoutState.visible) return;
+    placeLayoutWindow();
+    resize.sendSide();
   });
 }
 

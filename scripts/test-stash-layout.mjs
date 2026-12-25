@@ -45,10 +45,10 @@ same(slot('essences', 1080, 'lesser essence of the body'), [47, 147, 45], '1080p
 same(slot('essences', 1080, 'essence of the body'), [101, 147, 45], '1080p essência segue a linha (47 + 45 + 9)');
 same(slot('currency1', 1080, 'greater orb of transmutation', { offsetX: 3, offsetY: -2 }), [100, 151, 54], 'ajuste fino');
 const btn = sl.layoutTab(data.tabs.runes1, 1080).buttons;
-same(btn.map((b) => [b.tab, b.x, b.y, b.size]), [['runes1', 182, 132, 54], ['runes2', 244, 132, 54], ['soulcores', 306, 132, 54], ['idols', 368, 132, 54]], '1080p botões das sub-abas de runas');
+same(btn.map((b) => [b.tab, b.x, b.y, b.size]), [['runes1', 182, 132, 54], ['runes2', 244, 132, 54], ['soulcores', 306, 132, 54], ['idols', 368, 132, 54], ['augments', 430, 132, 54]], '1080p botões das sub-abas de runas');
 
 const tabs = sl.tabIds(data);
-same(tabs.length, 12, 'abas do Exile-UI');
+same(tabs.length, 13, 'as 12 abas do Exile-UI e a de Ancient Augments');
 for (const id of tabs) {
   const t = data.tabs[id];
   ok(t.slots.length > 0, `${id}: sem slots`);
@@ -58,6 +58,14 @@ for (const id of tabs) {
   for (const h of [1080, 1440, 2160]) {
     const placed = sl.layoutTab(t, h).slots;
     ok(placed.every((s) => s.x >= 0 && s.y >= 0 && s.x + s.size <= Math.floor((h * 37) / 60) + s.size && s.y + s.size <= h), `${id} ${h}p: slot fora do baú`);
+  }
+}
+// Centres measured on the 2000x1125 screenshot of the game.
+{
+  const at = (name) => sl.layoutTab(data.tabs.augments, 1125).slots.filter((s) => s.name === name).map((s) => [s.x + s.size / 2, s.y + s.size / 2])[0];
+  for (const [name, x, y] of [["amanamu's gaze", 241.5, 250.5], ["ulaman's gaze", 452.5, 250.5], ["guatelitzi's thesis", 241.5, 370.5], ['raven-touched shard', 346.5, 490.5], ['emergent instinct', 452.5, 609.5], ['carved cunning', 241.5, 729]]) {
+    const p = at(name);
+    ok(!!p && Math.abs(p[0] - x) <= 1.5 && Math.abs(p[1] - y) <= 1.5, `Ancient Augments, ${name}: ${p} em vez de ${x},${y}`);
   }
 }
 same(sl.validTab(data, 'nada'), 'currency1', 'aba que sumiu volta para a primeira');
@@ -72,10 +80,14 @@ const findExileUi = () => {
     if (path.dirname(dir) === dir) return '';
   }
 };
+// The source has another item in this slot: its price came 45 times too high.
+const renamed = (tab, name) => (tab === 'fragments' && name === 'raven-touched shard' ? "raven's reflection" : name);
+const ravens = (tab) => data.tabs[tab].slots.filter((s) => s.name.startsWith('raven')).map((s) => s.ninjaId);
+same([ravens('fragments'), ravens('delirium')], [['ravens-reflection'], ['raven-touched-shard']], "o slot dos Fragments é o Raven's Reflection");
 const rawFile = path.join(findExileUi(), 'data', 'global', '[stash-ninja] tabs 2.json');
 if (fs.existsSync(rawFile)) {
   const raw = JSON.parse(fs.readFileSync(rawFile, 'utf8'));
-  const TABS = { abyss: [20, (h) => Math.round(h / 90)], breach: [20, (h) => Math.round(h / 80)], currency1: [20, (h) => Math.round(h / 160)], delirium: [20, (h) => Math.round(h * (7 / 480))], essences: [24, (h) => Math.round(h / 120)], fragments: [20, (h) => Math.round(h / 80)], idols: [20, (h) => Math.round(h / 80)], ritual: [20, (h) => Math.round(h / 160)], runes1: [20, (h) => Math.round(h / 180)], runes2: [20, (h) => Math.round(h / 80)], expedition: [20, (h) => Math.round(h / 80)], soulcores: [20, (h) => Math.round(h / 80)] };
+  const TABS = { abyss: [20, (h) => Math.round(h / 90)], augments: [20, (h) => Math.round(h / 80)], breach: [20, (h) => Math.round(h / 80)], currency1: [20, (h) => Math.round(h / 160)], delirium: [20, (h) => Math.round(h * (7 / 480))], essences: [24, (h) => Math.round(h / 120)], fragments: [20, (h) => Math.round(h / 80)], idols: [20, (h) => Math.round(h / 80)], ritual: [20, (h) => Math.round(h / 160)], runes1: [20, (h) => Math.round(h / 180)], runes2: [20, (h) => Math.round(h / 80)], expedition: [20, (h) => Math.round(h / 80)], soulcores: [20, (h) => Math.round(h / 80)] };
   let compared = 0;
   for (const h of [720, 1080, 1200, 1440, 1600, 2160]) {
     for (const folder of [false, true]) {
@@ -89,7 +101,7 @@ if (fs.existsSync(rawFile)) {
         for (const a of list) {
           xC = a[0] ? Math.floor(Number((a[0] / 1440).toFixed(10)) * h) : xC + dBox + gap;
           yC = a[1] ? Math.floor(((a[1] + (folder ? 47 : 0)) / 1440) * h) : yC;
-          if (!String(a[2]).startsWith('tab_')) expect.set(a[2], [xC, yC]);
+          if (!String(a[2]).startsWith('tab_')) expect.set(renamed(tab, a[2]), [xC, yC]);
         }
         const got = new Map(sl.layoutTab(data.tabs[tab], h, { inFolder: folder }).slots.map((s) => [s.name, [s.x, s.y]]));
         same(got.size, expect.size, `${tab} ${h}p: número de slots`);

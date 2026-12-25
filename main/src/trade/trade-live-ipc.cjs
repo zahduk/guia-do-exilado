@@ -15,6 +15,7 @@ const { sendWhisper } = require('./trade-ipc.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
 const { LIVE_LIMITS } = require('./trade.cjs');
 const { pickItem } = require('./request-item.cjs');
+const { tokenExp } = require('./hideout-token.cjs');
 const { LiveSearches, LiveError, parseLink, readSaved, validPrice, LEAGUE_RE, WARN_MS, MAX_SEARCHES, MAX_SAVED, RUN_MS } = require('./trade-live.cjs');
 
 const { SITE } = require('./trade-site.cjs');
@@ -114,14 +115,6 @@ function priceOf(p) {
   const id = String(p.currency || '');
   const c = currencies.get(id);
   return { amount: Number(p.amount), currency: id, text: c?.text || id, image: c?.image || '' };
-}
-
-function tokenExp(token) {
-  try {
-    return Number(JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8')).exp) * 1000 || 0;
-  } catch {
-    return 0;
-  }
 }
 
 function tipItem(it) {

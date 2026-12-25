@@ -217,6 +217,19 @@ app-hud-medal {
   padding-top: 6px;
   font-size: 15px;
 }
+.panel > app-resize-grip {
+  // Small: the route button is right beside it.
+  --grip: 15px;
+  // The medal covers this corner of the panel.
+  &.left {
+    left: -50px;
+  }
+}
+.panel.bar > app-resize-grip.left {
+  left: -43px;
+  bottom: -14px;
+}
+
 .footer {
   display: flex;
   flex-wrap: wrap;

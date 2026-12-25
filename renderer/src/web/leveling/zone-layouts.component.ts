@@ -8,11 +8,12 @@ import { IconComponent } from '../ui/icon.component';
 import { OverlayHeroComponent } from '../ui/overlay-hero.component';
 import { normalizeAreaId } from './zone-layouts';
 import { ZoneLayoutsViewComponent } from './zone-layouts-view.component';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 // Nothing is read from the screen.
 @Component({
   selector: 'app-zone-layouts',
-  imports: [TPipe, IconComponent, OverlayHeroComponent, ZoneLayoutsViewComponent],
+  imports: [TPipe, IconComponent, OverlayHeroComponent, ZoneLayoutsViewComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './zone-layouts.component.html',
   styleUrl: './zone-layouts.component.scss',

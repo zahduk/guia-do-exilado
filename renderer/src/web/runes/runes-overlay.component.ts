@@ -27,6 +27,7 @@ import {
   type RewardRow,
 } from './runes-logic';
 import { ninjaImage } from '../ui/ninja-image';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 const CORE_NAMES: Record<string, string> = { exalted: 'Exalted Orb', chaos: 'Chaos Orb', divine: 'Divine Orb' };
 const MAX_ROWS = 80;
@@ -41,7 +42,7 @@ interface PriceView {
 // Nothing is read from the screen. Browser test: #/runes?demo=1.
 @Component({
   selector: 'app-runes-overlay',
-  imports: [NgTemplateOutlet, TPipe, IconComponent, OverlayHeroComponent],
+  imports: [NgTemplateOutlet, TPipe, IconComponent, OverlayHeroComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './runes-overlay.component.html',
   styleUrl: './runes-overlay.component.scss',

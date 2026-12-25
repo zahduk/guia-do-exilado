@@ -1,4 +1,4 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, effect, inject, signal } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, effect, inject, signal, viewChild } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import type { HudSnapshot } from '../background/models';
@@ -8,11 +8,12 @@ import { HudBarComponent, type HudCommand } from './hud-bar.component';
 import { HudBonusComponent } from './hud-bonus.component';
 import { HudMedalComponent } from './hud-medal.component';
 import { hudTitleParts } from './hud-text';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 // Click-through HUD: only the buttons and the medal (drag handle) capture the mouse. Stateless: shows the main window's snapshot.
 @Component({
   selector: 'app-hud',
-  imports: [TPipe, IconComponent, RewardLineComponent, GuideTextComponent, HudBarComponent, HudBonusComponent, HudMedalComponent],
+  imports: [TPipe, IconComponent, RewardLineComponent, GuideTextComponent, HudBarComponent, HudBonusComponent, HudMedalComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './hud.component.html',
   styleUrl: './hud.component.scss',
@@ -24,6 +25,7 @@ export class HudComponent implements AfterViewInit, OnDestroy {
   protected i18n = inject(I18n);
   protected readonly snap = signal<HudSnapshot | null>(null);
   protected readonly dragging = signal(false);
+  private readonly grip = viewChild(ResizeGripComponent);
   private subs: (() => void)[] = [];
 
   constructor() {
@@ -32,6 +34,7 @@ export class HudComponent implements AfterViewInit, OnDestroy {
     bridge.hud.ready();
     effect(() => {
       this.snap();
+      this.grip()?.left();
       this.scheduleRects();
     });
   }
@@ -45,7 +48,7 @@ export class HudComponent implements AfterViewInit, OnDestroy {
   private scheduleRects(): void {
     cancelAnimationFrame(this.rectsRaf);
     this.rectsRaf = requestAnimationFrame(() => {
-      const els = (this.host.nativeElement as HTMLElement).querySelectorAll('app-hud-medal, .hclose, .chev, .route');
+      const els = (this.host.nativeElement as HTMLElement).querySelectorAll('app-hud-medal, .hclose, .chev, .route, app-resize-grip');
       const rects = Array.from(els).map((e) => {
         const r = e.getBoundingClientRect();
         return { x: r.left, y: r.top, w: r.width, h: r.height };

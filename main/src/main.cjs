@@ -39,6 +39,7 @@ const itemWindow = require('./windowing/item-window.cjs');
 const macroMenu = require('./windowing/macro-menu.cjs');
 const mainWindow = require('./windowing/main-window.cjs');
 const overlays = require('./windowing/overlays.cjs');
+const overlayResize = require('./windowing/overlay-resize.cjs');
 const priceTipWindow = require('./windowing/price-tip.cjs');
 const priceWindow = require('./windowing/price-window.cjs');
 const regexMenu = require('./windowing/regex-menu.cjs');
@@ -137,6 +138,7 @@ function registerIpc() {
   macroMenu.registerMacroIpc();
   regexMenu.registerRegexIpc();
   layoutWindow.registerLayoutIpc();
+  overlayResize.registerResizeIpc();
   widgets.registerWidgetIpc();
   hudWindow.registerHudIpc();
   obsMirror.registerObsIpc();

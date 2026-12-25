@@ -9,9 +9,11 @@ const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
 const clipRestore = require('../shortcuts/clip-restore.cjs');
 const itemWindow = require('./item-window.cjs');
 const overlays = require('./overlays.cjs');
+const { createPressWatch } = require('./click-outside.cjs');
+const { createResize } = require('./overlay-resize.cjs');
 const priceTipWindow = require('./price-tip.cjs');
 const { dropFocusable, showOverlay } = require('./overlay-show.cjs');
-const { prepareBackdrop, showBackdrop, hideBackdrop, backdropCatchesClicks } = require('./price-backdrop.cjs');
+const { prepareBackdrop, showBackdrop, refitBackdrop, hideBackdrop, backdropCatchesClicks } = require('./price-backdrop.cjs');
 const { besidePanel } = require('./game-place.cjs');
 
 // The window shows once the item is read (offers still loading); if that is slow (first download of the site data) it
@@ -22,14 +24,21 @@ let showToken = 0;
 let revealedToken = 0;
 let backdropAway = false;
 
-const priceState = { visible: false, locked: false, engaged: false, holdMods: [], anchor: { x: 0, y: 0 }, shownAt: 0, height: 400, pending: null, lastKey: 0, prevFg: null, gameHwnd: null, guardUntil: 0, pinned: false, moved: null };
+const priceState = { visible: false, locked: false, engaged: false, holdMods: [], anchor: { x: 0, y: 0 }, shownAt: 0, height: 0, keepOpen: false, pending: null, lastKey: 0, prevFg: null, gameHwnd: null, guardUntil: 0, pinned: false, moved: null };
 let priceWatch = null;
 let pricePoll = null;
+
+// The page reports it in its own px, so a new size needs no new report.
+const DEFAULT_HEIGHT = 400;
+const priceHeight = () => Math.max(120, Math.round((priceState.height || DEFAULT_HEIGHT) * priceZoom()));
+
+// Tallest the card may be on this screen, in page pixels (the page is zoomed); past it the listings scroll inside the window.
+const maxCardHeight = () => Math.floor((screen.getDisplayNearestPoint(priceState.moved || priceState.anchor).bounds.height - 12 - 8) / priceZoom());
 
 function createPriceWindow() {
   shared.priceWin = new BrowserWindow({
     width: priceWidth(),
-    height: priceState.height,
+    height: priceHeight(),
     show: false,
     frame: false,
     transparent: true,
@@ -68,18 +77,48 @@ function placePriceWindow() {
   const c = priceState.anchor;
   const { bounds } = screen.getDisplayNearestPoint(c);
   const w = priceWidth();
-  const h = Math.min(priceState.height, bounds.height - 12);
+  const h = Math.min(priceHeight(), bounds.height - 12);
   const side = besidePanel(c, bounds, w);
   const x = Math.min(side.x, bounds.x + bounds.width - w);
   const y = Math.max(bounds.y + 6, Math.min(side.y + 6, bounds.y + bounds.height - h - 6));
   if (priceState.moved) {
     const m = priceState.moved;
     const d = screen.getDisplayNearestPoint({ x: m.x, y: m.y }).bounds;
-    const mh = Math.min(priceState.height, d.height - 12);
+    const mh = Math.min(priceHeight(), d.height - 12);
     return shared.priceWin.setBounds({ x: Math.round(Math.min(Math.max(d.x, m.x), d.x + d.width - w)), y: Math.round(Math.min(Math.max(d.y, m.y), d.y + d.height - mh)), width: w, height: mh });
   }
   shared.priceWin.setBounds({ x: Math.round(Math.max(bounds.x, x)), y, width: w, height: h });
 }
+
+// After a screen change: a card left on a monitor that is gone comes back.
+function refitPriceWindow() {
+  if (!shared.priceWin || !priceState.visible) return;
+  placePriceWindow();
+  refitBackdrop(priceState.anchor);
+  overlays.send(shared.priceWin, 'price:max-height', maxCardHeight());
+}
+
+const resize = createResize('price', {
+  getWin: () => shared.priceWin,
+  size: () => ({ width: priceWidth() }),
+  begin(bounds) {
+    endPriceDrag();
+    priceTipWindow.hidePriceTip();
+    priceState.moved = { x: bounds.x, y: bounds.y };
+    // The mouse can end outside the card: it only closes by itself once the mouse came back.
+    priceState.keepOpen = true;
+  },
+  place(at) {
+    priceState.moved = at;
+    placePriceWindow();
+    overlays.send(shared.priceWin, 'price:max-height', maxCardHeight());
+  },
+  end() {
+    // Both share this size.
+    applyZoom(shared.priceTipWin);
+    applyZoom(shared.itemWin);
+  },
+});
 
 let priceDragTimer = null;
 
@@ -87,6 +126,7 @@ function endPriceDrag() {
   if (!priceDragTimer) return;
   clearInterval(priceDragTimer);
   priceDragTimer = null;
+  resize.sendSide();
 }
 
 let priceBooting = false;
@@ -130,15 +170,14 @@ function doShowPrice(text, locked) {
   priceState.guardUntil = Date.now() + 1500;
   priceState.pinned = false;
   priceState.moved = null;
+  priceState.keepOpen = false;
   endPriceDrag();
   priceState.holdMods = modifiersOf(locked ? shared.config?.hotkeys?.priceLocked : shared.config?.hotkeys?.priceCheck);
   startPriceWatch();
   const token = ++showToken;
   // Hidden pages are throttled and skip rendering: off until shown, so the results lay out before the window appears.
   shared.priceWin.webContents.setBackgroundThrottling(false);
-  // Tallest the card may be on this screen, in page pixels (the page is zoomed); past it the listings scroll inside the window.
-  const maxHeight = Math.floor((screen.getDisplayNearestPoint(priceState.anchor).bounds.height - 12 - 8) / priceZoom());
-  overlays.send(shared.priceWin, 'price:show', { text, locked: !!locked, token, maxHeight });
+  overlays.send(shared.priceWin, 'price:show', { text, locked: !!locked, token, maxHeight: maxCardHeight() });
   clearReveal();
   revealTimer = setTimeout(() => revealPrice(token), REVEAL_MAX_MS);
 }
@@ -156,6 +195,7 @@ function revealPrice(token) {
   priceState.shownAt = Date.now();
   priceState.guardUntil = Date.now() + 1500;
   placePriceWindow();
+  resize.sendSide();
   backdropAway = false;
   if (!priceState.pinned) showBackdrop(priceState.anchor, priceState.locked);
   showOverlay(shared.priceWin);
@@ -261,7 +301,7 @@ function stopPriceWatch() {
   priceWatch = null;
 }
 
-let priceKeyWasDown = false;
+const presses = createPressWatch();
 
 function priceTick() {
   if (!priceState.visible || !shared.priceWin || shared.priceWin.isDestroyed()) return stopPriceWatch();
@@ -272,11 +312,9 @@ function priceTick() {
   // Safety net: the price window must never take the game's focus.
   if (Date.now() < priceState.guardUntil && priceState.gameHwnd && !shared.priceWin.isFocused() && !foregroundInfo().poeFocused) restoreForeground(priceState.gameHwnd);
   const click = isKeyDown(0x01);
+  if (resize.usingMouse()) return presses.sync(click);
   // Pinned (for screenshots): only ×, Esc or unpinning close it.
-  if (priceState.pinned) {
-    priceKeyWasDown = click;
-    return;
-  }
+  if (priceState.pinned) return presses.sync(click);
   // Another program in front: the dim, and its click catching, step aside until the game is back.
   const away = !shared.priceWin.isFocused() && !foregroundInfo().poeFocused;
   if (away !== backdropAway && shared.priceWin.isVisible()) {
@@ -288,16 +326,16 @@ function priceTick() {
     }
   }
   // A click on the backdrop closes even while a number field has the keyboard (the backdrop never takes focus).
-  if (click && !priceKeyWasDown && !inside && age > 500 && (!shared.priceWin.isFocused() || backdropCatchesClicks())) {
-    priceKeyWasDown = true;
-    return hidePrice();
-  }
-  priceKeyWasDown = click;
+  const press = presses.check(click, inside);
+  if (press === 'outside' && age > 500 && (!shared.priceWin.isFocused() || backdropCatchesClicks())) return hidePrice();
+  if (press === 'wait') return;
   if (priceState.locked) return;
   if (inside) {
     priceState.engaged = true;
+    priceState.keepOpen = false;
     return;
   }
+  if (priceState.keepOpen) return;
   const holding = priceState.holdMods.some((m) => isKeyDown(m === 'ctrl' ? 0x11 : m === 'alt' ? 0x12 : 0x10));
   if (holding || age < 600) return;
   // Before entering the window, distance is measured to the item spot; afterwards, to the window itself.
@@ -315,7 +353,7 @@ function priceTick() {
 
 function registerPriceIpc() {
   ipcMain.on('price:size', (_e, height) => {
-    priceState.height = Math.max(120, Math.min(1600, Math.round((Number(height) || 400) * priceZoom())));
+    priceState.height = Number(height) || 0;
     if (priceState.visible) placePriceWindow();
   });
   ipcMain.on('price:close', () => hidePrice());
@@ -400,4 +438,4 @@ function takePendingPrice() {
   return pend;
 }
 
-Object.assign(exports, { createPriceWindow, isPriceVisible, hasPendingPrice, priceRequested, priceRequestAge, takePendingPrice, hidePrice, showPrice, startPriceCheck, registerPriceIpc });
+Object.assign(exports, { createPriceWindow, refitPriceWindow, isPriceVisible, hasPendingPrice, priceRequested, priceRequestAge, takePendingPrice, hidePrice, showPrice, startPriceCheck, registerPriceIpc });

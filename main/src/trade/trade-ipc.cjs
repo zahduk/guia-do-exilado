@@ -55,7 +55,7 @@ function registerTradeIpc() {
   ipcMain.handle('price:stats-pt', priceCall(() => shared.trade.statsPt()));
   ipcMain.handle('price:search', priceCall((league, query) => shared.trade.search(String(league), query)));
   ipcMain.handle('price:fetch', priceCall((ids, queryId) => shared.trade.fetchListings(ids, String(queryId))));
-  ipcMain.handle('price:travel', priceCall((token) => shared.trade.travelToHideout(token)));
+  ipcMain.handle('price:travel', priceCall((token, id, queryId) => shared.trade.travelToHideout(token, { id, queryId })));
   ipcMain.handle('price:exchange', priceCall((league, query) => shared.trade.exchange(String(league), query)));
   ipcMain.handle('trade:auth-status', priceCall((force) => tradeAuth.status(force === true)));
   ipcMain.handle(

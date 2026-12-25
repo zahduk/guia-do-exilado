@@ -5,13 +5,14 @@ import { TPipe } from '../i18n/i18n';
 import { holdDrag, startsDrag } from '../ui/hold-drag';
 import { CastlesEmblemComponent, CastlesMarkComponent } from './castles-art.component';
 import { FACTIONS } from './castles-data';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 const MAX_LISTED = 3;
 
 // The castle war over the game, in one capsule. Browser test: #/castles-card?demo=1.
 @Component({
   selector: 'app-castles-card',
-  imports: [TPipe, CastlesEmblemComponent, CastlesMarkComponent],
+  imports: [TPipe, CastlesEmblemComponent, CastlesMarkComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './castles-card.component.html',
   styleUrl: './castles-card.component.scss',

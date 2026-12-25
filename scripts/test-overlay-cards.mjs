@@ -14,7 +14,7 @@ const desk = fakeDesktop({ monitors: [MONITOR] });
 const { BrowserWindow } = desk.electron;
 const windowing = (name) => `windowing/${name}.cjs`;
 const cards = ['compare-window', 'item-window', 'price-window', 'price-tip', 'price-backdrop'].map(windowing);
-const helpers = ['game-place', 'ultrawide', 'zoom', 'overlays', 'overlay-show'].map(windowing);
+const helpers = ['game-place', 'ultrawide', 'zoom', 'overlays', 'overlay-drag', 'overlay-resize', 'click-outside', 'overlay-show'].map(windowing);
 const { trackGameForOverlays } = requireMain(windowing('overlay-lifecycle'), {
   electron: desk.electron,
   real: ['app/shared.cjs', 'app/constants.cjs', 'character/character-profile.cjs', ...cards, ...helpers],

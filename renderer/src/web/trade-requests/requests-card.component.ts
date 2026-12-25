@@ -16,6 +16,7 @@ import type { TipItem } from '../price-check/trade/price-tip';
 import { ageLabel, bulkName, byPortuguese, currencyIcon, englishBase, openRow, splitTitle } from './requests-view';
 import { requestTip, type RequestItemState } from './requests-tip';
 import { DEMO_TIP_EVENT } from './requests-demo';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 const NOTE_MS = 2500;
 const DING_VOLUME = 0.6;
@@ -35,7 +36,7 @@ const ACTIONS: readonly { id: TradeRequestAction; icon: string }[] = [
 // Browser test: #/trade-requests-card?demo=1.
 @Component({
   selector: 'app-requests-card',
-  imports: [TPipe, IconComponent, OverlayHeroComponent, ItemBoxComponent],
+  imports: [TPipe, IconComponent, OverlayHeroComponent, ItemBoxComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './requests-card.component.html',
   styleUrl: './requests-card.component.scss',

@@ -10,6 +10,7 @@ const { placeOnGame, gameBounds, uiArea } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { createCardResize } = require('./overlay-resize.cjs');
 const { dropFocusable } = require('./overlay-show.cjs');
 
 // The game's runeshape window as fractions of the game height (x = h/8, y = 11h/80, width = 17h/45).
@@ -74,7 +75,15 @@ function placeRunesWindow() {
   placeOnGame(shared.runesWin, { fx, fy: REGION_TOP, anchor: 'top-left', ...size });
 }
 
-const drag = overlayDrag.createWindowDrag({ getWin: () => shared.runesWin, onMoved: (b) => overlayDrag.savePos('runes', b) });
+const savePlace = (b) => overlayDrag.savePos('runes', b);
+const resize = createCardResize('runes', { getWin: () => shared.runesWin, size: windowSize, onResized: savePlace });
+const drag = overlayDrag.createWindowDrag({
+  getWin: () => shared.runesWin,
+  onMoved: (b) => {
+    savePlace(b);
+    resize.sendSide();
+  },
+});
 
 function isRunesPinned() {
   return overlayDrag.isPinnedCfg('runes');
@@ -99,6 +108,7 @@ async function openRunes() {
   overlayExclusive.closeOthers('runes');
   overlays.send(shared.runesWin, 'runes:show', null);
   placeRunesWindow();
+  resize.sendSide();
   shared.runesWin.showInactive();
   runesState.visible = true;
   dlog('runas: aberto', { jogo: !!gameBounds() });
@@ -181,12 +191,14 @@ function registerRunesIpc() {
   ipcMain.on('runes:pin', (_e, on) => overlayDrag.setPinned('runes', on));
   ipcMain.on('runes:reset-position', () => {
     overlayDrag.resetPos('runes');
-    if (runesState.visible) placeRunesWindow();
+    if (!runesState.visible) return;
+    placeRunesWindow();
+    resize.sendSide();
   });
   ipcMain.on('runes:size', (_e, width, height) => {
     runesState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || runesState.width)));
     runesState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || runesState.height)));
-    if (!shared.runesWin || shared.runesWin.isDestroyed() || drag.isDragging()) return;
+    if (!shared.runesWin || shared.runesWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
     if (runesState.visible) placeRunesWindow();
     else {
       const b = shared.runesWin.getBounds();

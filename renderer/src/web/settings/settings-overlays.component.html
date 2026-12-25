@@ -26,7 +26,7 @@
       <span class="t">{{ 'set.ov.size' | t }}</span>
     </div>
     <div class="set-ctrl">
-      <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.05" [value]="size(k)" [attr.aria-label]="'set.ov.size' | t" (change)="setSize(k, $any($event.target).value)" />
+      <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.01" [value]="size(k)" [attr.aria-label]="'set.ov.size' | t" (change)="setSize(k, $any($event.target).value)" />
       <span class="val">{{ (size(k) * 100).toFixed(0) }}%</span>
       <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setSize(k, 1)"><app-icon name="undo" [size]="17" /></button>
     </div>
@@ -368,7 +368,7 @@
             <span class="t">{{ 'set.follow.noticeSize' | t }}</span>
           </div>
           <div class="set-ctrl">
-            <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.05" [value]="size('notice')" [attr.aria-label]="'set.follow.noticeSize' | t" (change)="setSize('notice', $any($event.target).value)" />
+            <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.01" [value]="size('notice')" [attr.aria-label]="'set.follow.noticeSize' | t" (change)="setSize('notice', $any($event.target).value)" />
             <span class="val">{{ (size('notice') * 100).toFixed(0) }}%</span>
             <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setSize('notice', 1)"><app-icon name="undo" [size]="17" /></button>
           </div>

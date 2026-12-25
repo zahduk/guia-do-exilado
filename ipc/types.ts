@@ -736,6 +736,8 @@ export interface ExiladoCompareApi {
 export interface ExiladoPriceApi {
   // `token` comes back in ready() once the first search ended, so the window shows complete.
   onShow(cb: (p: { text: string; locked: boolean; token: number; maxHeight?: number }) => void): Unsub;
+  // Page px, again whenever its size changes.
+  onMaxHeight(cb: (px: number) => void): Unsub;
   size(height: number): void;
   ready(token: number): void;
   close(): void;
@@ -772,8 +774,9 @@ export interface ExiladoPriceApi {
   logout(): Promise<PriceReply<TradeAuthState>>;
   // One message per click; busy: clicked again within 3 s; failed: the game lost focus before typing; invalid: text not allowed.
   whisper(text: string): Promise<'sent' | 'busy' | 'failed' | 'invalid'>;
-  // The site's "Travel to Hideout" for instant buyout listings; needs the trade login.
-  travel(token: string): Promise<PriceReply<{ success: boolean }>>;
+  // The site's "Travel to Hideout" for instant buyout listings; needs the trade login. A used or expired token is
+  // replaced by reading that listing again; code 'sold': it is no longer there.
+  travel(token: string, id: string, queryId: string): Promise<PriceReply<{ success: boolean }>>;
   logUnmatched(list: { id: string; text: string }[]): void;
   // Memory only; `force` downloads now; `at` = download time.
   ninja(
@@ -859,6 +862,17 @@ export interface ExiladoBridge {
     run(index: number): void;
     close(): void;
     size(height: number): void;
+  };
+  // The corner that changes an overlay's size; the main process knows which window asked.
+  overlay: {
+    // Where it was pressed, in page px.
+    resizeStart(x: number, y: number): void;
+    resizeReset(): void;
+    // The size now (1 = 100%); null when it was let go.
+    onResizing(cb: (size: number | null) => void): Unsub;
+    // True: the corner goes on the left, there is no room on the right.
+    onSide(cb: (left: boolean) => void): Unsub;
+    askSide(): void;
   };
   layouts: {
     onShow(cb: (a: LayoutArea | null) => void): Unsub;

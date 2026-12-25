@@ -57,16 +57,20 @@ function savedPos(kind) {
   return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
 }
 
-// A removed monitor or a smaller resolution pulls it back.
-function clampToScreen(x, y, width, height) {
-  const { workArea } = screen.getDisplayNearestPoint({ x: Math.round(x + width / 2), y: Math.round(y) });
-  const h = Math.min(height, workArea.height);
+function clampToArea(area, x, y, width, height) {
+  const h = Math.min(height, area.height);
   return {
-    x: Math.round(Math.max(workArea.x, Math.min(x, workArea.x + workArea.width - width))),
-    y: Math.round(Math.max(workArea.y, Math.min(y, workArea.y + workArea.height - h))),
+    x: Math.round(Math.max(area.x, Math.min(x, area.x + area.width - width))),
+    y: Math.round(Math.max(area.y, Math.min(y, area.y + area.height - h))),
     width,
     height: h,
   };
+}
+
+// A removed monitor or a smaller resolution pulls it back.
+function clampToScreen(x, y, width, height) {
+  const { workArea } = screen.getDisplayNearestPoint({ x: Math.round(x + width / 2), y: Math.round(y) });
+  return clampToArea(workArea, x, y, width, height);
 }
 
 // The UI cannot put an old copy back (see config:set in app/ipc.cjs).
@@ -97,4 +101,4 @@ function unpin(kind) {
   if (isPinnedCfg(kind)) setPinned(kind, false);
 }
 
-Object.assign(exports, { createWindowDrag, savedPos, clampToScreen, savePos, resetPos, isPinnedCfg, setPinned, unpin });
+Object.assign(exports, { createWindowDrag, savedPos, clampToArea, clampToScreen, savePos, resetPos, isPinnedCfg, setPinned, unpin });

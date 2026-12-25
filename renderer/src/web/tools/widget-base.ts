@@ -1,6 +1,7 @@
-import { AfterViewInit, Directive, ElementRef, OnDestroy, inject, signal } from '@angular/core';
+import { AfterViewInit, Directive, ElementRef, OnDestroy, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { bridge } from '../background/bridge';
 import type { WidgetCommand, WidgetKind, WidgetSnapshot } from '../background/models';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 // The mouse crossing a capsule on its way elsewhere does not open it.
 const OPEN_DELAY_MS = 120;
@@ -24,11 +25,21 @@ export abstract class WidgetBase implements AfterViewInit, OnDestroy {
   private openTimer: ReturnType<typeof setTimeout> | undefined;
   private pressed: { x: number; y: number } | null = null;
   private subs: (() => void)[] = [];
+  private readonly grip = viewChild(ResizeGripComponent);
+  // The mouse left while the corner was being pulled.
+  private away = false;
 
   constructor() {
     document.body.classList.add('hud-mode');
     this.subs.push(bridge.widgets.onState((s) => this.snap.set(s)));
     bridge.widgets.ready();
+    effect(() => {
+      if (!this.resizing() && this.away) untracked(() => this.leave());
+    });
+  }
+
+  private resizing(): boolean {
+    return !!this.grip()?.pulling();
   }
 
   ngAfterViewInit(): void {
@@ -53,14 +64,29 @@ export abstract class WidgetBase implements AfterViewInit, OnDestroy {
 
   protected enter(id: string, ev: MouseEvent): void {
     clearTimeout(this.openTimer);
+    this.away = false;
+    if (this.resizing()) return;
     // A lost pointerup must not leave the capsule closed for good.
     if (!ev.buttons) this.dragging.set(false);
     if (this.dragging()) return;
     this.openTimer = setTimeout(() => this.openId.set(id), OPEN_DELAY_MS);
   }
 
+  // On its way to the corner a closed capsule stays closed: opening it would push the corner away from the mouse.
+  protected stay(): void {
+    clearTimeout(this.openTimer);
+  }
+
+  // From the corner back to the capsule it is in, which sends no mouseenter of its own.
+  protected back(id: string, ev: MouseEvent): void {
+    if ((ev.relatedTarget as Element | null)?.closest?.('.cap')) this.enter(id, ev);
+  }
+
   protected leave(): void {
     clearTimeout(this.openTimer);
+    // One being pulled closes when the corner is let go.
+    this.away = this.resizing();
+    if (this.away) return;
     this.openId.set('');
   }
 

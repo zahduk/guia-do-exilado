@@ -57,6 +57,8 @@ module.exports = {
   // area = last { areaId, seed } from the log, for the zone layouts.
   game: { atLogin: false, hasArea: false, campaign: false, area: null },
   dragTimer: null,
+  // An overlay's corner is being pulled.
+  resizing: false,
   forceShowUntil: 0,
   lastHotkeyAt: 0,
   // Hotkeys are only registered while PoE2 is in the foreground (CapsLock goes back to normal outside the game).

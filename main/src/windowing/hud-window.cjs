@@ -7,6 +7,7 @@ const { dlog } = require('../app/debug-log.cjs');
 const { hudSize, savedHudWidth, applyZoom, kindZoom } = require('./zoom.cjs');
 const layoutWindow = require('./layout-window.cjs');
 const overlays = require('./overlays.cjs');
+const { createResize } = require('./overlay-resize.cjs');
 const { reloadOnCrash } = require('./crash-reload.cjs');
 const { emptyAbove, drawnPart, fitDrawn } = require('./widget-place.cjs');
 
@@ -43,6 +44,28 @@ let hudEmpty = null;
 let hudHome = 0;
 let hudShift = 0;
 
+// It sticks to the bottom, so it grows upwards.
+const resize = createResize('hud', {
+  getWin: () => shared.hudWin,
+  sideways: true,
+  size: hudSize,
+  begin() {
+    shared.hudWin.setIgnoreMouseEvents(false);
+    hudHit = true;
+  },
+  place(at, _area, from) {
+    const size = hudSize();
+    const empty = Math.floor((hudEmpty ?? 0) * kindZoom('hud'));
+    const near = drawnPart(from, empty);
+    const y = fitDrawn(from.y + from.height - size.height, size.height, empty, screen.getDisplayMatching(near).bounds);
+    shared.hudWin.setBounds({ x: clampHudX(at.x, size.width, near), y, ...size });
+  },
+  end() {
+    hudShift = 0;
+    saveHudPosition();
+  },
+});
+
 function saveHudPosition() {
   if (!shared.hudWin) return;
   const [x, y] = shared.hudWin.getPosition();
@@ -54,7 +77,7 @@ function saveHudPosition() {
 
 function fitHud() {
   const win = shared.hudWin;
-  if (!win || win.isDestroyed() || shared.dragTimer || hudEmpty === null) return;
+  if (!win || win.isDestroyed() || shared.dragTimer || resize.isResizing() || hudEmpty === null) return;
   const b = win.getBounds();
   const size = hudSize();
   // Right after a change of layout the page has not told the new one yet.
@@ -95,6 +118,7 @@ function refitHud() {
   hudHome = pos.y;
   hudShift = 0;
   shared.hudWin.setBounds({ ...pos, ...hudSize() });
+  resize.sendSide();
   fitHud();
 }
 
@@ -136,6 +160,7 @@ function createHudWindow() {
   // The buttons of a crashed page would keep holding clicks over the game.
   shared.hudWin.webContents.on('render-process-gone', () => (hudRects = []));
   shared.hudWin.on('resize', () => {
+    if (resize.isResizing()) return;
     const b = shared.hudWin.getBounds();
     if (b.width !== hudSize().width || b.height !== hudSize().height) shared.hudWin.setBounds({ x: b.x, y: b.y, ...hudSize() });
   });
@@ -174,7 +199,7 @@ function startHudHitTest() {
 let hudHitNear = false;
 
 function hudHitTick() {
-  if (!shared.hudWin || shared.hudWin.isDestroyed() || shared.dragTimer || !shared.hudWin.isVisible()) return;
+  if (!shared.hudWin || shared.hudWin.isDestroyed() || shared.dragTimer || resize.isResizing() || !shared.hudWin.isVisible()) return;
   const p = screen.getCursorScreenPoint();
   const b = shared.hudWin.getBounds();
   // The zoom the page really has (button rectangles are in its CSS px).
@@ -207,6 +232,7 @@ function registerHudIpc() {
     overlays.send(shared.hudWin, 'hud:state', snapshot);
   });
   ipcMain.on('hud:ready', () => {
+    resize.sendSide();
     overlays.send(shared.mainWin, 'hud:request-state', null);
   });
   ipcMain.on('hud:command', (_e, cmd) => {
@@ -237,6 +263,7 @@ function registerHudIpc() {
     // A press that moved nothing is not a place the player chose.
     if (dragMoved) saveHudPosition();
     else fitHud();
+    resize.sendSide();
   }
   ipcMain.on('hud:drag-start', () => {
     if (!shared.hudWin) return;

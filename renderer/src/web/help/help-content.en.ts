@@ -537,7 +537,7 @@ export const HELP_EN: HelpSection[] = [
       },
       {
         t: 'tip',
-        text: '**Tip:** **Interface scale** changes the size of the main window, and **General overlay size** changes every in-game panel at once.',
+        text: '**Tip:** **Interface scale** changes the size of the main window, and **General overlay size** changes every in-game panel at once. To change just one panel, drag its bottom corner; a double click brings back 100%.',
       },
       { t: 'goto', label: 'Open Settings', route: '/configuracoes' },
     ],

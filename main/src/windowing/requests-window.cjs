@@ -9,6 +9,7 @@ const { applyZoom, kindZoom } = require('./zoom.cjs');
 const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { createCardResize } = require('./overlay-resize.cjs');
 
 const KIND = 'tradeRequests';
 const SIZE_KIND = 'treq';
@@ -75,7 +76,15 @@ function placeRequestsWindow() {
   placeOnGame(shared.treqWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top', ...size });
 }
 
-const drag = overlayDrag.createWindowDrag({ getWin: () => shared.treqWin, onMoved: (b) => overlayDrag.savePos(KIND, b) });
+const savePlace = (b) => overlayDrag.savePos(KIND, b);
+const resize = createCardResize(SIZE_KIND, { getWin: () => shared.treqWin, size: windowSize, onResized: savePlace });
+const drag = overlayDrag.createWindowDrag({
+  getWin: () => shared.treqWin,
+  onMoved: (b) => {
+    savePlace(b);
+    resize.sendSide();
+  },
+});
 
 async function showCard() {
   if (cardState.booting) return;
@@ -106,6 +115,7 @@ async function showCard() {
   cardState.pendingDing = false;
   if (cardState.visible) return;
   placeRequestsWindow();
+  resize.sendSide();
   shared.treqWin.showInactive();
   cardState.visible = true;
 }
@@ -171,7 +181,7 @@ function registerRequestsWindowIpc({ onClose }) {
     if (!fromCard(e)) return;
     cardState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || cardState.width)));
     cardState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || cardState.height)));
-    if (!shared.treqWin || shared.treqWin.isDestroyed() || drag.isDragging()) return;
+    if (!shared.treqWin || shared.treqWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
     if (cardState.visible) placeRequestsWindow();
     else {
       const b = shared.treqWin.getBounds();

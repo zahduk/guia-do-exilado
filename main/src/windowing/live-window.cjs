@@ -11,6 +11,7 @@ const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { createCardResize } = require('./overlay-resize.cjs');
 
 const KIND = 'live';
 // Right side of the game, below the minimap.
@@ -77,7 +78,15 @@ function placeLiveWindow() {
   placeOnGame(shared.liveWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-right', ...size });
 }
 
-const drag = overlayDrag.createWindowDrag({ getWin: () => shared.liveWin, onMoved: (b) => overlayDrag.savePos(KIND, b) });
+const savePlace = (b) => overlayDrag.savePos(KIND, b);
+const resize = createCardResize(KIND, { getWin: () => shared.liveWin, size: windowSize, onResized: savePlace });
+const drag = overlayDrag.createWindowDrag({
+  getWin: () => shared.liveWin,
+  onMoved: (b) => {
+    savePlace(b);
+    resize.sendSide();
+  },
+});
 
 function isLivePinned() {
   return overlayDrag.isPinnedCfg(KIND);
@@ -115,6 +124,7 @@ async function openLive({ auto, ding }) {
   liveState.pendingDing = false;
   if (!liveState.visible) {
     placeLiveWindow();
+    resize.sendSide();
     shared.liveWin.showInactive();
     liveState.visible = true;
     liveState.shownAt = Date.now();
@@ -183,7 +193,7 @@ function registerLiveWindowIpc({ onClose, payload }) {
   ipcMain.on('live:card-size', (_e, width, height) => {
     liveState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || liveState.width)));
     liveState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || liveState.height)));
-    if (!shared.liveWin || shared.liveWin.isDestroyed() || drag.isDragging()) return;
+    if (!shared.liveWin || shared.liveWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
     if (liveState.visible) placeLiveWindow();
     else {
       const b = shared.liveWin.getBounds();

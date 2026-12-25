@@ -13,6 +13,7 @@ import { ProgressRingComponent } from '../ui/progress-ring.component';
 import { GameTextService } from '../price-check/game-text.service';
 import { amountText, clock, partLeft, playDing, statusKey } from './live-view';
 import { liveTip } from './live-tip';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 const NOTE_MS = 2500;
 const RUN_MS = 60 * 60 * 1000;
@@ -25,7 +26,7 @@ function layoutOf(s: LiveCardState | null): string {
 // The card over the game. It never takes focus and nothing is read from the screen. Browser test: #/live-card?demo=1 (&panel=1).
 @Component({
   selector: 'app-live-card',
-  imports: [BusyDirective, NgTemplateOutlet, TPipe, IconComponent, OverlayHeroComponent, ProgressRingComponent],
+  imports: [BusyDirective, NgTemplateOutlet, TPipe, IconComponent, OverlayHeroComponent, ProgressRingComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './live-card.component.html',
   styleUrl: './live-card.component.scss',

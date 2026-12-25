@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { TRADE_HOME, tradeSiteUrl, travelSpent } from '../../background/trade-site';
+import { TRADE_HOME, tradeSiteUrl } from '../../background/trade-site';
 import { bridge } from '../../background/bridge';
 import { ConfigService } from '../../background/config.service';
 import { I18n } from '../../i18n/i18n';
@@ -291,18 +291,16 @@ export class PriceService {
   readonly travelMsg = signal<{ ok: boolean; text: string } | null>(null);
   readonly travelling = signal(false);
 
-  // One request per click, same as the site's "Travel to Hideout"; an expired token asks for a new search.
+  // One request per click, same as the site's "Travel to Hideout"; the button stays for another try.
   async travel(row: ListingRow): Promise<void> {
     if (!row.hideoutToken || this.travelling()) return;
     this.travelMsg.set(null);
     this.travelling.set(true);
     const my = this.token;
-    const token = row.hideoutToken;
     try {
-      const r = await bridge.price.travel(token);
+      const r = await bridge.price.travel(row.hideoutToken, row.id, this.queryId());
       if (my !== this.token) return;
-      // A token works once: after the site read it, it never goes back (a wait, login or 429 keeps it).
-      if (travelSpent(r)) this.listings.update((rows) => rows.map((x) => (x.hideoutToken === token ? { ...x, hideoutToken: '' } : x)));
+      if (!r.ok && r.code === 'sold') this.listings.update((rows) => rows.map((x) => (x.id === row.id ? { ...x, gone: true } : x)));
       this.travelMsg.set(r.ok && r.data.success ? { ok: true, text: this.i18n.t('price.travelOk') } : { ok: false, text: this.i18n.t('price.travelFail', { why: r.ok ? '' : r.error }) });
     } finally {
       this.travelling.set(false);

@@ -26,6 +26,7 @@ const bridge = {
     data: async () => (downloads++, lists('# to maximum Life')),
     statsPt: async () => (downloads++, lists('# de vida máxima')),
     onShow: () => undefined,
+    onMaxHeight: () => undefined,
     tip: () => undefined,
     logUnmatched: () => undefined,
   },

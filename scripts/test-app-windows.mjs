@@ -141,6 +141,7 @@ const real = ['app/shared.cjs'];
       'windowing/zoom.cjs': { kindZoom: () => 1 },
       'app/win32.cjs': { foregroundInfo: () => ({ poeFocused: true }) },
       'windowing/overlay-drag.cjs': { ...drag, savedPos: () => savedAt },
+      'windowing/overlay-resize.cjs': { createCardResize: () => ({ refit: () => false, sendSide() {} }) },
       'windowing/game-place.cjs': { uiWorkArea: (d) => d.workArea },
     },
   });

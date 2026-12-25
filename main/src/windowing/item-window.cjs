@@ -125,7 +125,7 @@ function hideItem() {
 
 function registerItemIpc() {
   ipcMain.on('item:size', (_e, height) => {
-    itemState.height = Math.max(60, Math.min(1600, Math.round((Number(height) || 300) * itemZoom())));
+    itemState.height = Math.max(60, Math.round((Number(height) || 300) * itemZoom()));
     if (itemState.visible) placeItemWindow();
   });
   ipcMain.on('item:hide', () => hideItem());

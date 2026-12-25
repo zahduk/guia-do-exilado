@@ -36,7 +36,7 @@
     {"x":null,"y":null,"w":72,"h":72,"name":"perfect chaos orb","ninjaId":"perfect-chaos-orb"},
     {"x":769,"y":618,"w":72,"h":72,"name":"scroll of wisdom","ninjaId":"wisdom"}
    ]},
-  "fragments": {"box": 20, "gap": [1,80], "types": ["Fragments","Breach","Ritual","SoulCores"],
+  "fragments": {"box": 20, "gap": [1,80], "types": ["Fragments","Breach","Ritual"],
    "buttons": [],
    "slots": [
     {"x":328,"y":313,"w":72,"h":72,"name":"ancient crisis fragment","ninjaId":"ancient-crisis-fragment"},
@@ -54,7 +54,7 @@
     {"x":327,"y":null,"w":72,"h":72,"name":"call of the shadows","ninjaId":"call-of-the-shadows"},
     {"x":444,"y":null,"w":72,"h":72,"name":"simulacrum splinter","ninjaId":"simulacrum-splinter"},
     {"x":null,"y":null,"w":72,"h":72,"name":"simulacrum","ninjaId":"simulacrum"},
-    {"x":null,"y":null,"w":72,"h":72,"name":"raven-touched shard","ninjaId":"raven-touched-shard"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"raven's reflection","ninjaId":"ravens-reflection"},
     {"x":741,"y":null,"w":72,"h":72,"name":"kulemak's invitation","ninjaId":"kulemaks-invitation"},
     {"x":328,"y":861,"w":72,"h":72,"name":"deadly fate","ninjaId":"deadly-fate"},
     {"x":409,"y":null,"w":72,"h":72,"name":"cowardly fate","ninjaId":"cowardly-fate"},
@@ -151,7 +151,8 @@
     {"x":243,"y":176,"tab":"runes1"},
     {"x":326,"y":null,"tab":"runes2"},
     {"x":409,"y":null,"tab":"soulcores"},
-    {"x":491,"y":null,"tab":"idols"}
+    {"x":491,"y":null,"tab":"idols"},
+    {"x":574,"y":null,"tab":"augments"}
    ],
    "slots": [
     {"x":49,"y":268,"w":72,"h":72,"name":"lesser desert rune","ninjaId":"lesser-desert-rune"},
@@ -227,7 +228,8 @@
     {"x":243,"y":176,"tab":"runes1"},
     {"x":326,"y":null,"tab":"runes2"},
     {"x":409,"y":null,"tab":"soulcores"},
-    {"x":491,"y":null,"tab":"idols"}
+    {"x":491,"y":null,"tab":"idols"},
+    {"x":574,"y":null,"tab":"augments"}
    ],
    "slots": [
     {"x":49,"y":268,"w":72,"h":72,"name":"warding rune of reinforcement","ninjaId":"warding-rune-of-reinforcement"},
@@ -298,7 +300,8 @@
     {"x":243,"y":176,"tab":"runes1"},
     {"x":326,"y":null,"tab":"runes2"},
     {"x":409,"y":null,"tab":"soulcores"},
-    {"x":491,"y":null,"tab":"idols"}
+    {"x":491,"y":null,"tab":"idols"},
+    {"x":574,"y":null,"tab":"augments"}
    ],
    "slots": [
     {"x":94,"y":282,"w":72,"h":72,"name":"soul core of topotante","ninjaId":"soul-core-of-topotante"},
@@ -355,7 +358,8 @@
     {"x":243,"y":176,"tab":"runes1"},
     {"x":326,"y":null,"tab":"runes2"},
     {"x":409,"y":null,"tab":"soulcores"},
-    {"x":491,"y":null,"tab":"idols"}
+    {"x":491,"y":null,"tab":"idols"},
+    {"x":574,"y":null,"tab":"augments"}
    ],
    "slots": [
     {"x":94,"y":300,"w":72,"h":72,"name":"snake idol","ninjaId":"snake-idol"},
@@ -386,6 +390,33 @@
     {"x":319,"y":867,"w":72,"h":72,"name":"idol of the sycophant","ninjaId":"idol-of-the-sycophant"},
     {"x":null,"y":null,"w":72,"h":72,"name":"idol of the martyr","ninjaId":"idol-of-the-martyr"},
     {"x":null,"y":null,"w":72,"h":72,"name":"idol of the pharisee","ninjaId":"idol-of-the-pharisee"}
+   ]},
+  "augments": {"box": 20, "gap": [1,80], "types": ["Abyss","SoulCores","Runes","Idols"],
+   "buttons": [
+    {"x":243,"y":176,"tab":"runes1"},
+    {"x":326,"y":null,"tab":"runes2"},
+    {"x":409,"y":null,"tab":"soulcores"},
+    {"x":491,"y":null,"tab":"idols"},
+    {"x":574,"y":null,"tab":"augments"}
+   ],
+   "slots": [
+    {"x":274,"y":286,"w":72,"h":72,"name":"amanamu's gaze","ninjaId":"amanamus-gaze"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"tecrod's gaze","ninjaId":"tecrods-gaze"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"kurgal's gaze","ninjaId":"kurgals-gaze"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"ulaman's gaze","ninjaId":"ulamans-gaze"},
+    {"x":274,"y":439,"w":72,"h":72,"name":"guatelitzi's thesis","ninjaId":"guatelitzis-thesis"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"citaqualotl's thesis","ninjaId":"citaqualotls-thesis"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"jiquani's thesis","ninjaId":"jiquanis-thesis"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"quipolatl's thesis","ninjaId":"quipolatls-thesis"},
+    {"x":409,"y":592,"w":72,"h":72,"name":"raven-touched shard","ninjaId":"raven-touched-shard"},
+    {"x":274,"y":745,"w":72,"h":72,"name":"emergent vigour","ninjaId":"emergent-vigour"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"emergent possibility","ninjaId":"emergent-possibility"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"emergent protection","ninjaId":"emergent-protection"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"emergent instinct","ninjaId":"emergent-instinct"},
+    {"x":274,"y":898,"w":72,"h":72,"name":"carved cunning","ninjaId":"carved-cunning"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"carved majesty","ninjaId":"carved-majesty"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"carved mischief","ninjaId":"carved-mischief"},
+    {"x":null,"y":null,"w":72,"h":72,"name":"carved tenacity","ninjaId":"carved-tenacity"}
    ]},
   "delirium": {"box": 20, "gap": [7,480], "types": ["Delirium","Fragments","Ritual","SoulCores"],
    "buttons": [],

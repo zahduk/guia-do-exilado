@@ -84,6 +84,7 @@ function browserFallback(): ExiladoBridge {
       onStatus: noop,
     },
     macros: { onShow: noop, run: () => {}, close: () => {}, size: () => {} },
+    overlay: { resizeStart: () => {}, resizeReset: () => {}, onResizing: noop, onSide: noop, askSide: () => {} },
     // Browser test only: #/layouts?area=g1_5 shows that area (in the app the area comes from Client.txt).
     layouts: {
       onShow: (cb) => {
@@ -497,6 +498,7 @@ function browserFallback(): ExiladoBridge {
     },
     price: {
       onShow: noop,
+      onMaxHeight: noop,
       size: () => {},
       ready: () => {},
       close: () => {},

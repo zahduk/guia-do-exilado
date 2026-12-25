@@ -27,6 +27,7 @@ import {
   type GemType,
   type GroupLike,
 } from './gem-logic';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 interface GemRow {
   key: string;
@@ -65,7 +66,7 @@ function withHead(view: GroupView): GroupView {
 
 @Component({
   selector: 'app-gems-overlay',
-  imports: [TPipe, IconComponent, OverlayHeroComponent, GemChainComponent],
+  imports: [TPipe, IconComponent, OverlayHeroComponent, GemChainComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gems-overlay.component.html',
   styleUrl: './gems-overlay.component.scss',

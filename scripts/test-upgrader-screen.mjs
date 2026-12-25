@@ -181,7 +181,7 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
   const site = { asked: [], answer: { ok: true, data: { success: true } } };
   const bridge = {
     clipboard: { write: async (text) => (clipboard.works ? ((clipboard.text = text), true) : Promise.reject(new Error('clipboard busy'))) },
-    price: { travel: (token) => (site.asked.push(token), Promise.resolve(site.answer)) },
+    price: { travel: (...sent) => (site.asked.push(sent[0]), (site.sent = sent), Promise.resolve(site.answer)) },
   };
   const services = names('DataService', 'I18n', 'TPipe', 'PobUpgradeStore', 'UpgradeSearchService', 'WaystoneTradeService', 'UpgraderGearService');
   const parts = ['../compare/change-rows.component', '../ui/busy.directive', '../ui/icon.component', '../ui/select.component', './item-card.component', './gear-strip.component', './search-filters.component', './search-options.component', './search-status.component'];
@@ -201,7 +201,7 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
   const { signal } = useAngularSignals();
   provide(services.DataService, {});
   provide(services.I18n, { t: (k, p) => (EN[k] ?? k).replace(/\{(\w+)\}/g, (_, name) => p[name]), locale: () => 'en-US' });
-  provide(services.PobUpgradeStore, { usedTravel: signal(new Set()), sortMode: signal('dps'), selectedId: signal('') });
+  provide(services.PobUpgradeStore, { sold: signal(new Set()), sortMode: signal('dps'), selectedId: signal('') });
   const result = signal(null);
   provide(services.UpgradeSearchService, { result, itemName: (n) => n });
   provide(services.WaystoneTradeService, {});
@@ -232,7 +232,7 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
     assert.equal(panel.notice().text, '');
   });
 
-  await test('viajar ao refúgio: um pedido por clique, a resposta fica no anúncio dela e um convite usado não volta', async () => {
+  await test('viajar ao refúgio: um pedido por clique, a resposta fica no anúncio dela e o botão continua até o item ser vendido', async () => {
     pick('a');
     const first = panel.travel();
     panel.travel();
@@ -241,7 +241,7 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
     assert.deepEqual([site.asked, panel.notice().text, panel.travelling()], [['token-a'], '', false]);
     pick('a');
     await panel.travel();
-    assert.deepEqual([panel.canTravel(), site.asked], [false, ['token-a']]);
+    assert.deepEqual([panel.canTravel(), site.asked], [true, ['token-a', 'token-a']]);
     site.answer = { ok: false, error: 'too many requests', status: 429 };
     pick('b');
     await panel.travel();
@@ -249,7 +249,16 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
     assert.match(panel.notice().text, /too many requests/);
     site.answer = { ok: true, data: { success: false } };
     await panel.travel();
+    assert.deepEqual([panel.canTravel(), panel.notice().bad], [true, true]);
+    site.answer = { ok: false, error: 'sold already', code: 'sold' };
+    await panel.travel();
     assert.deepEqual([panel.canTravel(), panel.notice().bad], [false, true]);
+    assert.match(panel.notice().text, /sold already/);
+    pick('a');
+    assert.equal(panel.canTravel(), true);
+    result.set({ items: [], queryId: 'q1' });
+    await panel.travel();
+    assert.deepEqual(site.sent, ['token-a', 'a', 'q1']);
   });
 }
 

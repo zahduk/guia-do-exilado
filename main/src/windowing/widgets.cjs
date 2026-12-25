@@ -8,6 +8,7 @@ const { dlog } = require('../app/debug-log.cjs');
 const { kindZoom, applyZoom } = require('./zoom.cjs');
 const overlays = require('./overlays.cjs');
 const { showOverlay, hideOverlay } = require('./overlay-show.cjs');
+const { createResize } = require('./overlay-resize.cjs');
 const { reloadOnCrash } = require('./crash-reload.cjs');
 const { uiArea } = require('./game-place.cjs');
 const { anchorFrom, boundsFrom, clampRect, keepUnder, readAnchor, cleanSize, maxHeight } = require('./widget-place.cjs');
@@ -58,6 +59,17 @@ function placeWidget(kind) {
   if (!win || win.isDestroyed()) return;
   // setPosition on scaled monitors makes the window grow.
   win.setBounds(widgetDrag[kind] ? boundsFrom(widgetAnchor[kind], screenSize(kind)) : shownBounds(kind));
+}
+
+// The anchor holds its side of the screen, so only the size changes.
+for (const kind of WIDGET_KINDS) {
+  createResize(kind, {
+    getWin: () => widgetWins[kind],
+    left: () => !!widgetAnchor[kind]?.right,
+    size: () => screenSize(kind),
+    place: () => placeWidget(kind),
+    end: () => sendWidgetState(kind),
+  });
 }
 
 function sendWidgetState(kind) {

@@ -15,6 +15,7 @@ import { FollowArtService } from '../follow-art.service';
 import { FollowItemTips } from '../follow-item-tip.service';
 import { ItemBoxComponent } from '../../../price-check/trade/item-box.component';
 import type { TipItem } from '../../../price-check/trade/price-tip';
+import { ResizeGripComponent } from '../../../ui/resize-grip.component';
 
 interface GemView {
   key: string;
@@ -63,7 +64,7 @@ const SLOT_KEYS = new Set(['weapon', 'offhand', 'helmet', 'body', 'gloves', 'boo
 // Nothing is read from the screen; the main window publishes the build and the level. Browser test: #/follow?demo=1.
 @Component({
   selector: 'app-follow-card',
-  imports: [TPipe, IconComponent, OverlayHeroComponent, GemChainComponent, ItemBoxComponent],
+  imports: [TPipe, IconComponent, OverlayHeroComponent, GemChainComponent, ItemBoxComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './follow-card.component.html',
   styleUrl: './follow-card.component.scss',

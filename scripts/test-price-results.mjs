@@ -266,7 +266,7 @@ const offer = (account, currency, pay, get, more = []) => ({ listing: { indexed:
   for (const [reply, why] of [[{ ok: false, status: 429, error: 'Espere 5 s.' }, 'espera do site'], [{ ok: false, status: 401, error: 'Entre na sua conta.' }, 'conta desconectada']]) {
     site.travel = () => reply;
     await svc.travel(svc.listings()[0]);
-    same([tokens(), svc.travelMsg()], [['tok-a', 'tok-b'], { ok: false, text: `Não deu para ir ao hideout. ${reply.error} Se passou um tempo, refaça a busca.` }], `${why}: o botão do hideout continua valendo`);
+    same([tokens(), svc.travelMsg()], [['tok-a', 'tok-b'], { ok: false, text: `Não deu para ir ao hideout. ${reply.error}` }], `${why}: o botão do hideout continua valendo`);
   }
   const going = later();
   sent.length = 0;
@@ -275,7 +275,11 @@ const offer = (account, currency, pay, get, more = []) => ({ listing: { indexed:
   const trips = [svc.travel(first), svc.travel(first), svc.travel(other)];
   going.open();
   await Promise.all(trips);
-  same([sent.length, tokens(), svc.travelMsg()?.ok, svc.travelling()], [1, ['', 'tok-b'], true, false], 'clicar várias vezes manda um pedido só, e o anúncio usado perde o botão');
+  same([sent.length, tokens(), svc.travelMsg()?.ok, svc.travelling()], [1, ['tok-a', 'tok-b'], true, false], 'clicar várias vezes manda um pedido só, e o botão continua para tentar de novo');
+  const asked = [];
+  site.travel = (...args) => (asked.push(args), { ok: false, code: 'sold', error: 'Este item já foi vendido.' });
+  await svc.travel(svc.listings()[0]);
+  same([asked, svc.listings().map((r) => r.gone), svc.travelMsg()], [[['tok-a', 'a', 'q1']], [true, false], { ok: false, text: 'Não deu para ir ao hideout. Este item já foi vendido.' }], 'item vendido: avisa e marca só aquele anúncio');
 
   site.whisper = () => 'busy';
   await svc.whisper(svc.listings()[0]);

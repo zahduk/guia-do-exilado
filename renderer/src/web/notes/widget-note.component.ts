@@ -5,13 +5,14 @@ import { IconComponent } from '../ui/icon.component';
 import { ProgressRingComponent } from '../ui/progress-ring.component';
 import { WidgetBase } from '../tools/widget-base';
 import { noteLine } from './note-line';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 @Component({
   selector: 'app-widget-note',
-  imports: [TPipe, IconComponent, ProgressRingComponent],
+  imports: [TPipe, IconComponent, ProgressRingComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @for (n of notes(); track n.id) {
+    @for (n of notes(); track n.id; let last = $last) {
       <div class="cap note" [class.open]="n.open || openId() === n.id" [class.all]="n.line.done" (mouseenter)="enter(n.id, $event)" (mouseleave)="leave()">
         <div class="top" [title]="'widget.drag' | t">
           <span class="ring">
@@ -59,6 +60,9 @@ import { noteLine } from './note-line';
               }
             </ul>
           }
+        }
+        @if (last) {
+          <app-resize-grip [onLeft]="!!snap()?.right" (mouseenter)="stay()" (mouseleave)="back(n.id, $event)" />
         }
       </div>
     }

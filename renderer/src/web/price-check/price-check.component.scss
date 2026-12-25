@@ -127,3 +127,8 @@
     background: var(--buy-bg-2);
   }
 }
+
+// The last offer's button is close to the corner.
+.card > app-resize-grip {
+  --grip: 18px;
+}
