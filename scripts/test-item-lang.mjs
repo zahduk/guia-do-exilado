@@ -20,8 +20,8 @@ try {
   pt = read('trade-data-pt.json');
 } catch {
   console.log('Sem as listas do trade salvas pelo app (price-data). Abra uma checagem de preço em português no app e rode de novo.');
-  // GitHub CI has no app data: skipped there, a failure on the maintainer's PC.
-  process.exit(process.env.CI ? 0 : 1);
+  // GitHub CI has no app data: skipped there (77), a failure on the maintainer's PC.
+  process.exit(process.env.CI ? 77 : 1);
 }
 const names = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'names-pt.json'), 'utf8'));
 const dicts = {
@@ -129,6 +129,8 @@ if (g.names.get('Chaos Orb') !== 'Orbe do Caos') fail(`moeda Chaos Orb → ${g.n
     ['Arcos', LIFE, 'Leeches 8.88(8-8.9)% of Physical Damage as Life'],
     ['Arcos', LIFE.replace('vida', 'mana'), 'Leeches 8.88(8-8.9)% of Physical Damage as Mana'],
     ['Anéis', LIFE, 'Leech 8.88(8-8.9)% of Physical Attack Damage as Life'],
+    ['Anéis', LIFE.replace('vida', 'mana'), 'Leech 8.88(8-8.9)% of Physical Attack Damage as Mana'],
+    ['Amuletos', LIFE.replace('vida', 'mana'), 'Leech 8.88(8-8.9)% of Physical Attack Damage as Mana'],
     ['Luvas', LIFE, 'Leech 8.88(8-8.9)% of Physical Attack Damage as Life'],
   ]) {
     checked++;

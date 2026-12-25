@@ -38,7 +38,11 @@ function createMacroWindow() {
   // Own origin: Chromium zoom is per origin, and the menu's smaller zoom would shrink the HUD.
   shared.macroWin.loadURL(overlays.overlayUrl('macros', 'macros'));
   shared.macroWin.webContents.on('did-finish-load', () => applyZoom(shared.macroWin));
-  shared.macroWin.on('closed', () => (shared.macroWin = null));
+  shared.macroWin.on('closed', () => {
+    shared.macroWin = null;
+    // A crashed page: the number keys go back to the game.
+    closeMacroMenu();
+  });
 }
 
 function placeMacroWindow() {

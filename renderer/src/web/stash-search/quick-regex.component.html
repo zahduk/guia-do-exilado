@@ -8,10 +8,12 @@
 
   <div class="rows">
     @for (r of rows(); track r.id; let i = $index) {
-      <button class="row" [class.on]="sel() === i" (mouseenter)="sel.set(i)" (click)="choose(i)">
+      <button class="row" [class.on]="sel() === i" [class.off]="r.long" (mouseenter)="sel.set(i)" (click)="choose(i)">
         <span class="num">{{ i + 1 }}</span>
         <span class="name" [class.code]="!!sub()">{{ sub() ? short(r.name) : r.name }}</span>
-        @if (!sub() && items()[i]?.variants?.length! > 1) {
+        @if (r.long) {
+          <span class="right more">{{ 'quick.tooLong' | t: limit }}</span>
+        } @else if (!sub() && items()[i]?.variants?.length! > 1) {
           <span class="right more">›</span>
         }
       </button>

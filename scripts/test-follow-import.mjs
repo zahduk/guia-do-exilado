@@ -518,6 +518,21 @@ same(
   ],
   'Maxroll: gemas pelo id do jogo',
 );
+{
+  // The catalog keeps a renamed gem under its old name too: the planner's id and an old Mobalytics slug give the name of today.
+  const ids = ['Gem/SkillGemShockburstRounds', 'Gems/SupportGemAccelerationTwo', 'Gem/SupportGemRupture', 'Gems/SupportGemOvercharge', 'Gems/SupportGemAmbrosia'].map((id) => `Metadata/Items/${id}`);
+  const data = JSON.stringify({ profiles: [{ name: 'A', skills: { steps: [{ skills: [{ gems: ids.map((id) => ({ id })) }] }] } }] });
+  same(
+    maxroll.buildFromMaxrollPlanner({ data }).stages[0].groups[0].gems.map((g) => g.name),
+    ['Galvanic Rounds', 'Phasing', 'Compound Fracture', 'Overamplification', 'Ambrosia I'],
+    'Maxroll: gema que mudou de nome aparece com o nome atual',
+  );
+  const slugs = { 'projectile-acceleration-ii': 'Phasing', phasing: 'Phasing', rupture: 'Compound Fracture', 'rage-i': 'Rage I' };
+  same(Object.keys(slugs).map((s) => common.gemBySlug(s)?.name), Object.values(slugs), 'Mobalytics: gema que mudou de nome aparece com o nome atual');
+  const catalog = Object.entries(JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/gem-catalog.json'), 'utf8')).gems);
+  const byId = Object.groupBy(catalog.flatMap(([, g]) => [g.id, ...(g.also ?? [])].map((id) => ({ id, old: g.old }))), (g) => g.id);
+  same(Object.keys(byId).filter((id) => id && byId[id].filter((g) => !g.old).length !== 1), [], 'catálogo de gemas: um só nome atual para cada id do jogo');
+}
 same(
   [grim.className, grim.name, grim.source.kind],
   ['Druid', 'Build de exemplo (Maxroll)', 'maxroll'],
@@ -1037,6 +1052,35 @@ same(busy?.code, 'cancelled', 'importação em andamento usa o código "cancelle
   Date.now = now;
   same(err?.code, 'network', 'site que nunca responde: erro de rede, a importação não fica presa');
 }
+{
+  // The page of the site crashes: its window is closed for it, and the import says so instead of ending in silence.
+  const { EventEmitter } = await import('node:events');
+  class Page extends EventEmitter {
+    constructor() {
+      super();
+      this.webContents = Object.assign(new EventEmitter(), { setAudioMuted() {}, setWindowOpenHandler() {}, executeJavaScript: async () => null, debugger: { isAttached: () => false } });
+    }
+    gone = false;
+    isDestroyed = () => this.gone;
+    destroy() {
+      this.gone = true;
+      this.emit('closed');
+    }
+    async loadURL() {
+      this.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+      this.destroy();
+    }
+  }
+  const session = { fromPartition: () => ({ webRequest: { onBeforeRequest() {} }, setPermissionRequestHandler() {} }) };
+  const at = require.resolve('electron');
+  const kept = require.cache[at];
+  require.cache[at] = { id: at, filename: at, loaded: true, exports: { BrowserWindow: Page, session } };
+  const { pageFetch } = require('../main/src/follow/page-window.cjs');
+  const err = await pageFetch('ninja', 'https://poe.ninja/poe2/builds', '/x').then(() => null, (e) => e);
+  if (kept) require.cache[at] = kept;
+  else delete require.cache[at];
+  same(err?.code, 'network', 'página do site travou: a importação termina com um aviso');
+}
 // --- saved builds ---
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-follow-'));
 try {
@@ -1126,8 +1170,42 @@ try {
     fs.utimesSync(xmlPath, again, again);
     activeBuild();
     same(sent, ['follow:changed'], 'Alt+T logo depois de salvar no PoB2: a janela principal também recebe as etapas novas');
+
+    // The stages skipped and the start levels typed stay with their stage when another one comes before them.
+    const { buildFromPobXml } = require('../main/src/follow/pob-follow.cjs');
+    const specs = (titles) => titles.map((t, i) => `<Spec title="${t}" nodes="${i + 1}"/>`).join('');
+    const pobWith = (titles) => `<PathOfBuilding2><Build className="Ranger"/><Tree>${specs(titles)}</Tree></PathOfBuilding2>`;
+    const marked = (build) => store.withStageLevel(store.withStageSkip(build, '2', true), '3', 65);
+    const marks = (build) => build.stages.map((s) => [s.title, s.userLevel, s.skipped]);
+    const oldStages = ['Campanha', 'Ramo de gelo', 'Mapas'];
+    const newStages = ['Comece aqui', ...oldStages];
+    const kept = [['Comece aqui', null, false], ['Campanha', null, false], ['Ramo de gelo', null, true], ['Mapas', 65, false]];
+    const saveInPob = (titles, seconds) => {
+      fs.writeFileSync(xmlPath, pobWith(titles));
+      fs.utimesSync(xmlPath, new Date(Date.now() + seconds * 1000), new Date(Date.now() + seconds * 1000));
+    };
+    saveInPob(oldStages, 20);
+    store.saveBuild(marked(activeBuild()));
+    saveInPob(newStages, 40);
+    same(marks(activeBuild()), kept, 'etapa nova no começo pelo PoB2: a pulada e o nível digitado seguem as etapas deles');
     stop();
     store.removeBuild(first.id);
+    const fromLink = (titles) => buildFromPobXml(pobWith(titles), { id: store.newId(), sourceKind: 'pobbin', sourceUrl: 'https://pobb.in/etapasNovas1' });
+    const linked = marked(fromLink(oldStages));
+    store.saveBuild(linked);
+    same(marks(sameAsSaved(fromLink(newStages))), kept, 'etapa nova no começo no mesmo link: a pulada e o nível digitado seguem as etapas deles');
+    store.removeBuild(linked.id);
+    // A Mobalytics page with only a PoB code: its stages come from the code, with ids by position.
+    const mobUrl = 'https://mobalytics.gg/poe-2/builds/so-pob';
+    const onlyPob = (titles) => buildFromPobXml(pobWith(titles).replaceAll('<Spec ', '<Spec treeVersion="0_5" '), { id: store.newId(), sourceKind: 'mobalytics', sourceUrl: mobUrl });
+    const fromSite = marked(onlyPob(oldStages));
+    store.saveBuild(fromSite);
+    same(marks(sameAsSaved(onlyPob(newStages))), kept, 'Mobalytics só com o PoB, etapa nova no começo no site: as marcas seguem as etapas deles');
+    // Followed before the game renamed a gem.
+    const gem = (name) => ({ ...fromSite, stages: fromSite.stages.map((s) => ({ ...s, groups: [{ label: '', enabled: true, gems: [{ name, support: true, level: 1, gameId: 'Metadata/Items/Gems/SupportGemBlindTwo' }] }] })) });
+    store.saveBuild(gem('Blind II'));
+    same(store.loadBuild(fromSite.id).stages[0].groups[0].gems[0].name, 'Blinding Potency', 'build salva antes de a gema mudar de nome: mostra o nome atual');
+    store.removeBuild(fromSite.id);
     [shared.config, shared.configStore] = before;
   }
   same(store.loadBuild('nao-existe'), null, 'arquivo que não existe');
@@ -1180,6 +1258,70 @@ function pobFollowSets() {
   const tree = kept.stages.find((s) => s.tree)?.tree;
   const alt = require('../main/src/follow/follow-pob.cjs').toBuildData(kept, 0, (n) => `Etapa ${n}`).treeSpecs[0];
   return tree?.set1?.length === alt?.set1?.length && tree?.set2?.length === alt?.set2?.length ? [tree?.set1?.length, tree?.set2?.length] : ['diferente', alt?.set1?.length];
+}
+
+{
+  // A build code from a stranger is read in the main process: thousands of rows must not hold the hotkeys (it took 40 s).
+  const { buildFromPobXml } = require('../main/src/follow/pob-follow.cjs');
+  const { parseBuildData } = require('../main/src/pob/pob-build-data.cjs');
+  const vault = require('../main/src/follow/import-poevault.cjs');
+  const list = (n, row) => Array.from({ length: n }, (_, i) => row(i + 1)).join('');
+  const n = 6000;
+  const many = `<PathOfBuilding2><Build level="90" className="Witch"/><Skills activeSkillSet="1">${list(n, (i) => `<SkillSet id="${i}" title="s${i}"></SkillSet>`)}</Skills><Tree activeSpec="1">${list(n, (i) => `<Spec title="t${i}" nodes="1"></Spec>`)}</Tree><Items>${list(n, (i) => `<ItemSet id="${i}" title="i${i}"></ItemSet>`)}</Items></PathOfBuilding2>`;
+  // Processor time: the other tests running beside this one do not count.
+  const timed = (fn) => {
+    const start = process.cpuUsage();
+    const out = fn();
+    const { user, system } = process.cpuUsage(start);
+    return { out, ms: (user + system) / 1000 };
+  };
+  const big = timed(() => buildFromPobXml(many, { id: 'x' }));
+  same(big.out.stages.length, 200, 'código com milhares de conjuntos: fica com as primeiras etapas');
+  ok(big.ms < 5000, `código com milhares de conjuntos: ${Math.round(big.ms)} ms`);
+  const jewels = 100_000;
+  const sockets = `<PathOfBuilding2><Build level="90" className="Witch"/><Tree activeSpec="1"><Spec title="t" nodes="${Array.from({ length: jewels }, (_, i) => i + 1).join()}"><Sockets>${list(jewels, (i) => `<Socket nodeId="${jewels + 1 - i}" itemId="1"/>`)}<Socket nodeId="${jewels + 5}" itemId="1"/></Sockets></Spec></Tree></PathOfBuilding2>`;
+  const tree = timed(() => parseBuildData(sockets).treeSpecs[0]);
+  same(tree.out.jewels.length, jewels, 'joias: só as dos encaixes pegos na árvore');
+  ok(tree.ms < 1500, `código com milhares de encaixes: ${Math.round(tree.ms)} ms`);
+
+  // The other sites join their lists the same way.
+  const rows = (len, row) => Array.from({ length: len }, (_, i) => row(i));
+  const read = (name, limit, fn) => {
+    const { out, ms } = timed(fn);
+    same([out.stages.length, ms < limit], [200, true], `${name}: 200 etapas em ${Math.round(ms)} ms`);
+    return out;
+  };
+  const plan = (profile, items) => ({ name: 'a', data: JSON.stringify({ items, profiles: [{ name: 'p', ...profile }] }) });
+  read('Maxroll com milhares de etapas', 1500, () =>
+    maxroll.buildFromMaxrollPlanner(plan({ skills: { steps: rows(4000, (i) => ({ name: `s${i}`, skills: [{ gems: [{ id: 'x' }] }] })) }, passives: { variants: rows(3999, (i) => ({ name: `t${i}` })) } })),
+  );
+  const mods = Object.fromEntries(Object.keys(require('../renderer/public/data/item-catalog.json').mods).slice(0, 3000).map((id) => [id, { a: 1 }]));
+  const worn = read('Maxroll com o mesmo item em todas as etapas', 1500, () =>
+    maxroll.buildFromMaxrollPlanner(plan({ equipment: { variants: rows(200, (i) => ({ name: `e${i}`, items: { Helm: 7, Belt: 7, Gloves: 7 } })) } }, { 7: { name: 'Elmo', mods: { explicit: mods } } })),
+  );
+  same([worn.stages[0].items.length, worn.stages[199].items.length], [3, 3], 'Maxroll: o item repetido continua em cada etapa');
+  read('PoE Vault com milhares de etapas', 1500, () => vault.buildFromPlan({ cls: 'ranger', vs: [{ n: 'v', s: rows(4000, (i) => ({ name: `s${i}`, slots: [['x']] })), t: { ts: rows(3999, (i) => ({ n: `t${i}` })) } }] }, new Map()));
+  // Few stages in each profile, but thousands of profiles (a short PoE Vault link can hold them).
+  read('Maxroll com milhares de perfis', 1500, () =>
+    maxroll.buildFromMaxrollPlanner({ name: 'a', data: JSON.stringify({ profiles: rows(4000, () => ({ name: 'p', skills: { steps: rows(200, () => ({})) }, passives: { variants: [{ history: [1] }] } })) }) }),
+  );
+  read('PoE Vault com milhares de variantes', 1500, () => vault.buildFromPlan({ cls: 'ranger', vs: rows(4000, () => ({ n: 'v', s: rows(200, () => ({})), t: { ts: [{ an: [[1, 0]] }] } })) }, new Map()));
+  const note = { value: { children: rows(20_000, () => ({ text: 'w' })) } };
+  const childrenIds = Array(3000).fill('w');
+  const variants = rows(4000, (i) => ({ id: `v${i}`, title: `t${i}`, childrenIds }));
+  read('Mobalytics com a mesma nota em todas as etapas', 1500, () =>
+    mobalytics.buildFromMobalyticsDoc({ data: { name: 'n', buildVariants: { values: variants } }, content: [{ id: 'c', data: { childrenVariants: variants } }, { id: 'w', data: { description: note } }] }),
+  );
+  // One huge variant listed in every stage.
+  const same200 = rows(200, (i) => ({ id: 'v', title: `t${i}` }));
+  const huge = {
+    id: 'v',
+    skillGems: { gems: rows(8000, () => ({ activeSkill: { gemSlug: 'spark' }, subSkills: rows(5, () => ({ gemSlug: 'rage-i', gemType: 'SUPPORT' })) })) },
+    passiveTree: { mainTree: { selectedSlugs: rows(100_000, (i) => `node-${i + 1}`) } },
+  };
+  read('Mobalytics com a mesma variante em todas as etapas', 1500, () =>
+    mobalytics.buildFromMobalyticsDoc({ data: { name: 'n', buildVariants: { values: [huge] } }, content: [{ id: 'c', data: { childrenVariants: same200 } }] }),
+  );
 }
 
 console.log(

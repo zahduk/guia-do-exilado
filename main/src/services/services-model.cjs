@@ -23,7 +23,7 @@ const STATE_RE = /^[A-Za-z0-9_-]{8,128}$/;
 // Same list as cloudflare/servicos/worker.js.
 // "T15.Me passa" is two sentences: an everyday word with a capital after the dot is not an address.
 const LINK_RE =
-  /https?:|www\.|discord\s*\.\s*(?:gg|com|io)|bit\s*\.\s*ly|(?<![\p{L}\p{N}'’])t\s*\.\s*me(?![\p{L}\p{N}])|@(?:everyone|here)\b|\p{L}[\p{L}\p{N}_-]*\.(?!(?-i:Me|To|Us|De|Top|Live|Online|Link|Shop|Store|Click|Fun|Pro|Ai)(?![\p{L}\p{N}/?#]|:\d))(?:com|net|org|gg|io|ly|me|br|xyz|co|app|shop|store|site|link|tv|info|ru|cn|top|live|online|club|dev|us|uk|to|cc|biz|gl|ws|sh|pw|click|icu|vip|fun|pro|ai|de)(?![\p{L}\p{N}])/iu;
+  /https?:|[a-z][a-z0-9+-]*:\/\/|www\.|discord\s*\.\s*(?:gg|com|io)|bit\s*\.\s*ly|(?<![\p{L}\p{N}'’])t\s*\.\s*me(?![\p{L}\p{N}])|@(?:everyone|here)\b|(?<=\p{L}[\p{L}\p{N}_-]*)\.(?!(?-i:Me|To|Us|De|Top|Live|Online|Link|Shop|Store|Click|Fun|Pro|Ai)(?![\p{L}\p{N}/?#]|:\d))(?:com|net|org|gg|io|ly|me|br|xyz|co|app|shop|store|site|link|tv|info|ru|cn|top|live|online|club|dev|us|uk|to|cc|biz|gl|ws|sh|pw|click|icu|vip|fun|pro|ai|de)(?![\p{L}\p{N}])/iu;
 // C0, DEL and C1 controls, plus line/paragraph separators (a chat line must stay one line).
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 const QUOTES_RE = /["'`\u2018\u2019\u201c\u201d\u00ab\u00bb]/g;
@@ -49,11 +49,15 @@ function cleanText(v, max) {
   return str(v).replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+// Same as in the Worker: what the reader ends up with, without invisible characters and look-alike dots.
+const folded = (s) => s.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replaceAll('。', '.');
+
 // Free text sent to the Worker: same rules it enforces, checked here so the player gets the message without a round trip.
 function checkText(v, [min, max]) {
   const s = str(v).replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim();
   if (s.length < min || s.length > max) throw new ServiceError('bad_input');
-  if (s && (LINK_RE.test(s) || /^[/@]/.test(s))) throw new ServiceError('bad_input');
+  // Both forms: folding turns ™ into the letters TM, which would hide the end of an address.
+  if (s && (LINK_RE.test(s) || LINK_RE.test(folded(s)) || /^[/@]/.test(s))) throw new ServiceError('bad_input');
   return s;
 }
 
@@ -319,6 +323,8 @@ function cleanRequest(r) {
     createdAt: time(r.createdAt),
     canVouch: bool(r.canVouch),
     vouched: bool(r.vouched),
+    // Missing on an older Worker: null, not false.
+    ratedSeller: typeof r.ratedSeller === 'boolean' ? r.ratedSeller : null,
   };
 }
 
@@ -356,6 +362,8 @@ function cleanClaim(reply) {
 function codeOf(status, reply) {
   const code = isObj(reply) ? str(reply.error) : '';
   if (ERROR_CODES.includes(code)) return code;
+  // The Worker always says what went wrong: without it, the answer came from Cloudflare and says nothing about the player.
+  if (!code) return 'server';
   if (status === 401) return 'login';
   if (status === 403) return 'banned';
   if (status === 404) return 'not_found';

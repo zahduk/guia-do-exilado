@@ -6,6 +6,7 @@ import { ENTRANCE, canRaise, coord, exitsFor, maxTier, minTier, partners, raiser
 import { TempleExitsComponent } from './temple-exits.component';
 import { ROMAN, TempleNames } from './temple-names.service';
 import { TempleRoomIconComponent } from './temple-room-icon.component';
+import { TempleSwitchComponent } from './temple-switch.component';
 import { BUILD_ROOMS, EVOLVED_ROOMS, type Cell, type RoomId, type StatId } from './temple-types';
 
 const NOTES: ReadonlySet<RoomId> = new Set(['spymaster', 'synth', 'garrison', 'alchemy', 'armoury', 'thaumaturge', 'corruption', 'smithy', 'golem', 'legion', 'vault', 'generator', 'sacrifice']);
@@ -19,7 +20,7 @@ export const statKeys = (id: RoomId): StatId[] => Object.keys(tierBonuses(id).at
 
 @Component({
   selector: 'app-temple-info',
-  imports: [TPipe, IconComponent, TempleExitsComponent, TempleRoomIconComponent],
+  imports: [TPipe, IconComponent, TempleExitsComponent, TempleRoomIconComponent, TempleSwitchComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './temple-info.component.html',
   styleUrls: ['./temple-shared.scss', './temple-info.component.scss'],
@@ -37,6 +38,7 @@ export class TempleInfoComponent {
   readonly exits = output<number>();
   readonly raise = output<void>();
   readonly tier = output<number>();
+  readonly converted = output<void>();
   readonly removed = output<void>();
 
   protected readonly roman = ROMAN;
@@ -57,6 +59,8 @@ export class TempleInfoComponent {
     return !!c && !this.free() && canRaise(c, this.cap());
   });
   protected readonly removable = computed(() => !!this.cell() && this.at() !== ENTRANCE);
+  // Copying the real temple: only the player knows that a Path used to be a room.
+  protected readonly convertible = computed(() => this.free() && this.removable() && this.room() === 'path');
   protected readonly tierChoices = computed(() => {
     const id = this.room();
     if (!this.free() || !this.cell() || !this.hasTiers()) return [];

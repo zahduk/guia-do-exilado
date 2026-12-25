@@ -151,6 +151,9 @@ function switchedTexts(n) {
   return Object.keys(out).length ? out : null;
 }
 
+// The tree files of 0.1 to 0.3 give the classes no number.
+const CLASS_IDS = { Witch: 1, Ranger: 2, Warrior: 6, Sorceress: 7, Huntress: 8, Mercenary: 9, Monk: 10 };
+
 /** Node `group` is the 1-based index used by tree.json. */
 function trimTree(tree, version) {
   const nodes = {};
@@ -191,7 +194,7 @@ function trimTree(tree, version) {
   const startNodes = {};
   for (const n of Object.values(nodes)) for (const cls of n.classesStart || []) startNodes[cls] = n.id;
   const classes = (tree.classes || []).map((c) => ({
-    id: c.integerId,
+    id: c.integerId ?? CLASS_IDS[c.name],
     name: c.name,
     startNode: startNodes[c.name] ?? null,
     ascendancies: (c.ascendancies || []).map((a) => ({ id: a.id, name: a.name })),
@@ -314,8 +317,10 @@ function parseGemsLua(text) {
       family: str('gemFamily'),
       gameId: str('gameId'),
     };
-    // A few names appear twice (old and new versions of a gem): the first one, as PoB2 lists them, wins.
-    if (!out[name]) out[name] = info;
+    // A few names appear twice (old and new versions of a gem): the first one, as PoB2 lists them, wins, and keeps the other game ids.
+    const first = out[name];
+    if (!first) out[name] = info;
+    else if (info.gameId && info.gameId !== first.gameId) first.otherIds = [...(first.otherIds ?? []), info.gameId];
   }
   return out;
 }

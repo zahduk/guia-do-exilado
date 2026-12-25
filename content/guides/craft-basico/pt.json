@@ -317,7 +317,7 @@
       "blocks": [
         {
           "t": "p",
-          "text": "Em **Ferramentas > Simulador de Craft (BETA)** você escolhe um material, clica no item e vê o que acontece. Ele mostra a chance de cada modificador e usa dados do PoE2DB."
+          "text": "Em **Itens > Craft (beta)** você escolhe um material, clica no item e vê o que acontece. Ele mostra a chance de cada modificador e usa dados do PoE2DB."
         },
         {
           "t": "goto",

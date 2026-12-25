@@ -231,13 +231,16 @@ export function bases(html) {
 
 // PoE2DB shows the drop level of some bases as the required one (Volant Quiver 58; the game and PoB2 say 60).
 let pob = null;
-function pobReqs() {
-  if (pob) return pob;
+function pobData() {
   const found = process.env.POB2_PATH || createRequire(import.meta.url)('../main/src/pob/pob-discovery.cjs').detectCommonPobInstallation?.();
   const dir = typeof found === 'string' ? found : found?.path;
   if (!dir) throw new Error('Path of Building (PoE2) não encontrado: defina POB2_PATH');
+  return path.join(dir, 'Data');
+}
+function pobReqs() {
+  if (pob) return pob;
   pob = new Map();
-  const files = path.join(dir, 'Data', 'Bases');
+  const files = path.join(pobData(), 'Bases');
   for (const f of fs.readdirSync(files)) {
     const lua = fs.readFileSync(path.join(files, f), 'utf8').replace(/\r/g, '');
     for (const [, body] of lua.matchAll(/itemBases\["[^"]+"\] = \{\n([\s\S]*?)\n\}/g)) {
@@ -245,7 +248,8 @@ function pobReqs() {
       const req = /^\treq = (.*),$/m.exec(body)?.[1] ?? '';
       const n = (key) => Number(new RegExp(`\\b${key} = (\\d+)`).exec(req)?.[1] ?? 0);
       const implicit = /^\timplicit = (".*"),$/m.exec(body)?.[1];
-      pob.set(name, [...(pob.get(name) ?? []), { lvl: n('level'), attrs: [n('str'), n('dex'), n('int')].join(), implicit: implicit ? JSON.parse(implicit) : '' }]);
+      const tags = [...(/^\ttags = \{(.*)\},$/m.exec(body)?.[1] ?? '').matchAll(/(\w+) = true/g)].map((m) => m[1]);
+      pob.set(name, [...(pob.get(name) ?? []), { lvl: n('level'), attrs: [n('str'), n('dex'), n('int')].join(), implicit: implicit ? JSON.parse(implicit) : '', tags }]);
     }
   }
   return pob;
@@ -266,6 +270,37 @@ export function withPobLevel(b, reqs = pobReqs()) {
   // "Requires: Level 4, 9 Str" with no level is "Requires: 9 Str"; with nothing left, no line.
   const line = (req) => (lvl ? req.replace(/(Level|Nível) \d+/, `$1 ${lvl}`) : req.replace(/(Level|Nível) \d+(, )?/, '').replace(/^\S+:\s*$/, ''));
   return { ...b, lvl, req: line(b.req), ptReq: line(b.ptReq) };
+}
+
+// A wand or staff that grants a skill of one damage type never rolls the spell modifiers of the others. PoE2DB lists one pool per class;
+// the tags that tell them apart are in PoB2: `no` on the base and on the modifiers those tags keep out. A modifier of one type also gives its
+// item the tags of the others (`adds`), so two types never come together.
+const SKILL_TAG = /^(?:no_\w+_spell_mods|\w+_implicit_skill)$/;
+function pobMods() {
+  const lua = fs.readFileSync(path.join(pobData(), 'ModItem.lua'), 'utf8');
+  const out = [];
+  for (const m of lua.matchAll(/type = "(Prefix|Suffix)", affix = "([^"]*)".*? level = (\d+),.*? weightKey = \{([^}]*)\}, weightVal = \{([^}]*)\}(?:, tags = \{([^}]*)\})?/g)) {
+    const words = (list = '') => [...list.matchAll(/"([^"]+)"/g)].map((k) => k[1]);
+    out.push({ gen: m[1] === 'Prefix' ? 1 : 2, name: m[2], lvl: Number(m[3]), keys: words(m[4]), weights: m[5].split(',').map(Number), tags: words(m[6]) });
+  }
+  return out;
+}
+export function addSkillTags(data, reqs = pobReqs(), mods = pobMods()) {
+  for (const b of data.bases) {
+    const no = [...new Set((reqs.get(b.name) ?? []).flatMap((p) => p.tags ?? []).filter((t) => SKILL_TAG.test(t)))].sort();
+    if (no.length) b.no = no;
+  }
+  // The first key an item has decides the weight: only the ones before the class count.
+  const at = (m) => m.keys.indexOf(data.kind);
+  const own = mods.filter((m) => at(m) >= 0 && m.weights[at(m)] > 0);
+  for (const r of data.mods) {
+    const same = own.filter((m) => m.gen === r.gen && m.lvl === r.lvl && m.name === r.name?.en);
+    if (same.length !== 1) throw new Error(`${data.slug}: ${r.name?.en} (nível ${r.lvl}) aparece ${same.length} vezes no PoB2`);
+    const no = same[0].keys.slice(0, at(same[0])).filter((k, i) => same[0].weights[i] === 0 && SKILL_TAG.test(k));
+    if (no.length) r.no = no;
+    const adds = (same[0].tags ?? []).filter((t) => SKILL_TAG.test(t));
+    if (adds.length) r.adds = adds;
+  }
 }
 
 // The Portuguese pages leave out the skill most shields, bucklers and traps grant.
@@ -386,6 +421,21 @@ async function missingAugments(kind, have) {
     });
   }
   return out;
+}
+
+// PoE2DB does not say which augments are "Limited to: 1" or socket-bound; PoB2 does. `limit` is what counts together: every "Legacy of ..."
+// is one, the others count by name.
+const augmentKey = (name) => name.normalize('NFD').replace(/[^A-Za-z]/g, '');
+export function addAugmentRules(data, lua = fs.readFileSync(path.join(pobData(), 'ModRunes.lua'), 'utf8')) {
+  const rules = new Map([...lua.replace(/\r/g, '').matchAll(/^\t\["([^"]+)"\] = \{\n([\s\S]*?)^\t\},/gm)].map(([, name, body]) => [augmentKey(name), { name, body }]));
+  for (const s of data.sockets) {
+    const rule = rules.get(augmentKey(s.name.en));
+    if (!rule) console.warn(`${data.slug}: ${s.name.en} não está no PoB2 (sem limite por item)`);
+    else {
+      if (/\blimit = 1,/.test(rule.body)) s.limit = /\blimitId = "([^"]+)"/.exec(rule.body)?.[1] ?? rule.name;
+      if (/\bisSocketBound = true,/.test(rule.body)) s.bound = true;
+    }
+  }
 }
 
 const SOURCES = [
@@ -547,6 +597,8 @@ async function build(cls) {
   data.essences = ess.filter((r) => !r.alloy);
   data.alloys = ess.filter((r) => r.alloy);
   data.sockets = [...data.sockets, ...(await missingAugments(cls.kind, data.sockets))];
+  addAugmentRules(data);
+  if (cls.kind === 'wand' || cls.kind === 'staff') addSkillTags(data);
   for (const b of data.bases) b.img = await localImage(b.img);
   checkCraftData(data);
   fs.mkdirSync(outDir, { recursive: true });

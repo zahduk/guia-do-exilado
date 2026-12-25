@@ -15,8 +15,8 @@ const { siteDataFull, siteDataLang } = site;
 const NINJA = 'https://poe.ninja';
 const ALLOWED_HOSTS = new Set([site.SITE_HOST, site.LEGACY_HOST, 'poe.ninja']);
 const MAX_WAIT_MS = 1500;
-// Live search: a batch that cannot go out soon is dropped, never queued (the price check shares the same limit).
-const LIVE_WAIT_MS = 3000;
+// Live search: a batch that cannot go out soon is dropped, never queued. The price check shares the same limit: two slots stay free for its first pages.
+const LIVE_LIMITS = { maxWaitMs: 3000, reserve: 2 };
 const REQUEST_TIMEOUT_MS = 15000;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 // Memory only: checked every 4 min, downloaded again after 31 min, only for what was used in the last 20 min.
@@ -26,6 +26,7 @@ const PRICE_INTEREST_MS = 20 * 60 * 1000;
 const DATA_TTL_MS = 12 * 60 * 60 * 1000;
 // A failed load is not asked again on every screen opening.
 const FAIL_TTL_MS = 3 * 60 * 1000;
+const LEAGUES_TTL_MS = 60 * 60 * 1000;
 // The site did not read the hideout token (session, limit): it can still be used.
 const TRAVEL_KEEP_STATUS = new Set([401, 403, 408, 429]);
 const NINJA_RETRY_MS = 30 * 1000;
@@ -323,10 +324,20 @@ class TradeClient {
     return json;
   }
 
+  // A new league can start with the app open. The list the app has still answers, so no search waits for the new one.
+  renewLeagues() {
+    const known = this.leagueList || this.leagueGuess;
+    if (!known || Date.now() < known.until) return;
+    known.until = Date.now() + FAIL_TTL_MS;
+    void this.leagues(true).catch(() => null);
+  }
+
   async leagues(force = false) {
-    if (this.leagueList && !force) return this.leagueList;
-    const guess = this.leagueGuess;
-    if (guess && !force && Date.now() - guess.at < FAIL_TTL_MS) return guess.value;
+    const known = this.leagueList || this.leagueGuess;
+    if (known && !force) {
+      this.renewLeagues();
+      return known.value;
+    }
     const failure = !force && this.recentFailure('leagues');
     if (failure) throw failure;
     const tradeList = this.tradeLeagues().catch((err) => ({ err }));
@@ -342,10 +353,10 @@ class TradeClient {
     if (!suggested) suggested = list.find((l) => !/^(HC |Hardcore|Standard|SSF)/i.test(l.id))?.id || list[0]?.id || 'Standard';
     const result = { list, suggested };
     if (list.length && st && !j.err) {
-      this.leagueList = result;
+      this.leagueList = { until: Date.now() + LEAGUES_TTL_MS, value: result };
       this.leagueGuess = null;
     } else if (list.length) {
-      this.leagueGuess = { at: Date.now(), value: result };
+      this.leagueGuess = { until: Date.now() + FAIL_TTL_MS, value: result };
     }
     return result;
   }
@@ -492,7 +503,7 @@ class TradeClient {
   // Live search may send one signed token for a batch of new listings; it dies in seconds, so it is fetched once and never cached.
   async fetchLiveBatch(token, queryId) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/.test(token) || !/^[A-Za-z0-9_-]+$/.test(String(queryId))) throw new TradeError(tr('Consulta inválida', 'Invalid query'));
-    const j = await this.http(`${API}/fetch/${token}?query=${queryId}&realm=poe2`, { gate: 'fetch', maxWaitMs: LIVE_WAIT_MS, requireLogin: true, fresh: true });
+    const j = await this.http(`${API}/fetch/${token}?query=${queryId}&realm=poe2`, { gate: 'fetch', ...LIVE_LIMITS, requireLogin: true, fresh: true });
     return (j.result || []).filter(Boolean);
   }
 
@@ -657,4 +668,4 @@ class TradeClient {
 // Upgrader search (pages, weight and count adjustments) lives in its own file.
 require('./trade-upgrade.cjs').addUpgradeSearch(TradeClient, TradeError);
 
-module.exports = { TradeClient, TradeError, RateGate, LIVE_WAIT_MS };
+module.exports = { TradeClient, TradeError, RateGate, LIVE_LIMITS };

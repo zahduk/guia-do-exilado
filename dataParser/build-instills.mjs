@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { anointMap } from './lib/anoint-map.mjs';
 
 const require = createRequire(import.meta.url);
 const pob2Data = require('../main/src/pob/pob2-data.cjs');
@@ -23,6 +24,11 @@ if (recipes.length < Math.max(500, before * 0.8)) {
   console.error(`instills.json kept as it was (${recipes.length} recipes read, ${before} before)`, reply.error || '');
   process.exit(1);
 }
+const priceFile = path.join(path.dirname(out), 'anoints.json');
+const price = JSON.parse(fs.readFileSync(priceFile, 'utf8'));
+const map = anointMap(recipes, price.oils);
 const lines = recipes.map(({ id, name, stats, recipe, icon }) => JSON.stringify({ id, name, stats, recipe, icon })).join(',\n');
 fs.writeFileSync(out, `{"version": ${JSON.stringify(reply.data.version)}, "recipes": [\n${lines}\n]}\n`);
+// The price check reads the same recipes.
+fs.writeFileSync(priceFile, JSON.stringify({ ...price, map }));
 console.log(`instills.json: tree ${reply.data.version}, ${recipes.length} recipes (before: ${before})`);

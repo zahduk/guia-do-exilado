@@ -216,6 +216,62 @@ await test('ligas: site vazio e poe.ninja fora viram erro, nunca Standard calado
   await assert.rejects(() => c.leagues(), /manutenção|maintenance/);
 });
 
+await test('ligas: com o app aberto há horas, a liga nova entra sem ninguém esperar por ela', async () => {
+  const c = Object.create(TradeClient.prototype);
+  Object.assign(c, { log: () => {}, leagueList: null, leagueGuess: null, failures: new Map() });
+  const site = { ninja: true, now: 'Dawn', asked: 0, slow: null };
+  c.http = async (url) => {
+    const name = site.now;
+    if (!url.includes('poe.ninja')) return { result: [{ id: name }, { id: 'Standard' }] };
+    site.asked++;
+    await site.slow;
+    if (!site.ninja) throw new TradeError('ninja down');
+    return { economyLeagues: [{ name, indexed: true, hardcore: false }, { name: 'Standard', indexed: true }] };
+  };
+  const settle = () => new Promise((r) => setImmediate(r));
+  const suggested = () => Promise.race([c.leagues().then((r) => r.suggested), new Promise((r) => setTimeout(r, 200, 'esperando'))]);
+  const realNow = Date.now;
+  let minutes = 0;
+  Date.now = () => realNow() + minutes * 60_000;
+  try {
+    // poe.ninja down when the app opened: the guess answers, and is asked again later.
+    site.ninja = false;
+    assert.equal(await suggested(), 'Dawn');
+    site.ninja = true;
+    minutes += 5;
+    let open;
+    site.slow = new Promise((r) => (open = r));
+    assert.equal(await suggested(), 'Dawn', 'o poe.ninja demorando não segura a busca');
+    open();
+    await settle();
+    site.asked = 0;
+    minutes += 30;
+    site.now = 'Nova';
+    assert.deepEqual([await suggested(), site.asked], ['Dawn', 0], 'lista recente: não pergunta de novo');
+
+    minutes += 60;
+    site.slow = new Promise((r) => (open = r));
+    assert.deepEqual([await suggested(), await suggested(), site.asked], ['Dawn', 'Dawn', 1], 'lista antiga: responde na hora e pergunta uma vez só');
+    open();
+    await settle();
+    assert.deepEqual([await suggested(), (await c.leagues()).list.map((l) => l.id)], ['Nova', ['Nova', 'Standard']]);
+
+    site.ninja = false;
+    minutes += 90;
+    await suggested();
+    await settle();
+    assert.deepEqual([await suggested(), site.asked], ['Nova', 2], 'sem resposta: a lista de antes fica, e o site não é perguntado a cada busca');
+    site.ninja = true;
+    site.now = 'Outra';
+    minutes += 5;
+    await suggested();
+    await settle();
+    assert.equal(await suggested(), 'Outra');
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 await test('dados do site: lista vazia não é guardada', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-trade-'));
   try {

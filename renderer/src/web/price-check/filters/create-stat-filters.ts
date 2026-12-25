@@ -3,7 +3,7 @@ import { bounds, lineText, typesFor, value, withRange } from './util';
 import { CLASS_TO_CATEGORY, canonicalClass } from './item-classes';
 import type { ItemMod, ModPart, ParsedItem } from '../../../parser/item-parser';
 import type { PriceDataService } from '../trade/price-data.service';
-import type { StatContext } from '../trade/stat-match';
+import { CRUCIBLE, type StatContext } from '../trade/stat-match';
 import { modScore, weightsFor } from './mod-score';
 import { lowerIsBetter } from '../trade/stat-extra';
 
@@ -84,7 +84,7 @@ export function createStatFilters(item: ParsedItem, data: PriceDataService, rang
       if (/^Empowers the Map Boss/i.test(text)) continue;
     }
     // Like EE2: a "Grants Skill" line is a skill mod on the trade site.
-    const types = /^Grants Skill: /.test(text) ? ['skill'] : typesFor(mod, item.itemClass);
+    const types = /^Grants Skill: /.test(text) ? ['skill', ...typesFor(mod, item.itemClass)] : typesFor(mod, item.itemClass);
     const joined = matchJoined(lines, at, item.advanced, types, data, ctx);
     if (joined) {
       parts = joined.parts;
@@ -161,7 +161,7 @@ export function createStatFilters(item: ParsedItem, data: PriceDataService, rang
       ranged: !!b && b.hi > b.lo,
       lo: b?.lo,
       hi: b?.hi,
-      variant: isUnique && values.length === 0 && /^legacy of /i.test(text) ? true : undefined,
+      variant: isUnique && values.length === 0 && (/^legacy of /i.test(text) || hit.id.startsWith(CRUCIBLE)) ? true : undefined,
       lowerBetter,
     };
     stats.push(filter);

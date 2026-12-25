@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { DataService } from '../background/data.service';
+import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { DEAD, activeFilter, capital, clock, dayLabel, filterRuns, finishedRuns, hourLabel, lastVsAvg, levelChips, mapRows, runChart, runStats, waystoneIcon } from './history-view';
@@ -132,8 +133,8 @@ export class AtlasComponent {
   }
 
   private matches(m: AtlasMap): boolean {
-    const q = this.query().trim().toLowerCase();
-    return !q || m.name.toLowerCase().includes(q) || this.name(m).toLowerCase().includes(q) || (m.boss ?? '').toLowerCase().includes(q);
+    const q = plainText(this.query().trim());
+    return !q || [m.name, this.name(m), m.boss ?? ''].some((s) => plainText(s).includes(q));
   }
 
   private toTop(): void {

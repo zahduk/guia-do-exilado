@@ -13,7 +13,7 @@ const tradeAuth = require('./trade-auth.cjs');
 const { assertLiveSocketUrl, liveCookieHeader } = require('../app/security.cjs');
 const { sendWhisper } = require('./trade-ipc.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
-const { LIVE_WAIT_MS } = require('./trade.cjs');
+const { LIVE_LIMITS } = require('./trade.cjs');
 const { pickItem } = require('./request-item.cjs');
 const { LiveSearches, LiveError, parseLink, readSaved, validPrice, LEAGUE_RE, WARN_MS, MAX_SEARCHES, MAX_SAVED, RUN_MS } = require('./trade-live.cjs');
 
@@ -81,7 +81,7 @@ async function openSocket(url) {
 }
 
 function fetchNew(search, { ids, token }) {
-  if (ids) return shared.trade.fetchListings(ids, search.searchId, { maxWaitMs: LIVE_WAIT_MS });
+  if (ids) return shared.trade.fetchListings(ids, search.searchId, LIVE_LIMITS);
   return shared.trade.fetchLiveBatch(token, search.searchId);
 }
 

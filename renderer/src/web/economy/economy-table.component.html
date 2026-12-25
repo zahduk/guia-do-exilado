@@ -8,7 +8,7 @@
       <span class="num">{{ 'eco.chart' | t }}</span>
       <button class="num" (click)="sort('change')">{{ 'eco.week' | t }} {{ state.sortKey() === 'change' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
     </div>
-    @for (r of rows(); track r.kind + r.id) {
+    @for (r of drawn(); track r.kind + r.id) {
       <div class="r row" [class.on]="state.detail()?.id === r.id && state.detail()?.kind === r.kind" (click)="pick(r)">
         <span class="n">
           <button class="star-btn" [class.on]="state.isFav(r)" (click)="state.toggleFav(r, $event)" [title]="'eco.favorite' | t">{{ state.isFav(r) ? '★' : '☆' }}</button>

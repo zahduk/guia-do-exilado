@@ -35,7 +35,11 @@ export interface StageProgress {
 // Interludes come after act 4; maps and the endgame town count as past every act.
 const INTERLUDE_ACT = 5;
 const ENDGAME_ACT = 9;
-const RE_ENDGAME_TITLE = /end\s*game|atlas|\bmaps?\b|mapping/i;
+const RE_ENDGAME_TITLE = /end\s*game|fim\s+de\s+jogo|atlas|\bmap(?:a?s?|ping|eamento)\b/i;
+// "Campanha até chegar nos mapas", "Do início aos mapas", "Pré-mapas": the title says the stage ends where the maps begin.
+const RE_BEFORE_ENDGAME = /(?:^|[^\wà-ú])(?:(?:at[eé]|antes\s+d[eo]s?|until|till|up\s+to|before)(?:\s+[\wà-ú]+){0,3}\s+|aos?\s+|(?:pr[eé]|sem)(?:\s+(?:os?|the))?[\s-]+)$/i;
+// "Pré-endgame" is not the campaign: it is the first maps.
+const RE_PRE_ENDGAME = /(?:^|[^\wà-ú])pr[eé][\s-]+(?:end|fim)/i;
 // Maps open at this level; a stage that starts before it belongs to the campaign.
 const ENDGAME_LEVEL = 65;
 const RE_OPTIONAL = /opcional|optional|alternativ/i;
@@ -56,14 +60,18 @@ const isEndgame = (s: FollowStage): boolean => !s.skipped && s.level == null && 
 // The first stage named after the endgame ("Early Endgame", "Maps") starts there; some creators list the final ones before the acts.
 function endgameIndex(stages: readonly FollowStage[]): number {
   const lastAct = stages.reduce((last, s, i) => (s.act != null ? i : last), -1);
-  const after = stages.findIndex((s, i) => i > lastAct && isEndgame(s));
-  const at = after >= 0 ? after : stages.findIndex(isEndgame);
+  const endsBefore = (s: FollowStage): boolean => !RE_PRE_ENDGAME.test(s.title) && RE_BEFORE_ENDGAME.test(s.title.slice(0, s.title.search(RE_ENDGAME_TITLE)));
+  const named = stages.filter(isEndgame);
+  const list = named.some((s) => !endsBefore(s)) ? named.filter((s) => !endsBefore(s)) : named;
+  const after = stages.findIndex((s, i) => i > lastAct && list.includes(s));
+  const at = after >= 0 ? after : stages.findIndex((s) => list.includes(s));
   // A level typed by the player is when it starts, not when the maps open.
   return at >= 0 && stages[at].userLevel == null ? at : -1;
 }
 
 const TIERS: readonly RegExp[] = [/early|starter/i, /\bmid\b/i, /\blate\b/i, /high/i, /mirror/i];
 const LEVELING = /\b(levell?ing|campaign|campanha)\b/i;
+const START = /\b(league\s*start(er)?|early\s*game|start|beginning|in[ií]cio|come[cç][oe]|primeir[oa]s?)\b/i;
 const tierOf = (s: FollowStage): number => TIERS.findIndex((re) => re.test(s.title));
 // "1-20 points" and "4 link start" are named after how far the character is: with a low number, also the campaign.
 const AMOUNT = /^\W*(\d+)(?:\s*(?:-|–|ao|a|to)\s*\d+)?[\s-]*(?:(links?)|points?|pontos?)\b/i;
@@ -83,6 +91,8 @@ export function progressionOrder(stages: readonly FollowStage[]): FollowStage[] 
   if (first <= 0) return [...stages];
   const ahead = stages.slice(0, first);
   if (ahead.some(isLeveling)) return [...stages];
+  // "Early Game" may also be the cheapest of several finished builds: it opens the campaign only when it is alone.
+  if (ahead.length === 1 && START.test(ahead[0].title) && !RE_ENDGAME_TITLE.test(ahead[0].title)) return [...stages];
   const from = tierOf(ahead[0]);
   const to = tierOf(ahead[ahead.length - 1]);
   return [...stages.slice(first), ...(from > to && to >= 0 ? ahead.reverse() : ahead)];

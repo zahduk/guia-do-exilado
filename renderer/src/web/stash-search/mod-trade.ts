@@ -62,7 +62,8 @@ export function matchModStats(defs: ModDef[], groups: TradeStatGroup[], override
     if (!over) {
       for (const t of d.texts) {
         const k = statKey(t);
-        for (const id of byKey.get(k) ?? []) found.push({ id, neg: false });
+        // A bow's attack speed is the site's "(Local)" stat, a glove's is not: the item text never tells which.
+        for (const id of [...(byKey.get(k) ?? []), ...(byKey.get(k + ' (local)') ?? [])]) found.push({ id, neg: false });
         if (!byKey.has(k) && flip(k) !== k) for (const id of byKey.get(flip(k)) ?? []) found.push({ id, neg: true });
       }
     }

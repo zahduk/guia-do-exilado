@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import type { MapModType } from './map-mods-pt';
@@ -34,12 +35,12 @@ export class MapsEditorComponent {
   protected readonly showLegacy = signal(false);
 
   private readonly shown = computed(() => {
-    const q = this.query().trim().toLowerCase();
+    const q = plainText(this.query().trim());
     return this.state.rows().filter(
       (r) =>
         (this.showLegacy() || !r.legacy) &&
         (!this.onlyMarked() || (r.mark && !r.cardOnly)) &&
-        (!q || r.label.toLowerCase().includes(q) || r.example.toLowerCase().includes(q)),
+        (!q || plainText(r.label).includes(q) || plainText(r.example).includes(q)),
     );
   });
 

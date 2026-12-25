@@ -36,7 +36,13 @@ const craft = (slug) => {
   const { classTiers, allClasses } = await import(web + 'item-check/mod-tiers-data.ts');
   same([await classTiers('Waystones'), await classTiers('Overseer_Tablet')], [null, null], 'classe sem tabela');
   same(asked, ['data/craft/index.json'], 'só o índice é pedido');
-  ok((await classTiers('Rings')) !== null, 'anel tem tabela');
+  // Regression: one failed read left the class without tiers until the app closed.
+  const online = globalThis.fetch;
+  globalThis.fetch = () => Promise.reject(new Error('offline'));
+  same(await classTiers('Rings'), null, 'tabela que não carregou: sem tiers');
+  same((await allClasses()).length, 0, 'poço: nenhuma tabela carregou');
+  globalThis.fetch = online;
+  ok((await classTiers('Rings')) !== null, 'e o próximo anel tenta de novo e mostra os tiers');
   const index = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/index.json'), 'utf8'));
   same((await allClasses()).length, index.classes.length, 'todas as classes');
   same(asked.length, index.classes.length + 1, 'cada arquivo uma vez');

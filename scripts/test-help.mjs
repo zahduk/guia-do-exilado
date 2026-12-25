@@ -50,6 +50,11 @@ same(hk.hotkeyState(cfg, 'priceCheck').state, 'off', 'preço desligado');
 same(hk.hotkeyState(cfg, 'zoneLayouts').state, 'unset', 'tecla vazia');
 same(hk.hotkeyState(cfg, 'next'), { keys: 'F2', state: 'on' }, 'tecla comum');
 same(hk.hotkeyState({ ...cfg, itemInfo: { enabled: true, omnikey: false } }, 'omnikey').state, 'off', 'omnikey desligada');
+{
+  const guide = (escMenu) => ({ hotkeys: { guideHold: 'Escape', openGuide: '' }, window: { escMenu } });
+  same(hk.hotkeyState(guide(true), 'guideHold'), { keys: 'Escape', state: 'on' }, 'segurar para abrir o Guia: ligado');
+  same(['guideHold', 'openGuide'].map((id) => hk.hotkeyState(guide(false), id).state), ['off', 'off'], 'abrir o Guia pelas teclas desligado: a Ajuda diz que está desligado');
+}
 
 // Content: both languages match and every reference exists.
 const cfgSrc = fs.readFileSync(path.join(root, 'renderer/src/web/background/config.service.ts'), 'utf8');

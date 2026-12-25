@@ -108,6 +108,8 @@ function openWindow(siteKey) {
   win.on('closed', () => {
     if (!state.done) state.closedByUser = true;
   });
+  // The window of a crashed page is closed for it (crash-reload.cjs): the player did not cancel anything.
+  wc.on('render-process-gone', () => (state.failed = state.done = true));
   wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
     // -3 = aborted: a redirect or the Cloudflare check reloading the page.
     if (isMainFrame && code !== -3) state.failed = true;

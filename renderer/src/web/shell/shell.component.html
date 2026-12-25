@@ -30,14 +30,14 @@
   </div>
 </header>
 
-<aside class="side" [class.mini]="mini()" [class.auto]="autoMini()" (click)="releaseFocus($event)" [attr.aria-label]="'nav.groups' | t">
+<aside class="side" [class.mini]="mini()" [class.auto]="autoMini()" (click)="releaseFocus($event, screen)" [attr.aria-label]="'nav.groups' | t">
   <nav class="side-nav" [attr.aria-label]="'nav.groups' | t" appSlideInd=".side-item.active" slideAxis="y">
     @for (g of groups; track g.id) {
       <div class="cap" role="presentation"><span class="cap-t">{{ g.label | t }}</span></div>
       @for (l of g.links; track linkKey(l)) {
         @if (l.tone) {
           @if (l.path !== CASTLES || castles.available() || isActive(l)) {
-            <a class="fi" [class]="l.tone" [routerLink]="l.path" [queryParams]="l.tab ? { tab: l.tab } : null" [class.active]="isActive(l)" [attr.aria-current]="isActive(l) ? 'page' : null" [title]="mini() ? (l.label | t) : null">
+            <a class="fi" [class]="l.tone" [routerLink]="l.path" [queryParams]="l.tab ? { tab: l.tab } : null" [class.active]="isActive(l)" [attr.aria-current]="isActive(l) ? 'page' : null" [attr.title]="mini() ? (l.label | t) : null">
               <span class="tile"><app-icon [name]="l.icon" [size]="17" [stroke]="1.8" /></span>
               <span class="lab">{{ l.label | t }}</span>
               @if (l.path === SERVICES && vouches.due().length) {
@@ -50,7 +50,7 @@
             </a>
           }
         } @else {
-          <a class="side-item" [routerLink]="l.path" [queryParams]="l.tab ? { tab: l.tab } : null" [class.active]="isActive(l)" [attr.aria-current]="isActive(l) ? 'page' : null" [title]="mini() ? (l.label | t) : null">
+          <a class="side-item" [routerLink]="l.path" [queryParams]="l.tab ? { tab: l.tab } : null" [class.active]="isActive(l)" [attr.aria-current]="isActive(l) ? 'page' : null" [attr.title]="mini() ? (l.label | t) : null">
             <app-icon [name]="l.icon" [size]="17" />
             <span class="lab">{{ l.label | t }}</span>
             @if (l.path === '/filtro' && lootfilterNotice.updateAvailable()) {
@@ -63,14 +63,14 @@
   </nav>
 
   <div class="side-foot">
-    <button type="button" class="side-item collapse" (click)="toggleSide()" [title]="mini() ? (footLabel() | t) : null" [attr.aria-label]="footLabel() | t" [attr.aria-expanded]="!mini() && !autoMini()">
+    <button type="button" class="side-item collapse" (click)="toggleSide()" [attr.title]="mini() ? (footLabel() | t) : null" [attr.aria-label]="footLabel() | t" [attr.aria-expanded]="!mini() && !autoMini()">
       <app-icon [name]="autoMini() ? 'chevronRight' : 'chevronLeft'" [size]="17" />
       <span class="lab">{{ footLabel() | t }}</span>
     </button>
   </div>
 </aside>
 
-<main class="content">
+<main class="content" (pointerdown)="screen.removeAttribute('tabindex')" #screen>
   <router-outlet />
 </main>
 
@@ -109,7 +109,9 @@
     @if (up.state === 'available' || up.state === 'downloading' || up.state === 'installing' || (up.state === 'error' && up.latest)) {
       <div class="st-item update">
         <app-icon name="download" [size]="15" />
-        <span>{{ 'update.available' | t: { v: up.latest ?? '' } }}</span>
+        @if (!up.installError) {
+          <span>{{ 'update.available' | t: { v: up.latest ?? '' } }}</span>
+        }
         @switch (up.state) {
           @case ('downloading') {
             <span class="muted">{{ 'update.downloading' | t: { p: ((up.progress ?? 0) * 100).toFixed(0) } }}</span>
@@ -118,10 +120,16 @@
             <span class="muted">{{ 'update.installing' | t }}</span>
           }
           @default {
+            @if (up.installError) {
+              @let failed = 'update.failed' | t: { e: up.installError };
+              <span class="muted reason" [title]="failed">{{ failed }}</span>
+            }
             @if (up.kind !== 'dev') {
               <button class="link renew" (click)="updates.install()"><app-icon name="reset" [size]="14" /> {{ 'update.install' | t }}</button>
             }
-            <button class="link muted" (click)="openRelease(up.url)">{{ 'update.notes' | t }}</button>
+            @if (!up.installError) {
+              <button class="link muted" (click)="openRelease(up.url)">{{ 'update.notes' | t }}</button>
+            }
           }
         }
       </div>

@@ -10,7 +10,7 @@
     </label>
     <label class="pk">
       <span>{{ 'craft.base' | t }}</span>
-      <app-select [options]="baseOptions()" [sort]="false" [value]="state.baseName()" (valueChange)="pickBase($any($event))" />
+      <app-select [options]="baseOptions()" [sort]="false" [value]="baseValue()" (valueChange)="pickBase($any($event))" />
     </label>
     <div class="pk2">
       <label class="pk lvl">

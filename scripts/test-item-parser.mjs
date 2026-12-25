@@ -498,6 +498,73 @@ if (!translate) {
     assert.equal(helmet('Normal', 'Coroa Desconhecida Superior').base, 'Coroa Desconhecida Superior', 'nome que o app não conhece fica como veio');
   });
 
+  test('PT: duas bases com o mesmo nome em português são separadas pelo que o item pede', () => {
+    const data = (...p) => JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', ...p), 'utf8'));
+    const shipped = data('names-pt.json');
+    const dicts = lang.buildDicts(shipped, lang.buildStatMap([], []));
+    const classPt = 'Classe do Item: Luvas';
+    const byPt = new Map();
+    for (const file of fs.readdirSync(path.join(root, 'renderer', 'public', 'data', 'craft'))) {
+      for (const b of data('craft', file).bases ?? []) byPt.set(shipped.bases[b.name], new Map(byPt.get(shipped.bases[b.name])).set(b.name, b));
+    }
+    const twins = [...byPt.values()].filter((m) => m.size > 1).flatMap((m) => [...m.values()]);
+    assert.ok(twins.length >= 20, `${twins.length}`);
+    for (const b of twins) {
+      const pt = shipped.bases[b.name];
+      const rest = [...(b.ptReq ? ['--------', b.ptReq] : []), '--------', 'Nível do Item: 80', ...(b.ptImplicit?.length ? ['--------', ...b.ptImplicit.map((l) => `${l} (implicit)`)] : [])];
+      const base = (...head) => lang.translateItemText([classPt, ...head, ...rest].join('\n'), dicts).split('\n')[head.length];
+      assert.equal(base('Raridade: Normal', pt), b.name);
+      assert.equal(base('Raridade: Normal', `${pt} Superior`), `Superior ${b.name}`);
+      assert.equal(base('Raridade: Raro', 'Punho da Ruína', pt), b.name);
+      assert.equal(base('Raridade: Mágico', `${pt} da Raposa`), b.name);
+      // With the modifier that lowers it, a good base asks as little as its twin.
+      for (const less of b.ptReq ? [15, 20, 25, 30, 35, 50] : []) {
+        const asks = b.ptReq.replace(/(\d+) (?=For|Des|Int)/g, (_, n) => `${Math.floor(n * (1 - less / 100))} `);
+        const text = [classPt, 'Raridade: Raro', 'Punho da Ruína', pt, '--------', asks, '--------', 'Nível do Item: 80', '--------', `Requisitos de atributo reduzidos em ${less}%`].join('\n');
+        assert.equal(lang.translateItemText(text, dicts).split('\n')[3], b.name, `${less}% menos`);
+      }
+    }
+    // A pair of the shipped names with no way to tell them apart would pick one of the two in silence.
+    const asked = new Set(twins.map((b) => b.name));
+    const left = Object.entries(shipped.bases).filter(([en, pt]) => !asked.has(en) && Object.entries(shipped.bases).some(([other, same]) => other !== en && same === pt)).map(([en]) => en);
+    // Not two items that can be mixed up: a gem and two spellings of the same name.
+    assert.deepEqual(left, ['Kelaris Judgment', 'Jagged Edge', 'Saw Blade', 'Kelaris Judgement']);
+    const older = (...lines) => lang.translateItemText([classPt, 'Raridade: Normal', ...lines].join('\n'), dicts).split('\n')[2];
+    assert.equal(older('Luvas Vaal', '--------', 'Requisitos:', 'Nível: 75', 'For: 94'), 'Vaal Mitts');
+    assert.equal(older('Coroa Druídica Runiforjada', '--------', 'Requer: Nível 45, 64 Int'), 'Runeforged Druidic Crown', 'só existe uma');
+    // A soul core that moves 40% of what the item asks to one attribute.
+    assert.equal(older('Sabre', '--------', 'Requer: Nível 71, 102 For, 52 Des'), 'Sabre');
+    assert.equal(older('Vestimentas de Malha', '--------', 'Requer: Nível 51, 27 For, 36 Des, 27 Int'), 'Chain Vestments');
+    assert.equal(older('Coroa Druídica', '--------', 'Requer: Nível 65, 30 For, 70 Int'), 'Druidic Crown');
+    assert.equal(older('Coroa Druídica', '--------', 'Requer: Nível 45, 25 For, 38 Int'), 'Druidic Circlet');
+    assert.equal(older('Luvas Vaal', '--------', 'Requer: Nível 75 (não atendido), 94 (não atendido) For'), 'Vaal Mitts');
+    // Pasted text can be anything: a long run of digits must not freeze the app.
+    const began = performance.now();
+    older('Luvas Vaal', '--------', `Requer: ${'1'.repeat(3000)}`);
+    assert.ok(performance.now() - began < 1000, `${Math.round(performance.now() - began)} ms`);
+  });
+
+  test('PT: gemas com o mesmo nome em português de um reforço ou de uma arma são separadas pela classe', () => {
+    const shipped = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'names-pt.json'), 'utf8'));
+    const pairs = [['Tempestade de Fogo', 'Firestorm', 'Stormfire'], ['Desespero', 'Despair', 'Desperation'], ['Confluência Elemental', 'Elemental Conflux', 'Elemental Confluence'], ['Quebrar Armadura', 'Armour Breaker', 'Armour Break']];
+    for (const last of [1, 2]) {
+      const dicts = lang.buildDicts(shipped, lang.buildStatMap([], []), new Map(pairs.map((p) => [p[0], p[last]])));
+      const name = (cls, pt) => lang.translateItemText([`Classe do Item: ${cls}`, 'Raridade: Gema', pt].join('\r\n'), dicts).split('\n')[2];
+      for (const [pt, skill, support] of pairs) assert.deepEqual([name('Gemas de Habilidade', pt), name('Gemas de Reforço', pt)], [skill, support]);
+      assert.equal(name('Gemas de Habilidade', 'Martelo de Forja'), 'Forge Hammer');
+      assert.equal(name('Gemas de Habilidade', 'Lâmina Serrilhada'), 'Jagged Edge');
+      assert.equal(name('Maças de Uma Mão', 'Martelo de Forja'), 'Smithing Hammer');
+      assert.equal(name('Espadas de Uma Mão', 'Lâmina Serrilhada'), 'Saw Blade');
+    }
+  });
+
+  test('PT: nome com acento no site (Mjölner) e base mágica com apóstrofo', () => {
+    const own = lang.buildDicts({ bases: { 'Runefathers Mail': 'Malha do Pai das Runas' }, uniques: { Mjolner: 'Mjölner' }, classes: names.classes }, lang.buildStatMap([], []), new Map([["Runefather's Mail", "Runefather's Mail"], ['Mjölner', 'Mjölner']]));
+    const second = (...lines) => lang.translateItemText(['Classe do Item: Elmos', ...lines].join('\n'), own).split('\n')[2];
+    assert.equal(second('Raridade: Único', 'Mjölner', 'Torment Club'), 'Mjölner');
+    assert.equal(second('Raridade: Mágico', 'Malha do Pai das Runas da Raposa'), "Runefather's Mail");
+  });
+
   test('PT: único metalizado e cabeçalho com ranque', () => {
     assert.equal(helmet('Único', 'Alcance de Cornathaum\nCoroa Divina', 'Único Metalizado').foil, true);
     const mod = helmet('Raro', 'Nome Raro\nCoroa Divina', '{ Prefixo Modificador "Teste" (Ranque: 2) — Vida }', '+50 à vida máxima').mods[0];

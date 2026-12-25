@@ -32,6 +32,9 @@
   <div class="label">{{ 'temple.exits' | t }}</div>
   <app-temple-exits [value]="cell()?.mask ?? mask()" [options]="exitOptions()" (pick)="exits.emit($event)" />
 }
+@if (convertible()) {
+  <app-temple-switch [on]="!!cell()?.converted" [label]="'temple.converted' | t" [hint]="'temple.converted.tip' | t" (toggled)="converted.emit()" />
+}
 @if (tierChoices().length) {
   <div class="label">{{ 'temple.setTier' | t }}</div>
   <div class="tiers" role="group" [attr.aria-label]="'temple.setTier' | t">

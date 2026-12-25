@@ -167,6 +167,8 @@ export class HotkeyFieldComponent implements OnDestroy {
     if (/^Arrow/.test(key)) key = key.replace('Arrow', '');
     if (key === ' ') key = 'Space';
     this.reason.set(key.length === 1 && isLayoutKey(key) ? 'settings.hk.symbol' : '');
+    // The keypad's 5 and - are other keys for Windows: saved as the main ones, they would never fire.
+    if (!this.reason() && key.length === 1 && /^Numpad/.test(ev.code)) this.reason.set('settings.hk.numpad');
     if (this.reason()) return;
     if (!ELECTRON_KEY.test(key)) return;
     const mods = [ev.ctrlKey && 'Ctrl', ev.altKey && 'Alt', ev.shiftKey && 'Shift'].filter(Boolean);

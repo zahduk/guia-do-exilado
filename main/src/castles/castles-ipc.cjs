@@ -7,6 +7,7 @@ const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
 const { notify } = require('../app/notify.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
+const { leagueEnded } = require('../trade/league.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const castlesWindow = require('../windowing/castles-window.cjs');
@@ -30,7 +31,9 @@ function account() {
 }
 
 function currentLeague() {
-  return String(cfg().league || '').trim() || String(shared.config?.price?.league || '').trim() || DEFAULT_LEAGUE;
+  const chosen = String(shared.config?.price?.league || '').trim();
+  const price = leagueEnded(chosen, shared.trade?.leagueList?.value) ? '' : chosen;
+  return String(cfg().league || '').trim() || price || DEFAULT_LEAGUE;
 }
 
 // Checks run only while something needs them: the tab, the card or a notification with the account set.
@@ -184,6 +187,8 @@ function registerCastlesIpc() {
 }
 
 function startCastles() {
+  // The chosen league may have ended: with the price check off, nobody else asks for the list.
+  if (watcher && String(shared.config?.price?.league || '').trim()) void candidateLeagues();
   watcher?.start();
 }
 

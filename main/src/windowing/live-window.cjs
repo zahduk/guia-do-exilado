@@ -105,6 +105,8 @@ async function openLive({ auto, ding }) {
     }
     if (!ok || !shared.liveWin || shared.liveWin.isDestroyed() || !foregroundInfo().poeFocused) {
       liveState.pendingDing = false;
+      // Ready, but the player left the game meanwhile: the listing shows on the way back.
+      liveState.awayHidden = ok && hasContent();
       return dlog('busca ao vivo: card não abriu', { pronto: ok });
     }
   }

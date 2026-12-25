@@ -71,6 +71,7 @@ export class LiveSearchComponent {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.game.keepReady();
     // Once the box is drawn its size is known: keep it beside the row and inside the window.
     afterRenderEffect(() => {
       const t = this.tip();
@@ -111,9 +112,11 @@ export class LiveSearchComponent {
 
   protected async login(): Promise<void> {
     this.authBusy.set(true);
+    this.error.set('');
     try {
       const r = await bridge.price.login();
       if (r.ok) this.auth.set(r.data);
+      else this.error.set(r.error);
     } finally {
       this.authBusy.set(false);
     }

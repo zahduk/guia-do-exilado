@@ -112,6 +112,11 @@ export class WaystoneTradeService {
     return this.suggested() || saved || 'Standard';
   }
 
+  // Before the site answers with no league saved, league() is only a guess ("Standard").
+  leagueKnown(): boolean {
+    return !!(this.suggested() || this.cfg.config().price.league);
+  }
+
   setLeague(id: string): void {
     if (id) this.cfg.patch('price', { league: id });
   }
@@ -126,17 +131,26 @@ export class WaystoneTradeService {
   }
 
   load(): Promise<string | null> {
-    if (this.match() && this.leagues().length) return Promise.resolve(null);
+    if (this.match() && this.leagues().length) {
+      // A new league may have started since: nothing waits for the answer.
+      void this.loadLeagues();
+      return Promise.resolve(null);
+    }
     this.loading ??= this.doLoad().finally(() => (this.loading = null));
     return this.loading;
   }
 
-  private async doLoad(): Promise<string | null> {
-    const [l, d] = await Promise.all([bridge.price.leagues(), this.match() ? null : bridge.price.data()]);
+  private async loadLeagues(): Promise<Awaited<ReturnType<typeof bridge.price.leagues>>> {
+    const l = await bridge.price.leagues();
     if (l.ok) {
       this.leagues.set(l.data.list);
       this.suggested.set(l.data.suggested);
     }
+    return l;
+  }
+
+  private async doLoad(): Promise<string | null> {
+    const [l, d] = await Promise.all([this.loadLeagues(), this.match() ? null : bridge.price.data()]);
     if (d) {
       if (!d.ok) return d.error;
       const match = matchWaystoneStats(
@@ -189,9 +203,11 @@ export class WaystoneTradeService {
   }
 
   async open(o: MapSearchPrefs): Promise<WaystoneTradeResult | { error: string }> {
+    // The app repeats a failed answer for 3 minutes; a click asks the site again.
+    if (!this.match() || !this.leagueKnown()) bridge.price.forgetFailures();
     const err = await this.load();
     // With no league known, "Standard" would open the wrong market with no warning.
-    if (err && (!this.match() || !(this.suggested() || this.cfg.config().price.league))) return { error: err };
+    if (err && (!this.match() || !this.leagueKnown())) return { error: err };
     const { opts } = this.options(o, this.filters());
     const league = this.league();
     const url = tradeSiteUrl(buildWaystoneTradeUrl(league, opts), this.data.namesMode());

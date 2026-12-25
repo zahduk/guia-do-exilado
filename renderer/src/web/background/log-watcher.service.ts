@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
+import { MAP_LEVEL } from '../leveling/campaign-fit';
 import { bridge } from './bridge';
 import { acceptLevel, outOfPlace } from './character-pick';
 import { ConfigService } from './config.service';
@@ -61,6 +62,14 @@ export class LogWatcherService {
   private picked = false;
   private inARow = { name: '', times: 0 };
   rankOf: (name: string) => number = () => 0;
+  // Seen leveling here before: the player's other character, or a friend from an older session (they cannot be told apart).
+  isKnown: (name: string) => boolean = () => false;
+  // Known and never seen as a visitor.
+  isOwn: (name: string) => boolean = () => false;
+  // Someone else leveled after the one playing did: a friend.
+  onOther: (name: string) => void = () => undefined;
+  // The endgame town was seen since the login: who plays has finished the campaign.
+  endgameTown = false;
   private cfg = inject(ConfigService);
 
   start(): void {
@@ -84,12 +93,16 @@ export class LogWatcherService {
       case 'area':
         this.areaId.set(ev.areaId);
         this.areaLevel.set(ev.areaLevel);
+        if (/^g_endgame_town/i.test(ev.areaId)) this.endgameTown = true;
         this.areaSeed.set(ev.seed);
         this.area$.next(ev);
         if (!ev.initial) this.areaEntered$.next(ev);
         break;
       case 'level':
-        if (!this.pickLevel(ev)) break;
+        if (!this.pickLevel(ev)) {
+          if (!ev.initial && this.leveled) this.onOther(ev.character);
+          break;
+        }
         this.seeded = false;
         if (ev.character !== this.character()) this.newSession(false);
         if (!ev.initial) this.leveled = true;
@@ -102,9 +115,10 @@ export class LogWatcherService {
         break;
       case 'death':
         // Ignores deaths of other characters (party) once we know which one is ours.
-        if (!ev.initial && (this.seeded || !this.character() || ev.character === this.character())) this.death$.next();
+        if (!ev.initial && this.isOwnDeath(ev.character)) this.death$.next();
         break;
       case 'login':
+        this.endgameTown = false;
         this.newSession(false);
         this.login$.next();
         break;
@@ -128,6 +142,14 @@ export class LogWatcherService {
     this.level.set(c.level);
     if (now) this.shownAt = Date.now();
     if (c.level != null) this.saveLevel({ character: c.character, className: c.className, level: c.level });
+  }
+
+  // Before the first level-up of the session the character shown is a guess. A name the app does not know may be the
+  // player's only in the campaign: with the app just opened, or where a new character starts.
+  private isOwnDeath(name: string): boolean {
+    if (!this.character() || name === this.character()) return true;
+    if (this.leveled || this.picked) return false;
+    return this.seeded ? this.isKnown(name) || (this.areaLevel() ?? 0) < MAP_LEVEL : this.isOwn(name) || this.areaId() === 'g1_1';
   }
 
   private newSession(picked: boolean): void {

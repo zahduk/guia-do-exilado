@@ -47,6 +47,8 @@ function createRequestsWindow() {
     applyZoom(shared.treqWin);
     sendCard(false);
   });
+  // The focus poll would open it again right away, and a page that always crashes would never stop.
+  shared.treqWin.webContents.on('render-process-gone', () => (cardState.failedAt = Date.now()));
   shared.treqWin.on('closed', () => {
     shared.treqWin = null;
     cardState.visible = false;

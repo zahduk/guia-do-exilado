@@ -102,8 +102,9 @@ export class ListingPanelComponent {
     }
   }
 
-  protected copy(text: string, what: 'whisper' | 'item'): void {
-    void bridge.clipboard.write(text);
-    this.notice.set({ text: this.i18n.t('pob.up.copied.' + what), bad: false });
+  protected async copy(text: string, what: 'whisper' | 'item'): Promise<void> {
+    const { id } = this.item();
+    const ok = await bridge.clipboard.write(text).catch(() => false);
+    if (this.item().id === id) this.notice.set({ text: this.i18n.t(ok ? 'pob.up.copied.' + what : 'regex.copyFail'), bad: !ok });
   }
 }

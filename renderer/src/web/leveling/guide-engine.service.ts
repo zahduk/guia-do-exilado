@@ -3,14 +3,13 @@ import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
 import { LogWatcherService } from '../background/log-watcher.service';
 import { CAMPAIGN_ACTS, ENDGAME_ACT } from './campaign-acts';
+import { ENDGAME_LEVEL, leveledInMap } from './campaign-fit';
 import { guideStyleOf } from './guide-style';
 import { PersistedStateService } from './persisted-state.service';
 import type { FlatStep, GuideProgress } from '../background/models';
 
 const MANUAL_GRACE_MS = 2000;
 const SYNC_LOOKAHEAD = 8;
-// Leveling outside every act: from here on it is the endgame, not a side area of the campaign.
-const ENDGAME_LEVEL = 60;
 // Steps removed from the guide, mapped to where a saved run should resume (1.0: Una is summoned in The Grim Tangle).
 const REMOVED_STEPS: Record<string, string> = { 'a1-10': 'a1-11' };
 
@@ -82,6 +81,7 @@ export class GuideEngine {
     this.currentId.set((saved && REMOVED_STEPS[saved]) || saved);
     this.ended.set(!!this.state.get().guide.finished);
     this.log.area$.subscribe((ev) => this.onArea(ev.areaId, ev.initial));
+    this.log.levelUp$.subscribe((ev) => this.onLevel(ev.level));
     this.log.login$.subscribe(() => {
       // Went back to character selection: the next one may be at another point of the campaign.
       this.allowBackward = true;
@@ -181,6 +181,11 @@ export class GuideEngine {
     this.state.update((s) => (s.guide.stepId = step.id), true);
   }
 
+  private onLevel(level: number): void {
+    if (this.frozen || this.lastManual || !this.cfg.config().guide.autoAdvance) return;
+    if (!this.finished() && leveledInMap(level, this.log)) this.finishAll();
+  }
+
   private onArea(areaId: string, initial: boolean): void {
     const prevArea = this.lastAreaId;
     this.lastAreaId = areaId;
@@ -190,7 +195,8 @@ export class GuideEngine {
       return;
     }
     this.respawnPending = 0;
-    const backward = this.allowBackward || initial;
+    // The log is also read again when a setting changes: only the first read may go back.
+    const backward = this.allowBackward || (initial && !prevArea);
     // Kept through the hideout (no act) right after login: the first campaign area decides.
     if (this.data.actOf(areaId)) this.allowBackward = false;
     // Same area again (Respawn at checkpoint, reload): the player did not go anywhere.

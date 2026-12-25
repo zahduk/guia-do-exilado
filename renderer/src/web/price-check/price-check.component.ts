@@ -1,6 +1,6 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, effect, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
-import { TPipe } from '../i18n/i18n';
+import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { ActionBarComponent } from './action-bar/action-bar.component';
 import { PriceEstimateComponent } from './action-bar/price-estimate.component';
@@ -70,6 +70,8 @@ export class PriceCheckComponent implements AfterViewInit, OnDestroy {
     // Warm-up so the first check does not wait for the network; a failure here is reported again by the check itself.
     void this.svc.prepare().catch(() => null);
     inject(GameTextService).prepare();
+    // The first number written loads the browser's number tables; done here, it does not hold the first card.
+    (0).toLocaleString(inject(I18n).locale());
   }
 
   ngAfterViewInit(): void {

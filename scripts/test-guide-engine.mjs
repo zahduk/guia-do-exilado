@@ -233,6 +233,30 @@ test('mid Act 6, walking into the endgame town ends the campaign on the last ste
   assert.equal(e.finished(), true);
 });
 
+test('last acts played with the app closed: levelling up in a map finishes the guide', () => {
+  const { app, e, go, id } = open({ step: 'a5-15', initial: 'g_endgame_town' });
+  go('mapaugury');
+  assert.equal(id(), 'a5-15');
+  app.level('Zed', 66);
+  assert.deepEqual([id(), e.finished()], ['a6-05', true]);
+});
+
+test('levelling up in a map leaves the step alone: picked by hand, automatic advance off, or a low level character', () => {
+  const s = open({ step: 'a6-05', finished: true, initial: 'g_endgame_town' });
+  s.e.goTo('a3-05');
+  s.go('mapaugury');
+  s.app.level('Zed', 80);
+  assert.equal(s.id(), 'a3-05');
+  const off = open({ step: 'a5-15', config: defaultConfig({ guide: { autoAdvance: false } }) });
+  off.go('mapaugury');
+  off.app.level('Zed', 66);
+  assert.equal(off.id(), 'a5-15');
+  const low = open({ step: 'a3-05' });
+  low.go('mapaugury');
+  low.app.level('Zed', 40);
+  assert.equal(low.id(), 'a3-05');
+});
+
 // ---------- skipped steps (lookahead) ----------
 
 test('skipping ahead in the same act syncs to the step of that area (within 8 steps)', () => {
@@ -321,6 +345,26 @@ test('after the character selection, a town in the same act does not move the st
   app.login();
   go('g1_town');
   assert.equal(id(), 'a1-14');
+});
+
+test('log read again (a change in the settings) while visiting an old act keeps the progress', () => {
+  const { app, go, id } = open({ step: 'a3-11', initial: 'g3_town' });
+  go('g1_town');
+  app.area('g1_town', true);
+  assert.equal(id(), 'a3-11');
+  go('g3_town');
+  assert.equal(id(), 'a3-11');
+  const done = open({ step: 'a6-05', finished: true, initial: 'g_endgame_town' });
+  done.go('g1_1');
+  done.app.area('g1_1', true);
+  assert.deepEqual([done.id(), done.e.finished()], ['a6-05', true]);
+});
+
+test('log read again after the character selection: another character may be further back', () => {
+  const { app, id } = open({ step: 'a3-11', initial: 'g3_town' });
+  app.login();
+  app.area('g1_4', true);
+  assert.equal(id(), 'a1-06');
 });
 
 // ---------- deaths, reloads and manual moves ----------

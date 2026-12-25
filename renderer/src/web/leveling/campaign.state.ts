@@ -80,7 +80,8 @@ export class CampaignState {
     const same = this.timer.history().filter((r) => r.finished && (r.lastAct ?? last) === last);
     // A run started mid-campaign has 0 in the first acts and would always look fastest.
     const full = same.filter((r) => r.acts.slice(0, last).every((s) => s > 0));
-    const done = full.length ? full : same;
+    // One finished with the app closed has 0 in the last act: that time is not the whole campaign either.
+    const done = full.length ? full : same.filter((r) => r.acts[last - 1] > 0);
     if (!done.length) return null;
     return done.reduce((a, b) => (a.acts.reduce((x, y) => x + y, 0) <= b.acts.reduce((x, y) => x + y, 0) ? a : b));
   });

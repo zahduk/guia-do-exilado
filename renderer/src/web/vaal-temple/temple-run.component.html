@@ -57,6 +57,7 @@
               [free]="true"
               (exits)="run.pickExits($event)"
               (tier)="run.setTier(run.selected()!, $event)"
+              (converted)="run.toggleConverted(run.selected()!)"
               (removed)="run.remove(run.selected()!)"
             />
           </section>

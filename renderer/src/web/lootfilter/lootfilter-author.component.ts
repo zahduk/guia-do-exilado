@@ -36,6 +36,7 @@ export class LootfilterAuthorComponent implements OnInit {
   readonly following = signal('');
   protected readonly justClosed = signal('');
   protected readonly failed = signal(false);
+  protected readonly loginError = signal('');
 
   protected readonly filters = computed(() => this.data()?.filters ?? []);
 
@@ -93,8 +94,10 @@ export class LootfilterAuthorComponent implements OnInit {
 
   protected async login(): Promise<void> {
     this.reading.set(true);
+    this.loginError.set('');
     try {
-      await bridge.price.login();
+      const r = await bridge.price.login();
+      if (!r.ok) this.loginError.set(r.error);
     } finally {
       this.reading.set(false);
     }
@@ -109,7 +112,8 @@ export class LootfilterAuthorComponent implements OnInit {
     try {
       const r = await this.api.authorOpen(f.id);
       if (isState(r)) this.data.set(r);
-      if (!this.filters().find((x) => x.id === f.id)?.file) this.justClosed.set(f.name);
+      // 'network': the page did not open, so there was no Follow to click.
+      if (this.data()?.problem !== 'network' && !this.filters().find((x) => x.id === f.id)?.file) this.justClosed.set(f.name);
       await this.lf.refresh();
     } catch {
       this.failed.set(true);

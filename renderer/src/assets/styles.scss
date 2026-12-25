@@ -77,6 +77,28 @@
   box-sizing: border-box;
 }
 
+// Keeps its place. With an alt text the picture says something (the currency beside a price): the text takes its place.
+img.no-pic {
+  visibility: hidden;
+  &:not([alt='']) {
+    position: relative;
+    width: auto !important;
+    // Room for the usual currency names; a longer one is cut instead of covering the button beside it.
+    max-width: 7em;
+    white-space: nowrap;
+    &::after {
+      content: attr(alt);
+      position: absolute;
+      top: 0;
+      left: 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      visibility: visible;
+    }
+  }
+}
+
 html:not(:has(body.hud-mode)) {
   // Fixed: a bigger window shows more content instead of scaling it up ("App size" in Settings zooms).
   font-size: 15.5px;

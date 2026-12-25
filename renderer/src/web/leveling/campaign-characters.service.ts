@@ -84,6 +84,9 @@ export class CampaignCharactersService {
     else if (own) this.restore(own);
     if (owner && this.log.character() !== owner) this.log.show({ character: owner, className: own?.className ?? '', level: own?.level ?? null }, false);
     this.log.rankOf = (name) => (this.saved()[name] ? this.saved()[name].seen + 1 : 0);
+    this.log.isKnown = (name) => !!this.saved()[name];
+    this.log.isOwn = (name) => !!this.saved()[name] && !this.saved()[name].guest && !this.saved()[name].visitor;
+    this.log.onOther = (name) => this.patch(name, { visitor: true });
     this.log.ownLevel$.subscribe((ev) => this.onLevel(ev));
     this.log.login$.subscribe(() => this.onLogin());
     this.log.area$.subscribe((ev) => this.onArea(ev));
@@ -223,7 +226,7 @@ export class CampaignCharactersService {
     if (back) this.parked = null;
     else if (this.trust !== 'look') this.parked = from ? this.park(false) : null;
     // Two that level in the same session are never both the player's.
-    if (this.trust === 'sure' && this.saved()[from]) this.patch(from, { seen: 0 });
+    if (this.trust === 'sure' && this.saved()[from]) this.patch(from, { seen: 0, visitor: true });
     this.freeze(false);
     if (recreated) this.timer.archive(old.timer.run);
     const moved = this.startStep !== this.guide.snapshot().stepId;
@@ -328,6 +331,7 @@ export class CampaignCharactersService {
       seen: this.home ? 1 : (old?.seen ?? 0) + this.levels,
       at: Date.now(),
       ...(this.home && { guest: true as const }),
+      ...((this.home || old?.guest || old?.visitor) && { visitor: true as const }),
     };
   }
 

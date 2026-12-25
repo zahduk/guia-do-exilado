@@ -264,7 +264,11 @@ export class EconomyState {
   async refresh(): Promise<void> {
     this.refreshed.set('');
     this.error.set('');
-    if (!this.leagues().length) return this.start();
+    if (!this.leagues().length) {
+      // The app repeats a failed answer for 3 minutes; a click asks the site again.
+      bridge.price.forgetFailures();
+      return this.start();
+    }
     const league = this.league();
     const mode = this.mode();
     const shown = this.shownKinds();

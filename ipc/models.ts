@@ -524,6 +524,8 @@ export interface SavedCampaign {
   at: number;
   // Seen in a single session, already in maps: most likely a party member.
   guest?: true;
+  // Once a guest, or leveled in a session that was another one's: stays after the guest mark goes, so a friend's deaths never count.
+  visitor?: true;
 }
 
 export interface PersistedState {

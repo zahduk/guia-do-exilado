@@ -54,9 +54,9 @@
           <div class="box">
             <h4>{{ 'svc.deal.howBuy' | t }}</h4>
             <div class="neg">
-              <input type="number" inputmode="numeric" [min]="s.minQty" [max]="s.qty" step="1" [value]="qty()" (input)="setQty($any($event.target).value)" [attr.aria-label]="'svc.deal.qty' | t" />
+              <input type="text" inputmode="numeric" [value]="qtyText()" (input)="qtyText.set($any($event.target).value)" [attr.aria-label]="'svc.deal.qty' | t" />
               <span class="muted">{{ 'svc.units' | t }}</span>
-              <button type="button" class="btn small" (click)="qty.set(s.qty ?? 0)">{{ 'svc.deal.all' | t: { n: s.qty ?? 0 } }}</button>
+              <button type="button" class="btn small" (click)="qtyText.set('' + (s.qty ?? 0))">{{ 'svc.deal.all' | t: { n: s.qty ?? 0 } }}</button>
               <span class="grow"></span>
               <span class="muted">{{ 'svc.deal.total' | t }}</span>
               <app-svc-price [amount]="s.amount * (qtyProblem() ? 0 : qty())" [currency]="s.currency" size="lg" />

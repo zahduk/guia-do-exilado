@@ -69,8 +69,7 @@ export class SearchTabComponent {
     void bridge.files.openExternal(tradeSiteUrl(url, this.data.namesMode()));
   }
 
-  protected copyLink(url: string): void {
-    void bridge.clipboard.write(url);
-    this.copied.set(true);
+  protected async copyLink(url: string): Promise<void> {
+    if (await bridge.clipboard.write(url).catch(() => false)) this.copied.set(true);
   }
 }

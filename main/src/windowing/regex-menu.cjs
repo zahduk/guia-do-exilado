@@ -15,6 +15,9 @@ const overlays = require('./overlays.cjs');
 
 const regexState = { visible: false, shownAt: 0, height: 400 };
 
+// The game cuts a longer search in the middle, and it would light up the wrong items.
+const GAME_SEARCH_LIMIT = 250;
+
 const REGEX_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Up', 'Down', 'Return'];
 // Arrows only move the selection, so they keep the keyboard repeat.
 const REPEAT_KEYS = new Set(['Up', 'Down']);
@@ -57,7 +60,11 @@ function createRegexWindow() {
   shared.regexWin.setAlwaysOnTop(true, 'screen-saver');
   shared.regexWin.loadURL(overlays.overlayUrl('regex-quick', 'regex'));
   shared.regexWin.webContents.on('did-finish-load', () => applyZoom(shared.regexWin));
-  shared.regexWin.on('closed', () => (shared.regexWin = null));
+  shared.regexWin.on('closed', () => {
+    shared.regexWin = null;
+    // A crashed page: the number keys go back to the game.
+    closeRegexMenu();
+  });
 }
 
 function placeRegexWindow() {
@@ -169,6 +176,7 @@ async function pickRegex(id, variantIndex) {
 
 async function pasteChoice(item, variantIndex) {
   const text = item.variants[Math.max(0, Math.min(item.variants.length - 1, Number(variantIndex) || 0))];
+  if (text.length > GAME_SEARCH_LIMIT) return dlog('regex rapida: busca grande demais', { letras: text.length });
   const q = shared.config?.regex?.quick || {};
   shared.suppressClipUntil = Date.now() + 2000;
   // A chat message sent just before must not put the old clipboard back over the search.

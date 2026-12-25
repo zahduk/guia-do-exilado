@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { bridge } from '../../background/bridge';
+import { statNamesakes, type StatName } from '../../../parser/item-lang';
 import { type LocalStat, type StatContext, type StatHit, type StatIndex, addStatEntry, linkLocals, lookupStat, matchLine, tradeKey } from './stat-match';
 
 // Downloaded by the main process and kept on disk for 12 h.
@@ -120,7 +121,7 @@ export class PriceDataService {
     return null;
   }
 
-  // Oil indexes (data/anoints.json order) of an "Allocates ..." line; undefined when unknown.
+  // Oil indexes (data/anoints.json order) of an "Allocates ..." line; undefined when unknown, empty for a name of two passives (all cheap).
   oilsOf(text: string): number[] | undefined {
     return this.oilMap[text.toLowerCase().trim()];
   }
@@ -139,6 +140,11 @@ export class PriceDataService {
   // The item text never says "Local".
   localOf(id: string): string | undefined {
     return this.localById.get(id);
+  }
+
+  // Other stats the site writes the same way ("Allocates Devastation" is two passives).
+  namesakes(id: string): StatName[] {
+    return statNamesakes({ pt: this.textById, en: this.textById }, id);
   }
 
   optionStat(line: string, types: string[]): { id: string; type: string; option: number | string } | null {

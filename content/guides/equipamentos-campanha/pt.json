@@ -267,7 +267,7 @@
       "blocks": [
         {
           "t": "p",
-          "text": "Na aba **Regex**, abra **Salvos** e clique em **Nova string**. Dê um nome (por exemplo, \"Arcos da campanha\") e escreva cada busca acima em uma linha das **Variações**. Depois, **marque a estrela**: a busca passa a aparecer no **menu rápido (F6)** dentro do jogo."
+          "text": "Na aba **Regex**, abra **Minhas buscas** e, no menu ⋯ do topo, clique em **Escrever busca**. Dê um nome (por exemplo, \"Arcos da campanha\") e escreva cada busca acima em uma linha das **Variações**. Depois de salvar, **marque a estrela**: a busca passa a aparecer no **menu rápido (F6)** dentro do jogo."
         },
         {
           "t": "p",
@@ -275,7 +275,7 @@
         },
         {
           "t": "p",
-          "text": "A **Biblioteca** do Guia também já tem uma busca pronta para arcos (e para outras armas), caso você queira filtrar por modificadores em vez de pela base."
+          "text": "As **Buscas prontas**, na mesma tela, também já têm uma para arcos (e para outras armas), caso você queira filtrar por modificadores em vez de pela base."
         },
         {
           "t": "links",

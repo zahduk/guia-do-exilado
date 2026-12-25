@@ -40,6 +40,10 @@
     color: #ffcf9a;
     font-weight: 600;
   }
+  &.off {
+    color: #a99c8a;
+    cursor: default;
+  }
 }
 
 .num {

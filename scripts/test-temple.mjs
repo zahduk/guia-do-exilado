@@ -96,6 +96,15 @@ ok(after[at('E7')]?.id === 'path' && after[at('E7')].converted, 'sala que segura
 ok(E.afterRun(ran, new Set([at('E6')]), 4)[at('E6')] === null, 'sala da ponta some');
 ok(E.afterRun(ran, new Set([E.ENTRANCE]), 4)[E.ENTRANCE]?.id === 'path', 'a entrada fica');
 
+// A Path that used to be a room, copied by hand: nothing new may start from it.
+const copied = build('E8:garrison E6:garrison E7:path');
+const marked = E.setConverted(copied, at('E7'), true);
+same([copied, marked].map((b) => E.blockReason(b, at('D7'), 'path', 15)?.code ?? null), [null, 'pathOnly'], 'Path que já foi sala não começa outro');
+ok(E.planTurn(marked, [E.tile('path'), E.tile('generator')], [], 'full', true).moves.every((m) => ![at('D7'), at('F7')].includes(m.i)), 'a rodada não sai de um Path que já foi sala');
+same(codec.readBoard(codec.packBoard(marked)), marked, 'a marca volta igual');
+same(E.setConverted(E.setExits(marked, at('E7'), 5, 4), at('E7'), false)[at('E7')], E.tile('path', 1, 5), 'desmarcar volta a ser Path normal');
+same(E.setConverted(copied, E.ENTRANCE, true), copied, 'a entrada nunca foi sala');
+
 // --- Saving and sharing.
 const layout = { name: '  Meu   templo ', goal: 'smith', tier4: true, board: E.boardAt(READY_LAYOUTS.smith, 80, 4) };
 const back = codec.fromCode(codec.toCode(layout));
@@ -154,6 +163,14 @@ s.setStep(80);
 ok(s.board().every((c) => !c || c.t <= 3), 'passo a passo respeita o tier IV desligado');
 s.undo();
 ok(s.tier4(), 'desfazer volta o tier IV');
+s.openReady('smith');
+s.raise(at('B1'));
+const tierOf = () => s.board()[at('B1')].t;
+const seen = [tierOf()];
+for (const step of ['toggleTier4', 'toggleTier4', 'undo', 'undo']) seen.push((s[step](), tierOf()));
+same(seen, [4, 3, 4, 3, 4], 'Montar: tier IV ligado de novo devolve as salas, e desfazer volta um passo por vez');
+s.undo();
+s.undo();
 ok(!s.save('   ', false), 'sem nome não salva');
 ok(s.save('Um', false) && s.save('Um B', false), 'salvar');
 same(config.temple.saved.map((x) => x.name), ['Um B'], 'salvar de novo atualiza o mesmo');
@@ -204,6 +221,9 @@ ok(!s.paste('nada') && s.paste(codec.toCode(layout)), 'colar código');
 provide(TempleStore, s);
 const { TempleRunStore } = await import(dir + 'temple-run.store.ts');
 const r = new TempleRunStore();
+const solved = async () => {
+  for (let n = 0; r.solving() && n < 1000; n++) await new Promise((x) => setTimeout(x, 5));
+};
 same(r.phase(), 'edit', 'templo vazio começa em Ajustar salas');
 r.brush.set('architect');
 r.pickCell(at('C3'));
@@ -218,13 +238,13 @@ same(r.hand().length, E.HAND_MAX, 'limite de cartas');
 r.addMedallion('lock');
 r.solve();
 ok(r.solving(), 'mostra que está calculando');
-await new Promise((x) => setTimeout(x, 1500));
+await solved();
 same([r.phase(), r.solving()], ['plan', false], 'mostra a ordem');
 s.openReady('smith');
 const buildTiers = JSON.stringify(s.board());
 r.toggleTier4();
 ok(r.solving() && JSON.stringify(s.board()) === buildTiers && s.tier4(), 'Tier IV de Meu templo não mexe no Montar e refaz a ordem');
-await new Promise((x) => setTimeout(x, 1500));
+await solved();
 ok(r.shown().every((c) => !c || c.t < 4), 'ordem refeita sem tier IV');
 r.placed();
 same([r.phase(), r.hand().length], ['after', 0], 'depois de colocar vem a corrida');
@@ -241,9 +261,27 @@ r.restart();
 r.endEdit();
 r.addCard('smithy');
 r.solve();
-await new Promise((x) => setTimeout(x, 800));
+await solved();
 s.runToastUndo();
 same([r.phase(), r.plan()], ['edit', null], 'desfazer com uma ordem na tela não deixa a ordem velha');
+
+// --- Tier IV off and on again: a look at the switch must not lower the rooms.
+r.restart();
+r.tier4.set(true);
+r.brush.set('smithy');
+r.pickCell(at('E8'));
+r.setTier(at('E8'), 4);
+const four = codec.packBoard(r.board());
+r.toggleTier4();
+same(r.board()[at('E8')].t, 3, 'Tier IV desligado baixa a sala');
+r.toggleTier4();
+same(codec.packBoard(r.board()), four, 'Tier IV ligado de novo devolve as salas');
+r.toggleTier4();
+r.brush.set('golem');
+r.pickCell(at('E7'));
+const edited = codec.packBoard(r.board());
+r.toggleTier4();
+same(codec.packBoard(r.board()), edited, 'sala colocada com o Tier IV desligado fica');
 
 // --- A run closed halfway comes back with the marks.
 config.temple.run = { goal: 'rush', tier4: false, cells: ['67:garrison:1:15:', '76:path:1:15:'], hand: [], inventory: [], turn: 3, after: true, lost: [67, 76, 5, 'x'] };

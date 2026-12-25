@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { type NoteTemplate, type Note, ToolsService, noteTemplates } from '../tools/tools.service';
 import { IconComponent } from '../ui/icon.component';
@@ -37,8 +38,8 @@ export class NotesComponent {
 
   // The pinned ones come first.
   protected readonly shown = computed(() => {
-    const q = this.search().trim().toLowerCase();
-    const list = this.tools.notes().filter((n) => !q || this.titleOf(n).toLowerCase().includes(q) || n.text.toLowerCase().includes(q) || (n.tasks ?? []).some((t) => t.text.toLowerCase().includes(q)));
+    const q = plainText(this.search().trim());
+    const list = this.tools.notes().filter((n) => !q || plainText(this.titleOf(n)).includes(q) || plainText(n.text).includes(q) || (n.tasks ?? []).some((t) => plainText(t.text).includes(q)));
     return [...list.filter((n) => n.pinned), ...list.filter((n) => !n.pinned)];
   });
 

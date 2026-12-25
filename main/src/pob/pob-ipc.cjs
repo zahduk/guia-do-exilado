@@ -202,7 +202,7 @@ function registerTraderIpc() {
     }
     const emit = progressSender(e);
     try {
-      const parsedRes = await shared.pobWorker.traderParseUrl({ buildPath: o.buildPath, pobPath: o.pobPath, url: String(o.url || '') });
+      const parsedRes = await shared.pobWorker.traderParseUrl(o);
       if (!parsedRes.ok) return parsedRes;
       const p = parsedRes.data;
       return await searchAndEvaluate(

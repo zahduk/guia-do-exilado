@@ -17,7 +17,7 @@ const { EN } = await import('../renderer/src/web/i18n/en.ts');
 const { PT_BR } = await import('../renderer/src/web/i18n/pt-BR.ts');
 
 const require = createRequire(import.meta.url);
-const { looksLikeItem, isPtItem, withoutWarning } = require('../main/src/app/item-text.cjs');
+const { looksLikeItem, isPtItem, withoutWarning, withoutRanges } = require('../main/src/app/item-text.cjs');
 const { normalizeMetrics, evaluateItem } = require('../main/src/pob/pob-evaluator.cjs');
 
 let errors = 0;
@@ -200,6 +200,11 @@ test('PoB2 gets the item without the "cannot use" warning, which it takes for th
   assert.match(withoutWarning(trap), /^Item Class: Traps\r?\nRarity: Rare\r?\nDread Tool\r?\nSnare Trap\r?\n-{8}/);
   assert.match(withoutWarning('Rarity: Rare\nVocê não pode usar este item. Os efeitos serão ignorados\n--------\nDread Tool\nSapphire Ring'), /^Rarity: Rare\nDread Tool\nSapphire Ring$/);
   assert.equal(withoutWarning(EN_ITEMS['breach-ring']), EN_ITEMS['breach-ring']);
+});
+
+test('PoB2 gets each roll without its range, and its own ranges stay', () => {
+  assert.equal(withoutRanges('-26(-40-+40)% to Fire Resistance\nAdds 10(5–12) to 20.5(15.5-25) Fire Damage\nTake 79(100) Fire Damage'), '-26% to Fire Resistance\nAdds 10 to 20.5 Fire Damage\nTake 79 Fire Damage');
+  assert.equal(withoutRanges('{range:0.5}+(10-15) to Spirit\nGrants Skill: Level (1-20) Malice'), '{range:0.5}+(10-15) to Spirit\nGrants Skill: Level (1-20) Malice');
 });
 
 test('PoB2 text (an item for sale) shows its mods, properties and flags', () => {

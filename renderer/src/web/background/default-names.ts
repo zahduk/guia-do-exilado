@@ -27,7 +27,7 @@ const SEEDS: Record<string, Pair> = {
 // The ready searches in the language of the game.
 const SEED_TEXTS: Record<string, { pt: string[]; en: string[] }> = {
   'seed-ms': { pt: ['"velocidade de movimento aum"'], en: ['"movement speed"'] },
-  'seed-res': { pt: ['"ia a dano (de fogo|de frio|el.trico)"', '"todas as resist.*elementais$"'], en: ['"to (fire|cold|lightning) res"', '"all elemental res"'] },
+  'seed-res': { pt: ['"ia a dano.*(fogo|frio|el.trico)"', '"todas as resist.*elementais$"'], en: ['"(fire|cold|lightning) (and chaos )?res"', '"all elemental res"'] },
   'seed-life': { pt: ['"\\d de vida m.xima"'], en: ['"to maximum life"'] },
   'seed-lvl': { pt: ['"n.vel de todas"'], en: ['"level of all"'] },
 };

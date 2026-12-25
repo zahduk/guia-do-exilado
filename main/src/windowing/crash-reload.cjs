@@ -34,4 +34,21 @@ function reloadOnCrash(win, name, url) {
   });
 }
 
-module.exports = { reloadOnCrash, RELOAD_GAP_MS };
+// Every other window is made again when it is next asked for: a crashed one kept its ready mark and opened empty from then on.
+// The alarm and the note reload like the HUD: a timer brings them back every second, and one that always crashes would loop
+// (the cards of the trade requests and of the castles wait before trying again, see their failedAt).
+function dropCrashedWindows(app) {
+  app.on('browser-window-created', (_e, win) => {
+    win.webContents.on('render-process-gone', (_ev, details) => {
+      if (shared.quitting || [shared.mainWin, shared.hudWin, ...Object.values(shared.widgetWins)].includes(win)) return;
+      // After the window's own handlers, which also stop their timers.
+      setImmediate(() => {
+        if (win.isDestroyed()) return;
+        dlog('janela travou, será recriada', { motivo: String(details?.reason || ''), codigo: details?.exitCode ?? null });
+        win.destroy();
+      });
+    });
+  });
+}
+
+module.exports = { reloadOnCrash, dropCrashedWindows, RELOAD_GAP_MS };

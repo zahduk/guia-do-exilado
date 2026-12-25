@@ -60,6 +60,7 @@ export class LiveCardComponent implements AfterViewInit, OnDestroy {
 
   constructor() {
     document.body.classList.add('hud-mode');
+    this.game.keepReady();
     this.off.push(bridge.live.onCard((s) => this.receive(s)));
   }
 

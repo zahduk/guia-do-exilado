@@ -206,6 +206,25 @@ test('casamento: só texto exato ou oposto, nunca a forma solta', () => {
   assert.ok(m.missing.some((x) => x.id === 'Map contains # additional Rare Chests'));
 });
 
+test('mod que o site separa como (Local) procura também esse id: velocidade do arco e a da luva', () => {
+  const entries = [
+    { id: 'explicit.stat_681332047', text: '#% increased Attack Speed' },
+    { id: 'explicit.stat_210067635', text: '#% increased Attack Speed (Local)' },
+    { id: 'explicit.stat_3299347043', text: '# to maximum Life' },
+  ];
+  const speed = '#% increased Attack Speed';
+  const groupsOf = (cls, p) => {
+    const data = load(cls);
+    const { ids } = matchModStats(modDefs(data), [{ id: 'explicit', entries }], tradeOverrides('base', cls));
+    return buildModTradeQuery('base', sel({ cls, ...p }), { data, stats: ids }).query.query.stats;
+  };
+  const either = (value) => [{ id: 'explicit.stat_681332047', ...value }, { id: 'explicit.stat_210067635', ...value }];
+  assert.deepEqual(groupsOf('bows', { mods: { [speed]: 15 } }), [{ type: 'count', value: { min: 1 }, filters: either({ value: { min: 15 } }) }]);
+  assert.deepEqual(groupsOf('bows', { avoid: [speed] }), [{ type: 'not', filters: either({}) }]);
+  // A line with no local version keeps its single id.
+  assert.deepEqual(groupsOf('gloves', { mods: { '+# to maximum Life': 0 } }), [{ type: 'and', filters: [{ id: 'explicit.stat_3299347043' }] }]);
+});
+
 // The 12 tablets copied from the game by the author (debug-itens.log, English client, Ctrl+Alt+C).
 const REAL_TABLETS = [
   `Item Class: Tablet

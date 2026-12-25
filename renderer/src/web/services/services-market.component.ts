@@ -7,7 +7,7 @@ import { type SelectOption } from '../ui/select.component';
 import { ServicesBrowseComponent } from './services-browse.component';
 import { SvcHoursComponent, SvcPicComponent, SvcPriceComponent, SvcWhoComponent } from './services-bits.component';
 import { ServicesState } from './services.state';
-import { filterItems, fmtAmount, hoursText, priceCompare, repCompare, toViewer } from './services-view';
+import { filterItems, fmtAmount, hoursText, priceCompare, repCompare, toViewer, wholeOf } from './services-view';
 
 // Mercado tab: items in bulk, priced per unit; the detail picks how many to whisper for.
 @Component({
@@ -26,8 +26,9 @@ export class ServicesMarketComponent {
   protected readonly sort = signal('price');
   protected readonly nowOnly = signal(false);
   protected readonly open = signal(0);
-  // Quantity typed in the open detail.
-  protected readonly qty = signal(0);
+  // Quantity typed in the open detail, kept as text: writing the number back would erase it halfway ("1.").
+  protected readonly qtyText = signal('');
+  protected readonly qty = computed(() => wholeOf(this.qtyText()));
 
   protected readonly all = computed(() => this.state.lists().sell ?? []);
   protected readonly sortOptions = computed<SelectOption[]>(() => [
@@ -60,11 +61,7 @@ export class ServicesMarketComponent {
   protected toggle(s: ServiceItem): void {
     if (this.open() === s.id) return this.open.set(0);
     this.open.set(s.id);
-    this.qty.set(s.minQty ?? 1);
-  }
-
-  protected setQty(v: string): void {
-    this.qty.set(v.trim() === '' ? 0 : Number(v));
+    this.qtyText.set(String(s.minQty ?? 1));
   }
 
   protected mine(s: ServiceItem): boolean {

@@ -57,7 +57,8 @@ function fitHud() {
   if (!win || win.isDestroyed() || shared.dragTimer || hudEmpty === null) return;
   const b = win.getBounds();
   const size = hudSize();
-  const empty = Math.floor(hudEmpty * kindZoom('hud'));
+  // Right after a change of layout the page has not told the new one yet.
+  const empty = Math.min(Math.floor(hudEmpty * kindZoom('hud')), shortestEmpty(size.height));
   const near = drawnPart(b, empty);
   const y = fitDrawn(hudHome, size.height, empty, screen.getDisplayMatching(near).bounds);
   const x = clampHudX(b.x, size.width, near);
@@ -67,10 +68,13 @@ function fitHud() {
   win.setBounds({ x, y, ...size });
 }
 
+// False while the player never moved it: the default place then follows the screen and the size.
+const hudPlaced = () => shared.config?.hud?.posV === 3 && !!shared.config.hud.pos;
+
 // Where the HUD opens: the saved place, moved for a new size and kept inside the screens there are now.
 function hudStartPosition() {
-  let pos = shared.config?.hud?.posV === 3 && shared.config?.hud?.pos ? shared.config.hud.pos : defaultHudPosition();
-  if (shared.config?.hud?.posV === 3 && shared.config?.hud?.pos) {
+  let pos = hudPlaced() ? shared.config.hud.pos : defaultHudPosition();
+  if (hudPlaced()) {
     const savedH = shared.config.hud.posH || 134;
     if (savedH !== hudSize().height) pos = { x: pos.x, y: pos.y - (hudSize().height - savedH) };
     // Keeps the center when the width changed (new bar width).
@@ -155,11 +159,14 @@ function startHudHitTest() {
   if (hudHitTimer) return;
   hudHitTimer = true;
   const loop = () => {
-    // 50 ms far away, 10 ms within 200 px: with 100/25 ms a quick flick and click (under ~100 ms) went through to the game.
-    const next = hudHitNear ? 10 : 50;
-    setTimeout(loop, next);
     hudHitNear = false;
-    hudHitTick();
+    try {
+      hudHitTick();
+    } finally {
+      // 50 ms far away, 10 ms within 200 px: with 100/25 ms a quick flick and click (under ~100 ms) went through to the game.
+      // Chosen after the look: the one that finds the mouse near is followed by a fast one.
+      setTimeout(loop, hudHitNear ? 10 : 50);
+    }
   };
   loop();
 }
@@ -170,8 +177,12 @@ function hudHitTick() {
   if (!shared.hudWin || shared.hudWin.isDestroyed() || shared.dragTimer || !shared.hudWin.isVisible()) return;
   const p = screen.getCursorScreenPoint();
   const b = shared.hudWin.getBounds();
+  // The zoom the page really has (button rectangles are in its CSS px).
+  const z = shared.hudWin.webContents.getZoomFactor();
   const NEAR = 200;
-  if (p.x >= b.x - NEAR && p.x <= b.x + b.width + NEAR && p.y >= b.y - NEAR && p.y <= b.y + b.height + NEAR) hudHitNear = true;
+  // From what is drawn: the empty top of the window reaches the middle of the screen, where the mouse is in most fights.
+  const top = b.y + Math.floor((hudEmpty ?? 0) * z);
+  if (p.x >= b.x - NEAR && p.x <= b.x + b.width + NEAR && p.y >= top - NEAR && p.y <= b.y + b.height + NEAR) hudHitNear = true;
   if (p.x < b.x - 20 || p.x > b.x + b.width + 20 || p.y < b.y - 20 || p.y > b.y + b.height + 20) {
     if (hudHit && !isKeyDown(0x01)) {
       hudHit = false;
@@ -179,8 +190,6 @@ function hudHitTick() {
     }
     return;
   }
-  // The zoom the page really has (button rectangles are in its CSS px).
-  const z = shared.hudWin.webContents.getZoomFactor();
   // Released a bit before reaching the button, so the first click is not lost.
   const m = 16;
   const inside = hudRects.some((r) => p.x >= b.x + r.x * z - m && p.x <= b.x + (r.x + r.w) * z + m && p.y >= b.y + r.y * z - m && p.y <= b.y + (r.y + r.h) * z + m);
@@ -214,17 +223,20 @@ function registerHudIpc() {
     fitHud();
   });
   ipcMain.on('hud:reset-position', () => {
-    if (!shared.hudWin) return;
-    const p = defaultHudPosition();
-    hudShift = 0;
-    shared.hudWin.setBounds({ ...p, ...hudSize() });
-    saveHudPosition();
+    shared.config.hud = { ...(shared.config.hud || {}), pos: null };
+    shared.configStore.write(shared.config);
+    refitHud();
   });
+  // px before a press counts as a drag, as in the other overlays.
+  const MOVE_THRESHOLD = 4;
+  let dragMoved = false;
   function endHudDrag() {
     if (!shared.dragTimer) return;
     clearInterval(shared.dragTimer);
     shared.dragTimer = null;
-    saveHudPosition();
+    // A press that moved nothing is not a place the player chose.
+    if (dragMoved) saveHudPosition();
+    else fitHud();
   }
   ipcMain.on('hud:drag-start', () => {
     if (!shared.hudWin) return;
@@ -236,12 +248,15 @@ function registerHudIpc() {
     hudHit = true;
     let lx = wx;
     let ly = wy;
+    dragMoved = false;
     const t0 = Date.now();
     shared.dragTimer = setInterval(() => {
       if (!shared.hudWin) return endHudDrag();
       // The pointerup event may get lost.
       if (Date.now() - t0 > 250 && !isKeyDown(0x01)) return endHudDrag();
       const p = screen.getCursorScreenPoint();
+      if (!dragMoved && Math.hypot(p.x - cur.x, p.y - cur.y) < MOVE_THRESHOLD) return;
+      dragMoved = true;
       const x = p.x - off.x;
       const y = p.y - off.y;
       if (x === lx && y === ly) return; // idle: nothing to move
@@ -255,4 +270,4 @@ function registerHudIpc() {
   ipcMain.on('hud:drag-end', () => endHudDrag());
 }
 
-Object.assign(exports, { createHudWindow, saveHudPosition, applyHudLock, registerHudIpc, clampHudX, refitHud });
+Object.assign(exports, { createHudWindow, saveHudPosition, applyHudLock, registerHudIpc, clampHudX, refitHud, hudPlaced });

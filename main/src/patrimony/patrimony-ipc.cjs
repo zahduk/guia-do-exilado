@@ -7,6 +7,8 @@ const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
+const storeProblem = require('../host-files/store-problem.cjs');
+const { leagueEnded } = require('../trade/league.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const { readStash, buildPriceIndex, aggregate, cleanAccount, pricesUsable, PatrimonyError } = require('./patrimony.cjs');
 const { cleanSaved, nextSaved, withTabs, readyAt, MAX_FILE_BYTES, MAX_TABS } = require('./patrimony-store.cjs');
@@ -41,9 +43,15 @@ function current() {
   return saved?.account && saved.account === account() ? saved : null;
 }
 
+// The league chosen in Settings; one that ended gives way to the current one.
+function chosenLeague(leagues) {
+  const chosen = String(shared.config?.price?.league || '').trim();
+  return leagueEnded(chosen, leagues) ? leagues.suggested : chosen;
+}
+
 function state() {
   const mine = current();
-  return { account: account(), league: String(shared.config?.price?.league || '').trim() || mine?.league || '', reading: !!reading, progress, saved: mine, noTabs: !!saved?.noTabs && saved.noTabs === account(), readyAt: readyAt(saved?.lockAt || 0) };
+  return { account: account(), league: chosenLeague(shared.trade?.leagueList?.value) || mine?.league || '', reading: !!reading, progress, saved: mine, noTabs: !!saved?.noTabs && saved.noTabs === account(), readyAt: readyAt(saved?.lockAt || 0) };
 }
 
 function sendProgress(p) {
@@ -52,9 +60,11 @@ function sendProgress(p) {
 }
 
 async function currentLeague() {
-  const chosen = String(shared.config?.price?.league || '').trim();
-  if (chosen) return chosen;
-  return (await shared.trade.leagues()).suggested;
+  const leagues = await shared.trade.leagues().catch((err) => {
+    if (chosenLeague()) return null;
+    throw err;
+  });
+  return chosenLeague(leagues) || leagues.suggested;
 }
 
 async function loadPrices(league, signal) {
@@ -114,6 +124,7 @@ async function refresh(sender) {
   if (!acc) return errorResult(new PatrimonyError('account'));
   const controller = new AbortController();
   reading = controller;
+  shared.trade.forgetFailures(); // the app repeats a failed answer for 3 minutes; a click asks the site again
   cancelOnReload(sender);
   try {
     sendProgress({ stage: 'prices', cat: '', step: 0, steps: 0, items: 0, itemsTotal: 0, etaS: 0 });
@@ -156,7 +167,7 @@ function cancelOnReload(wc) {
 }
 
 function registerPatrimonyIpc() {
-  store = new JsonStore(app.getPath('userData'), 'patrimony', (p) => dlog('patrimônio: problema no arquivo', p));
+  store = new JsonStore(app.getPath('userData'), 'patrimony', storeProblem.report);
   saved = loadSaved();
   ipcMain.handle('patrimony:state', () => state());
   ipcMain.handle('patrimony:refresh', (e) => refresh(e.sender));

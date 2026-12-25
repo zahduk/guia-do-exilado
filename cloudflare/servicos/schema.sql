@@ -52,9 +52,8 @@ CREATE TABLE IF NOT EXISTS services (
   post_channel  TEXT,                           -- Discord card of the ad, deleted with it
   post_message  TEXT
 );
+-- The list sorts by expiry (last posted or renewed first): this index lets it stop after LIST_MAX rows instead of reading every ad.
 CREATE INDEX IF NOT EXISTS services_list ON services(league, kind, expires_at);
--- The list sorts by newest: lets it stop after LIST_MAX rows instead of reading every ad.
-CREATE INDEX IF NOT EXISTS services_recent ON services(league, kind, created_at DESC);
 CREATE INDEX IF NOT EXISTS services_user ON services(discord_id);
 
 CREATE TABLE IF NOT EXISTS requests (

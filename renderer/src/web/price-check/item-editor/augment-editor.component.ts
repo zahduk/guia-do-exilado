@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { plainText } from '../../background/plain-text';
 import { TPipe } from '../../i18n/i18n';
 import { GamePipe } from '../game-text.service';
 import { ClickOutsideDirective } from '../../ui/click-outside.directive';
@@ -24,7 +25,7 @@ export class AugmentEditorComponent {
     const p = this.state.plan();
     if (!p?.augCategory) return [];
     const n = Math.max(1, this.state.emptySockets());
-    const q = this.state.augQuery().trim().toLowerCase();
+    const q = plainText(this.state.augQuery().trim());
     const kind = this.augKind();
     const rows: { name: string; icon: string; tier: string; text: string; id: string; value: number }[] = [];
     for (const a of this.state.augAll()) {
@@ -33,7 +34,7 @@ export class AugmentEditorComponent {
       if (!e) continue;
       let i = 0;
       const text = e.text.replace(/#/g, () => String((e.values[i++] ?? 0) * n));
-      if (q && !a.name.toLowerCase().includes(q) && !text.toLowerCase().includes(q)) continue;
+      if (q && !plainText(a.name).includes(q) && !plainText(text).includes(q)) continue;
       rows.push({ name: a.name, icon: a.icon, tier: a.tier, text, id: e.id, value: (e.values[0] ?? 0) * n });
     }
     return rows.slice(0, 60);

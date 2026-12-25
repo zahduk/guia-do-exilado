@@ -74,7 +74,7 @@ export function raiseRoom(b: Board, i: number, cap: number): Board {
 
 export function setTier(b: Board, i: number, t: number, cap: number): Board {
   const c = b[i];
-  if (!c || t < minTier(c.id) || t > Math.min(cap, maxTier(c.id))) return b;
+  if (!c || t === c.t || t < minTier(c.id) || t > Math.min(cap, maxTier(c.id))) return b;
   const { upgraded, ...plain } = c;
   return adjustTiers(b, withCell(b, i, { ...plain, t }), cap);
 }
@@ -85,6 +85,14 @@ export function setExits(b: Board, i: number, mask: number, cap: number): Board 
   const c = b[i];
   if (c?.id !== 'path' || !exitsFor(i).includes(mask)) return b;
   return adjustTiers(b, withCell(b, i, { ...c, mask }), cap);
+}
+
+// The game turns a lost room that holds others into a Path: it links rooms, but no Path starts from it.
+export function setConverted(b: Board, i: number, on: boolean): Board {
+  const c = b[i];
+  if (c?.id !== 'path' || i === ENTRANCE) return b;
+  const { converted, ...plain } = c;
+  return withCell(b, i, on ? { ...plain, converted: true } : plain);
 }
 
 export function removeRoom(b: Board, i: number, cap: number): Board {
@@ -98,6 +106,16 @@ export function dropTierFour(b: Board): Board {
     const { upgraded, ...plain } = c;
     return { ...plain, t: 3 };
   });
+}
+
+// The rooms lowered when Tier IV goes off come back when it goes on again with the temple untouched.
+export function tierFourSwitch(): (b: Board, on: boolean) => Board {
+  let last: { full: Board; dropped: Board } | null = null;
+  return (b, on) => {
+    if (on) return last?.dropped === b ? last.full : b;
+    last = { full: b, dropped: dropTierFour(b) };
+    return last.dropped;
+  };
 }
 
 export function boardAt(steps: readonly Step[], n: number, cap = 4): Board {

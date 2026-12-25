@@ -170,6 +170,30 @@ for (const lang of ['en', 'pt']) {
     check(!hit, `${lang}: "${tok}" (mod ${id}) acha o nome "${hit}"`);
   }
 
+  // The ready-made search of the regex guide hides exactly the waystones with the mods its note promises.
+  const guide = JSON.parse(fs.readFileSync(path.join(root, 'content/guides/regex-no-poe2/pt.json'), 'utf8'));
+  const ready = guide.chapters.flatMap((c) => c.blocks).find((b) => b.t === 'code' && b.label.startsWith('Waystones'))[lang === 'pt' ? 'patternPt' : 'pattern'];
+  const promised = ['048', '053', '054', '056'];
+  check(ready.length > 0 && ready.length <= SEARCH_LIMIT, `${lang}: busca pronta do guia vazia ou grande demais (${ready})`);
+  for (const it of items) {
+    const bad = promised.some((id) => hasMod(it, id));
+    check(gameShows(ready, it.lines) === !bad, `${lang}: busca pronta do guia (${ready}) erra em "${it.name}" (${bad ? 'tem mod perigoso' : 'não tem'})`);
+  }
+  const hiddenName = names.find((n) => !gameShows(ready, [n]));
+  check(!hiddenName, `${lang}: busca pronta do guia (${ready}) esconde o nome "${hiddenName}"`);
+
+  // The price of a waystone for sale never decides, not even for the mods of older leagues ("vaal" and "transmute" are currencies too).
+  // The mod is tried without the price: a search that hit the price would hide the waystone for the wrong reason.
+  const notes = ['~b/o', '~price'].flatMap((kind) => NOTE_CURRENCIES.map((c) => `${lang === 'pt' ? 'Nota' : 'Note'}: ${kind} 1 ${c}`));
+  for (const d of defs) {
+    if (!tokens.get(d.id)) continue;
+    const avoid = search({ avoid: [d.id], useFind: false });
+    const hidden = notes.find((note) => !gameShows(avoid, [note]));
+    check(!hidden, `${lang}: evitar ${d.id} (${avoid}) apaga uma pedra só pelo preço "${hidden}"`);
+    const kept = pat(d).find((v) => gameShows(avoid, v.map((p) => fill(p, 0))));
+    check(!kept, `${lang}: evitar ${d.id} (${avoid}) deixa acesa a pedra que tem "${kept}"`);
+  }
+
   // 4. Property minimums, rounded or not, alone and together ("any" merges the ones with the same number).
   for (const [key, label] of Object.entries(props))
     for (const min of [1, 9, 10, 16, 23, 25, 80, 100, 140])

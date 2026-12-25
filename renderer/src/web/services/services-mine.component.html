@@ -1,5 +1,10 @@
 @if (!state.meAsked()) {
   <p class="wait-line" role="status">{{ 'svc.loading' | t }}</p>
+} @else if (state.meError()) {
+  <section class="card login">
+    <p class="bad" role="alert">{{ state.meError() }}</p>
+    <button type="button" class="btn small primary" [disabled]="state.refreshing()" [attr.aria-busy]="state.refreshing() || null" (click)="state.refresh()">{{ 'svc.retry' | t }}</button>
+  </section>
 } @else if (!me()?.loggedIn) {
   <section class="card login">
     <h3><app-icon name="users" [size]="16" /> {{ 'svc.login.title' | t }}</h3>

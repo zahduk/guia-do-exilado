@@ -1,12 +1,17 @@
-<div class="scrim" (mousedown)="pressedOut = $event.target === $event.currentTarget" (click)="outside()">
+<div class="scrim" (mousedown)="press($event)" (click)="outside()">
   <div class="modal card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="svc-new-title" (click)="$event.stopPropagation()">
     <div class="m-head">
       <h2 id="svc-new-title">{{ 'svc.new' | t }}</h2>
       <span class="grow"></span>
-      <button class="ic" (click)="close()" [title]="'svc.new.cancel' | t" [attr.aria-label]="'svc.new.cancel' | t"><span class="x" aria-hidden="true">×</span></button>
+      <button class="ic" [disabled]="publishing()" (click)="close()" [title]="'svc.new.cancel' | t" [attr.aria-label]="'svc.new.cancel' | t"><span class="x" aria-hidden="true">×</span></button>
     </div>
 
-    @if (!state.loggedIn()) {
+    @if (!state.meAsked()) {
+      <p class="wait-line" role="status">{{ 'svc.loading' | t }}</p>
+    } @else if (state.meError()) {
+      <p class="bad" role="alert">{{ state.meError() }}</p>
+      <div class="m-foot"><button type="button" class="btn primary" [disabled]="state.refreshing()" [attr.aria-busy]="state.refreshing() || null" (click)="state.refresh()">{{ 'svc.retry' | t }}</button></div>
+    } @else if (!state.loggedIn()) {
       <p class="empty">{{ 'svc.new.login' | t }}</p>
       <div class="m-foot"><button class="btn primary" (click)="closed.emit(true)">{{ 'svc.new.goMine' | t }}</button></div>
     } @else if (!links().length) {
@@ -49,17 +54,17 @@
         @if (bulk()) {
           <label class="f">
             <span class="lbl">{{ 'svc.new.qty.sell' | t }}</span>
-            <input type="number" min="1" max="100000" step="1" [value]="qty()" (input)="qty.set(num($any($event.target).value))" />
+            <input type="text" inputmode="numeric" [value]="qtyText()" (input)="qtyText.set($any($event.target).value)" />
           </label>
           <label class="f">
             <span class="lbl">{{ 'svc.new.min' | t }}</span>
-            <input type="number" min="1" [max]="qty()" step="1" [value]="minQty()" (input)="minQty.set(num($any($event.target).value))" />
+            <input type="text" inputmode="numeric" [value]="minQtyText()" (input)="minQtyText.set($any($event.target).value)" />
           </label>
         }
 
         <label class="f">
           <span class="lbl">{{ (bulk() ? 'svc.new.unit' : 'svc.new.price') | t }}</span>
-          <input type="number" min="0.01" step="0.01" [value]="amount()" (input)="amount.set(num($any($event.target).value))" />
+          <input type="text" inputmode="decimal" [value]="amountText()" (input)="amountText.set($any($event.target).value)" />
         </label>
         <div class="f">
           <span class="lbl">{{ 'svc.new.currency' | t }}</span>
@@ -131,7 +136,7 @@
           <span class="small muted">{{ 'svc.create.hint' | t }}</span>
         }
         <span class="grow"></span>
-        <button class="btn" (click)="close()">{{ 'svc.new.cancel' | t }}</button>
+        <button class="btn" [disabled]="publishing()" (click)="close()">{{ 'svc.new.cancel' | t }}</button>
         <button class="btn primary" [disabled]="!!state.busy() || full() || !!problem()" [appBusy]="state.busy()" (click)="publish()">{{ 'svc.new.publish' | t }}</button>
       </div>
     }

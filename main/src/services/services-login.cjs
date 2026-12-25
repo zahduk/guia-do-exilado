@@ -80,6 +80,15 @@ function login() {
   loginWin = win;
   win.removeMenu();
   let state = '';
+  let failed = false;
+  // Electron shows an empty page when the address does not load: closes and says so instead.
+  win.webContents.on('did-fail-load', (_ev, code, _desc, _url, isMainFrame) => {
+    // -3: another page took its place, which is not a failure.
+    if (!isMainFrame || code === -3 || state) return;
+    failed = true;
+    dlog('serviços login: página não abriu', { code });
+    if (!win.isDestroyed()) win.close();
+  });
   const check = (url) => {
     const s = doneState(url, client.BASE_URL);
     if (!s || state) return;
@@ -105,7 +114,7 @@ function login() {
   const done = new Promise((resolve, reject) => {
     win.on('closed', () => {
       loginWin = null;
-      if (!state) return reject(new ServiceError('cancelled'));
+      if (!state) return reject(new ServiceError(failed ? 'offline' : 'cancelled'));
       client
         .call('POST', '/oauth/claim', { body: { state, verifier } })
         .then(async (reply) => {

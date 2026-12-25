@@ -48,6 +48,8 @@ function createCastlesWindow() {
     applyZoom(shared.castlesWin);
     sendCard();
   });
+  // The focus poll would open it again right away, and a page that always crashes would never stop.
+  shared.castlesWin.webContents.on('render-process-gone', () => (cardState.failedAt = Date.now()));
   shared.castlesWin.on('closed', () => {
     shared.castlesWin = null;
     cardState.visible = false;

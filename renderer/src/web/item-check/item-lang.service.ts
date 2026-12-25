@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
-import { buildDicts, buildNameMap, buildStatMap, buildStatTexts, isPtItemText, translateItemText, type PtDicts } from '../../parser/item-lang';
+import { buildDicts, buildNameMap, buildStatMap, buildStatTexts, isPtItemText, statNamesakes, translateItemText, type PtDicts, type StatName } from '../../parser/item-lang';
 import { buildGameDicts, type GameDicts } from '../../parser/item-lang-game';
 
 // The dictionaries load only the first time a Portuguese item shows up.
@@ -45,6 +45,11 @@ export class ItemLangService {
   gameDicts(): GameDicts | null {
     if (!this.dicts) return null;
     return (this.game ??= buildGameDicts(this.dicts));
+  }
+
+  // Other stats of the same kind written the same way in Portuguese ("Atribui Sede de Poder" is two passives): the item does not say which.
+  namesakes(tradeId: string): StatName[] {
+    return this.dicts?.byId ? statNamesakes(this.dicts.byId, tradeId) : [];
   }
 
   translate(raw: string): string {

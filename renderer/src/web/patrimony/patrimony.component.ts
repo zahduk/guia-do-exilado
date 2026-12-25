@@ -4,6 +4,7 @@ import type { PatrimonyItem } from '../../../../ipc/types';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
 import { IconsService } from '../background/icons.service';
+import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { ACCOUNT_RE, CHART_H, type TabRow, UNPRICED, activeKind, chartNote, chips, sparkPoints, tabRows, valueDelta, valueHistory, visibleItems } from './patrimony-view';
@@ -84,10 +85,10 @@ export class PatrimonyComponent {
 
   protected readonly MAX_ROWS = MAX_ROWS;
   private readonly found = computed(() => {
-    const q = this.query().trim().toLowerCase();
+    const q = plainText(this.query().trim());
     const tab = this.open()?.name ?? '';
     const all = visibleItems(this.saved()?.items ?? [], this.off(), { tab, kind: this.activeKind(), showUnpriced: this.showUnpriced() });
-    return all.filter((it) => !q || this.label(it).toLowerCase().includes(q) || (!tab && it.tab.toLowerCase().includes(q)));
+    return all.filter((it) => !q || plainText(this.label(it)).includes(q) || (!tab && plainText(it.tab).includes(q)));
   });
   protected readonly foundN = computed(() => this.found().length);
   protected readonly rows = computed(() => this.found().slice(0, MAX_ROWS));

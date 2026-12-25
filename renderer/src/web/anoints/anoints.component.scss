@@ -193,7 +193,8 @@
   flex: none;
   display: grid;
   // Same columns in every row, so the eye goes straight down.
-  grid-template-columns: repeat(3, 7.6rem);
+  // Wide enough for the longest emotion name of both languages in one line.
+  grid-template-columns: repeat(3, 8.5rem);
   gap: 6px;
   margin: 0;
   padding: 0;

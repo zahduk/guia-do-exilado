@@ -1,5 +1,7 @@
 // Usage: npm run test:progress-export
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { installTsHarness, provide, signal } from './fixtures/test-harness.mjs';
 import { campaignJson, campaignJsonName, campaignMarkdown } from '../renderer/src/web/leveling/progress-export.ts';
 
 const t = (key, p) => (p ? `${key}(${Object.values(p).join('/')})` : key);
@@ -50,6 +52,60 @@ assert.deepEqual(json.acts[0], { act: 1, done: 10, total: 10, seconds: 600, reco
 assert.equal(json.acts[1].recordSeconds, null, 'sem recorde vira null');
 assert.equal(json.bonuses.length, 2);
 
+// The Export menu of the Campaign screen: the area comes from the log, which also names maps and hideouts.
+{
+  const cls = (name) => ({ [name]: class {} });
+  const mocks = {
+    '../background/config.service': cls('ConfigService'),
+    '../background/log-watcher.service': cls('LogWatcherService'),
+    './campaign.state': cls('CampaignState'),
+    './guide-engine.service': cls('GuideEngine'),
+    './rewards.service': cls('RewardsService'),
+    './timer.service': { ...cls('TimerService'), formatSeconds: String },
+    '../i18n/i18n': { ...cls('I18n'), ...cls('TPipe') },
+  };
+  let copied = '';
+  let file = '';
+  const bridge = { clipboard: { write: async (text) => ((copied = text), true) }, files: { saveExport: async (_name, text) => (file = text) } };
+  installTsHarness({
+    virtual: {
+      ...mocks,
+      './config.service': mocks['../background/config.service'],
+      '../background/bridge': { bridge },
+      '../ui/click-outside.directive': cls('ClickOutsideDirective'),
+      '../ui/icon.component': cls('IconComponent'),
+      './campaign-perf-chart.component': cls('CampaignPerfChartComponent'),
+    },
+  });
+  const use = (path, value) => provide(Object.values(mocks[path])[0], value);
+  const { DataService } = await import('../renderer/src/web/background/data.service.ts');
+  use('../background/config.service', { config: () => ({ ui: { gameNames: 'en' } }) });
+  const data = new DataService();
+  data.areas.set(JSON.parse(fs.readFileSync('renderer/public/data/areas.json', 'utf8')).areas);
+  provide(DataService, data);
+  const areaId = signal(null);
+  use('../background/log-watcher.service', { areaId, character: () => 'Zed', className: () => 'Bruxa', level: () => 70 });
+  use('./campaign.state', { areaName: (id) => data.areaName(id), stepsDone: () => 0, perfActs: () => [], toast: signal('') });
+  use('./guide-engine.service', { current: () => null, finished: () => true, steps: () => [] });
+  use('./rewards.service', {});
+  use('./timer.service', { run: () => null, totalSeconds: () => 0, totalLabel: () => '00:00' });
+  use('../i18n/i18n', { t });
+  globalThis.window ??= globalThis;
+  const { CampaignPerfComponent } = await import('../renderer/src/web/leveling/campaign-perf.component.ts');
+  const screen = new CampaignPerfComponent();
+  const exported = async (id) => {
+    areaId.set(id);
+    await screen.copySummary();
+    await screen.exportJson();
+    clearTimeout(screen.flashTimer);
+    return [/timer\.md\.area \| (.+) \|/.exec(copied)[1], JSON.parse(file).character.area];
+  };
+  assert.deepEqual(await exported('g3_town'), ['Ziggurat Encampment', 'Ziggurat Encampment']);
+  for (const id of ['hideoutfelled', 'mapaugury', null]) assert.deepEqual(await exported(id), ['—', ''], `${id}: sem o id do log`);
+}
+
+process.env.TZ = 'America/Sao_Paulo';
+assert.equal(campaignJsonName('Zed', '2026-12-25T01:30:00.000Z'), 'campanha-Zed-2026-12-24.json', 'de noite no Brasil, o dia é o do jogador');
 assert.equal(campaignJsonName('Zed', base.exportedAt), 'campanha-Zed-2026-12-10.json');
 assert.equal(campaignJsonName('Ação_01', base.exportedAt), 'campanha-Ação_01-2026-12-10.json');
 assert.equal(campaignJsonName('../x:y', base.exportedAt), 'campanha-xy-2026-12-10.json', 'sem caracteres de caminho');

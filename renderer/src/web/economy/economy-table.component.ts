@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
+import { drawnInSteps } from '../ui/drawn-in-steps';
 import { filterRows, gapPath } from './economy-history';
 import { EconomyState, Row, SortKey } from './economy.state';
 
@@ -36,6 +37,9 @@ export class EconomyTableComponent {
       return (x - y) * dir;
     });
   });
+
+  // "a" alone finds over a thousand items.
+  protected readonly drawn = drawnInSteps(this.rows, () => JSON.stringify([this.state.filter().trim(), this.state.view(), this.state.league()]));
 
   protected readonly searching = this.state.searching;
 

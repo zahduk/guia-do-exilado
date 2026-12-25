@@ -148,9 +148,11 @@ export function textToPt(text: string, pairs: readonly NamePair[], ui: UiLang): 
   if (!text) return text;
   const done: string[] = [];
   let out = text;
-  for (const { en, pt, re } of pairs) {
+  for (const pair of pairs) {
+    const { en, pt } = pair;
     if (!out.includes(en)) continue;
-    out = replaceAt(out, re, (m, before) => {
+    // Read only here: it builds the pattern of the name.
+    out = replaceAt(out, pair.re, (m, before) => {
       if (insideName(out, m.index, m.index + m[0].length, false)) return null;
       const head = ui === 'pt-BR' ? joinArticle(agree(before, HEAD_GENDER[pt.split(' ')[0]]), pt) : { before, pt };
       // In English text only one article stays: "the Refúgio", "The Couraçado", but "O Carrasco" for "The Executioner".

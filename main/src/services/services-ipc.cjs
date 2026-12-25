@@ -82,6 +82,9 @@ async function me() {
   }
 }
 
+// For what already worked: null when the account cannot be read right after, which must not look like a failure and be done twice.
+const meAfter = () => me().catch(() => null);
+
 function findService(id) {
   for (const { data } of listCache.values()) {
     const s = data.services.find((x) => x.id === id);
@@ -129,8 +132,8 @@ async function request(serviceId, mode, qty) {
 async function myRequests() {
   const requests = m.cleanRequests(await client.call('GET', '/v1/requests', { auth: true }));
   updateReminders((s, now) => reminders.sync(s, requests, now));
-  const { skew } = reminderState();
-  return requests.map((r) => ({ ...r, createdAt: r.createdAt - skew }));
+  const state = reminderState();
+  return requests.map((r) => ({ ...r, createdAt: r.createdAt - state.skew, ratedSeller: r.ratedSeller ?? reminders.wasRated(state, r.character) }));
 }
 
 async function vouch(requestId, stars, text) {
@@ -163,7 +166,7 @@ function registerServicesIpc() {
   ipcMain.handle('services:me', call(() => me()));
   ipcMain.handle('services:login', call(async () => {
     await servicesLogin.login();
-    return me();
+    return meAfter();
   }));
   ipcMain.handle('services:logout', call(async (anyway) => {
     await servicesLogin.logout(anyway === true);
@@ -176,39 +179,41 @@ function registerServicesIpc() {
     await client.call('POST', '/v1/links', { body: m.validateLink(character, account, league), auth: true });
     // A new league moves the character's services with it.
     listCache.clear();
-    return me();
+    return meAfter();
   }));
   ipcMain.handle('services:remove-link', call(async (id) => {
     await client.call('DELETE', `/v1/links/${m.needId(id)}`, { auth: true });
     listCache.clear();
-    return me();
+    return meAfter();
   }));
   ipcMain.handle('services:create', call(async (input) => {
     await client.call('POST', '/v1/services', { body: m.validateService(input), auth: true });
     listCache.clear();
-    return me();
+    return meAfter();
   }));
   ipcMain.handle('services:remove', call(async (id) => {
     await client.call('DELETE', `/v1/services/${m.needId(id)}`, { auth: true });
     listCache.clear();
-    return me();
+    return meAfter();
   }));
   ipcMain.handle('services:renew', call(async (id) => {
     await client.call('POST', `/v1/services/${m.needId(id)}/renew`, { auth: true });
     listCache.clear();
-    return me();
+    return meAfter();
   }));
   ipcMain.handle('services:request', call((serviceId, mode, qty) => request(serviceId, mode === 'copy' ? 'copy' : 'whisper', qty)));
   ipcMain.handle('services:requests', call(() => myRequests()));
   ipcMain.handle('services:vouch', call(async (requestId, stars, text) => {
     await vouch(requestId, stars, text);
-    return myRequests();
+    return myRequests().catch(() => null);
   }));
   ipcMain.handle('services:reminders', () => reminders.forPc(reminderState(), Date.now()));
   ipcMain.handle('services:reminder-dismiss', (_e, id) => updateReminders((s) => reminders.dismiss(s, m.cleanId(id))));
-  // From the reminder card: the rating is the only call, the history is not read again.
+  // From the reminder card: the rating is the only call, unless another card waits. That one may be from the same seller,
+  // with another character, and only the history tells.
   ipcMain.handle('services:reminder-rate', call(async (requestId, stars, text) => {
     await vouch(requestId, stars, text);
+    if (reminders.forPc(reminderState(), Date.now()).length) void myRequests().catch(() => {});
     return true;
   }));
 }

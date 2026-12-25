@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createRequire, registerHooks } from 'node:module';
+import { mock } from 'node:test';
+import { installTsHarness, provide } from './fixtures/test-harness.mjs';
+import { useAngularSignals } from './fixtures/angular-signals.mjs';
 
 // The app imports TypeScript files without extension.
 registerHooks({
@@ -14,9 +17,9 @@ const require = createRequire(import.meta.url);
 const D = require('../main/src/whiteboard/whiteboard-data.cjs');
 
 let failed = 0;
-const test = (name, fn) => {
+const test = async (name, fn) => {
   try {
-    fn();
+    await fn();
     console.log('ok   ' + name);
   } catch (err) {
     failed++;
@@ -183,6 +186,78 @@ test('nome do arquivo com data e sem caminho', () => {
   assert.equal(D.pngFileName('whiteboard', d, 2), 'whiteboard_2026-12-20_09-05-07_2.png');
   assert.equal(D.pngFileName('../x', d), 'whiteboard_2026-12-20_09-05-07.png');
 });
+
+// The board's page: the picture, the canvas and the clock are fake, and main takes one picture every 2 s, as in whiteboard-window.cjs.
+{
+  class ConfigService {}
+  class I18n {}
+  let savedAt = -Infinity;
+  const pictures = [];
+  const listen = () => () => undefined;
+  const whiteboard = {
+    onShow: listen,
+    onMode: listen,
+    onKey: listen,
+    savePng: async (url) => {
+      if (Date.now() - savedAt < 2000) return { ok: false };
+      savedAt = Date.now();
+      return { ok: true, name: `lousa_${pictures.push(url)}.png` };
+    },
+  };
+  installTsHarness({
+    virtual: {
+      '../background/bridge': { bridge: { whiteboard } },
+      '../background/config.service': { ConfigService },
+      '../i18n/i18n': { I18n, TPipe: class {} },
+      '../ui/busy.directive': { BusyDirective: class {} },
+      '../ui/icon.component': { IconComponent: class {} },
+    },
+  });
+  useAngularSignals();
+  const viewChild = Object.assign(() => () => undefined, { required: () => () => undefined });
+  Object.assign(globalThis.__harnessModules['@angular/core'], { viewChild, AfterViewInit: null, OnDestroy: null });
+  provide(ConfigService, { config: () => ({ hotkeys: {} }) });
+  provide(I18n, { t: (key, p) => (p?.name ? `${key} ${p.name}` : key) });
+  const canvas = { getContext: () => ({ drawImage: () => undefined }), toDataURL: () => 'data:image/png;base64,' };
+  Object.assign(globalThis, {
+    window: globalThis,
+    innerWidth: 1000,
+    innerHeight: 500,
+    Image: class { decode = async () => undefined; },
+    document: { body: { classList: { add: () => undefined } }, createElement: () => canvas },
+    addEventListener: () => undefined,
+  });
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2026, 11, 25) });
+  const { WhiteboardOverlayComponent } = await import(web + 'whiteboard-overlay.component.ts');
+
+  await test('clicar duas vezes em salvar guarda uma imagem só e não diz que falhou', async () => {
+    const c = new WhiteboardOverlayComponent();
+    c.board.update((b) => B.addShape(b, shape(1)));
+    await c.save();
+    assert.equal(c.statusText(), 'wb.saved lousa_1.png');
+    for (const ms of [150, 850, 950]) {
+      mock.timers.tick(ms);
+      await c.save();
+      assert.equal(c.statusText(), 'wb.saved lousa_1.png');
+    }
+    mock.timers.tick(700);
+    assert.equal(c.statusText(), '');
+    c.board.update((b) => B.addShape(b, shape(2)));
+    await c.save();
+    assert.equal(c.statusText(), 'wb.saved lousa_2.png');
+  });
+
+  await test('imagem que não foi salva: avisa, e dá para tentar de novo', async () => {
+    const c = new WhiteboardOverlayComponent();
+    c.board.update((b) => B.addShape(b, shape(1)));
+    whiteboard.savePng = async () => ({ ok: false });
+    await c.save();
+    assert.equal(c.statusText(), 'wb.saveFailed');
+    whiteboard.savePng = async () => ({ ok: true, name: 'lousa.png' });
+    await c.save();
+    assert.equal(c.statusText(), 'wb.saved lousa.png');
+  });
+}
 
 if (failed) {
   console.log(`\n${failed} teste(s) da lousa falharam.`);

@@ -31,6 +31,11 @@ export class ItemInfoState {
   });
   private readonly index = resource({ params: () => this.slug() || undefined, loader: ({ params }) => classTiers(params) });
 
+  // A table that failed to load is asked again with the next item, also when the class is the same.
+  retryTiers(): void {
+    if (this.index.value() === null) this.index.reload();
+  }
+
   private readonly craftClasses = resource({ loader: () => craftIndex().then((ix) => ix?.classes ?? []) });
   readonly simulable = computed(() => {
     const it = this.item();

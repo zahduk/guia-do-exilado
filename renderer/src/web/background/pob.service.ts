@@ -420,6 +420,8 @@ export class PobService implements OnDestroy {
         if (res.code === 'NO_BUILD_LOADED') {
           return await this.loadActiveProfile();
         }
+        // Loading takes the missing loadout out of the saved choices.
+        if (res.code === 'LOADOUT_NOT_FOUND') return await this.loadActiveProfile();
         this.setErr(res);
         return false;
       }
@@ -456,6 +458,11 @@ export class PobService implements OnDestroy {
         loadout: prof.loadoutId || '',
         skill: prof.skillId || '',
       });
+      if (!res.ok && res.code === 'LOADOUT_NOT_FOUND' && prof.loadoutId && (await this.loadActiveProfile())) {
+        const again = await this.evaluateText(itemRaw);
+        if (again.ok) this.setErr(res);
+        return again;
+      }
       if (!res.ok) this.setErr(res, 'item');
       return res;
     } finally {

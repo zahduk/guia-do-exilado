@@ -9,6 +9,7 @@ import { restartDecision, seedSeconds } from './timer-reset';
 import type { LogLevelEvent, TimerProgress, TimerRun } from '../background/models';
 
 import { CAMPAIGN_ACTS, ENDGAME_ACT } from './campaign-acts';
+import { leveledInMap } from './campaign-fit';
 
 export const TIMER_ACTS = CAMPAIGN_ACTS;
 // Runs saved before 03/12/2026 had 7 slots: acts 1–4 and the three removed interludes.
@@ -257,6 +258,7 @@ export class TimerService {
       return;
     }
     if (r.character !== character) return;
+    if (leveledInMap(level, this.log)) return this.finish();
     // The run owner levelling up in a later act confirms a jump that onArea does not accept on its own (app closed for a while).
     const act = this.data.actOf(this.log.areaId()) ?? 0;
     if (act <= this.lastAct() && act > this.currentAct()) this.enterAct(act);

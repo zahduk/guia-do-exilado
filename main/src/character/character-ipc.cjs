@@ -7,6 +7,7 @@ const { app, dialog, ipcMain } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
+const { replaceOnDisk } = require('../host-files/store.cjs');
 const { parseBuildMeta, isPobXml } = require('../pob/pob-build-data.cjs');
 const { classifyInput } = require('../follow/import-input.cjs');
 const { pobXmlFromText, xmlFromPaste } = require('../follow/import-paste.cjs');
@@ -64,9 +65,8 @@ function writeAtomic(dir, xml) {
   fs.mkdirSync(dir, { recursive: true });
   const target = path.join(dir, CHARACTER_FILE);
   const tmp = `${target}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, xml, 'utf8');
   try {
-    fs.renameSync(tmp, target);
+    replaceOnDisk(target, tmp, xml);
   } catch (err) {
     fs.rmSync(tmp, { force: true });
     throw err;
@@ -109,7 +109,7 @@ function saveCharacter(xml, dir) {
     return { ok: true, xmlPath: writeAtomic(dir, xml), meta };
   } catch (err) {
     dlog('meu personagem: arquivo não gravado', { code: err?.code || 'erro' });
-    return refuse('invalid');
+    return refuse('disk');
   }
 }
 

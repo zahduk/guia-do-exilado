@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { capital, clock, dayLabel, hourLabel, perHourDelta, runChart, waystoneIcon } from './history-view';
@@ -74,9 +75,9 @@ export class SessionsComponent {
 
   // Newest first.
   protected readonly table = computed(() => {
-    const q = this.query().trim().toLowerCase();
+    const q = plainText(this.query().trim());
     return this.maps()
-      .filter((m) => !q || this.name(m).toLowerCase().includes(q))
+      .filter((m) => !q || plainText(this.name(m)).includes(q))
       .reverse();
   });
 

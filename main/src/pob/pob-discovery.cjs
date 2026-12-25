@@ -21,6 +21,8 @@ const SOURCE_PRIORITY = {
   scan: 6,
 };
 const USER_INTENT_SOURCES = new Set(['explicit', 'saved']);
+// OneDrive names the folders it backs up in the Windows language.
+const ONEDRIVE_FOLDERS = ['Documents', 'Documentos', 'Desktop', 'Área de Trabalho'];
 
 const SCAN_MAX_CHILDREN_PER_ROOT = 400;
 const SCAN_MAX_MATCHES_PER_ROOT = 8;
@@ -368,7 +370,8 @@ function parseUninstallOutput(out) {
 function parseAppPathsOutput(out) {
   if (!out) return [];
   for (const line of out.split(/\r?\n/)) {
-    const m = line.trim().match(/^(Path|\(Default\))\s+REG_\w+\s+(.*)$/i);
+    // The unnamed value is "(Default)" in the Windows language, with the accents broken: "(Padrão)".
+    const m = line.trim().match(/^(Path|\([^)]+\))\s+REG_\w+\s+(.*)$/i);
     if (m && m[2]) {
       const dir = directoryOfRegistryValue(m[2]);
       if (dir) return [dir];
@@ -521,7 +524,7 @@ function shallowScanLocations(env = process.env, deadlineMs = Date.now() + DISCO
   }
   for (const v of ['OneDrive', 'OneDriveConsumer', 'OneDriveCommercial']) {
     const base = String(env[v] || '').trim();
-    if (base) roots.push(path.join(base, 'Documents'));
+    if (base) roots.push(...ONEDRIVE_FOLDERS.map((name) => path.join(base, name)));
   }
 
   const found = [];
@@ -668,30 +671,12 @@ function rankDiscovery(savedPath, registrySources) {
 
   const ranked = [...merged.values()].sort(rankCandidates);
   if (!ranked.length) {
-    return { selected: null, candidates: [], ambiguous: [] };
+    return { selected: null, candidates: [] };
   }
 
-  const best = ranked[0];
-  let selected = best;
-  let ambiguous = [];
-  if (!USER_INTENT_SOURCES.has(best.source)) {
-    const tied = ranked.filter(
-      (c) =>
-        (c.identity_status === 'verified') === (best.identity_status === 'verified') &&
-        c.layout === best.layout &&
-        compareVersionsDesc(c._vParts, best._vParts) === 0,
-    );
-    if (tied.length > 1) {
-      selected = null;
-      ambiguous = tied;
-    }
-  }
-
-  return {
-    selected: selected ? toWireCandidate(selected) : null,
-    candidates: ranked.map(toWireCandidate),
-    ambiguous: ambiguous.map(toWireCandidate),
-  };
+  // Two copies of the same version too: the settings list the others.
+  const candidates = ranked.map(toWireCandidate);
+  return { selected: candidates[0], candidates };
 }
 
 function detectCommonPobInstallation(savedPath = '') {

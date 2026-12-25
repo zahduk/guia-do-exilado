@@ -10,6 +10,7 @@ import { ItemLangService } from '../item-check/item-lang.service';
 import { tierCount } from '../item-check/mod-tiers';
 import { classTiers, craftSlug } from '../item-check/mod-tiers-data';
 import { buildPlan } from './filters/create-plan';
+import { addNamesakes } from './filters/pseudo/anointments';
 import type { TierCounter } from './filters/create-stat-filters';
 import { GameTextService } from './game-text.service';
 import type { ItemFilterState, ListedOption, Listing, PricePlan } from './filters/interfaces';
@@ -221,7 +222,7 @@ export class PriceCheckState {
       return;
     }
     this.tiersOf = tiersOf;
-    const plan = this.withDefaults(buildPlan(parsed, this.data, this.rangePct(), 'pseudo', tiersOf));
+    const plan = this.planFor(parsed, 'pseudo');
     this.startFilters.set(plan.filters);
     this.plan.set(plan);
     if (plan.listing && this.listing() === 'securable') this.listing.set(plan.listing);
@@ -253,6 +254,13 @@ export class PriceCheckState {
     return (text, tier) => (index ? tierCount(index, text, tier) : null);
   }
 
+  private planFor(item: ParsedItem, preset: 'pseudo' | 'base'): PricePlan {
+    const plan = buildPlan(item, this.data, this.rangePct(), preset, this.tiersOf);
+    const names = this.itemLang.isPt(this.lastText) ? this.itemLang : this.data;
+    plan.stats = addNamesakes(plan.stats, (id) => names.namesakes(id), (t) => this.data.oilsOf(t));
+    return this.withDefaults(plan);
+  }
+
   private withDefaults(plan: PricePlan): PricePlan {
     if (!this.cfg.config().price.defaultAll || plan.mode !== 'search' || plan.statsIgnored) return plan;
     return { ...plan, stats: plan.stats.map((s) => (s.kind === 'stat' && !s.hidden && s.tradeId ? { ...s, enabled: true } : s)) };
@@ -264,7 +272,7 @@ export class PriceCheckState {
     if (!it) return;
     this.augPicked.set('');
     const prev = this.plan()?.filters;
-    const next = this.withDefaults(buildPlan(this.withCatalyst(it), this.data, this.rangePct(), preset, this.tiersOf));
+    const next = this.planFor(this.withCatalyst(it), preset);
     const picked = prev && this.rarityPicked() ? { rarity: prev.rarity } : {};
     this.startFilters.set(next.filters);
     this.plan.set(prev ? { ...next, filters: { ...next.filters, ...picked, currency: prev.currency, listed: prev.listed } } : next);

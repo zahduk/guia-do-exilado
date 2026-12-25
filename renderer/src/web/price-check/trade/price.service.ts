@@ -65,7 +65,6 @@ export class PriceService {
   private rates: Record<string, number> = {};
   private token = 0;
   private leagueFromSetting = false;
-  private leagueChecked = false;
   readonly core = computed(() => this.cfg.config().price.coreCurrency);
 
   async prepare(): Promise<string | null> {
@@ -78,13 +77,13 @@ export class PriceService {
 
   private async resolveLeague(): Promise<string | null> {
     const wanted = this.cfg.config().price.league;
-    if (this.league() && (!wanted || this.leagueChecked)) return null;
+    // Every check asks again (the main process answers from memory): a new league may have started, or the chosen one ended.
+    if (this.league() && !wanted && !this.autoLeague()) return null;
     const r = await bridge.price.leagues();
     if (r.ok) this.leagues.set(r.data.list);
     // The league was changed while the list was loading: starts over with the current choice.
     if (this.cfg.config().price.league !== wanted) return this.resolveLeague();
     if (wanted) {
-      this.leagueChecked = true;
       // An ended league goes back to automatic; offline, or a private league "(PL12345)" the public list never shows, keeps the saved one.
       if (!r.ok || !r.data.list.length || /\(PL\d+\)$/.test(wanted) || r.data.list.some((l) => l.id === wanted)) {
         this.league.set(wanted);
@@ -92,10 +91,11 @@ export class PriceService {
         return null;
       }
       this.leagueFromSetting = false;
-      this.values.clear();
+      this.forgetPrices();
       this.cfg.patch('price', { league: '' });
     }
-    if (!r.ok) return r.error;
+    if (!r.ok) return this.league() ? null : r.error;
+    if (this.league() !== r.data.suggested) this.forgetPrices();
     this.league.set(r.data.suggested);
     this.autoLeague.set(true);
     return null;
@@ -113,9 +113,7 @@ export class PriceService {
     this.league.set(id);
     this.autoLeague.set(false);
     this.leagueFromSetting = true;
-    this.values.clear();
-    this.rates = {};
-    this.oilValues.set({});
+    this.forgetPrices();
     void this.loadCurrency();
     this.cfg.patch('price', { league: id });
   }
@@ -125,14 +123,19 @@ export class PriceService {
     if (wanted && wanted !== this.league()) {
       this.league.set(wanted);
       this.autoLeague.set(false);
-      this.values.clear();
-      this.rates = {};
+      this.forgetPrices();
     } else if (!wanted && this.leagueFromSetting) {
       this.league.set('');
-      this.values.clear();
-      this.rates = {};
+      this.forgetPrices();
     }
     this.leagueFromSetting = !!wanted;
+  }
+
+  // The prices of one league say nothing about another.
+  private forgetPrices(): void {
+    this.values.clear();
+    this.rates = {};
+    this.oilValues.set({});
   }
 
   reset(): void {
@@ -373,6 +376,7 @@ export class PriceService {
     let body = buildSearchQuery(plan, listing);
     this.lastRequest.set({ mode: 'search', body });
     let s = await bridge.price.search(league, body);
+    if (my !== this.token) return;
     // The site refuses searches with many filters (each "special OR normal" group counts as 2): tries again without those groups.
     if (!s.ok && /too complex/i.test(s.error) && plan.stats.some((x) => (x.enabled && x.kind === 'stat' && statIds(x).length > 1) || (!x.enabled && x.kind === 'stat'))) {
       body = buildSearchQuery(plan, listing, undefined, true);
@@ -381,7 +385,6 @@ export class PriceService {
       this.lastRequest.set({ mode: 'search', body });
       if (s.ok) this.simplified.set(true);
     }
-    if (my !== this.token) return;
     if (!s.ok) return this.fail(s);
     this.total.set(s.data.total);
     this.queryId.set(s.data.id);

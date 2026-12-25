@@ -119,6 +119,6 @@
     }
   }
   @if (mode() === 'well' || mode() === 'ritual' || mode() === 'remnant') {
-    <span class="hint">{{ 'rscan.hint' | t: { time: time() } }}</span>
+    <span class="hint">{{ (closeKey() ? 'rscan.hint' : 'rscan.hintNoKey') | t: { time: time(), key: closeKey() } }}</span>
   }
 </div>

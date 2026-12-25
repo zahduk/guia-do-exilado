@@ -135,10 +135,12 @@ export class EconomyComponent implements OnInit {
     if (m === 'rates' || m === 'flip') void this.hist.load();
   }
 
-  protected refresh(): void {
+  protected async refresh(): Promise<void> {
     this.clicks.update((n) => n + 1);
-    if (this.usesHistory()) void this.hist.load(true);
-    else void this.state.refresh();
+    const history = this.usesHistory();
+    // Opened without internet: the hourly history needs the league too.
+    if (!history || !this.state.leagues().length) await this.state.refresh();
+    if (history && this.state.leagues().length) await this.hist.load(true);
   }
 
   protected async setLeague(id: string): Promise<void> {

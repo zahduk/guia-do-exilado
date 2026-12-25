@@ -28,7 +28,8 @@ export class ZoneLayoutsComponent implements AfterViewInit, OnDestroy {
   protected readonly view = viewChild(ZoneLayoutsViewComponent);
 
   protected readonly areaId = computed(() => normalizeAreaId(this.area()?.areaId));
-  protected readonly areaName = computed(() => (this.areaId() && this.data.loaded() ? this.data.areaName(this.areaId()) : ''));
+  // Maps and hideouts are not in the area data: the general title shows.
+  protected readonly areaName = computed(() => (this.data.loaded() ? this.data.areaName(this.data.area(this.areaId())?.id) : ''));
   protected readonly canGoBack = computed(() => (this.view()?.path().length ?? 0) > 0);
 
   private subs: (() => void)[] = [];

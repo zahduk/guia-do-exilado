@@ -77,6 +77,11 @@ const near = (a, b, msg, eps = 1e-6) => ok(Math.abs(a - b) <= eps, `${msg}: ${a}
   same(diffMod.classIds(t.classes, {}, 'Witch', 'lich'), { classId: 1, ascendClassId: 2 }, 'a ascendência também vem do nome');
   same(named({ classId: 2, ascendClassId: 1 }, 'Witch', 'Lich'), ['Vida', '10% de vida'], 'o número que veio na árvore vale antes do nome');
   same([diffMod.classIds(t.classes, {}, '', ''), diffMod.classIds(t.classes, {}, 'Druida', '')], [{}, {}], 'classe que não veio ou não existe na árvore: texto comum');
+  // Each site writes the ascendancy its own way: the name, the address of the page or PoB2's id.
+  const ascendancies = [{ id: 'Infernalist', name: 'Infernalist' }, { id: 'Witch2', name: 'Blood Mage' }, { id: 'Lich', name: 'Abyssal Lich' }];
+  const asc = (name) => diffMod.classIds([{ id: 1, name: 'Witch', startNode: null, ascendancies }], {}, 'Witch', name).ascendClassId;
+  same(['Blood Mage', 'blood-mage', 'BloodMage', 'Abyssal Lich', 'lich'].map(asc), [2, 2, 2, 3, 3], 'ascendência escrita de outro jeito é a mesma');
+  same([asc(''), asc('Deadeye')], [0, 0], 'sem ascendência, ou de outra classe: só a classe conta');
 }
 
 {

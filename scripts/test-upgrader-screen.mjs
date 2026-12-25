@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire, registerHooks } from 'node:module';
+import { useAngularSignals } from './fixtures/angular-signals.mjs';
+import { installTsHarness, provide } from './fixtures/test-harness.mjs';
 
 // The app imports TypeScript files without extension.
 registerHooks({
@@ -22,10 +24,10 @@ const root = path.join(import.meta.dirname, '..');
 const xml = fs.readFileSync(path.join(root, 'scripts/fixtures/follow/pob-zahduk.xml'), 'utf8');
 let checked = 0;
 let errors = 0;
-const test = (name, fn) => {
+const test = async (name, fn) => {
   checked++;
   try {
-    fn();
+    await fn();
   } catch (err) {
     errors++;
     console.log(`ERRO: ${name}\n  ${err.message}`);
@@ -171,6 +173,85 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
   assert.match(store, /maxPriceType = signal\(''\)/);
   assert.doesNotMatch(store, /coreCurrency/);
 });
+
+// ---------- The picked listing and its buttons ----------
+{
+  const names = (...list) => Object.fromEntries(list.map((n) => [n, class {}]));
+  const clipboard = { works: true, text: '' };
+  const site = { asked: [], answer: { ok: true, data: { success: true } } };
+  const bridge = {
+    clipboard: { write: async (text) => (clipboard.works ? ((clipboard.text = text), true) : Promise.reject(new Error('clipboard busy'))) },
+    price: { travel: (token) => (site.asked.push(token), Promise.resolve(site.answer)) },
+  };
+  const services = names('DataService', 'I18n', 'TPipe', 'PobUpgradeStore', 'UpgradeSearchService', 'WaystoneTradeService', 'UpgraderGearService');
+  const parts = ['../compare/change-rows.component', '../ui/busy.directive', '../ui/icon.component', '../ui/select.component', './item-card.component', './gear-strip.component', './search-filters.component', './search-options.component', './search-status.component'];
+  const drawn = names('ChangeRowsComponent', 'BusyDirective', 'IconComponent', 'SelectComponent', 'ItemCardComponent', 'GearStripComponent', 'SearchFiltersComponent', 'SearchOptionsComponent', 'SearchStatusComponent');
+  installTsHarness({
+    virtual: {
+      '../background/bridge': { bridge },
+      '../background/data.service': services,
+      '../i18n/i18n': services,
+      '../map-check/waystone-trade.service': services,
+      './pob-upgrade.store': services,
+      './upgrade-search.service': services,
+      './upgrader-gear.service': services,
+      ...Object.fromEntries(parts.map((spec) => [spec, drawn])),
+    },
+  });
+  const { signal } = useAngularSignals();
+  provide(services.DataService, {});
+  provide(services.I18n, { t: (k, p) => (EN[k] ?? k).replace(/\{(\w+)\}/g, (_, name) => p[name]), locale: () => 'en-US' });
+  provide(services.PobUpgradeStore, { usedTravel: signal(new Set()), sortMode: signal('dps'), selectedId: signal('') });
+  const result = signal(null);
+  provide(services.UpgradeSearchService, { result, itemName: (n) => n });
+  provide(services.WaystoneTradeService, {});
+  provide(services.UpgraderGearService, {});
+  const { ListingPanelComponent } = await import(web + 'listing-panel.component.ts');
+  const { SearchTabComponent } = await import(web + 'search-tab.component.ts');
+  const panel = new ListingPanelComponent();
+  const pick = (id) => panel.item.set({ id, hideout_token: `token-${id}`, card: {}, compare_lines: [] });
+
+  // Regression: "copied" showed even when Windows refused the copy, and the player pasted something else in the chat.
+  await test('copiar o sussurro ou o link com a área de transferência ocupada não diz que copiou', async () => {
+    const tab = new SearchTabComponent();
+    pick('a');
+    await panel.copy('@Seller hi', 'whisper');
+    await tab.copyLink('https://site');
+    assert.deepEqual([clipboard.text, panel.notice(), tab.copied()], ['https://site', { text: EN['pob.up.copied.whisper'], bad: false }, true]);
+    pick('b');
+    result.set({ items: [] });
+    assert.deepEqual([panel.notice().text, tab.copied()], ['', false]);
+    clipboard.works = false;
+    await panel.copy('@Seller hi', 'whisper');
+    await tab.copyLink('https://other');
+    assert.deepEqual([clipboard.text, panel.notice(), tab.copied()], ['https://site', { text: EN['regex.copyFail'], bad: true }, false]);
+    clipboard.works = true;
+    const late = panel.copy('@Seller hi', 'item');
+    pick('a');
+    await late;
+    assert.equal(panel.notice().text, '');
+  });
+
+  await test('viajar ao refúgio: um pedido por clique, a resposta fica no anúncio dela e um convite usado não volta', async () => {
+    pick('a');
+    const first = panel.travel();
+    panel.travel();
+    pick('b');
+    await first;
+    assert.deepEqual([site.asked, panel.notice().text, panel.travelling()], [['token-a'], '', false]);
+    pick('a');
+    await panel.travel();
+    assert.deepEqual([panel.canTravel(), site.asked], [false, ['token-a']]);
+    site.answer = { ok: false, error: 'too many requests', status: 429 };
+    pick('b');
+    await panel.travel();
+    assert.deepEqual([panel.canTravel(), panel.notice().bad], [true, true]);
+    assert.match(panel.notice().text, /too many requests/);
+    site.answer = { ok: true, data: { success: false } };
+    await panel.travel();
+    assert.deepEqual([panel.canTravel(), panel.notice().bad], [false, true]);
+  });
+}
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `Tela do Upgrader: ${checked} testes ok.`);
 process.exit(errors ? 1 : 0);

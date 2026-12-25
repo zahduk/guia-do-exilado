@@ -48,6 +48,8 @@ function registerTradeIpc() {
     const mods = list.slice(0, 60).map((m) => `${String(m?.id ?? '').slice(0, 24)}: ${String(m?.text ?? '').slice(0, 120)}`);
     dlog('trade: linhas sem id no site', { total: list.length, mods });
   });
+  // Back in the game after hours: the first price check already finds a new league.
+  shared.onGameFocused.push(() => shared.trade?.renewLeagues());
   ipcMain.handle('price:leagues', priceCall((force) => shared.trade.leagues(force === true)));
   ipcMain.handle('price:data', priceCall(() => shared.trade.data()));
   ipcMain.handle('price:stats-pt', priceCall(() => shared.trade.statsPt()));

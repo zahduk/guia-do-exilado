@@ -314,7 +314,7 @@
       "blocks": [
         {
           "t": "p",
-          "text": "In **Tools > Craft Simulator (BETA)** you pick a material, click the item and see what happens. It shows the chance of each modifier and uses PoE2DB data."
+          "text": "In **Items > Craft (beta)** you pick a material, click the item and see what happens. It shows the chance of each modifier and uses PoE2DB data."
         },
         {
           "t": "goto",

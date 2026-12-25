@@ -8,7 +8,7 @@ const tradeAuth = require('../trade/trade-auth.cjs');
 const { PROFILE_URL, MAX_HTML } = require('./author-filters.cjs');
 
 const FETCH_TIMEOUT_MS = 15000;
-const CHECK_TIMEOUT_MS = 3 * 60 * 1000;
+const CHECK_TIMEOUT_MS = 15 * 60 * 1000;
 const POLL_MS = 1000;
 const SITE_HOSTS = [/(^|\.)pathofexile\.com$/i, /^challenges\.cloudflare\.com$/i];
 
@@ -37,11 +37,12 @@ async function fetchProfile() {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (err) {
+    // Electron fails with this instead of giving back the redirect: the site only redirects this page to the sign-in.
+    if (/redirect was cancelled/i.test(err?.message)) return { error: 'login' };
     dlog('filtros do autor: sem resposta', { msg: String(err?.message || err).slice(0, 80) });
     return { error: 'network' };
   }
-  // A manual redirect may come back opaque (status 0): the site only redirects this page to the sign-in.
-  if (res.status === 401 || res.type === 'opaqueredirect' || res.status === 0 || (res.status >= 300 && res.status < 400)) return { error: 'login' };
+  if (res.status === 401) return { error: 'login' };
   if (res.status === 403 || res.status === 503) return { error: 'blocked' };
   if (res.status !== 200) {
     dlog('filtros do autor: resposta inesperada', { status: res.status });
@@ -70,15 +71,24 @@ function openSiteWindow(url, title) {
   win.on('page-title-updated', (ev) => ev.preventDefault());
   // Page scripts can navigate without a click too, so nothing from here reaches the system browser.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (ev, target) => {
-    if (!isSiteUrl(target)) ev.preventDefault();
-  });
-  win.webContents.on('will-redirect', (ev, target) => {
-    if (!isSiteUrl(target)) ev.preventDefault();
+  // The old site has a sign-in of its own, which goes through the page of the provider the player picks.
+  const guard = (ev, target) => {
+    if (!isSiteUrl(target) && !tradeAuth.isLoginHost(target)) ev.preventDefault();
+  };
+  win.webContents.on('will-navigate', guard);
+  win.webContents.on('will-redirect', guard);
+  // Electron shows an empty page when the address does not load: closes instead.
+  let failed = false;
+  win.webContents.on('did-fail-load', (_ev, code, _desc, _url, isMainFrame) => {
+    // -3: another page took its place, which is not a failure.
+    if (!isMainFrame || code === -3) return;
+    failed = true;
+    dlog('filtros do autor: página não abriu', { code });
+    if (!win.isDestroyed()) win.close();
   });
   const closed = new Promise((resolve) => win.on('closed', () => {
     windows.delete(win);
-    resolve();
+    resolve({ failed });
   }));
   void win.loadURL(url).catch(() => {});
   return { win, closed };
@@ -118,17 +128,18 @@ function backToProfile(win, state) {
 
 let checking = null;
 
-// The player passes the Cloudflare check (or signs in) in a visible window; the list is read from it → { html } or { error: 'cancelled' }.
+// The player passes the Cloudflare check (or signs in) in a visible window; the list is read from it → { html } or { error: 'cancelled' | 'network' }.
 function checkProfile() {
   if (checking) return checking;
   const { win, closed } = openSiteWindow(PROFILE_URL, tr('Filtros do Zahduk: verificação do site', "Zahduk's filters: site check"));
   checking = (async () => {
     const until = Date.now() + CHECK_TIMEOUT_MS;
-    let gone = false;
+    let gone = null;
     const nav = { back: 0 };
-    void closed.then(() => (gone = true));
+    void closed.then((end) => (gone = end));
     while (!gone && Date.now() < until) {
-      const html = await pageHtml(win);
+      // A window closed before its page loads never answers.
+      const html = await Promise.race([pageHtml(win), closed.then(() => null)]);
       if (html) {
         if (!win.isDestroyed()) win.close();
         return { html };
@@ -137,14 +148,14 @@ function checkProfile() {
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
     if (!win.isDestroyed()) win.close();
-    return { error: 'cancelled' };
+    return { error: gone?.failed ? 'network' : 'cancelled' };
   })().finally(() => (checking = null));
   return checking;
 }
 
 let following = null;
 
-// Resolves when the player closes the window.
+// Resolves when the player closes the window; { failed: true } when the page did not open.
 function openFilter(url) {
   if (following && !following.win.isDestroyed()) {
     following.win.show();

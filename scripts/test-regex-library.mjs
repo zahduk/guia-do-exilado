@@ -30,7 +30,7 @@ const web = '../renderer/src/web/';
 const { SEARCH_LIMIT, savedIcon } = await import(web + 'stash-search/regex.ts');
 const { REGEX_LIBRARY } = await import(web + 'stash-search/regex-library.ts');
 const { VENDOR_CLASSES, VENDOR_GROUPS, buildVendorRegex, optPattern, atLeast, atMost, optionAllowed } = await import(web + 'stash-search/vendor-regex.ts');
-const { recoverVendorSel } = await import(web + 'stash-search/vendor-regex-recover.ts');
+const { recoverVendorSel, refreshSavedText } = await import(web + 'stash-search/vendor-regex-recover.ts');
 const { cleanSel } = await import(web + 'stash-search/saved-sel.ts');
 const { modTokens, buildModSearch } = await import(web + 'stash-search/mod-regex.ts');
 const map = await import(web + 'map-check/map-regex.ts');
@@ -194,6 +194,19 @@ same(optionAllowed(new Set(['wands', 'sceptres']), 'defmods', 'spirit'), true, '
     for (const c of e.sel.classes ?? []) for (const m of e.sel.mods ?? []) ok(optionAllowed(new Set([c]), ...m.split(':')), `biblioteca ${e.id}: ${m} existe em ${c}`);
     ok(e.text !== e.textPt || !/[a-z]{4}/.test(e.text) || e.id === 'lib-res', `biblioteca ${e.id}: texto pt diferente do en`);
   }
+}
+{
+  // Two-Stone Rings and the Abyss modifiers name two resistances in one line.
+  const lines = {
+    en: [['+30% to Fire Resistance', '+14% to Fire and Cold Resistances', '+14% to Cold and Lightning Resistances', '+9% to Fire and Chaos Resistances', '+9% to Cold and Chaos Resistances', '+9% to Lightning and Chaos Resistances', '+12% to all Elemental Resistances'], ['+13% to Chaos Resistance', 'Minions have +20% to Chaos Resistance']],
+    pt: [['+30% à resistência a dano de fogo', '+9% de resistência a dano de caos e fogo', '+9% à resistência a dano de caos e elétrico'], ['+13% à resistência a dano de caos']],
+  };
+  const lib = REGEX_LIBRARY.find((e) => e.id === 'lib-res');
+  for (const [lang, text] of [['en', lib.text], ['pt', lib.textPt]]) {
+    const hits = (line) => quoted(text).every((rx) => new RegExp(rx, 'i').test(line));
+    same(lines[lang].map((list) => list.filter(hits)), [lines[lang][0], []], `biblioteca lib-res ${lang}: também acha o mod que junta um elemento com caos`);
+  }
+  same(refreshSavedText('"(fire|cold|lightning) res|all elemental res"'), lib.text, 'biblioteca lib-res: a cópia já salva passa a achar também');
 }
 for (const name of ['', '!!!', '<script>', '(.*)+', 'Botas rápidas', 'BOOTS', '🙂', 'x'.repeat(10000)]) {
   ok(typeof savedIcon(name) === 'string' && savedIcon(name).length > 0, `ícone para "${name.slice(0, 20)}"`);

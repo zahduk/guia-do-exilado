@@ -43,6 +43,14 @@ const lineCases = [
   ['rarity', 'magic', 'pt', ['Raridade: Mágico'], ['Concede Habilidade: Malícia nível 20']],
   ['rarity', 'normal', 'pt', ['Raridade: Normal'], ['Concede Habilidade: Nível 17']],
   ['damage', 'spelldmg', 'en', ['40% increased Spell Damage', '20% more Spell Damage'], ['+25% to Critical Spell Damage Bonus']],
+  ['damage', 'spelldmg', 'pt', ['Dano mágico aumentado em 40%', '+20% de dano mágico'], ['Bônus de dano mágico crítico aumentado em 25%', 'Dano mágico ignora 5% das resistências elementais do inimigo com a Salvaguarda Rúnica baixa']],
+  // Two-Stone Rings (and the Abyss modifiers) name two resistances in one line.
+  ['res', 'fire', 'en', ['+30% to Fire Resistance', '+14% to Fire and Cold Resistances', '+14% to Fire and Lightning Resistances', '+9% to Fire and Chaos Resistances'], ['+14% to Cold and Lightning Resistances']],
+  ['res', 'cold', 'en', ['+30% to Cold Resistance', '+14% to Fire and Cold Resistances', '+14% to Cold and Lightning Resistances', '+9% to Cold and Chaos Resistances'], ['+14% to Fire and Lightning Resistances']],
+  ['res', 'light', 'en', ['+30% to Lightning Resistance', '+14% to Fire and Lightning Resistances', '+14% to Cold and Lightning Resistances', '+9% to Lightning and Chaos Resistances'], ['+14% to Fire and Cold Resistances']],
+  ['res', 'fire', 'pt', ['+30% à resistência a dano de fogo', '+14% à resistência a dano de fogo e frio', '+14% à resistência a dano de fogo e elétrico', '+9% de resistência a dano de caos e fogo'], ['+14% à resistência a dano de frio e elétrico']],
+  ['res', 'cold', 'pt', ['+30% à resistência a dano de frio', '+14% à resistência a dano de fogo e frio', '+14% à resistência a dano de frio e elétrico', '+9% à resistência a dano de caos e frio'], ['+14% à resistência a dano de fogo e elétrico']],
+  ['res', 'light', 'pt', ['+30% à resistência a dano elétrico', '+14% à resistência a dano de fogo e elétrico', '+14% à resistência a dano de frio e elétrico', '+9% à resistência a dano de caos e elétrico'], ['+14% à resistência a dano de fogo e frio']],
   ['defmods', 'mana', 'en', ['+40 to maximum Mana', '12% increased maximum Mana'], ['20% of Damage is taken from Mana before Life']],
   ['skills', 'trap', 'en', ['+1 to Level of all Trap Skills'], ['+2 to Level of all Projectile Skills', '+1 to Level of all Skills']],
   ['skills', 'trap', 'pt', ['+2 ao nível de todas as habilidades de armadilha'], ['+2 ao nível de todas as habilidades', '+1 ao nível de todas as habilidades de projétil']],
@@ -68,6 +76,9 @@ assert.deepEqual(recoverVendorSel('"s: da" "l hit c"')?.options, ['speed:crit'],
 assert.deepEqual(recoverVendorSel('"m: ad" "de: r"')?.options, ['rarity:rare'], 'busca antiga de raridade em português');
 assert.deepEqual(recoverVendorSel('"m: arc" "golpe cr.tico( |$)"')?.options, ['speed:crit'], 'busca antiga de crítico em português');
 assert.deepEqual(recoverVendorSel('"m: arc" "^armad"')?.options, ['defence:ar'], 'busca antiga de armadura em português');
+assert.deepEqual(recoverVendorSel('"m: va" "dano m.gico"')?.options, ['damage:spelldmg'], 'busca antiga de dano de feitiço em português');
+assert.deepEqual(recoverVendorSel('"s: ri" "re res|ld res"')?.options, ['res:fire', 'res:cold'], 'busca antiga de resistências');
+assert.deepEqual(recoverVendorSel('"m: an" "ia a dano de fogo|ia a dano de frio|ia a dano el.trico"')?.options, ['res:fire', 'res:cold', 'res:light'], 'busca antiga de resistências em português');
 assert.equal(refreshSavedText('"m: arc" "golpe cr.tico( |$)" "^eva"'), '"m: arc" "nce de golpe cr.tico( |$)" "^eva"', 'busca antiga em português ganha o crítico novo; "^eva" do inglês fica');
 assert.ok(hits(optPattern(VENDOR_CLASSES.flatMap((g) => g.options).find((x) => x.id === 'bows'), 'pt'), 'Classe do Item: Arcos'), 'classe Arcos');
 assert.equal(refreshSavedText('"s: cr|s: bow" "l hit c"'), '"s: cro|s: bow" "(d|o) critical hit c"', 'busca escrita à mão troca só os trechos antigos');

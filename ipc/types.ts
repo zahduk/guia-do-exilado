@@ -25,7 +25,10 @@ export interface UpdateStatus {
   url?: string;
   notes?: string;
   progress?: number;
+  // Why the last check failed.
   error?: string;
+  // Why the last install failed, ready to show.
+  installError?: string;
   checkedAt?: number;
 }
 
@@ -85,7 +88,6 @@ export interface PobCandidate {
 export interface PobDiscoveryData {
   selected: PobCandidate | null;
   candidates: PobCandidate[];
-  ambiguous: PobCandidate[];
 }
 
 export interface PobValidationData {
@@ -1132,7 +1134,7 @@ export interface FollowNoticeGroup {
 
 export type CharacterImportResult =
   | { ok: true; xmlPath: string; meta: { level: number | null; className: string; ascendancy: string } }
-  | { ok: false; code: 'not-pob' | 'empty' | 'fetch' | 'invalid' | 'file' | 'cancelled' };
+  | { ok: false; code: 'not-pob' | 'empty' | 'fetch' | 'invalid' | 'file' | 'disk' | 'cancelled' };
 
 export interface ExiladoCharacterApi {
   // Main window. input = PoB2 code or PoB2 paste link; saved as pob-builds/character.xml.
@@ -1573,6 +1575,8 @@ export interface ServiceRequest {
   createdAt: number;
   canVouch: boolean;
   vouched: boolean;
+  // Rated in the last 30 days, on this or another request: the server refuses another rating.
+  ratedSeller: boolean;
 }
 
 // A purchase not rated yet, kept on this computer.
@@ -1630,19 +1634,20 @@ export interface ExiladoServicesApi {
   // Kept for 60 s unless force.
   list(league: string, kind: ServiceKind, force?: boolean): Promise<ServicesReply<ServicesList>>;
   me(): Promise<ServicesReply<ServicesMe>>;
-  login(): Promise<ServicesReply<ServicesMe>>;
+  // null here and below: it worked, but the account (or the history) could not be read right after.
+  login(): Promise<ServicesReply<ServicesMe | null>>;
   // `anyway`: signs out on this computer even when the server does not confirm.
   logout(anyway?: boolean): Promise<ServicesReply<ServicesMe>>;
-  addLink(character: string, account: string, league: string): Promise<ServicesReply<ServicesMe>>;
-  removeLink(id: number): Promise<ServicesReply<ServicesMe>>;
-  create(draft: ServiceDraft): Promise<ServicesReply<ServicesMe>>;
-  remove(id: number): Promise<ServicesReply<ServicesMe>>;
+  addLink(character: string, account: string, league: string): Promise<ServicesReply<ServicesMe | null>>;
+  removeLink(id: number): Promise<ServicesReply<ServicesMe | null>>;
+  create(draft: ServiceDraft): Promise<ServicesReply<ServicesMe | null>>;
+  remove(id: number): Promise<ServicesReply<ServicesMe | null>>;
   // Seven more days from now.
-  renew(id: number): Promise<ServicesReply<ServicesMe>>;
+  renew(id: number): Promise<ServicesReply<ServicesMe | null>>;
   // whisper: typed in the game chat (PoE2 must be in front); copy: whisper text to the clipboard. qty: bulk only.
   request(serviceId: number, mode: 'whisper' | 'copy', qty?: number): Promise<ServicesReply<ServiceRequestResult>>;
   requests(): Promise<ServicesReply<ServiceRequest[]>>;
-  vouch(requestId: number, stars: number, text: string): Promise<ServicesReply<ServiceRequest[]>>;
+  vouch(requestId: number, stars: number, text: string): Promise<ServicesReply<ServiceRequest[] | null>>;
   // Kept locally: reading them never calls the server.
   reminders(): Promise<VouchReminder[]>;
   onReminders(cb: (list: VouchReminder[]) => void): Unsub;

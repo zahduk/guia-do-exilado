@@ -46,6 +46,18 @@ function isNewer(latest, current) {
   return comparePre(a.pre, b.pre) > 0;
 }
 
+// A reason already written for the player.
+class UpdateError extends Error {}
+
+// Why an install failed, in the player's language: the system's own text goes only to the log.
+function installReason(err, opening) {
+  if (err instanceof UpdateError) return err.message;
+  if (opening) return tr('O Windows não deixou abrir o instalador.', 'Windows did not let the installer open.');
+  // Only file errors carry a system call; a lost connection does not.
+  if (err?.syscall) return tr('Não foi possível salvar o arquivo no computador.', 'Could not save the file on this computer.');
+  return tr('O download foi interrompido.', 'The download was interrupted.');
+}
+
 class Updater {
   constructor(emit, log) {
     this.emit = emit;
@@ -65,7 +77,7 @@ class Updater {
 
   async check() {
     if (this.busy) return this.status;
-    this.set({ state: 'checking', error: undefined });
+    this.set({ state: 'checking', error: undefined, installError: undefined });
     try {
       const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: HEADERS, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
       if (res.status === 404) {
@@ -101,7 +113,7 @@ class Updater {
 
   async download(asset, dest) {
     const url = new URL(asset.browser_download_url);
-    if (url.hostname !== 'github.com') throw new Error(tr('Endereço de download inesperado', 'Unexpected download address'));
+    if (url.hostname !== 'github.com') throw new UpdateError(tr('Endereço de download inesperado', 'Unexpected download address'));
     // Aborts only a stalled download (no data for a while): a slow connection that keeps progressing is not cut.
     const ctl = new AbortController();
     let stall = setTimeout(() => ctl.abort(), DOWNLOAD_STALL_MS);
@@ -118,7 +130,7 @@ class Updater {
     }
     if (!res.ok || !res.body) {
       clearTimeout(stall);
-      throw new Error(tr('Falha no download (', 'Download failed (') + res.status + ')');
+      throw new UpdateError(tr('Falha no download (', 'Download failed (') + res.status + ')');
     }
     const total = Number(res.headers.get('content-length')) || asset.size || 0;
     const tmp = dest + '.part';
@@ -139,10 +151,10 @@ class Updater {
     });
     try {
       await pipeline(Readable.fromWeb(res.body), meter, fs.createWriteStream(tmp));
-      if (asset.size && done !== asset.size) throw new Error(tr('Download incompleto', 'Incomplete download'));
+      if (asset.size && done !== asset.size) throw new UpdateError(tr('Download incompleto', 'Incomplete download'));
       const digest = String(asset.digest || '');
-      if (!digest.startsWith('sha256:')) throw new Error(tr('A Release não informa o SHA-256 do arquivo; atualização recusada por segurança.', 'The release does not provide the file SHA-256; update refused for safety.'));
-      if (digest.slice(7).toLowerCase() !== hash.digest('hex')) throw new Error(tr('Arquivo corrompido (SHA-256 diferente)', 'Corrupted file (SHA-256 mismatch)'));
+      if (!digest.startsWith('sha256:')) throw new UpdateError(tr('A Release não informa o SHA-256 do arquivo; atualização recusada por segurança.', 'The release does not provide the file SHA-256; update refused for safety.'));
+      if (digest.slice(7).toLowerCase() !== hash.digest('hex')) throw new UpdateError(tr('Arquivo corrompido (SHA-256 diferente)', 'Corrupted file (SHA-256 mismatch)'));
       clearTimeout(stall);
       fs.renameSync(tmp, dest);
     } catch (err) {
@@ -174,12 +186,9 @@ class Updater {
         return;
       }
       const asset = this.pickAsset();
-      if (!asset) {
-        this.set({ state: 'error', error: tr('A release não tem o EXE esperado.', 'The release does not have the expected EXE.') });
-        return;
-      }
+      if (!asset) throw new UpdateError(tr('A release não tem o EXE esperado.', 'The release does not have the expected EXE.'));
       this.busy = true;
-      this.set({ state: 'downloading', progress: 0, error: undefined });
+      this.set({ state: 'downloading', progress: 0, error: undefined, installError: undefined });
       const dir = this.kind === 'portable' ? path.dirname(this.portableFile) : app.getPath('temp');
       // basename: the file always lands in dir, whatever the release lists as its name.
       const dest = path.join(dir, path.basename(asset.name));
@@ -195,7 +204,7 @@ class Updater {
       spawned = true;
       setTimeout(() => app.quit(), 600);
     } catch (err) {
-      this.set({ state: 'error', error: String(err.message || err) });
+      this.set({ state: 'error', installError: installReason(err, this.status.state === 'installing') });
       this.log('update erro', String(err.message || err));
     } finally {
       this.busy = false;

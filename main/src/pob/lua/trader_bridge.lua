@@ -596,11 +596,7 @@ local function recalc_build_output()
 	for _ = 1, 4 do
 		local level = build.characterLevel
 		build.buildFlag = true
-		if type(runCallback) == "function" then
-			runCallback("OnFrame")
-		elseif build.BuildOutput then
-			build:BuildOutput()
-		end
+		gde_frame()
 		if build.characterLevel == level and not build.buildFlag then
 			return
 		end

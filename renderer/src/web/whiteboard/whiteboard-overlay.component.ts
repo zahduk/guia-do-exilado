@@ -94,6 +94,8 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   private readonly status = signal<'' | 'saved' | 'failed'>('');
   private readonly savedName = signal('');
   protected readonly saving = signal(false);
+  // Main refuses another picture this soon after one: no new save while "saved" is on screen.
+  protected readonly justSaved = computed(() => this.status() === 'saved');
 
   private nextId = 1;
   private erasing = false;
@@ -272,7 +274,7 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   }
 
   protected async save(): Promise<void> {
-    if (this.saving() || this.empty()) return;
+    if (this.saving() || this.justSaved() || this.empty()) return;
     this.saving.set(true);
     try {
       const url = await this.renderPng();

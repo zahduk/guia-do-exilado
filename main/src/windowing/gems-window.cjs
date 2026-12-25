@@ -158,7 +158,7 @@ async function openGems(payload) {
     } finally {
       gemsState.booting = false;
     }
-    if (!ok || !shared.gemsWin) return dlog('gemas: janela não abriu', { pronto: ok });
+    if (!ok || !shared.gemsWin || !foregroundInfo().poeFocused) return dlog('gemas: janela não abriu', { pronto: ok });
     if (shared.config?.gems?.enabled === false) return dlog('gemas: janela não abriu', { motivo: 'desligado' });
   }
   closeOtherMenus();

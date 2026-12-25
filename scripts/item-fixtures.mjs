@@ -164,7 +164,7 @@ export async function makePriceData(en) {
 }
 
 // Data service with nothing loaded: every lookup misses.
-export const EMPTY_DATA = { statId: () => null, matchStat: () => null, localOf: () => undefined, optionStat: () => null, hasType: () => false, uniquesOf: () => [], currency: () => undefined, oilsOf: () => undefined };
+export const EMPTY_DATA = { statId: () => null, matchStat: () => null, localOf: () => undefined, optionStat: () => null, hasType: () => false, uniquesOf: () => [], namesakes: () => [], currency: () => undefined, oilsOf: () => undefined };
 
 export const LISTINGS = ['securable', 'available', 'online', 'any'];
 const GROUPS = new Set(['type_filters', 'equipment_filters', 'req_filters', 'misc_filters', 'map_filters', 'trade_filters']);

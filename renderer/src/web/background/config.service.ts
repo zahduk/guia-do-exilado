@@ -326,10 +326,10 @@ export class ConfigService {
       const seeds = SEED_IDS.map((id) => ({ id, name: seedName(id, lg, id), category: vendorCategory(lg), variants: seedTexts(id, 'en') }));
       cfg = { ...cfg, regex: { ...cfg.regex, saved: [...seeds, ...cfg.regex.saved], seeded: true } };
     }
-    cfg = seedsFollowGame(cfg);
     // Searches saved with patterns that hit the wrong items are fixed before F6 or copy can paste them.
     const refreshed = refreshSavedSearches(cfg.regex.saved);
     if (refreshed) cfg = { ...cfg, regex: { ...cfg.regex, saved: refreshed } };
+    cfg = seedsFollowGame(cfg);
     if (JSON.stringify(stored ?? {}) !== JSON.stringify(cfg)) await bridge.config.set(cfg);
     this.config.set(cfg);
     this.loaded.set(true);

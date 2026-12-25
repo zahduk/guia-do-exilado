@@ -76,6 +76,7 @@ function createMainWindow() {
       backgroundThrottling: false, // the timer runs in this window
     },
   });
+  splashWindow.endOnClick(shared.mainWin.webContents);
   shared.mainWin.loadURL(overlays.rendererUrl('campanha'));
   // Old zoom stored in the profile: the main window stays at 100%.
   shared.mainWin.webContents.on('did-finish-load', () => {

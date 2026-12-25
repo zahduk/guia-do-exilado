@@ -3,14 +3,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { FOLLOW_FORMAT, treeSets, gameIcon } = require('./follow-model.cjs');
+const { FOLLOW_FORMAT, MAX_NODES, treeSets, gameIcon } = require('./follow-model.cjs');
 const { MAX_STAGES } = require('./follow-payloads.cjs');
+const { replaceOnDisk } = require('../host-files/store.cjs');
+const { OLD_TREE, gemName } = require('../pob/pob-build-data.cjs');
 
 const BUILDS_KEPT = 5;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_LEVEL = 100;
 // Caps so a huge build cannot grow past what loadBuild accepts.
-const MAX = { stages: MAX_STAGES, groups: 40, gems: 12, nodes: 3000, items: 40, mods: 40, text: 300, notes: 8000 };
+const MAX = { stages: MAX_STAGES, groups: 40, gems: 12, nodes: MAX_NODES, items: 40, mods: 40, text: 300, notes: 8000 };
 const RE_ID = /^[a-z0-9-]{1,64}$/;
 const SOURCE_KINDS = new Set(['pob', 'pobbin', 'paste', 'ninja', 'maxroll', 'mobalytics', 'poevault']);
 const LEVEL_FROM = new Set(['source', 'title']);
@@ -38,7 +40,8 @@ const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 function cleanGem(g) {
   if (!isObj(g) || !str(g.name)) return null;
-  const out = { name: str(g.name), support: g.support === true, level: int(g.level), gameId: str(g.gameId) };
+  // A build saved before the game renamed a gem gets the current name too.
+  const out = { name: str(gemName({ nameSpec: g.name, gemId: str(g.gameId) })), support: g.support === true, level: int(g.level), gameId: str(g.gameId) };
   const icon = gameIcon(g.icon);
   return icon ? { ...out, icon } : out;
 }
@@ -54,7 +57,7 @@ function cleanTree(t) {
   const nodes = list(t.nodes, MAX.nodes).filter((n) => Number.isInteger(n) && n >= 0);
   if (!nodes.length) return null;
   const out = { version: str(t.version), nodes };
-  if (Number.isInteger(t.classId)) out.classId = t.classId;
+  if (Number.isInteger(t.classId) && !OLD_TREE.test(out.version)) out.classId = t.classId;
   if (Number.isInteger(t.ascendClassId)) out.ascendClassId = t.ascendClassId;
   const taken = new Set(nodes);
   for (const [k, ids] of Object.entries(treeSets(t))) {
@@ -178,8 +181,7 @@ function saveBuild(build) {
   const text = JSON.stringify(clean);
   if (Buffer.byteLength(text) > MAX_FILE_BYTES) return false;
   try {
-    fs.writeFileSync(tmp, text, 'utf8');
-    fs.renameSync(tmp, file);
+    replaceOnDisk(file, tmp, text);
   } catch {
     try {
       fs.unlinkSync(tmp);

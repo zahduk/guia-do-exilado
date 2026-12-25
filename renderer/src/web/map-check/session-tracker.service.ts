@@ -219,7 +219,10 @@ export class SessionTrackerService {
       this.liveSecs += 1;
       this.current.set(state.open);
     }
-    if (state.open && Date.now() - this.lastSave >= SAVE_EVERY_MS) this.save();
+    if (state.open && Date.now() - this.lastSave >= SAVE_EVERY_MS) {
+      this.save();
+      this.maps.saveTrip();
+    }
   }
 
   private finish(ended: MapSession): void {

@@ -283,6 +283,27 @@ await test('guide not loaded: no act is the last, so the endgame town cannot end
   assert.equal(t.currentAct(), 5);
 });
 
+await test('last acts played with the app closed: the run ends when its character levels up in a map', () => {
+  const { app, t, play, go } = running();
+  play(10);
+  app.level('Zed', 60);
+  go('g2_1', 'g3_1', 'g_endgame_town', 'mapaugury');
+  app.level('Friend', 70);
+  assert.equal(t.run().finished, false, 'someone else');
+  app.level('Zed', 66);
+  assert.equal(t.status(), 'finished');
+  assert.equal(t.history()[0].id, t.run().id);
+  play(60);
+  assert.ok(near(t.totalSeconds(), 10), 'maps are not campaign time');
+});
+
+await test('a low level character taken to a map by a friend is still in the campaign', () => {
+  const { app, t, go } = running();
+  go('g2_1', 'mapaugury');
+  app.level('Zed', 40);
+  assert.equal(t.run().finished, false);
+});
+
 await test('a finished run plus the Riverbank starts a fresh run', () => {
   const { t, go } = running();
   go('g2_1', 'g3_1', 'g4_town', 'g5_1', 'g6_town', 'g_endgame_town');

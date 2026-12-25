@@ -92,5 +92,8 @@ export function campaignJson(d: CampaignExport): string {
 
 export function campaignJsonName(character: string, iso: string): string {
   const who = character.replace(/[^\p{L}\p{N}_-]+/gu, '').slice(0, 40) || 'run';
-  return `campanha-${who}-${iso.slice(0, 10)}.json`;
+  const d = new Date(iso);
+  // The player's own date, not UTC.
+  const day = new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  return `campanha-${who}-${day}.json`;
 }

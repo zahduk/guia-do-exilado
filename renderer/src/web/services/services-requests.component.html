@@ -4,6 +4,9 @@
   </div>
   @if (!state.meAsked()) {
     <p class="wait-line" role="status">{{ 'svc.loading' | t }}</p>
+  } @else if (state.meError()) {
+    <p class="bad small" role="alert">{{ state.meError() }}</p>
+    <div><button type="button" class="btn small primary" [disabled]="state.refreshing()" [attr.aria-busy]="state.refreshing() || null" (click)="state.refresh()">{{ 'svc.retry' | t }}</button></div>
   } @else if (!state.loggedIn()) {
     <p class="empty">{{ 'svc.requests.login' | t }}</p>
   } @else if (!state.requests()) {
@@ -32,6 +35,8 @@
         <span class="grow"></span>
         @if (r.vouched || reminders.rated().has(r.id)) {
           <span class="good small"><app-icon name="check" [size]="13" /> {{ 'svc.vouch.done' | t }}</span>
+        } @else if (r.ratedSeller) {
+          <span class="muted small">{{ 'svc.vouch.repeat' | t }}</span>
         } @else if (ratable(r)) {
           <div class="vote">
             <span class="stars" role="radiogroup" [attr.aria-label]="'svc.vouch.stars' | t">

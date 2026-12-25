@@ -17,13 +17,11 @@ export const WEEK = [0, 1, 2, 3, 4, 5, 6] as const;
 // Listings up at the same time per person; the Worker holds the same caps.
 export const MAX_ACTIVE: Readonly<Record<ServiceKind, number>> = { service: 2, sell: 4 };
 
-// Game pictures from the GGG image server (the same ones poe.ninja shows).
-const CDN = 'https://web.poecdn.com/gen/image/';
 export const CURRENCY_IMAGES: Readonly<Record<ServiceCurrency, string>> = {
-  exalted: CDN + 'WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lBZGRNb2RUb1JhcmUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/ad7c366789/CurrencyAddModToRare.png',
-  chaos: CDN + 'WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/c0ca392a78/CurrencyRerollRare.png',
-  divine: CDN + 'WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/2986e220b3/CurrencyModValues.png',
-  mirror: CDN + 'WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lEdXBsaWNhdGUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/26bc31680e/CurrencyDuplicate.png',
+  exalted: 'icons/ninja/currency-exalted.png',
+  chaos: 'icons/ninja/currency-chaos.png',
+  divine: 'icons/ninja/currency-divine.png',
+  mirror: 'icons/ninja/currency-mirror.png',
 };
 export const CURRENCY_NAMES: Readonly<Record<ServiceCurrency, string>> = { exalted: 'Exalted', chaos: 'Chaos', divine: 'Divine', mirror: 'Mirror' };
 
@@ -91,6 +89,9 @@ export function span(i18n: I18n, ms: number): string {
 export function fmtAmount(n: number, lang: string): string {
   return (Math.round(n * 100) / 100).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR', { maximumFractionDigits: 2 });
 }
+
+// "1500", "1.500" or "1,500".
+export const wholeOf = (text: string): number => (/^(?:\d+|\d{1,3}(?:[.,]\d{3})+)$/.test(text.trim()) ? Number(text.replace(/[.,]/g, '')) : NaN);
 
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 export const dayOn = (mask: number, day: number): boolean => (mask & (1 << mod(day, 7))) !== 0;
@@ -164,12 +165,12 @@ export function repCompare(a: ServiceItem, b: ServiceItem): number {
   return TIER_RANK[b.rep.tier] - TIER_RANK[a.rep.tier] || b.rep.count - a.rep.count || (b.rep.average ?? 0) - (a.rep.average ?? 0);
 }
 
-type RequestAge = Pick<ServiceRequest, 'createdAt' | 'canVouch' | 'vouched'>;
+type RequestAge = Pick<ServiceRequest, 'createdAt' | 'canVouch' | 'vouched' | 'ratedSeller'>;
 
 export const tooSoon = (r: RequestAge, now: number): boolean => now - r.createdAt < VOUCH_WAIT_MS;
 
 // canVouch is from when the list was read; the 15 minutes may end with it open.
-export const ratable = (r: RequestAge, now: number): boolean => r.canVouch || (!r.vouched && !tooSoon(r, now) && now - r.createdAt < VOUCH_END_MS);
+export const ratable = (r: RequestAge, now: number): boolean => !r.ratedSeller && (r.canVouch || (!r.vouched && !tooSoon(r, now) && now - r.createdAt < VOUCH_END_MS));
 
 export interface ListFilter {
   type: string;

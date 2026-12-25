@@ -54,6 +54,7 @@ input.required = () => signal(undefined);
 const ANGULAR_CORE = {
   signal,
   computed: (fn) => () => fn(),
+  linkedSignal: (fn) => signal(fn()),
   inject: (token) => {
     if (!injected.has(token)) throw new Error('harness: nothing provided for ' + (token?.name ?? token));
     return injected.get(token);

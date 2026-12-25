@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { addManual, chaosPoolItem, desecratedGroups, essenceType, genericText, modText, poolGroups, sideMax, sideOf, tierOf, variantOf } from './craft-engine';
@@ -65,7 +66,7 @@ type SectionId = 'base' | 'desecrated' | 'essence' | 'alloy' | 'other';
 export class CraftPoolComponent {
   protected readonly i18n = inject(I18n);
   protected readonly state = inject(CraftState);
-  protected readonly tag = signal('');
+  private readonly picked = signal('');
 
   protected readonly pool = computed(() => {
     const it = this.state.item();
@@ -85,19 +86,26 @@ export class CraftPoolComponent {
 
   protected readonly poolShown = computed(() => this.pool().groups.filter((g) => this.matches(g, true)));
 
-  protected readonly tagList = computed(() => {
+  private readonly desecrated = computed(() => {
+    const it = this.state.item();
     const d = this.state.data();
-    const have = new Set((d?.mods ?? []).flatMap((r) => r.tags));
+    return it && d ? desecratedGroups(it, d) : [];
+  });
+
+  // Only what this base can get: a button for the rest would leave the list empty.
+  protected readonly tagList = computed(() => {
+    const have = new Set([...this.pool().groups, ...this.desecrated()].flatMap((g) => g.rows.flatMap((r) => r.row.tags)));
     return TAG_ICONS.filter((t) => t.tags.some((x) => have.has(x)));
   });
+  protected readonly tag = computed(() => (this.tagList().some((t) => t.id === this.picked()) ? this.picked() : ''));
 
   private readonly bodyEl = viewChild<ElementRef<HTMLElement>>('body');
   protected readonly active = signal<SectionId>('base');
 
   private matches(g: PoolGroup, tagFilter: boolean): boolean {
-    const q = this.state.query().trim().toLowerCase();
+    const q = plainText(this.state.query().trim());
     const tag = tagFilter ? TAG_ICONS.find((t) => t.id === this.tag()) : undefined;
-    const hit = (r: CraftRow): boolean => genericText(r, this.state.lang()).toLowerCase().includes(q) || genericText(r, 'en').toLowerCase().includes(q);
+    const hit = (r: CraftRow): boolean => plainText(genericText(r, this.state.lang())).includes(q) || plainText(genericText(r, 'en')).includes(q);
     return (!q || g.lines.some((l) => hit(l.row))) && (!tag || g.rows.some((r) => r.row.tags.some((t) => tag.tags.includes(t))));
   }
 
@@ -149,12 +157,7 @@ export class CraftPoolComponent {
 
   protected readonly sides = computed(() => this.buildSides(this.poolShown(), ''));
 
-  protected readonly desSides = computed(() => {
-    const it = this.state.item();
-    const d = this.state.data();
-    if (!it || !d) return [];
-    return this.buildSides(desecratedGroups(it, d).filter((g) => this.matches(g, true)), 'd:');
-  });
+  protected readonly desSides = computed(() => this.buildSides(this.desecrated().filter((g) => this.matches(g, true)), 'd:'));
 
   protected readonly sections = computed(() => {
     const out: { id: SectionId; label: string; icon: string }[] = [{ id: 'base', label: this.i18n.t('craft.origin.base'), icon: '' }];
@@ -208,11 +211,11 @@ export class CraftPoolComponent {
   });
 
   protected pickTag(id: string): void {
-    this.tag.set(this.tag() === id ? '' : id);
+    this.picked.set(this.tag() === id ? '' : id);
   }
 
   private originOf(mats: Material[]) {
-    const q = this.state.query().trim().toLowerCase();
+    const q = plainText(this.state.query().trim());
     return CraftState.group(mats, (m) => essenceType(m.name))
       .map((g) => ({
         type: g.key,
@@ -221,7 +224,7 @@ export class CraftPoolComponent {
         rows: g.list.map((m) => ({ id: m.id, row: m.row!, label: this.state.tierLabel(m) })),
       }))
       .map((g) => ({ ...g, pre: g.rows.filter((r) => r.row.gen === 1), suf: g.rows.filter((r) => r.row.gen === 2) }))
-      .filter((g) => (!q || g.name.toLowerCase().includes(q) || g.rows.some((r) => this.state.rowText(r.row).toLowerCase().includes(q))));
+      .filter((g) => (!q || plainText(g.name).includes(q) || g.rows.some((r) => plainText(this.state.rowText(r.row)).includes(q))));
   }
 
   protected readonly essenceList = computed(() => this.originOf(this.state.essenceMats()));
@@ -230,14 +233,14 @@ export class CraftPoolComponent {
   protected readonly otherList = computed(() => {
     const d = this.state.data();
     if (!d) return [];
-    const q = this.state.query().trim().toLowerCase();
+    const q = plainText(this.state.query().trim());
     return (d.sources ?? []).map((s) => {
       const fams = new Map<string, { key: string; gen: number; text: string; row: CraftRow }>();
       for (const r of s.rows) {
         const k = r.fam + '|' + r.gen;
         if (!fams.has(k)) fams.set(k, { key: k, gen: r.gen, text: genericText(r, this.state.lang()), row: r });
       }
-      const rows = [...fams.values()].filter((g) => !q || g.text.toLowerCase().includes(q)).sort((a, b) => a.gen - b.gen || a.text.localeCompare(b.text));
+      const rows = [...fams.values()].filter((g) => !q || plainText(g.text).includes(q)).sort((a, b) => a.gen - b.gen || a.text.localeCompare(b.text));
       return { id: s.id, title: s.title[this.state.lang()] || s.title.en, rows };
     }).filter((s) => s.rows.length);
   });

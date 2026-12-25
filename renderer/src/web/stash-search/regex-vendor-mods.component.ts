@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { plainText } from '../background/plain-text';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { GROUP_ICON } from './regex';
@@ -27,14 +28,14 @@ export class RegexVendorModsComponent {
 
   // Rarity stays in the search panel.
   protected readonly modsFiltered = computed(() => {
-    const q = this.state.modQuery().trim().toLowerCase();
+    const q = plainText(this.state.modQuery().trim());
     const groups = ['damage', 'defmods', 'res', 'speed', 'skills', 'attr', 'other', 'defence', 'props']
       .map((id) => VENDOR_GROUPS.find((g) => g.id === id))
       .filter((g): g is VendorGroup => !!g);
     const cls = this.state.classes();
     const only = this.onlyMarked();
     return groups
-      .map((g) => ({ ...g, options: g.options.filter((o) => optionAllowed(cls, g.id, o.id) && (!only || this.state.isOn(g.id, o.id)) && (!q || o.en.toLowerCase().includes(q) || o.pt.toLowerCase().includes(q))) }))
+      .map((g) => ({ ...g, options: g.options.filter((o) => optionAllowed(cls, g.id, o.id) && (!only || this.state.isOn(g.id, o.id)) && (!q || plainText(o.en).includes(q) || plainText(o.pt).includes(q))) }))
       .filter((g) => g.options.length);
   });
 

@@ -75,6 +75,8 @@ function add(state, request, type, now) {
   if (!request) return state;
   // Rated some time after it was asked: the request date is close enough and never moves.
   if (request.vouched) return finish(state, request.id, request.character, past(request.createdAt, now));
+  // Another character of someone rated: out of the list, not `gone`, so the history brings it back once it can be rated.
+  if (request.ratedSeller) return { ...state, items: state.items.filter((x) => x.id !== request.id || x.gone) };
   if (state.items.some((x) => x.id === request.id) || wasRated(state, request.character)) return state;
   const item = cleanItem({ ...request, type, owner: state.owner }, now);
   return item ? clean({ ...state, items: [item, ...state.items] }, now) : state;
@@ -83,7 +85,7 @@ function add(state, request, type, now) {
 // The player just asked. The server gives the same request back for 14 days, so one dismissed before counts again from now.
 function ask(state, request, type, now) {
   const old = request && !request.vouched && state.items.find((x) => x.id === request.id);
-  if (!old?.gone || wasRated(state, old.character)) return add(state, request, type, now);
+  if (!old?.gone || request.ratedSeller || wasRated(state, old.character)) return add(state, request, type, now);
   return { ...state, items: state.items.map((x) => (x === old ? { ...x, askedAt: now, gone: false } : x)) };
 }
 
@@ -120,4 +122,4 @@ const open = (state, now) =>
 // For the page, which only knows this computer's clock.
 const forPc = (state, pcNow) => open(state, pcNow + state.skew).map((x) => ({ ...x, askedAt: x.askedAt - state.skew, until: x.until - state.skew }));
 
-module.exports = { EMPTY, FINAL_CODES, skewOf, withSkew, load, forPc, clean, add, ask, sync, dismiss, finish, signIn, signOut, open };
+module.exports = { EMPTY, FINAL_CODES, skewOf, withSkew, load, forPc, clean, add, ask, sync, dismiss, finish, signIn, signOut, open, wasRated };

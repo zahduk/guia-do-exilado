@@ -11,6 +11,7 @@ const ERROR_KEYS: Record<string, string> = {
   fetch: 'character.err.fetch',
   invalid: 'character.err.invalid',
   file: 'character.err.file',
+  disk: 'character.err.disk',
 };
 
 // Code, link or file of the player's character: My character and the Upgrader share it.

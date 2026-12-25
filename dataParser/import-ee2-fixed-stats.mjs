@@ -31,10 +31,12 @@ const addWording = (key, opt) => {
 // Ids the site has; keystone options are "stat_x|N" there, found by their text.
 const optionIds = new Map();
 for (const [id, text] of siteText) if (id.includes('|')) optionIds.set(id.slice(0, id.indexOf('|')) + '=' + text, id);
+// EE2 gives weapons only their own daze; the "of Blood" suffix of a quarterstaff has the other one (PoB2 ModBloodmarked).
+const ALSO = new Map([['explicit.stat_2933846633', ['explicit.stat_3146310524']]]);
 const onSite = (ids, key) =>
   Object.fromEntries(
     Object.entries(ids ?? {})
-      .map(([t, l]) => [t, l.map((id) => (siteText.has(id) ? id : optionIds.get(id + '=' + key))).filter(Boolean)])
+      .map(([t, l]) => [t, l.flatMap((id) => [id, ...(ALSO.get(id) ?? [])]).map((id) => (siteText.has(id) ? id : optionIds.get(id + '=' + key))).filter(Boolean)])
       .filter(([, l]) => l.length),
   );
 

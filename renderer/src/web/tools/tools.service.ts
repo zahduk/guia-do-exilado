@@ -270,6 +270,8 @@ export class ToolsService {
 
   resumeAlarm(id: string): void {
     this.alarms.update((l) => l.map((a) => (a.id === id && a.state === 'paused' ? { ...a, state: 'running' as const, endsAt: Date.now() + a.left } : a)));
+    // The clock stops while nothing counts.
+    this.now.set(Date.now());
   }
 
   snoozeAlarm(id: string): void {
@@ -282,6 +284,7 @@ export class ToolsService {
 
   restartAlarm(id: string): void {
     this.alarms.update((l) => l.map((a) => (a.id === id ? { ...a, state: 'running' as const, endsAt: Date.now() + a.total, left: a.total, span: undefined } : a)));
+    this.now.set(Date.now());
     this.stopRingingIfNone();
   }
 

@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { I18n, TPipe } from '../i18n/i18n';
 import { SelectComponent, SelectOption } from '../ui/select.component';
 import { CraftDataService } from './craft-data.service';
-import { CATEGORIES, CraftCategory, categoryOf, isBound, maxSockets } from './craft-engine';
-import { CraftState } from './craft.state';
+import { CATEGORIES, CraftCategory, baseHint, categoryOf, isBound, maxSockets } from './craft-engine';
+import { CraftState, shownRange } from './craft.state';
 
 @Component({
   selector: 'app-craft-setup',
@@ -44,14 +44,25 @@ export class CraftSetupComponent {
   protected readonly baseOptions = computed<SelectOption[]>(() => {
     const d = this.state.data();
     if (!d) return [];
-    return [...d.bases].sort((a, b) => b.lvl - a.lvl).map((b) => ({ value: b.name, label: (this.state.lang() === 'pt' ? b.pt : b.name) + (b.lvl ? ` (${b.lvl})` : '') }));
+    const lang = this.state.lang();
+    return d.bases
+      .map((b, i) => ({ b, i }))
+      .sort((x, y) => y.b.lvl - x.b.lvl)
+      .map(({ b, i }) => {
+        const hint = shownRange(baseHint(b, d, lang));
+        return { value: i, label: (lang === 'pt' ? b.pt : b.name) + (b.lvl ? ` (${b.lvl})` : '') + (hint ? ` · ${hint}` : '') };
+      });
+  });
+
+  protected readonly baseValue = computed(() => {
+    const base = this.state.item()?.base;
+    return base ? (this.state.data()?.bases.indexOf(base) ?? null) : null;
   });
 
   protected readonly socketMax = computed(() => (this.state.data() ? maxSockets(this.state.data()!) : 0));
 
-  protected pickBase(name: string): void {
-    this.state.baseName.set(name);
-    this.state.resetItem();
+  protected pickBase(i: number): void {
+    this.state.resetItem(this.state.data()?.bases[i]);
   }
 
   protected setIlvl(v: string): void {

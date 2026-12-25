@@ -108,6 +108,12 @@
   flex: none;
 }
 
+// A picture that did not arrive shows its name, which gives way to the value in divines and the marks after it.
+.c-price > img.no-pic {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .c-price small {
   font-weight: 400;
   color: var(--text-2);

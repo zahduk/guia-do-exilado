@@ -10,6 +10,7 @@ registerHooks({
 });
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 const { canSimulate, importCandidates, importItem } = await import('../renderer/src/web/craft/craft-import.ts');
+const { essenceMaterials, modText, tierMap, tierOf } = await import('../renderer/src/web/craft/craft-engine.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
 const dataDir = path.join(root, 'renderer/public/data/craft');
@@ -41,6 +42,23 @@ assert.ok(bow.r.item.mods.some((m) => m.fractured), 'fractured mod kept');
 assert.ok(bow.r.item.mods.some((m) => m.src === 'desecrated'), 'desecrated mod kept');
 console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
 
+// The tier shown is the one the game prints, on a modifier from an essence too.
+{
+  const { p, r } = load('behemoth-suit-rune-res.txt');
+  const read = (slug) => JSON.parse(fs.readFileSync(path.join(dataDir, slug + '.json'), 'utf8'));
+  const tm = tierMap(read(r.item.slug));
+  const crafted = r.item.mods.find((m) => m.src === 'essence');
+  assert.equal(modText(crafted, 'en'), '+32% to Lightning Resistance');
+  assert.equal(tierOf(tm, crafted.row), p.mods.find((m) => m.origin === 'crafted').tier, 'tier do modificador de essência');
+  // The rows of the 1.0 shields have no id. A line only the essence gives (Abyss) is a single tier.
+  for (const slug of [r.item.slug, 'Tower_Shields']) {
+    const data = read(slug);
+    const shown = (name) => tierOf(tierMap(data), essenceMaterials(data).find((m) => m.name === name).row);
+    assert.deepEqual(['Lesser Essence of Grounding', 'Essence of Grounding', 'Greater Essence of Grounding', 'Essence of the Abyss'].map(shown), [7, 5, 3, 1], slug);
+  }
+  console.log('ok (tier de essência igual ao do jogo)');
+}
+
 // A pasted item can't break the game's limits: one fractured, one desecrated, a rare's count per side.
 {
   const p = parseItem(fs.readFileSync(path.join(root, 'scripts/fixtures/items', 'obliterator-bow.txt'), 'utf8'));
@@ -60,7 +78,7 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   const fams = new Map(ring.mods.filter((r) => r.gen === 1 && r.w > 0).map((r) => [r.fam, r]));
   const rows = [...fams.values()].slice(0, 6);
   const line = (r) => ({ kind: 'prefix', lines: r.en.split('\n').map((text) => [{ text: text.replace(/\(([+-]?\d+(?:\.\d+)?)[—–-][^)]*\)/g, '$1') }]) });
-  const wideItem = importItem({ itemClass: 'Rings', rarity: 'Rare', name: 'x', base: wide.name, itemLevel: 82, mods: rows.map(line), properties: [] }, ring);
+  const wideItem = importItem({ itemClass: 'Rings', rarity: 'Rare', name: 'x', base: wide.name, itemLevel: 82, mods: rows.map(line), properties: [], attrs: [] }, ring);
   assert.ok(wideItem.item.mods.length > 3, `${wide.name}: ${wideItem.item.mods.length} prefixos`);
   console.log('ok (limites do jogo na importação)');
 }
@@ -82,4 +100,13 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
     assert.deepEqual([r.item.mods.length, r.missed], [total, 0]);
   }
   console.log('ok (modificador profanado ainda escondido)');
+}
+{
+  // PoE2DB writes the three attributes in one line; the item has only its own.
+  const data = JSON.parse(fs.readFileSync(path.join(dataDir, 'Amulets.json'), 'utf8'));
+  for (const attr of ['Strength', 'Dexterity', 'Intelligence']) {
+    const r = importItem(parseItem(`Item Class: Amulets\nRarity: Rare\nTest Thing\nJade Amulet\n--------\nItem Level: 82\n--------\n{ Suffix Modifier "of the Essence" — Attribute }\n9(7-10)% increased ${attr}`), data);
+    assert.deepEqual([r.item.mods.map((m) => m.row.en), r.missed], [[`(7—10)% increased ${attr}`], 0]);
+  }
+  console.log('ok (essência perfeita de infinitude copiada do jogo)');
 }

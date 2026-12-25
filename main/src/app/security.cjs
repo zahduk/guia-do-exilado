@@ -47,8 +47,9 @@ function stripTestEnv(env) {
 // Channels only the main window uses: sign-in to the trade site, folder pickers and the ones that type into the game.
 const MAIN_WINDOW_ONLY = new Set([
   'trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports', 'sessions:reveal',
-  'lootfilter:apply', 'lootfilter:fetch-update', 'anoints:search',
-  'services:login', 'services:logout', 'services:request', 'services:reminder-dismiss', 'services:reminder-rate', 'update:install',
+  'log:pick', 'lootfilter:pick-folder', 'lootfilter:apply', 'lootfilter:fetch-update', 'anoints:search',
+  'services:login', 'services:logout', 'services:add-link', 'services:remove-link', 'services:create', 'services:remove', 'services:renew',
+  'services:request', 'services:vouch', 'services:reminder-dismiss', 'services:reminder-rate', 'update:install',
 ]);
 
 // IPC only from the top frame of an app page (same rule as navigation); a few channels only from the main window.

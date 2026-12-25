@@ -3,6 +3,11 @@
 import assert from 'node:assert/strict';
 import { createApp, clock, bridgeCalls, defaultConfig } from './leveling-harness.mjs';
 
+globalThis.location ??= { hash: '' };
+const { Injector } = await import('@angular/core');
+const { CampaignState } = await import('../renderer/src/web/leveling/campaign.state.ts');
+const { RewardsService } = await import('../renderer/src/web/leveling/rewards.service.ts');
+
 let checked = 0;
 let errors = 0;
 const test = (name, fn) => {
@@ -849,6 +854,156 @@ test('nome escrito em Configurações nunca é visitante', () => {
   s.app.level('Bia', 90);
   s.app.login();
   assert.equal(s.who(), 'Bia');
+});
+
+test('em grupo, antes do seu primeiro nível: a morte de quem o app nunca viu não conta', () => {
+  anaInMaps();
+  const saved = structuredClone(lastSaved());
+  const { Ana } = saved.characters;
+  // Seen once, already in maps: it may be the player's second character, whose deaths must count.
+  Object.assign(saved.characters, { Bia: { ...Ana, seen: Ana.seen - 1 }, Nova: { ...Ana, guest: true, seen: 1 } });
+  const again = open({ saved, seed: 'Ana', history: [null, null, 'hideoutfelled'] });
+  let deaths = 0;
+  again.app.log.death$.subscribe(() => deaths++);
+  const dies = (name) => {
+    const before = deaths;
+    again.app.log.handle({ type: 'death', character: name, initial: false });
+    return deaths - before;
+  };
+  again.app.area('mapsteppe', false, 79);
+  assert.equal(again.app.log.seeded, true, 'personagem ainda é o salvo');
+  assert.deepEqual([dies('Desconhecido'), dies('Nova'), dies('Ana'), dies('Bia')], [0, 1, 1, 1]);
+  again.app.area('g1_2', false, 2);
+  assert.equal(dies('Desconhecido'), 1, 'na campanha pode ser um personagem novo');
+});
+
+test('último ato jogado com o app fechado: o primeiro nível num mapa conclui a campanha de quem está jogando', () => {
+  const a = anaAndBia();
+  a.app.login();
+  a.go('g3_town');
+  a.app.level('Ana', 32);
+  const s = open({ saved: lastSaved(), seed: 'Ana', history: ['Ana', 65, 'g_endgame_town'] });
+  s.go('mapaugury');
+  s.app.level('Ana', 66);
+  assert.deepEqual([s.who(), s.e.finished(), s.t.status()], ['Ana', true, 'finished']);
+  assert.equal(s.t.history()[0].character, 'Ana');
+  s.app.login();
+  s.go('g1_town');
+  s.app.level('Bia', 4);
+  assert.deepEqual([s.who(), s.e.finished(), s.act(), s.t.status()], ['Bia', false, 1, 'running'], 'a da Bia segue');
+});
+
+test('provação com uma chave de nível alto e mapa de um amigo não concluem a campanha', () => {
+  for (const [area, level] of [['sanctum_2', 66], ['g3_10', 66], ['mapaugury', 62]]) {
+    const s = withAna();
+    s.go('g4_town', 'g5_1');
+    s.app.log.handle({ type: 'area', areaId: area, areaLevel: 75, seed: null, time: null, initial: false });
+    s.app.level('Ana', level);
+    assert.deepEqual([s.e.finished(), s.t.status()], [false, 'running'], area);
+  }
+});
+
+test('campanha terminada com o app fechado, já nos mapas abaixo do nível 65: a cidade do endgame no log basta', () => {
+  const a = withAna();
+  a.go('g4_town', 'g5_1');
+  a.app.login();
+  const saved = lastSaved();
+  for (const [town, finished] of [['g_endgame_town', true], ['hideoutfelled', false]]) {
+    const s = open({ saved: structuredClone(saved), seed: 'Ana', history: ['Ana', 60, town] });
+    s.go('mapaugury');
+    s.app.level('Ana', 61);
+    assert.deepEqual([s.e.finished(), s.t.status() === 'finished'], [finished, finished], town);
+    s.app.login();
+    assert.equal(s.app.log.endgameTown, false, 'cada sessão começa sem saber');
+  }
+});
+
+test('campanha que terminou com o app fechado não vira a melhor campanha com só o começo dela', () => {
+  const a = withAna();
+  a.app.login();
+  const s = open({ saved: lastSaved(), seed: 'Ana', history: ['Ana', 65, 'g_endgame_town'] });
+  s.go('mapaugury');
+  s.app.level('Ana', 66);
+  assert.equal(s.t.history()[0]?.finished, true);
+  const camp = Injector.create({ parent: s.app.injector, providers: [{ provide: RewardsService, useValue: {} }, { provide: CampaignState, useFactory: () => new CampaignState(), deps: [] }] }).get(CampaignState);
+  assert.equal(camp.best(), null);
+});
+
+test('trocar de personagem com o app aberto: as mortes dele contam antes do primeiro nível', () => {
+  const s = anaAndBia();
+  const deaths = () => s.t.run().deaths ?? 0;
+  s.app.death('Bia');
+  assert.equal(deaths(), 1);
+  s.app.login();
+  s.go('g3_town', 'g3_1');
+  s.app.death('Amigo');
+  s.app.death('Ana');
+  s.app.death('Ana');
+  s.app.level('Ana', 32);
+  s.app.death('Ana');
+  s.app.death('Bia');
+  assert.deepEqual([s.who(), deaths()], ['Ana', 3], 'nem o amigo nem a Bia, que não está jogando');
+  s.app.login();
+  s.go('g1_1');
+  s.app.death('Caio');
+  s.app.level('Caio', 2);
+  assert.deepEqual([s.who(), deaths()], ['Caio', 1], 'o personagem novo morre antes do nível 2');
+});
+
+test('morte do amigo que subiu de nível numa sessão antiga não conta, nem a do outro personagem quando você escolheu quem joga', () => {
+  const s = open();
+  s.app.login();
+  s.go('mapsteppe');
+  s.app.level('Ana', 90);
+  s.app.level('Ana', 91);
+  s.app.login();
+  s.go('mapsteppe');
+  s.app.level('Amigo', 80);
+  s.app.level('Amigo', 81);
+  s.app.login();
+  s.go('mapsteppe');
+  let deaths = 0;
+  s.app.log.death$.subscribe(() => deaths++);
+  s.app.death('Amigo');
+  assert.deepEqual([s.who(), deaths], ['Ana', 0]);
+  s.app.death('Ana');
+  assert.equal(deaths, 1);
+  const two = anaAndBia();
+  two.app.login();
+  two.go('g3_1');
+  two.c.choose('Ana');
+  two.app.log.death$.subscribe(() => deaths++);
+  two.app.death('Bia');
+  assert.deepEqual([two.who(), deaths], ['Ana', 1]);
+});
+
+test('amigo que joga sempre com você: as mortes dele nunca contam, mesmo que ele suba de nível em várias sessões', () => {
+  const dies = (s, ...names) => {
+    let deaths = 0;
+    const sub = s.app.log.death$.subscribe(() => deaths++);
+    names.forEach((n) => s.app.death(n));
+    sub.unsubscribe();
+    return deaths;
+  };
+  const session = (s, area, ...levels) => {
+    s.app.login();
+    s.go(area);
+    for (const [name, level] of levels) s.app.level(name, level);
+  };
+  const maps = open();
+  session(maps, 'mapsteppe', ['Ana', 90], ['Ana', 91]);
+  session(maps, 'mapsteppe', ['Zeca', 80], ['Zeca', 81]);
+  session(maps, 'mapsteppe', ['Zeca', 82]);
+  session(maps, 'mapsteppe', ['Ana', 92]);
+  session(maps, 'mapsteppe');
+  assert.deepEqual([maps.who(), dies(maps, 'Zeca', 'Zeca', 'Ana')], ['Ana', 1], 'nos mapas');
+  // In the campaign the app cannot tell a friend from a new character of the player, until both level in the same session.
+  const duo = open();
+  session(duo, 'g3_1', ['Ana', 30], ['Ana', 31]);
+  session(duo, 'g3_1', ['Zeca', 31], ['Zeca', 32]);
+  session(duo, 'g3_1', ['Ana', 32], ['Ana', 33], ['Zeca', 33]);
+  session(duo, 'g3_1');
+  assert.deepEqual([duo.who(), dies(duo, 'Zeca', 'Ana')], ['Ana', 1], 'na campanha');
 });
 
 console.log(errors ? `${errors} de ${checked} falharam` : `campanha por personagem: ${checked} testes OK`);

@@ -10,6 +10,8 @@ export interface TreeNodeInfo {
   name: string;
   notable?: boolean;
   keystone?: boolean;
+  classesStart?: readonly string[];
+  ascendancyStart?: boolean;
 }
 
 interface SkillSupports {
@@ -101,6 +103,8 @@ export function characterDiff(
     let small = 0;
     for (const id of ids) {
       const info = nodeInfo(id);
+      // PoB lists them among the points; the sites' planners do not.
+      if (info?.classesStart?.length || info?.ascendancyStart) continue;
       if (info && (info.notable || info.keystone) && info.name) named.push(info.name);
       else small++;
     }

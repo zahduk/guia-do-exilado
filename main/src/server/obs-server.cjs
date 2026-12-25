@@ -161,6 +161,7 @@ const PAGE = `<!doctype html>
     if (layers[name]) layers[name].remove();
     delete layers[name]; delete recs[name]; delete live[name]; delete early[name]; delete earlyMeta[name];
   }
+  function clear() { for (var n in layers) drop(n); }
   function fit() {
     var w = Math.min(innerWidth, innerHeight * size.w / size.h);
     screenEl.style.width = w + 'px';
@@ -172,9 +173,11 @@ const PAGE = `<!doctype html>
   var es = new EventSource('obs-api/events?key=' + encodeURIComponent(key));
   /* Every connection starts clean: windows of an earlier run of the app (same names) must not stay on screen. */
   es.addEventListener('ver', function (e) {
-    if (e.data !== '15') return location.reload();
-    for (var n in layers) drop(n);
+    if (e.data !== '16') return location.reload();
+    clear();
   });
+  /* App closed or OBS switched off in it: its last picture must not stay over the game. The browser keeps trying to connect. */
+  es.onerror = clear;
   es.addEventListener('screen', function (e) { size = JSON.parse(e.data); fit(); });
   es.addEventListener('layer', function (e) {
     var l = JSON.parse(e.data);
@@ -378,7 +381,7 @@ class ObsServer {
     }
     if (url.pathname === '/obs-api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
-      res.write('event: ver\ndata: 15\n\n');
+      res.write('event: ver\ndata: 16\n\n');
       if (this.screen) res.write(`event: screen\ndata: ${JSON.stringify(this.screen)}\n\n`);
       for (const [name, l] of this.layers) {
         res.write(`event: layer\ndata: ${JSON.stringify(this.meta(name, l))}\n\n`);

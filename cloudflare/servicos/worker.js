@@ -36,8 +36,11 @@ const EDGE_MAX_AGE_S = 60;
 const DISCORD_TIMEOUT_MS = 5000;
 // Discord may create the card and answer late: giving up early would lose its id, and nobody could delete it.
 const POST_TIMEOUT_MS = 20e3;
-// Longest pause asked by Discord that is worth waiting for.
+// Longest pause asked by Discord that is worth waiting for. A card not deleted is tried again every day; a role or a message is not.
 const MAX_RETRY_WAIT_S = 5;
+const MAX_LAST_CHANCE_WAIT_S = 12;
+// Discord asks bots to say who they are.
+const BOT_AGENT = 'DiscordBot (https://github.com/zahduk/guia-do-exilado, 1.0)';
 const VERIFIER_COOKIE = 'gde_v';
 const DAILY = { service: 10, renew: 10, request: 20, vouch: 20, link: 5, login: 30 };
 const KINDS = ['service', 'sell'];
@@ -83,8 +86,9 @@ const TIERS = [
 ];
 const STATUS = { bad_input: 400, login: 401, banned: 403, not_found: 404, taken: 409, limit: 409, full_service: 409, full_sell: 409, too_soon: 409, young: 409, not_verified: 409, self: 409, already: 409, verified: 409, busy: 429, server: 500 };
 const RE = {
-  character: /^[\p{L}\p{N}_]{3,23}$/u,
-  account: /^[^#\s]{1,32}#\d{4}$/u,
+  // Some invisible characters count as letters: "Name" and "Name" + one of them would be two people.
+  character: /^(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}_]{3,23}$/u,
+  account: /^[^#\s\p{Default_Ignorable_Code_Point}]{1,32}#\d{4}$/u,
   // Words separated by single spaces, starting with a letter or digit.
   league: /^(?=.{2,40}$)[\p{L}\p{N}][\p{L}\p{N}'\-]*(?: [\p{L}\p{N}'\-]+)*$/u,
   token: /^[A-Za-z0-9_-]{43}$/,
@@ -93,7 +97,7 @@ const RE = {
 // Same list as main/src/services/services-model.cjs.
 // "T15.Me passa" is two sentences: an everyday word with a capital after the dot is not an address.
 const LINK_RE =
-  /https?:|www\.|discord\s*\.\s*(?:gg|com|io)|bit\s*\.\s*ly|(?<![\p{L}\p{N}'’])t\s*\.\s*me(?![\p{L}\p{N}])|@(?:everyone|here)\b|\p{L}[\p{L}\p{N}_-]*\.(?!(?-i:Me|To|Us|De|Top|Live|Online|Link|Shop|Store|Click|Fun|Pro|Ai)(?![\p{L}\p{N}/?#]|:\d))(?:com|net|org|gg|io|ly|me|br|xyz|co|app|shop|store|site|link|tv|info|ru|cn|top|live|online|club|dev|us|uk|to|cc|biz|gl|ws|sh|pw|click|icu|vip|fun|pro|ai|de)(?![\p{L}\p{N}])/iu;
+  /https?:|[a-z][a-z0-9+-]*:\/\/|www\.|discord\s*\.\s*(?:gg|com|io)|bit\s*\.\s*ly|(?<![\p{L}\p{N}'’])t\s*\.\s*me(?![\p{L}\p{N}])|@(?:everyone|here)\b|(?<=\p{L}[\p{L}\p{N}_-]*)\.(?!(?-i:Me|To|Us|De|Top|Live|Online|Link|Shop|Store|Click|Fun|Pro|Ai)(?![\p{L}\p{N}/?#]|:\d))(?:com|net|org|gg|io|ly|me|br|xyz|co|app|shop|store|site|link|tv|info|ru|cn|top|live|online|club|dev|us|uk|to|cc|biz|gl|ws|sh|pw|click|icu|vip|fun|pro|ai|de)(?![\p{L}\p{N}])/iu;
 // Zero-width and bidi marks too: they can hide a link inside a title.
 const CONTROL_RE = /[\p{Cc}\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu;
 const enc = new TextEncoder();
@@ -245,12 +249,16 @@ function field(value, re) {
   return s;
 }
 
+// What the reader or the browser ends up with: no invisible characters, look-alike dots as dots.
+const folded = (s) => s.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replaceAll('。', '.');
+
 function cleanText(value, min, max) {
   if (value == null) value = '';
   if (typeof value !== 'string' || value.length > 2000) fail('bad_input');
   const s = value.normalize('NFC').replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim();
   const len = [...s].length;
-  if (len < min || len > max || LINK_RE.test(s) || /^[/@]/.test(s)) fail('bad_input');
+  // Both forms: folding turns ™ into the letters TM, which would hide the end of an address.
+  if (len < min || len > max || LINK_RE.test(s) || LINK_RE.test(folded(s)) || /^[/@]/.test(s)) fail('bad_input');
   return s;
 }
 
@@ -382,6 +390,8 @@ const requestKind = (r) => ((r.svc_kind ?? (r.qty == null ? 'service' : 'sell'))
 function requestOut(r, now) {
   const age = now - r.created_at;
   const vouched = !!r.vouched;
+  // On any request, in the last VOUCH_REPEAT: another rating would be refused.
+  const ratedSeller = !!r.rated_seller;
   return {
     id: r.id,
     serviceId: r.service_id,
@@ -390,21 +400,26 @@ function requestOut(r, now) {
     title: r.title,
     qty: r.qty ?? null,
     createdAt: r.created_at,
-    canVouch: !vouched && age >= VOUCH_MIN && age <= VOUCH_MAX,
+    canVouch: !vouched && !ratedSeller && age >= VOUCH_MIN && age <= VOUCH_MAX,
     vouched,
+    ratedSeller,
   };
 }
+
+const recentVouch = (c, providerId, voterId) =>
+  c.env.DB.prepare('SELECT 1 AS x FROM vouches WHERE provider_id = ? AND voter_id = ? AND created_at > ? LIMIT 1').bind(providerId, voterId, c.now - VOUCH_REPEAT);
 
 // ---------- limits and auth ----------
 
 async function useLimit(c, userId, kind) {
   const row = await c.env.DB.prepare(
     'INSERT INTO limits (discord_id, day, kind, count) VALUES (?, ?, ?, 1) ' +
-      'ON CONFLICT (discord_id, day, kind) DO UPDATE SET count = count + 1 RETURNING count',
+      'ON CONFLICT (discord_id, day, kind) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count',
   )
-    .bind(userId, utcDay(c.now), kind)
+    .bind(userId, utcDay(c.now), kind, DAILY[kind])
     .first();
-  if (!row || row.count > DAILY[kind]) fail('limit', 429);
+  // No row: the day's limit was already reached, and nothing was written.
+  if (!row) fail('limit', 429);
 }
 
 async function sessionUser(c, request) {
@@ -432,7 +447,7 @@ async function discordApi(env, method, path, body) {
   try {
     const res = await fetch(API + path, {
       method,
-      headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, 'user-agent': BOT_AGENT, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(method === 'POST' ? POST_TIMEOUT_MS : DISCORD_TIMEOUT_MS),
     });
@@ -445,17 +460,38 @@ async function discordApi(env, method, path, body) {
   }
 }
 
+const pause = (s) => new Promise((done) => setTimeout(done, s * 1000));
+
+// Seconds Discord asked to wait, or 0 when it did not ask or asked for more than `max`.
+function shortWait(res, max) {
+  const s = res && res.status === 429 ? Number(res.headers.get('retry-after')) : 0;
+  return s > 0 && s <= max ? s : 0;
+}
+
+// For what nothing tries again later: a role left on a banned player, a rating never posted. Always runs after the player got the answer.
+// Cloudflare stops that work about 30 s after the answer: two of these never run one after the other.
+async function discordSure(env, method, path, body) {
+  let res = await discordApi(env, method, path, body);
+  for (let tries = 2; tries > 0; tries--) {
+    const wait = shortWait(res, MAX_LAST_CHANCE_WAIT_S);
+    if (!wait) break;
+    await pause(wait);
+    res = await discordApi(env, method, path, body);
+  }
+  return res;
+}
+
 async function setRole(env, userId, roleVar, on) {
   const roleId = env[roleVar];
   if (!roleId || !env.GUILD_ID) return;
-  await discordApi(env, on ? 'PUT' : 'DELETE', `/guilds/${env.GUILD_ID}/members/${userId}/roles/${roleId}`);
+  await discordSure(env, on ? 'PUT' : 'DELETE', `/guilds/${env.GUILD_ID}/members/${userId}/roles/${roleId}`);
 }
 
 // Returns the posted message id, or null.
 async function postMessage(env, channelId, message) {
   if (!channelId) return null;
   const payload = typeof message === 'string' ? { content: message } : message;
-  const res = await discordApi(env, 'POST', `/channels/${channelId}/messages`, { ...payload, allowed_mentions: { parse: [] } });
+  const res = await discordSure(env, 'POST', `/channels/${channelId}/messages`, { ...payload, allowed_mentions: { parse: [] } });
   if (!res || res.status !== 200) return null;
   try {
     const id = String((await res.json()).id || '');
@@ -478,9 +514,9 @@ async function deleteCard(env, key, budget = { calls: 2 }) {
     return discordApi(env, 'DELETE', `/channels/${key.slice(CARD.length)}`);
   };
   const res = await send();
-  const wait = res && res.status === 429 ? Number(res.headers.get('retry-after')) : 0;
-  if (!(wait > 0 && wait <= MAX_RETRY_WAIT_S) || budget.calls < 1) return res;
-  await new Promise((done) => setTimeout(done, wait * 1000));
+  const wait = shortWait(res, MAX_RETRY_WAIT_S);
+  if (!wait || budget.calls < 1) return res;
+  await pause(wait);
   return send();
 }
 
@@ -512,7 +548,7 @@ async function postAd(c, channel, service) {
 }
 
 // `<` too, so a title cannot render as a mention, channel or emoji in the post.
-const md = (s) => String(s).replace(/[\\*_~`|>#<]/g, '\\$&');
+const md = (s) => String(s).replace(/[\\*_~`|>#<[\]]/g, '\\$&');
 
 const priceText = (s) => `${s.amount} ${CURRENCIES[s.currency]}`;
 const DAY_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -587,16 +623,17 @@ async function afterVouch(env, v, before, after) {
     footer: { text: `Reputação: ${repText(after).replace(/\n/g, ' · ')} · ID ${v.id}` },
     timestamp: new Date().toISOString(),
   };
-  await postMessage(env, env.CHANNEL_VOUCHES, { embeds: [embed] });
-  await syncTier(env, v.providerId, before.tier, after.tier);
+  await Promise.all([postMessage(env, env.CHANNEL_VOUCHES, { embeds: [embed] }), syncTier(env, v.providerId, before.tier, after.tier)]);
 }
 
 async function syncTier(env, userId, oldTier, newTier) {
   if (oldTier === newTier) return;
+  // A blocked account has no roles: staff cleaning its fake ratings must not hand it a lower one.
+  const user = await env.DB.prepare('SELECT status FROM users WHERE discord_id = ?').bind(userId).first();
+  if (!user || user.status !== 'ok') return;
   const oldRole = TIERS.find(([t]) => t === oldTier);
   const newRole = TIERS.find(([t]) => t === newTier);
-  if (oldRole) await setRole(env, userId, oldRole[2], false);
-  if (newRole) await setRole(env, userId, newRole[2], true);
+  await Promise.all([oldRole && setRole(env, userId, oldRole[2], false), newRole && setRole(env, userId, newRole[2], true)]);
 }
 
 const userRoles = (env, id, on, vars) => Promise.all(vars.map((r) => setRole(env, id, r, on)));
@@ -614,9 +651,13 @@ async function dropVerifiedRole(c, userId) {
 // the app always gets no-store, so its own HTTP cache never hides a player's change.
 const listMemo = new Map();
 
-const memoKey = (league, kind) => `${kind}\n${league}`;
+// On Discord the player types the league: "standard" and "Standard" are one list.
+const leagueKey = (league) => league.toLowerCase();
+// With more spellings than are read, the list depends on the one asked for: `exact` keeps it apart.
+const memoKey = (league, kind, exact = false) => `${kind}\n${leagueKey(league)}${exact ? `\n${league}` : ''}`;
 // One canonical URL per list, so reordered or extra query parameters cannot dodge the edge copy.
-const edgeKey = (c, league, kind) => new Request(`${c.origin}/v1/services?kind=${kind}&league=${encodeURIComponent(league)}`);
+const edgeKey = (c, league, kind, exact = false) =>
+  new Request(`${c.origin}/v1/services?kind=${kind}&league=${encodeURIComponent(leagueKey(league))}${exact ? `&as=${encodeURIComponent(league)}` : ''}`);
 const edgeCache = () => (typeof caches !== 'undefined' && caches.default) || null;
 
 // Without a kind every list of that league goes (link moves and deletions touch all kinds).
@@ -624,8 +665,9 @@ const edgeCache = () => (typeof caches !== 'undefined' && caches.default) || nul
 function invalidate(c, league, kind) {
   const edge = edgeCache();
   for (const k of kind ? [kind] : KINDS) {
-    listMemo.delete(memoKey(league, k));
-    if (edge && c.origin) c.ctx.waitUntil(edge.delete(edgeKey(c, league, k)).catch(() => false));
+    const key = memoKey(league, k);
+    for (const saved of [...listMemo.keys()]) if (saved === key || saved.startsWith(`${key}\n`)) listMemo.delete(saved);
+    if (edge && c.origin) for (const exact of [false, true]) c.ctx.waitUntil(edge.delete(edgeKey(c, league, k, exact)).catch(() => false));
   }
 }
 
@@ -636,17 +678,21 @@ function noteLeague(league) {
   leagueMemo.set.add(league);
 }
 
-async function knownLeague(c, league) {
+// The spellings of this league in those ads: the asked one, then the most used. Anyone can invent spellings, so only a few are read.
+const MAX_SPELLINGS = 10;
+async function spellingsOf(c, league) {
   const allowed = String(c.env.LEAGUES || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
   if (allowed.length && !allowed.includes(league)) fail('bad_input');
   if (leagueMemo.until <= c.now) {
-    const rows = await c.env.DB.prepare('SELECT DISTINCT league FROM services WHERE expires_at > ? LIMIT 500').bind(c.now).all();
+    const rows = await c.env.DB.prepare('SELECT league, COUNT(*) AS n FROM services WHERE expires_at > ? GROUP BY league ORDER BY n DESC LIMIT 500').bind(c.now).all();
     leagueMemo = { until: c.now + LEAGUE_TTL, set: new Set(rows.results.map((r) => r.league)) };
   }
-  return leagueMemo.set.has(league);
+  const same = [...leagueMemo.set].filter((l) => leagueKey(l) === leagueKey(league));
+  const names = same.sort((a, b) => Number(b === league) - Number(a === league)).slice(0, MAX_SPELLINGS);
+  return { names, exact: same.length > names.length };
 }
 
 const listResponse = (body, cacheControl = 'no-store') =>
@@ -656,29 +702,37 @@ async function listServices(c, request, url) {
   const league = field(url.searchParams.get('league') || '', RE.league);
   const kind = url.searchParams.get('kind') || 'service';
   if (!KINDS.includes(kind)) fail('bad_input');
-  const key = memoKey(league, kind);
-  const memo = listMemo.get(key);
-  if (memo && memo.until > c.now) return listResponse(memo.body);
   // The list is the same for everyone; a request that carries credentials is still kept out of the shared copy.
   const edge = !request.headers.has('authorization') && !request.headers.has('cookie') ? edgeCache() : null;
-  if (edge) {
+  const copyOf = async (exact) => {
+    const memo = listMemo.get(memoKey(league, kind, exact));
+    if (memo && memo.until > c.now) return memo.body;
     try {
-      const hit = await edge.match(edgeKey(c, league, kind));
-      if (hit) return listResponse(await hit.text());
+      return (await (await edge?.match(edgeKey(c, league, kind, exact)))?.text()) ?? null;
     } catch (err) {
       console.error(`edge cache read failed: ${err && err.message}`);
+      return null;
     }
-  }
-  if (!(await knownLeague(c, league))) return listResponse(JSON.stringify({ services: [], at: c.now }));
-  const list = await c.env.DB.prepare(
-    `${SERVICE_SELECT} WHERE s.league = ? AND s.kind = ? AND s.expires_at > ? AND u.status = 'ok' AND l.verified_at IS NOT NULL ORDER BY s.created_at DESC LIMIT ${LIST_MAX}`,
-  )
-    .bind(league, kind, c.now)
-    .all();
-  const body = JSON.stringify({ services: list.results.map((r) => serviceOut(r)), at: c.now });
+  };
+  const shared = await copyOf(false);
+  if (shared != null) return listResponse(shared);
+  const { names, exact } = await spellingsOf(c, league);
+  if (!names.length) return listResponse(JSON.stringify({ services: [], at: c.now }));
+  const own = exact ? await copyOf(true) : null;
+  if (own != null) return listResponse(own);
+  // One query per spelling: with several in one, the index no longer gives the order and every ad of the league is read.
+  const lists = await c.env.DB.batch(
+    names.map((l) =>
+      c.env.DB.prepare(
+        `${SERVICE_SELECT} WHERE s.league = ? AND s.kind = ? AND s.expires_at > ? AND u.status = 'ok' AND l.verified_at IS NOT NULL ORDER BY s.expires_at DESC LIMIT ${LIST_MAX}`,
+      ).bind(l, kind, c.now),
+    ),
+  );
+  const rows = lists.flatMap((l) => l.results).sort((a, b) => b.expires_at - a.expires_at).slice(0, LIST_MAX);
+  const body = JSON.stringify({ services: rows.map((r) => serviceOut(r)), at: c.now });
   if (listMemo.size >= 192) listMemo.delete(listMemo.keys().next().value);
-  listMemo.set(key, { until: c.now + LIST_CACHE_MS, body });
-  if (edge) c.ctx.waitUntil(edge.put(edgeKey(c, league, kind), listResponse(body, `public, max-age=${EDGE_MAX_AGE_S}`)).catch(() => {}));
+  listMemo.set(memoKey(league, kind, exact), { until: c.now + LIST_CACHE_MS, body });
+  if (edge) c.ctx.waitUntil(edge.put(edgeKey(c, league, kind, exact), listResponse(body, `public, max-age=${EDGE_MAX_AGE_S}`)).catch(() => {}));
   return listResponse(body);
 }
 
@@ -703,10 +757,12 @@ async function addLink(c, user, input) {
     const [links] = await DB.batch([
       DB.prepare(
         'UPDATE links SET character = ?, account = ?, league = ?, verified_at = CASE WHEN account = ? THEN verified_at END, ' +
-          'verified_by = CASE WHEN account = ? THEN verified_by END WHERE id = ? RETURNING id, character, account, league, verified_at',
-      ).bind(character, account, league, account, account, existing.id),
-      DB.prepare('UPDATE services SET league = ? WHERE link_id = ? AND league <> ?').bind(league, existing.id, league),
+          'verified_by = CASE WHEN account = ? THEN verified_by END WHERE id = ? AND discord_id = ? RETURNING id, character, account, league, verified_at',
+      ).bind(character, account, league, account, account, existing.id, user.id),
+      DB.prepare('UPDATE services SET league = ? WHERE link_id = ? AND discord_id = ? AND league <> ?').bind(league, existing.id, user.id, league),
     ]);
+    // Staff gave it to its real owner meanwhile.
+    if (!links.results.length) fail('taken');
     // A league move or a lost check changes what the public lists show.
     if (existing.league !== league || existing.account !== account) {
       noteLeague(league);
@@ -848,13 +904,14 @@ async function createRequest(c, user, serviceId, qtyIn) {
   } else {
     qty = intIn(qtyIn, s.min_qty ?? 1, s.qty ?? MAX_QTY);
   }
+  const extra = { svc_kind: s.kind, rated_seller: (await recentVouch(c, s.owner_id, user.id).first()) != null };
   // One request per service and requester keeps vouches from being farmed on a single ad.
   const prev = await DB.prepare(
     'SELECT id, service_id, character, title, qty, created_at, vouched FROM requests WHERE requester_id = ? AND created_at > ? AND service_id = ? ORDER BY created_at DESC LIMIT 1',
   )
     .bind(user.id, c.now - VOUCH_MAX, serviceId)
     .first();
-  if (prev) return { request: requestOut({ ...prev, svc_kind: s.kind }, c.now), service: s };
+  if (prev) return { request: requestOut({ ...prev, ...extra }, c.now), service: s };
   await useLimit(c, user.id, 'request');
   const row = await DB.prepare(
     'INSERT INTO requests (service_id, provider_id, requester_id, character, title, qty, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
@@ -862,7 +919,7 @@ async function createRequest(c, user, serviceId, qtyIn) {
   )
     .bind(s.id, s.owner_id, user.id, s.character, s.title, qty, c.now)
     .first();
-  return { request: requestOut({ ...row, svc_kind: s.kind }, c.now), service: s };
+  return { request: requestOut({ ...row, ...extra }, c.now), service: s };
 }
 
 // Vouches a provider got from voters with no verified character, since a time.
@@ -884,7 +941,7 @@ async function vouchFor(c, user, requestId, starsIn, textIn, source) {
   if (c.now - r.created_at > VOUCH_MAX) fail('not_found');
   const [providers, recent, verified, weakToday] = await DB.batch([
     DB.prepare('SELECT status, rep_total, rep_good, rep_sum FROM users WHERE discord_id = ?').bind(r.provider_id),
-    DB.prepare('SELECT 1 AS x FROM vouches WHERE provider_id = ? AND voter_id = ? AND created_at > ? LIMIT 1').bind(r.provider_id, user.id, c.now - VOUCH_REPEAT),
+    recentVouch(c, r.provider_id, user.id),
     DB.prepare('SELECT 1 AS x FROM links WHERE discord_id = ? AND verified_at IS NOT NULL LIMIT 1').bind(user.id),
     DB.prepare(`SELECT ${WEAK_TODAY} AS n`).bind(r.provider_id, c.now - DAY),
   ]);
@@ -939,7 +996,8 @@ async function deleteUserData(c, id) {
     DB.prepare('DELETE FROM links WHERE discord_id = ?').bind(id),
     DB.prepare('DELETE FROM sessions WHERE discord_id = ?').bind(id),
     DB.prepare('DELETE FROM oauth_states WHERE discord_id = ?').bind(id),
-    DB.prepare('DELETE FROM users WHERE discord_id = ?').bind(id),
+    // A ban that landed meanwhile stays.
+    DB.prepare("DELETE FROM users WHERE discord_id = ? AND status = 'ok'").bind(id),
     DB.prepare(REP_RECOMPUTE).bind(votedIds),
   ];
   const [ads] = await withNewCols((cols) => DB.batch(wipe(cols)), POST_COLS);
@@ -1032,7 +1090,7 @@ async function oauthStart(c, request, url) {
 async function discordIdentify(c, code) {
   const tokenRes = await fetch(`${API}/oauth2/token`, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    headers: { 'user-agent': BOT_AGENT, 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: c.env.DISCORD_CLIENT_ID || '',
       client_secret: c.env.DISCORD_CLIENT_SECRET || '',
@@ -1044,7 +1102,7 @@ async function discordIdentify(c, code) {
   if (!tokenRes.ok) return null;
   const tok = await tokenRes.json();
   if (!tok || typeof tok.access_token !== 'string') return null;
-  const meRes = await fetch(`${API}/users/@me`, { headers: { authorization: `Bearer ${tok.access_token}` } });
+  const meRes = await fetch(`${API}/users/@me`, { headers: { authorization: `Bearer ${tok.access_token}`, 'user-agent': BOT_AGENT } });
   if (!meRes.ok) return null;
   const me = await meRes.json();
   if (!me || !RE.snowflake.test(String(me.id))) return null;
@@ -1133,10 +1191,11 @@ async function getMe(c, request, user) {
 
 async function getRequests(c, request, user) {
   const rows = await c.env.DB.prepare(
-    'SELECT r.id, r.service_id, r.character, r.title, r.qty, r.created_at, r.vouched, s.kind AS svc_kind FROM requests r ' +
+    'SELECT r.id, r.service_id, r.character, r.title, r.qty, r.created_at, r.vouched, s.kind AS svc_kind, ' +
+      'EXISTS (SELECT 1 FROM vouches v WHERE v.provider_id = r.provider_id AND v.voter_id = r.requester_id AND v.created_at > ?) AS rated_seller FROM requests r ' +
       'LEFT JOIN services s ON s.id = r.service_id WHERE r.requester_id = ? AND r.created_at > ? ORDER BY r.created_at DESC LIMIT 100',
   )
-    .bind(user.id, c.now - VOUCH_MAX)
+    .bind(c.now - VOUCH_REPEAT, user.id, c.now - VOUCH_MAX)
     .all();
   return json({ requests: rows.results.map((r) => requestOut(r, c.now)) });
 }
@@ -1411,17 +1470,22 @@ const COMMAND_HANDLERS = {
     const { sub, o } = readOptions(data);
     let id;
     let name;
+    let verified = true;
     if (sub === 'personagem') {
       const link = await linkByName(c, o.nome, null);
       id = link.discord_id;
       name = link.character;
+      verified = !!link.verified_at;
     } else {
       id = String(o.usuario || '');
       if (!RE.snowflake.test(id)) fail('bad_input');
       const row = await c.env.DB.prepare('SELECT name FROM users WHERE discord_id = ?').bind(id).first();
       name = row ? row.name : resolvedName(data, id);
     }
-    return publicReply('', repCard(who, name, await repOf(c, id)));
+    const card = repCard(who, name, await repOf(c, id));
+    // Anyone can type a famous seller's character, or a friend's, before the team checks it.
+    if (!verified) card.embeds[0].footer = { text: tr(who, ['Personagem ainda não conferido: a equipe não confirmou que é dessa pessoa.', 'Character not verified yet: the team has not confirmed it belongs to this person.']) };
+    return publicReply('', card);
   },
 
   async desligar(c, who) {
@@ -1656,10 +1720,12 @@ async function approveButton(c, who, customId) {
         ]),
       );
   } else {
-    await DB.batch([
-      DB.prepare('UPDATE links SET verified_at = ?, verified_by = ? WHERE id = ?').bind(c.now, who.id, row.link_id),
+    const [done] = await DB.batch([
+      DB.prepare("UPDATE links SET verified_at = ?, verified_by = ? WHERE id = ? AND discord_id IN (SELECT discord_id FROM users WHERE status = 'ok') RETURNING id").bind(c.now, who.id, row.link_id),
       DB.prepare('DELETE FROM verify_codes WHERE code = ?').bind(m[1]),
     ]);
+    if (!done.results.length)
+      return ephemeral(tr(who, ['Essa conta está bloqueada. Use /desbanir antes e depois /conferir de novo.', 'That account is blocked. Use /desbanir first, then /conferir again.']));
   }
   c.ctx.waitUntil(setRole(c.env, owner, 'ROLE_VERIFIED', true));
   const ch = md(row.character);
@@ -1876,6 +1942,8 @@ export default {
         return json({ error: err.code }, err.status, headers);
       }
       console.error(`request failed: ${err && err.message}`);
+      // Pages a person sees in the sign-in window.
+      if (url.pathname.startsWith('/oauth/') && request.method === 'GET') return page('server', 500);
       return json({ error: 'server' }, 500);
     }
   },

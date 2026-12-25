@@ -4,7 +4,7 @@ import { ConfigService } from '../background/config.service';
 import type { SavedTemple } from '../background/models';
 import { I18n } from '../i18n/i18n';
 import { cleanName, fromCode, packBoard, readBoard, readGoal, toCode, type Layout } from './temple-codec';
-import { ALL_EXITS, blockReason, boardAt, capOf, dropTierFour, putRoom, raiseRoom, removeRoom, setExits, start, tile } from './temple-engine';
+import { ALL_EXITS, blockReason, boardAt, capOf, putRoom, raiseRoom, removeRoom, setExits, start, tierFourSwitch, tile } from './temple-engine';
 import { READY_LAYOUTS } from './temple-layouts';
 import { TempleNames } from './temple-names.service';
 import type { Board, Goal, RoomId, Step } from './temple-types';
@@ -55,11 +55,14 @@ export class TempleStore {
   readonly full = computed(() => this.saved().length >= SAVED_MAX);
   readonly openSaved = computed(() => this.saved().find((s) => s.id === this.openId()) ?? null);
 
+  private readonly switchTiers = tierFourSwitch();
   private ready = false;
   // Changes whenever another temple comes on screen, so history knows which one each step belongs to.
   private doc = 0;
   private lastDoc = 0;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  // What is on screen in place of a saved temple with a room only another version knows: the saved one stays until the player changes something.
+  private unread = '';
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -70,18 +73,25 @@ export class TempleStore {
     });
     effect(() => {
       const current = { board: this.board(), goal: this.goal(), tier4: this.tier4(), openId: this.openId() };
-      if (this.ready) this.saveSoon(current);
+      if (!this.ready || (this.unread && this.unread === this.packed())) return;
+      this.unread = '';
+      this.saveSoon(current);
     });
   }
 
   private restore(): void {
     const c = this.cfg.config().temple.current;
     const board = c && readBoard(c.cells);
+    if (c && !board) this.unread = this.packed();
     if (!c || !board) return;
     this.board.set(board);
     this.goal.set(readGoal(c.goal));
     this.tier4.set(c.tier4 !== false);
     this.openId.set(typeof c.id === 'string' && c.id ? c.id : null);
+  }
+
+  private packed(): string {
+    return JSON.stringify([packBoard(this.board()), this.goal(), this.tier4()]);
   }
 
   private saveSoon(c: { board: Board; goal: Goal; tier4: boolean; openId: string | null }): void {
@@ -174,7 +184,7 @@ export class TempleStore {
 
   toggleTier4(): void {
     this.remember();
-    if (this.tier4()) this.board.set(dropTierFour(this.board()));
+    this.board.update((b) => this.switchTiers(b, !this.tier4()));
     this.tier4.update((on) => !on);
   }
 

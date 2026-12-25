@@ -57,7 +57,7 @@
           <button type="button" class="tb" [disabled]="!canUndo()" [title]="'wb.undo' | t" [attr.aria-label]="'wb.undo' | t" (click)="undo()"><app-icon name="undo" [size]="19" /></button>
           <button type="button" class="tb flip" [disabled]="!canRedo()" [title]="'wb.redo' | t" [attr.aria-label]="'wb.redo' | t" (click)="redo()"><app-icon name="undo" [size]="19" /></button>
           <button type="button" class="tb" [disabled]="empty()" [title]="'wb.clear' | t" [attr.aria-label]="'wb.clear' | t" (click)="clear()"><app-icon name="trash" [size]="19" /></button>
-          <button type="button" class="tb" [disabled]="empty() || saving()" [appBusy]="saving()" [title]="'wb.save' | t" [attr.aria-label]="'wb.save' | t" (click)="save()"><app-icon name="download" [size]="19" /></button>
+          <button type="button" class="tb" [disabled]="empty() || saving() || justSaved()" [appBusy]="saving()" [title]="'wb.save' | t" [attr.aria-label]="'wb.save' | t" (click)="save()"><app-icon name="download" [size]="19" /></button>
           <span class="sep" aria-hidden="true"></span>
         }
 

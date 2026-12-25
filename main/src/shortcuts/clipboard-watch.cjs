@@ -16,6 +16,11 @@ let clipTimer = null;
 
 let lastClip = '';
 let lastSeq = null;
+// Counter of a copy that was read as empty.
+let emptySeq = null;
+let emptyAt = 0;
+// How long another program (a clipboard history) may hold a new copy.
+const HELD_MS = 60;
 
 // Only switches to Portuguese, and only if the player never picked the game language by hand.
 function detectGameLanguage(text) {
@@ -79,11 +84,21 @@ function watchCtrl() {
   if (shared.hotkeysActive && isKeyDown(VK_CONTROL)) ctrlSeenAt = Date.now();
 }
 
+// The player's Ctrl+C opens the card right away instead of waiting for the 200 ms tick. Only the Windows copy counter is looked
+// at here: what may be read is still decided in clipboardTick. A price or compare wait looks for its own copy.
+async function ctrlTick() {
+  watchCtrl();
+  if (Date.now() - ctrlSeenAt > CTRL_RECENT_MS || priceWindow.hasPendingPrice() || compareWindow.hasPendingCompare()) return;
+  const seq = clipboardSequence();
+  if (seq === null || seq === lastSeq || seq === emptySeq) return;
+  await clipboardTick();
+}
+
 // Only with the game in front: a timer this fast is the app's biggest cost while it waits in the tray.
 function syncCtrlPoll() {
   const want = !!clipTimer && shared.hotkeysActive;
   if (want === !!ctrlTimer) return;
-  if (want) ctrlTimer = setInterval(watchCtrl, CTRL_POLL_MS);
+  if (want) ctrlTimer = setInterval(() => void ctrlTick(), CTRL_POLL_MS);
   else {
     clearInterval(ctrlTimer);
     ctrlTimer = null;
@@ -122,21 +137,30 @@ async function clipboardTickInner() {
   let text = null;
   // Right after the app pasted a search or a macro, only a copy the player asked for counts.
   const ownUse = Date.now() < shared.suppressClipUntil;
-  if (ownUse && Date.now() >= shared.forceShowUntil && !copyRequested(foregroundInfo())) {
+  const askedByPlayer = (fg) => Date.now() < shared.forceShowUntil || copyRequested(fg) || (fg.poeFocused && ctrlPressedRecently());
+  if (ownUse && !askedByPlayer(foregroundInfo())) {
     lastSeq = seq;
     return;
   }
   // GGG policy: the clipboard is only read because of a player key press in the game; copies made by other programs are never read.
   const mayRead = () => {
     const fg = foregroundInfo();
-    return copyRequested(fg) || clipRestore.lateCopyExpected() || Date.now() < shared.forceShowUntil || (fg.poeFocused && ctrlPressedRecently()) || !!process.env.GDE_SNAPSHOT_DIR;
+    return copyRequested(fg) || clipRestore.lateCopyExpected() || (fg.poeFocused && (Date.now() < shared.forceShowUntil || ctrlPressedRecently())) || !!process.env.GDE_SNAPSHOT_DIR;
   };
   if (seq !== null) {
     if (seq !== lastSeq) {
       lastSeq = seq;
       if (mayRead()) {
-        changed = true;
         text = await readClipboardText();
+        // So soon after the copy another program may still hold it: the next check reads it again.
+        // A copy that arrived during the reading is read on its own, or the same item would open twice.
+        const held = !text && (emptySeq !== seq || Date.now() - emptyAt < HELD_MS);
+        if (held || clipboardSequence() !== seq) {
+          if (held && emptySeq !== seq) [emptySeq, emptyAt] = [seq, Date.now()];
+          if (lastSeq === seq) lastSeq = null;
+          return;
+        }
+        changed = true;
       }
     }
   } else if (mayRead()) {
@@ -204,6 +228,18 @@ async function noteOwnWrite(writing) {
   }
 }
 
+let omnikeyPoll = null;
+
+// The omnikey just asked the game for a copy: looked for every 40 ms, like the price check, only until it arrives.
+function expectCopy() {
+  clearInterval(omnikeyPoll);
+  const before = lastSeq;
+  omnikeyPoll = setInterval(() => {
+    if (!clipTimer || (lastSeq !== before && lastSeq !== null) || Date.now() >= shared.forceShowUntil) return clearInterval(omnikeyPoll);
+    void clipboardTick();
+  }, 40);
+}
+
 // Called when a price/compare wait gives up, once no other wait is left.
 function copyWaitEnded() {
   if (priceWindow.hasPendingPrice() || compareWindow.hasPendingCompare()) return;
@@ -233,4 +269,4 @@ function startClipboardWatch() {
   }
 }
 
-Object.assign(exports, { clipboardTick, readClipboardText, startClipboardWatch, stopClipboardWatch, syncCtrlPoll, registerItemRoute, copyWaitEnded, noteOwnWrite });
+Object.assign(exports, { clipboardTick, readClipboardText, startClipboardWatch, stopClipboardWatch, syncCtrlPoll, registerItemRoute, expectCopy, copyWaitEnded, noteOwnWrite });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
+import { requireMain } from './fixtures/test-harness.mjs';
 
 const require = createRequire(import.meta.url);
 const { PobTrust, READ_ONLY_METHODS } = require('../main/src/pob/pob-trust.cjs');
@@ -123,10 +124,48 @@ test('IPC: sub-frames, other origins and missing frames are refused', () => {
   assert.equal(isTrustedSender({ channel: 'config:get', frameUrl: '', isTopFrame: true, isMainWindow: true }, rel), false);
 });
 test('IPC: trade sign-in and folder pickers only from the main window', () => {
-  for (const channel of ['trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports']) {
+  for (const channel of ['trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'log:pick', 'lootfilter:pick-folder', 'shell:openExports', 'services:create', 'services:remove', 'services:renew', 'services:vouch', 'services:add-link', 'services:remove-link']) {
     assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: false }, rel), false, channel);
     assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: true }, rel), true, channel);
   }
+});
+
+test('IPC: with the guard on, every channel drops messages from other pages, frames and windows', async () => {
+  const app = { isPackaged: true };
+  const electronFile = require.resolve('electron');
+  require.cache[electronFile] = { id: electronFile, filename: electronFile, loaded: true, exports: { app } };
+  const channels = {};
+  const ipcMain = { handle: (channel, fn) => (channels[channel] = fn), on: (channel, fn) => (channels[channel] = fn) };
+  const guard = requireMain('app/ipc-guard.cjs', { electron: { app, ipcMain }, real: ['app/shared.cjs', 'app/security.cjs', 'whiteboard/whiteboard-data.cjs'], stubs: { 'app/constants.cjs': { RENDERER_DIR: RENDERER } } });
+  const window = (url) => {
+    const mainFrame = { url };
+    return { mainFrame, isDestroyed: () => false };
+  };
+  const [main, overlay, site] = [page, page, 'https://pathofexile2.com/trade'].map(window);
+  require('../main/src/app/shared.cjs').mainWin = { isDestroyed: () => false, webContents: main };
+  guard.install();
+  guard.install();
+  const heard = [];
+  ipcMain.handle('config:get', (_e, x) => `config ${x}`);
+  ipcMain.handle('trade:auth-logout', () => 'saiu');
+  ipcMain.on('hud:toggle', (_e, x) => void heard.push(x));
+  const ask = (channel, sender, senderFrame = sender.mainFrame) => {
+    try {
+      return channels[channel]({ sender, senderFrame }, 'x');
+    } catch (err) {
+      return err.message;
+    }
+  };
+  assert.deepEqual([ask('config:get', main), ask('config:get', overlay), ask('trade:auth-logout', main)], ['config x', 'config x', 'saiu']);
+  assert.equal(ask('trade:auth-logout', overlay), 'IPC refused', 'only the main window signs out');
+  const goneFrame = {
+    get url() {
+      throw new Error('Render frame was disposed');
+    },
+  };
+  for (const [sender, frame] of [[site], [main, { url: page }], [main, goneFrame], [{ ...main, isDestroyed: () => true }]]) assert.equal(ask('config:get', sender, frame), 'IPC refused');
+  for (const sender of [site, overlay]) ask('hud:toggle', sender);
+  assert.deepEqual(heard, ['x'], 'the page of a site is not heard, and nothing is thrown at it');
 });
 
 // --- config from the page ---

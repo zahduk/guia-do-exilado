@@ -8,6 +8,7 @@ const { dlog } = require('../app/debug-log.cjs');
 const { kindZoom, applyZoom } = require('./zoom.cjs');
 const overlays = require('./overlays.cjs');
 const { showOverlay, hideOverlay } = require('./overlay-show.cjs');
+const { reloadOnCrash } = require('./crash-reload.cjs');
 const { uiArea } = require('./game-place.cjs');
 const { anchorFrom, boundsFrom, clampRect, keepUnder, readAnchor, cleanSize, maxHeight } = require('./widget-place.cjs');
 
@@ -86,6 +87,7 @@ function createWidgetWindow(kind) {
   // Own origin per widget: Chromium zoom is per origin.
   win.loadURL(overlays.overlayUrl('widget/' + kind, kind));
   win.webContents.on('did-finish-load', () => applyZoom(win));
+  reloadOnCrash(win, kind, () => overlays.overlayUrl('widget/' + kind, kind));
   win.on('closed', () => {
     widgetWins[kind] = null;
     widgetShown[kind] = false;
@@ -229,6 +231,8 @@ function resizeWidgets() {
     const win = widgetWins[kind];
     if (!win || win.isDestroyed()) continue;
     applyZoom(win);
+    // Never moved: the default corner of the screen there is now.
+    if (!widgetPos[kind] && !widgetDrag[kind]) widgetAnchor[kind] = widgetDefaultAnchor(kind);
     sendWidgetState(kind);
     placeWidget(kind);
   }

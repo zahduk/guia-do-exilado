@@ -53,6 +53,19 @@ test('avaliou: os outros pedidos da mesma pessoa saem, e novos não entram por 3
   assert.deepEqual(ids(r.add(r.clean(s, later), { ...ask(5, 'Brasa', 0), createdAt: later }, '', later), later), [5]);
 });
 
+test('outro personagem de quem já foi avaliado: não lembra enquanto o servidor recusaria', () => {
+  // `ratedSeller`: only the server knows that both characters are the same player's.
+  const both = (o) => [ask(1, 'Brasa', HOUR, { vouched: true }), ask(2, 'Martelo', HOUR, o), ask(3, 'Noturno', HOUR)];
+  const s = r.sync(r.EMPTY, both({}), NOW);
+  assert.deepEqual(ids(s), [3, 2]);
+  const told = r.sync(s, both({ ratedSeller: true }), NOW);
+  assert.deepEqual(ids(told), [3]);
+  assert.deepEqual(ids(r.ask(told, ask(4, 'Martelo', 0, { ratedSeller: true }), 'boss', NOW)), [3], 'comprou de novo dele');
+  assert.deepEqual(ids(r.sync(told, both({}), NOW)), [2, 3], 'passados os 30 dias, volta a lembrar');
+  const refused = r.dismiss(s, 2);
+  for (const again of [r.sync(refused, both({ ratedSeller: true }), NOW), r.ask(refused, ask(2, 'Martelo', HOUR, { ratedSeller: true }), 'boss', NOW)]) assert.deepEqual(ids(r.sync(again, both({}), NOW)), [3], '"não aconteceu" continua valendo');
+});
+
 test('some depois de 14 dias', () => {
   const s = r.add(r.EMPTY, ask(1, 'Brasa', 0), '', NOW);
   assert.deepEqual(ids(s, NOW + 14 * DAY - 1), [1]);

@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { withoutWarning } = require('../app/item-text.cjs');
+const { withoutWarning, withoutRanges } = require('../app/item-text.cjs');
 const { LuaHost, PobError } = require('./lua-host.cjs');
 const {
   detectCommonPobInstallation,
@@ -38,6 +38,16 @@ function fileRevisionToken(filePath) {
   return `${sha}:${Math.trunc(st.mtimeMs)}:${st.size}`;
 }
 
+// PoB2 rewrites manifest.xml when it updates itself.
+function installStamp(folder) {
+  try {
+    const st = fs.statSync(path.join(folder, 'manifest.xml'));
+    return `${st.size}:${Math.trunc(st.mtimeMs)}`;
+  } catch {
+    return '';
+  }
+}
+
 function selectSets(host, { loadout, item_set, tree_set }) {
   if (loadout) host.dispatchBridge('set_active_loadout', { name: String(loadout) });
   if (item_set) host.dispatchBridge('set_active_item_set', { item_set_id: String(item_set) });
@@ -53,6 +63,7 @@ class HostState {
   constructor() {
     this.host = null;
     this.pobPath = '';
+    this.installed = '';
     this.buildPath = '';
     this.buildRevision = '';
     this.context = 'MAP';
@@ -104,7 +115,9 @@ class HostState {
       }
     }
     const resolved = path.resolve(candidate);
-    if (this.host && this.pobPath === resolved) {
+    // An engine opened before PoB2 updated itself would refuse the new items: open it again.
+    const installed = installStamp(resolved);
+    if (this.host && this.pobPath === resolved && this.installed === installed) {
       return this.host;
     }
     this.closeHost();
@@ -118,6 +131,7 @@ class HostState {
     }
     this.host = host;
     this.pobPath = resolved;
+    this.installed = installed;
     return host;
   }
 
@@ -139,7 +153,14 @@ class HostState {
 
   // Sets already in use are left alone: applying them again makes PoB2 create the groups of the items again.
   _loadSets(host, { file, sets }) {
-    const loaded = host.dispatchBridge('load_build', file);
+    let loaded;
+    try {
+      loaded = host.dispatchBridge('load_build', file);
+    } catch (err) {
+      // An engine left halfway by a build it refused would refuse the good ones after it too.
+      if (err?.code === 'BUILD_PARSE_FAILED') this.closeHost();
+      throw err;
+    }
     if (!sets.loadout && !sets.item_set && !sets.tree_set) return loaded;
     if (loaded?.reloaded) selectSets(host, sets);
     return { ...host.dispatchBridge('get_build_info', {}), reloaded: !!loaded?.reloaded };
@@ -252,7 +273,7 @@ class HostState {
 
 function withCleanItems(params) {
   const out = { ...params };
-  for (const key of ['item_raw', 'baseline_item_raw']) if (out[key]) out[key] = withoutWarning(out[key]);
+  for (const key of ['item_raw', 'baseline_item_raw']) if (out[key]) out[key] = withoutRanges(withoutWarning(out[key]));
   return out;
 }
 

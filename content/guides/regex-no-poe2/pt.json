@@ -124,9 +124,9 @@
         {
           "t": "code",
           "label": "Waystones sem os modificadores perigosos",
-          "pattern": "\"!ele ref|no regen|less recov\"",
-          "patternPt": "",
-          "note": "Esconde waystones com reflexão elemental, sem regeneração ou com menos recuperação."
+          "pattern": "\"!less recov|m player|penetrates|temporal\"",
+          "patternPt": "\"!recupera|m.ximas do|ignora|grilh.es\"",
+          "note": "Esconde waystones com menos recuperação de vida, menos resistência máxima, penetração elemental ou a maldição Temporal Chains."
         },
         {
           "t": "callout",
@@ -142,7 +142,7 @@
       "blocks": [
         {
           "t": "p",
-          "text": "Na aba **Regex**, o **Criar** monta a busca enquanto você clica nos equipamentos e modificadores, mostra o Regex pronto e tem o botão **Copiar Regex**. A **Biblioteca** traz algumas buscas prontas para a campanha e **Salvos** guarda as suas."
+          "text": "Na aba **Regex**, **Criar busca** monta o Regex enquanto você clica nos equipamentos e modificadores, e o botão **Copiar** deixa ele pronto para colar no jogo. **Minhas buscas** guarda as que você salvar e, logo abaixo delas, traz algumas **Buscas prontas** para a campanha."
         },
         {
           "t": "p",
@@ -173,11 +173,11 @@
             ],
             [
               "Destaca coisa demais",
-              "Use uma busca mais específica da Biblioteca ou do Criar"
+              "Use uma busca mais específica: uma das Buscas prontas ou uma sua, feita em Criar busca"
             ],
             [
               "A busca é cortada",
-              "Ela ficou grande demais para o jogo: o Guia divide em partes e você usa uma de cada vez"
+              "Ela passou de 250 caracteres, o limite do jogo: tire alguns modificadores e copie de novo"
             ],
             [
               "Funcionava e parou",

@@ -523,6 +523,9 @@
   overflow: auto;
   // Sticky headers inside a screen must stay under the menu when it opens over the content.
   isolation: isolate;
+  &:focus {
+    outline: none;
+  }
 }
 
 .statusbar {
@@ -576,12 +579,39 @@
     font-variant-numeric: tabular-nums;
   }
   &.update {
+    flex: none;
     color: #f6e2cc;
+  }
+  .link,
+  .dot {
+    flex: none;
   }
 }
 
 .reason {
   font-style: italic;
+}
+
+// Next to an update what the log says stays whole; the class, the level and the timer's state are cut with "…".
+.statusbar:has(.update) .st-item:first-child {
+  flex: none;
+}
+// The reason of a failure is long: there it is the one that is cut.
+.statusbar:has(.update .reason) .st-item {
+  flex: none;
+  &.update {
+    flex: 0 1 auto;
+  }
+}
+@media (max-width: 1500px) {
+  .statusbar:has(.update .reason) .st-item:not(.update) .muted {
+    display: none;
+  }
+}
+@media (max-width: 1250px) {
+  .statusbar:has(.update):has(.val) .st-item:not(.update) .muted {
+    display: none;
+  }
 }
 
 .st-item .muted {

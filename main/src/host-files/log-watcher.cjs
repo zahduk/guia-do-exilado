@@ -5,6 +5,8 @@ const { StringDecoder } = require('node:string_decoder');
 const { parseWhisperLine } = require('../trade/whisper-parse.cjs');
 
 const BACKSCAN_BYTES = 3 * 1024 * 1024;
+// More than the game writes between two polls: an old log cut down or put back, so it is history.
+const MAX_LIVE_BYTES = 512 * 1024;
 const POLL_MS = 500;
 // A one-off EBUSY (antivirus scan, log rotation) is not reported; only a read that keeps failing.
 const FAILS_TO_REPORT = 6;
@@ -27,7 +29,7 @@ const RE_LEVEL = new RegExp(`^[^\\]]*\\] : (.+?) \\(([^)]+)\\)(?:${LEVEL_TAILS.j
 // Login screen, game start (log opening) and character death lines.
 // Character names have no spaces or colons, so a chat line ("#Name: ... morreu.") never matches.
 const RE_DEATH = /^[^\]]*\] : ([^\s:]+) (?:has been slain|has committed suicide|morreu)\.?$/;
-const RE_LOGIN = /\] connected to [^ ]*\.login\.|^[\d/: ]*\*{5} LOG FILE OPENING/i;
+const RE_LOGIN = /^[^\]]*\] connected to [^ ]*\.login\.|^[\d/: ]*\*{5} LOG FILE OPENING/i;
 const RE_TIME = /^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})/;
 // Area done loading; "(null)" and "(unknown)" show up between areas and at the login screen.
 const RE_SCENE = /^[^\]]*\] \[SCENE\] Set Source \[(?!\(null\)\]|\(unknown\)\])([^\]]+)\]/;
@@ -189,6 +191,7 @@ class LogWatcher {
       this.decoder = null;
     }
     if (size === this.offset) return;
+    if (size - this.offset > MAX_LIVE_BYTES) return this.recover(size, run);
     const buf = await this.readRange(this.offset, size - this.offset);
     if (run !== this.run) return;
     this.offset += buf.length;

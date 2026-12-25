@@ -2,6 +2,10 @@ import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestro
 import { bridge, type QuickRegexItem } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { TPipe } from '../i18n/i18n';
+import { SEARCH_LIMIT } from './regex';
+
+// The game would cut it in the middle.
+const tooLong = (text: string): boolean => text.length > SEARCH_LIMIT;
 
 @Component({
   selector: 'app-quick-regex',
@@ -18,6 +22,7 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
   protected readonly items = signal<QuickRegexItem[]>([]);
   protected readonly sel = signal(0);
   protected readonly sub = signal<QuickRegexItem | null>(null);
+  protected readonly limit = { n: SEARCH_LIMIT };
   protected readonly key = computed(() => this.cfg.config().hotkeys.regexMenu || '');
   private subs: (() => void)[] = [];
   private ro: ResizeObserver | null = null;
@@ -51,7 +56,7 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
 
   protected rows = computed(() => {
     const s = this.sub();
-    return s ? s.variants.map((v, i) => ({ id: s.id + ':' + i, name: v, variant: i })) : this.items().map((it, i) => ({ id: it.id, name: it.name, variant: i }));
+    return s ? s.variants.map((v, i) => ({ id: s.id + ':' + i, name: v, long: tooLong(v) })) : this.items().map((it) => ({ id: it.id, name: it.name, long: it.variants.every(tooLong) }));
   });
 
   protected onKey(k: string): void {
@@ -64,6 +69,7 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
   }
 
   protected choose(i: number): void {
+    if (this.rows()[i]?.long) return;
     const s = this.sub();
     if (s) {
       bridge.regex.pick(s.id, i);

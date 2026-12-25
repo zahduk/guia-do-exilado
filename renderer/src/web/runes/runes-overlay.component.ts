@@ -68,6 +68,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   // Prices already here stay on screen while the new ones arrive.
   protected readonly waiting = computed(() => this.busy() && !this.lines().length);
   private loadSeq = 0;
+  private pricesLeague = '';
   protected readonly typing = signal(false);
 
   private readonly rows = computed(() => buildRows(this.defs(), this.lines()));
@@ -138,9 +139,16 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
     try {
       const l = await bridge.price.leagues();
       if (!l.ok) throw new Error(l.error);
+      if (my !== this.loadSeq) return;
       const wanted = this.cfg.config().price.league;
       const league = wanted && l.data.list.some((x) => x.id === wanted) ? wanted : l.data.suggested;
       this.league.set(l.data.list.find((x) => x.id === league)?.text ?? league);
+      // Another league: its name must not show over the old prices.
+      if (league !== this.pricesLeague) {
+        this.lines.set([]);
+        this.rates.set({});
+      }
+      this.pricesLeague = league;
       await this.waitDefs();
       // Ritual and Verisium: poe.ninja lists the Sagas and Alloys there.
       const cats = [...new Set(['Currency', ...this.defs().map((d) => d.cat), ...EXTRA_TYPES])];

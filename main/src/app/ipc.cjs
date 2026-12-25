@@ -61,8 +61,8 @@ function registerAppIpc() {
     const next = sanitizeConfig(merged, prev);
     if (!next) return false;
     // The HUD position is saved by the main process on drag end; the UI's copy must not restore the old one.
-    if (prev?.hud?.pos && next.hud && typeof next.hud === 'object') {
-      next.hud = { ...next.hud, pos: prev.hud.pos, posH: prev.hud.posH, posW: prev.hud.posW, posV: prev.hud.posV };
+    if (next.hud && typeof next.hud === 'object') {
+      next.hud = { ...next.hud, pos: prev?.hud?.pos ?? null, posH: prev?.hud?.posH, posW: prev?.hud?.posW, posV: prev?.hud?.posV };
     }
     if (next.layouts && typeof next.layouts === 'object') next.layouts = { ...next.layouts, pos: prev?.layouts?.pos ?? null, pinned: prev?.layouts?.pinned === true };
     // --- slot: gems ---
@@ -103,7 +103,10 @@ function registerAppIpc() {
     if (layoutChanged || prev?.hud?.scale !== shared.config?.hud?.scale || JSON.stringify(prev?.hud?.sizes) !== JSON.stringify(shared.config?.hud?.sizes)) {
       refitOverlays();
       const size = hudSize();
-      if (shared.hudWin && (layoutChanged || size.width !== oldHud.width || size.height !== oldHud.height)) {
+      const resized = !!shared.hudWin && (layoutChanged || size.width !== oldHud.width || size.height !== oldHud.height);
+      // Never moved: it goes to the default place of the new size, and none is saved.
+      if (resized && !hudWindow.hudPlaced()) hudWindow.refitHud();
+      else if (resized) {
         const b = shared.hudWin.getBounds();
         // Keep the HUD centered on a layout change and inside the screen. The size asked before, since scaled screens give 1 px more.
         const x = hudWindow.clampHudX(layoutChanged ? b.x + Math.round((oldHud.width - size.width) / 2) : b.x, size.width, b);

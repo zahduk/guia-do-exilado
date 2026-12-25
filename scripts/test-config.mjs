@@ -17,6 +17,12 @@ const newStore = (name = 'config') => {
   const dir = fs.mkdtempSync(path.join(tmpRoot, 's-'));
   return { store: new JsonStore(dir, name, (p) => problems.push(p)), problems, dir };
 };
+const onDisk = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+// Fails the first `times` calls, like a file an antivirus is holding.
+const heldFor = (times, fn) => (...args) => {
+  if (times-- > 0) throw Object.assign(new Error('locked'), { code: 'EPERM' });
+  return fn(...args);
+};
 
 {
   const nested = path.join(tmpRoot, 'a', 'b', 'c');
@@ -137,19 +143,75 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   ok(store.write({ x: 1 }) === false, 'store: não grava por cima de uma pasta');
 }
 
-{
-  // An antivirus holding the file for a moment: the save waits instead of warning that the progress may be lost.
+// An antivirus holding the file for a moment: the app waits instead of warning or going back to the older copy.
+const { FOLLOW_FORMAT } = require('../main/src/follow/follow-model.cjs');
+const { writeAtomic } = require('../main/src/lootfilter/filter-store.cjs');
+const follow = require('../main/src/follow/follow-store.cjs');
+const { wait } = Atomics;
+Atomics.wait = () => 'timed-out';
+for (const step of ['readFileSync', 'writeFileSync', 'renameSync']) {
   const { store, problems } = newStore();
   store.write({ v: 1 });
-  const rename = fs.renameSync;
-  let left = 2;
-  fs.renameSync = (...args) => {
-    if (left-- > 0) throw Object.assign(new Error('locked'), { code: 'EPERM' });
-    return rename(...args);
-  };
+  const real = fs[step];
+  fs[step] = heldFor(2, real);
   ok(store.write({ v: 2 }) === true, 'store: arquivo preso por um instante grava mesmo assim');
-  fs.renameSync = rename;
-  same([store.read(), problems], [{ v: 2 }, []], 'store: sem aviso de erro');
+  same([store.read(), problems], [{ v: 2 }, []], 'store: arquivo preso por um instante é lido, sem aviso de erro');
+  fs[step] = real;
+}
+for (const step of ['writeFileSync', 'renameSync']) {
+  const { dir } = newStore();
+  follow.initFollowStore(path.join(dir, 'follow'));
+  const real = fs[step];
+  fs[step] = heldFor(2, real);
+  const filter = await throwsNot(() => (writeAtomic(path.join(dir, 'a.filter'), 'Show'), true), 'filtro de itens: arquivo preso por um instante');
+  fs[step] = heldFor(2, real);
+  same([filter, follow.saveBuild({ format: FOLLOW_FORMAT, id: 'b1', stages: [{ id: 's1' }] })], [true, true], `filtro e build seguida: arquivo preso por um instante grava mesmo assim (${step})`);
+  fs[step] = real;
+}
+Atomics.wait = wait;
+
+// A power cut soon after a save (settings, progress, loot filter, followed build): the content must be on the disk before the file takes its name.
+{
+  const { store, dir } = newStore();
+  const probe = await fs.promises.open(path.join(dir, 'probe'), 'w');
+  const Handle = Object.getPrototypeOf(probe);
+  await probe.close();
+  const saved = [fs.fsyncSync, fs.renameSync, Handle.sync, fs.promises.rename];
+  const steps = [];
+  fs.fsyncSync = (...a) => (steps.push('disk'), saved[0](...a));
+  Handle.sync = function (...a) {
+    steps.push('disk');
+    return saved[2].apply(this, a);
+  };
+  fs.renameSync = (...a) => (steps.push('name'), saved[1](...a));
+  fs.promises.rename = (...a) => (steps.push('name'), saved[3](...a));
+  store.write({ macro: 'refúgio' });
+  await store.save({ macro: 'esconderijo' });
+  writeAtomic(path.join(dir, 'a.filter'), 'Show');
+  follow.initFollowStore(path.join(dir, 'follow'));
+  ok(follow.saveBuild({ format: FOLLOW_FORMAT, id: 'b1', stages: [{ id: 's1' }] }), 'queda de energia: a build seguida foi salva');
+  [fs.fsyncSync, fs.renameSync, Handle.sync, fs.promises.rename] = saved;
+  same(steps, Array(4).fill(['disk', 'name']).flat(), 'queda de energia: o conteúdo vai para o disco antes de o arquivo trocar de nome');
+  same(store.read(), { macro: 'esconderijo' }, 'queda de energia: os acentos continuam certos');
+}
+
+// A drive that takes the content but refuses the flush still saves; a flush that lost the content does not.
+for (const [code, saves] of [['EINVAL', true], ['EPERM', true], ['EIO', false]]) {
+  const { store, problems, dir } = newStore();
+  store.write({ v: 1 });
+  const probe = await fs.promises.open(path.join(dir, 'probe'), 'w');
+  const Handle = Object.getPrototypeOf(probe);
+  await probe.close();
+  const real = [fs.fsyncSync, Handle.sync];
+  const refuse = () => {
+    throw Object.assign(new Error(code), { code, syscall: 'fsync' });
+  };
+  fs.fsyncSync = refuse;
+  Handle.sync = async () => refuse();
+  same([store.write({ v: 2 }), onDisk(store.file).v], [saves, saves ? 2 : 1], `store: disco que recusa o flush (${code}), write`);
+  same([await store.save({ v: 3 }), onDisk(store.file).v], [saves, saves ? 3 : 1], `store: disco que recusa o flush (${code}), save`);
+  [fs.fsyncSync, Handle.sync] = real;
+  same(problems.length, saves ? 0 : 2, `store: disco que recusa o flush (${code}), avisos`);
 }
 
 // ---------- JsonStore.save: the campaign progress, written without holding the main thread ----------
@@ -173,6 +235,47 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   same(problems, [], 'save: sem problema');
 }
 {
+  // The app opens again and saves what it has just read: the older copy must not become a second copy of the same progress.
+  const { store: before, dir } = newStore('state');
+  before.write({ v: 1 });
+  before.write({ v: 2 });
+  const store = new JsonStore(dir, 'state');
+  await store.save(store.read());
+  same(onDisk(store.backup), { v: 1 }, 'progresso: abrir o app e salvar sem mudar nada mantém a cópia mais antiga');
+  await store.save({ v: 3 });
+  same([onDisk(store.file), onDisk(store.backup)], [{ v: 3 }, { v: 2 }], 'progresso: um dado novo depois de abrir o app troca a cópia');
+}
+{
+  // The same antivirus during a save in the background; one that never lets go ends in a warning, with the last progress whole.
+  const { store, problems } = newStore('state');
+  await store.save({ v: 1 });
+  for (const step of ['writeFile', 'rename']) {
+    const real = fs.promises[step];
+    fs.promises[step] = heldFor(2, real);
+    same([await store.save({ v: step }), onDisk(store.file), problems], [true, { v: step }, []], 'progresso: arquivo preso por um instante grava mesmo assim, sem aviso');
+    fs.promises[step] = real;
+  }
+  const { rename } = fs.promises;
+  fs.promises.rename = heldFor(Infinity, rename);
+  same([await store.save({ v: 2 }), onDisk(store.file)], [false, { v: 'rename' }], 'progresso: arquivo que nunca é solto deixa o progresso anterior inteiro');
+  fs.promises.rename = rename;
+  same(problems.map((p) => p.error), ['EPERM'], 'progresso: arquivo que nunca é solto avisa');
+}
+{
+  // write() finds its text already on the disk, put there by a save about to end: going back to the data before must be saved too.
+  const { store } = newStore('state');
+  await store.save({ v: 1 });
+  const { rename } = fs.promises;
+  fs.promises.rename = async (...args) => {
+    await rename(...args);
+    store.write({ v: 2 });
+  };
+  await store.save({ v: 2 });
+  fs.promises.rename = rename;
+  await store.save({ v: 1 });
+  same(onDisk(store.file), { v: 1 }, 'progresso: voltar a um dado antigo depois de duas gravações iguais grava de novo');
+}
+{
   // Closing the app in the middle of a save: the newest data reaches the disk and the older one never comes back.
   const { store } = newStore('state');
   await store.save({ v: 1 });
@@ -186,13 +289,20 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   store.write({ v: 4 });
   store.flush();
   same(store.read(), { v: 4 }, 'flush: sem nada pendente não muda nada');
+  // The page sends its last progress while the app closes, with a save running and another one waiting.
+  const running = store.save({ v: 'antigo' });
+  void store.save({ v: 'na fila' });
+  store.write({ v: 5 });
+  same(store.read(), { v: 5 }, 'progresso: durante outra gravação, quem lê recebe o dado mais novo');
+  await running;
+  same(onDisk(store.file), { v: 5 }, 'progresso: durante outra gravação, a antiga e a que esperava não ficam por cima');
   // The rename of the older save was already with the system, and only happens after the newer write.
   const rename = fs.promises.rename;
   let queued;
   const waiting = new Promise((r) => (queued = r));
   let go;
   fs.promises.rename = (...args) => new Promise((r) => ((go = () => r(rename(...args))), queued()));
-  const late = store.save({ v: 5 });
+  const late = store.save({ v: 'antigo' });
   await waiting;
   store.write({ v: 6 });
   // Straight over the file, a power cut in the middle would leave half of it.
@@ -203,6 +313,7 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   await late;
   fs.writeFileSync = writeSync;
   same(direct.includes(true), false, 'save: o dado mais novo volta por um arquivo temporário');
+  same(onDisk(store.file), { v: 6 }, 'progresso: uma gravação antiga que termina depois não fica por cima');
   // Closing the app right when the rename is done: what it wrote is the newest and stays.
   fs.promises.rename = async (...args) => {
     await rename(...args);
@@ -210,9 +321,7 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   };
   await store.save({ v: 7 });
   same(JSON.parse(fs.readFileSync(store.file, 'utf8')), { v: 7 }, 'flush: logo depois da gravação não traz a versão anterior de volta');
-  store.write({ v: 6 });
   fs.promises.rename = rename;
-  same(JSON.parse(fs.readFileSync(store.file, 'utf8')), { v: 6 }, 'write: uma gravação antiga que termina depois não fica por cima');
 }
 {
   const { store, problems } = newStore('state');
@@ -246,6 +355,32 @@ for (const text of ['42', '"texto"', 'true', '[]', 'null']) {
   const circular = {};
   circular.self = circular;
   same([await store.save(circular), store.read()], [false, { v: 1 }], 'save: dado que não vira texto não estraga o arquivo');
+}
+
+// ---------- Notices about the files (main/src/host-files/store-problem.cjs) ----------
+{
+  const shown = [];
+  const problems = requireMain('host-files/store-problem.cjs', { electron: { dialog: { showMessageBox: async ({ message }) => void shown.push(message) } }, real: ['app/lang.cjs'] });
+  const { setLang } = require('../main/src/app/lang.cjs');
+  const file = path.join(tmpRoot, 'config.json');
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  problems.report({ kind: 'corrupt', file, restored: true });
+  same(shown, [], 'aviso de arquivo: espera o app ficar pronto para mostrar');
+  problems.ready();
+  same(shown.splice(0), ['O arquivo config.json estava danificado. O Guia voltou para a última cópia boa; o arquivo danificado ficou guardado na mesma pasta.'], 'arquivo danificado: diz que voltou para a cópia boa');
+  problems.report({ kind: 'corrupt', file: path.join(tmpRoot, 'state.json'), restored: false });
+  ok(/state\.json.*começou com o padrão/.test(shown.splice(0)[0]), 'arquivo danificado sem cópia: diz que começou com o padrão');
+  // A full disk: the app tries to save every few seconds.
+  for (let i = 0; i < 20; i++, clock += 5000) problems.report({ kind: 'write', file, error: 'ENOSPC' });
+  same([shown.length, /pode se perder ao fechar/.test(shown.splice(0)[0])], [1, true], 'disco cheio: avisa uma vez, não a cada tentativa');
+  clock += 10 * 60_000;
+  setLang('en');
+  problems.report({ kind: 'write', file, error: 'ENOSPC' });
+  same([shown.length, /^Could not save config\.json/.test(shown[0])], [1, true], 'disco cheio dez minutos depois: avisa de novo, no idioma do app');
+  setLang('pt-BR');
+  Date.now = realNow;
 }
 
 // ---------- Broken items (main/src/host-files/config-items.cjs) ----------
@@ -594,7 +729,7 @@ for (const port of [70000, -5, 0, 80, 3.5]) {
     en: { 'seed-ms': '30% increased Movement Speed', 'seed-res': '+38% to Lightning Resistance', 'seed-life': '+83 to maximum Life', 'seed-lvl': '+3 to Level of all Projectile Skills' },
     pt: { 'seed-ms': 'Velocidade de movimento aumentada em 30%', 'seed-res': '+38% à resistência a dano elétrico', 'seed-life': '+83 de vida máxima', 'seed-lvl': '+3 ao nível de todas as habilidades de projétil' },
   };
-  const finds = (svc, lang) => Object.entries(LINES[lang]).every(([id, line]) => texts(svc)[id].some((v) => new RegExp(v.slice(1, -1), 'i').test(line)));
+  const finds = (svc, lang, lines = LINES) => Object.entries(lines[lang]).every(([id, line]) => [line].flat().every((l) => texts(svc)[id].some((v) => new RegExp(v.slice(1, -1), 'i').test(l))));
   const { svc } = await load({ version: 22, ui: { lang: 'pt-BR', gameNames: 'pt' }, regex: { seeded: false, saved: [] } });
   ok(finds(svc, 'pt'), 'buscas prontas em português com o jogo em português');
   svc.patch('regex', { saved: svc.config().regex.saved.map((s) => (s.id === 'seed-ms' ? { ...s, variants: ['"minha"'] } : s)) });
@@ -605,6 +740,15 @@ for (const port of [70000, -5, 0, 80, 3.5]) {
   same(old.cfg.regex.saved.map((s) => s.variants[0]), ['"\\d de vida m.xima"', '"to maximum life"'], 'config antiga: só a busca pronta muda');
   same([old.cfg.regex.saved[0].name, old.cfg.regex.saved[0].fav], ['Vida', true], 'nome e estrela ficam');
   ok(finds((await load(null)).svc, 'en'), 'buscas prontas em inglês com o jogo em inglês');
+  const TWO = {
+    en: { 'seed-res': ['+14% to Fire and Cold Resistances', '+9% to Fire and Chaos Resistances'] },
+    pt: { 'seed-res': ['+14% à resistência a dano de fogo e frio', '+9% à resistência a dano de caos e elétrico'] },
+  };
+  const OLD_RES = { en: ['"to (fire|cold|lightning) res"', '"all elemental res"'], pt: ['"ia a dano (de fogo|de frio|el.trico)"', '"todas as resist.*elementais$"'] };
+  for (const gameNames of ['en', 'pt']) {
+    const saved = (from) => ({ version: 22, ui: { lang: 'pt-BR', gameNames }, regex: from ? { seeded: true, saved: [{ id: 'seed-res', name: 'x', category: 'Vendedor', variants: OLD_RES[from] }] } : { seeded: false, saved: [] } });
+    for (const from of [null, 'en', 'pt']) ok(finds((await load(saved(from))).svc, gameNames, TWO), `resistências elementais (${gameNames}${from ? `, salva em ${from}` : ''}): acha o mod de duas resistências`);
+  }
 }
 
 // Changes pushed by main go through the defaults too.
@@ -700,7 +844,7 @@ for (const [label, next] of [
     stubs: {
       'windowing/overlays.cjs': { overlayWindows: () => [] },
       'windowing/zoom.cjs': { applyZoom: () => undefined, appZoom: () => 1, hudSize: () => (shared.config?.hud?.sizes?.hud === 2 ? { width: 2054, height: 688 } : { width: 1027, height: 344 }) },
-      'windowing/hud-window.cjs': { clampHudX: (x) => x, saveHudPosition: () => undefined, applyHudLock: () => undefined },
+      'windowing/hud-window.cjs': { hudPlaced: () => true, clampHudX: (x) => x, saveHudPosition: () => undefined, applyHudLock: () => undefined },
     },
     calls: [],
   });

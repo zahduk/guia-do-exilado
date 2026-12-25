@@ -80,6 +80,7 @@ export class RequestsCardComponent implements AfterViewInit, OnDestroy {
     document.body.classList.add('hud-mode');
     void this.icons.load();
     this.art.load();
+    this.game.keepReady();
     this.off.push(
       bridge.treq.onCard((c) => {
         this.now.set(Date.now());

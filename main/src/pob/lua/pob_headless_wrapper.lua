@@ -37,6 +37,39 @@ __mainObject__.continuousIntegrationMode = os.getenv("CI")
 __mainObject__.CheckForUpdate = function() end
 
 runCallback("OnInit")
+
+-- On its first frame PoB reads every unique and rare item of the game, for the lists of its Items tab. The engine only
+-- needs the entry of a unique in the build or under test, so each one is read when it is asked for.
+local function read_uniques_on_demand(main)
+	local db, tasks = main.uniqueDB, main.onFrameFuncs
+	if not (tasks and tasks.LoadItems and db and db.list and next(db.list) == nil and main.rareDB and data and data.uniques and itemLib and itemLib.addRuneforgingBaseVariants) then return end
+	local by_title = {}
+	for _, list in pairs(data.uniques) do
+		for _, raw in pairs(list) do
+			local title = (sanitiseText and sanitiseText(raw) or raw):match("[^\r\n]+")
+			if not title then return end
+			by_title[title] = by_title[title] or {}
+			table.insert(by_title[title], raw)
+		end
+	end
+	setmetatable(db.list, { __index = function(list, name)
+		local title = tostring(name):match("^(.*), ") or name
+		local raws = by_title[title]
+		by_title[title] = nil
+		for _, raw in ipairs(raws or {}) do
+			local item = new("Item"):Item(raw, "UNIQUE", true)
+			if item.base then
+				itemLib.addRuneforgingBaseVariants(item)
+				rawset(list, item.name, item)
+			end
+		end
+		return rawget(list, name)
+	end })
+	tasks.LoadItems = nil
+	db.loading, main.rareDB.loading = nil, nil
+end
+read_uniques_on_demand(__mainObject__.main)
+
 runCallback("OnFrame")
 
 if __mainObject__.promptMsg then

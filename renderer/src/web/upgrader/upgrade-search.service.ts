@@ -4,6 +4,7 @@ import { bridge, type PobTraderSearchResult, type PobTraderSlotInfo, type TradeA
 import { DataService } from '../background/data.service';
 import { PobService } from '../background/pob.service';
 import { slotLabel } from '../compare/compare-text';
+import { readItemText } from '../compare/item-text';
 import { I18n } from '../i18n/i18n';
 import { ItemLangService } from '../item-check/item-lang.service';
 import { WaystoneTradeService } from '../map-check/waystone-trade.service';
@@ -298,7 +299,8 @@ export class UpgradeSearchService {
     const slot = this.activeSlot();
     if (!this.pob.activeProfile()?.xmlPath || !slot) return;
     const baseline = this.tempBaselineRaw();
-    const key = `${slot.slot_name}|${slot.node_id ?? ''}|${this.jewelType()}|${baseline.length}`;
+    const jewelType = slot.is_jewel ? this.jewelType() : 'Base';
+    const key = `${slot.slot_name}|${slot.node_id ?? ''}|${jewelType}|${baseline.length}`;
     if (key === this.store.lastModsKey) return;
     this.store.lastModsKey = key;
     const o = this.buildOpts();
@@ -307,7 +309,7 @@ export class UpgradeSearchService {
         ...o,
         slotName: slot.slot_name,
         nodeId: slot.node_id ?? undefined,
-        jewelType: this.jewelType(),
+        jewelType,
         baselineItemRaw: baseline || undefined,
       })
       .catch((err: unknown) => ({ ok: false as const, error: String(err) }));
@@ -352,8 +354,11 @@ export class UpgradeSearchService {
         return;
       }
       const d = det.data;
+      // PoB2 gives a name back without its accents: "Vingan??a", "Hipnotica".
+      const own = readItemText(raw)?.name ?? '';
+      const named = (name = '') => (name && /[À-ÿ]/.test(own) ? own : this.itemName(name));
       if (!d.matched || !d.slot_name) {
-        const label = this.itemName(d.item?.name || d.item?.base_name || d.item_name || '') || d.item_class || '—';
+        const label = named(d.item?.name || d.item?.base_name || d.item_name) || d.item_class || '—';
         this.itemNotice.set(this.i18n.t('pob.up.fromItem.notEquippable', { item: label }));
         return;
       }
@@ -362,7 +367,7 @@ export class UpgradeSearchService {
       this.requiredMods.set([]);
       this.blockedMods.set([]);
       this.store.lastModsKey = '';
-      const name = this.itemName(d.item?.name || '');
+      const name = named(d.item?.name);
       const base = this.itemName(d.item?.base_name || '');
       this.tempBaselineRaw.set(d.needs_temp_baseline && d.item ? raw : '');
       this.tempBaselineLabel.set(d.needs_temp_baseline && d.item ? (name && base && name !== base ? `${name}, ${base}` : name || base) : '');
@@ -480,34 +485,43 @@ export class UpgradeSearchService {
     const slot = this.activeSlot();
     if (!this.pob.activeProfile()?.xmlPath || !slot?.supported || this.searching()) return;
     const positive = (v: number | null) => (v && v > 0 ? v : null);
-    await this.run(() =>
-      bridge.pobTrader.searchUpgrades({
-        ...this.buildOpts(),
-        slotName: slot.slot_name,
-        nodeId: slot.node_id ?? undefined,
-        jewelType: this.jewelType(),
-        league: this.league(),
-        tradeType: this.tradeType(),
-        fetchPages: this.fetchPages(),
-        adjustWeight: true,
-        statWeights: this.statWeights(),
-        includeCorrupted: this.includeCorrupted(),
-        includeMirrored: this.includeMirrored(),
-        includeRunes: this.augmentBehaviour() === 'Keep',
-        augmentBehaviour: this.augmentBehaviour(),
-        anointBehaviour: this.anointBehaviour(),
-        maxPrice: positive(this.maxPrice()),
-        maxPriceType: this.maxPriceType() || null,
-        maxLevel: positive(this.maxLevel()),
-        // The field is hidden for jewels, but keeps what was typed for the last slot.
-        sockets: slot.is_jewel ? null : positive(this.minSockets()),
-        onlyUnique: this.onlyUnique() && !!this.slotUnique(),
-        minWeight: this.minWeight(),
-        requiredMods: this.requiredMods(),
-        blockedMods: this.blockedMods(),
-        baselineItemRaw: this.tempBaselineRaw() || undefined,
-      }),
-    );
+    // Read now: the league may still have to be asked, and the player can change slot meanwhile.
+    const opts = {
+      ...this.buildOpts(),
+      slotName: slot.slot_name,
+      nodeId: slot.node_id ?? undefined,
+      // Only jewels and amulets show these two fields, but what was picked there stays for the other slots.
+      jewelType: slot.is_jewel ? this.jewelType() : 'Base',
+      anointBehaviour: slot.is_amulet ? this.anointBehaviour() : 'Keep',
+      tradeType: this.tradeType(),
+      fetchPages: this.fetchPages(),
+      adjustWeight: true,
+      statWeights: this.statWeights(),
+      includeCorrupted: this.includeCorrupted(),
+      includeMirrored: this.includeMirrored(),
+      includeRunes: this.augmentBehaviour() === 'Keep',
+      augmentBehaviour: this.augmentBehaviour(),
+      maxPrice: positive(this.maxPrice()),
+      maxPriceType: this.maxPriceType() || null,
+      maxLevel: positive(this.maxLevel()),
+      // The field is hidden for jewels, but keeps what was typed for the last slot.
+      sockets: slot.is_jewel ? null : positive(this.minSockets()),
+      onlyUnique: this.onlyUnique() && !!this.slotUnique(),
+      minWeight: this.minWeight(),
+      requiredMods: this.requiredMods(),
+      blockedMods: this.blockedMods(),
+      baselineItemRaw: this.tempBaselineRaw() || undefined,
+    };
+    await this.run(async () => {
+      // With no league known, "Standard" would bring items of the wrong market with no warning.
+      if (!this.leagueChoice() && !this.trade.leagueKnown()) {
+        // The app repeats a failed answer for 3 minutes; a click asks the site again.
+        bridge.price.forgetFailures();
+        const err = await this.trade.load();
+        if (err && !this.trade.leagueKnown()) return { ok: false, error: err };
+      }
+      return bridge.pobTrader.searchUpgrades({ ...opts, league: this.league() });
+    });
   }
 
   async runUrlSearch(): Promise<void> {
@@ -528,7 +542,7 @@ export class UpgradeSearchService {
         nodeId: slot.node_id ?? undefined,
         statWeights: this.statWeights(),
         augmentBehaviour: this.augmentBehaviour(),
-        anointBehaviour: this.anointBehaviour(),
+        anointBehaviour: slot.is_amulet ? this.anointBehaviour() : 'Keep',
         baselineItemRaw: this.tempBaselineRaw() || undefined,
       }),
     );

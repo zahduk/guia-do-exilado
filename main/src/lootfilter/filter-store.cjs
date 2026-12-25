@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { JsonStore } = require('../host-files/store.cjs');
+const { JsonStore, replaceOnDisk } = require('../host-files/store.cjs');
 const { validateIntent } = require('./filter-intents.cjs');
 
 const BACKUPS_KEPT = 5;
@@ -71,7 +71,13 @@ const markApplied = (name, hash, changes) => update({ applied: { ...data.applied
 const changesKey = (list) => crypto.createHash('sha1').update(JSON.stringify(list)).digest('hex');
 
 /** Down to the millisecond: two Applies in the same second must not overwrite each other's backup. */
-const stamp = (d) => d.toISOString().replace(/[-:.]/g, '').replace('T', '-').slice(0, 18);
+const stamp = (at) => new Date(at).toISOString().replace(/[-:.]/g, '').replace('T', '-').slice(0, 18);
+/** Always after the newest copy: with the PC clock set back, the copy just made would sort as the oldest and be the one removed. */
+function nextStamp(newest) {
+  const m = /(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)(\d{3})\.filter$/.exec(newest || '');
+  const last = m ? Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.${m[7]}Z`) || 0 : 0;
+  return stamp(Math.max(Date.now(), last + 1));
+}
 
 function backupLocal(filePath) {
   if (!backupDir || !fs.existsSync(filePath)) return;
@@ -85,7 +91,7 @@ function backupLocal(filePath) {
   // Same text as the newest backup: no new copy, or repeated Applies would push older (different) backups out.
   const newest = listBackups().at(-1);
   if (newest && fs.readFileSync(path.join(backupDir, newest)).equals(fs.readFileSync(filePath))) return;
-  fs.copyFileSync(filePath, path.join(backupDir, `${base}-${stamp(new Date())}.filter`));
+  fs.copyFileSync(filePath, path.join(backupDir, `${base}-${nextStamp(newest)}.filter`));
   for (const f of listBackups().slice(0, -BACKUPS_KEPT)) fs.rmSync(path.join(backupDir, f), { force: true });
 }
 
@@ -93,8 +99,7 @@ function backupLocal(filePath) {
 function writeAtomic(filePath, text) {
   const tmp = filePath + '.tmp';
   try {
-    fs.writeFileSync(tmp, text, 'utf8');
-    fs.renameSync(tmp, filePath);
+    replaceOnDisk(filePath, tmp, text);
   } catch (err) {
     fs.rmSync(tmp, { force: true });
     throw err;

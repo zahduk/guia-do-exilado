@@ -64,12 +64,35 @@ const hints = {
   'Up to 30 points': { level: 1, act: null },
   'Até 40 pontos': { level: 1, act: null },
   'Até 40 div': { level: null, act: null },
+  // "até", "up to" and "until" after the start level only say where the stage ends.
+  'Do 15 até o 30': { level: 15, act: null },
+  'Nível 20 até 40': { level: 20, act: null },
+  '20 até 40': { level: 20, act: null },
+  'Lv 20 until lv 40': { level: 20, act: null },
+  'Level 20 (up to 40)': { level: 20, act: null },
+  '31+ (até o nível 60)': { level: 31, act: null },
+  '21 até 40 pontos': { level: 21, act: null },
+  '5 até 10 div': { level: null, act: null },
+  'Ato 2 (até o nível 30)': { level: null, act: 2 },
+  'Act 1 (up to lvl 15)': { level: null, act: 1 },
+  'Atos 4 até 6': { level: null, act: 4 },
+  'Ato 2 - nível 15 até 30': { level: 15, act: 2 },
+  'Níveis 20 até 40': { level: 20, act: null },
+  'Leveling 20 até 40': { level: 20, act: null },
+  'Stage 2 until level 30': { level: 1, act: null },
   'Levels 1-30 Chaos': { level: 1, act: null },
   'Lvls 20-40 Exalted Gear': { level: 20, act: null },
   'Níveis 20-40 Caos': { level: 20, act: null },
   'Level 90 Divine Farm': { level: 90, act: null },
   'Level 20-40 exalted gear': { level: 20, act: null },
   'Nível 40 pontos': { level: 40, act: null },
+  'Tier 1 até 15': { level: null, act: null },
+  'Mapas do tier 1 até o 15': { level: null, act: null },
+  'Tiers 1 up to 15': { level: null, act: null },
+  'T15 até level 90': { level: 1, act: null },
+  'T15 até 90': { level: 1, act: null },
+  '1.0 até level 30': { level: 1, act: null },
+  'Leveling 0.4 até level 30': { level: 1, act: null },
   // Chaos and Divine are also damage and skill names: only an amount of the orb is a price.
   '31-64 Chaos DoT': { level: 31, act: null },
   '1-30 Chaos Inoculation': { level: 1, act: null },
@@ -110,6 +133,17 @@ same([s1.level, s1.levelFrom, s1.groups.length, s1.items.length, s1.tree], [15, 
 const s2 = model.makeStage({ id: 2, title: 'Endgame', level: 68 });
 same([s2.level, s2.levelFrom], [68, 'source'], 'nível da fonte ganha do título');
 ok(model.makeStage({ title: 'x', level: 0 }).level === null, 'nível 0 é ignorado');
+{
+  const starts = (titles, level) => model.makeBuild({ stages: titles.map((title) => model.makeStage({ title, level, notes: 'x' })) }).stages.map((s) => s.level);
+  same(starts(['Até level 14', 'Até level 30', 'Até level 52', 'Endgame']), [1, 15, 31, null], 'títulos só com o fim: cada etapa começa depois da anterior');
+  same(starts(['Stage 3 (up to 52)', 'Stage 2 (up to 30)', 'Stage 1 (up to 14)', 'Stage 1 swap (up to 14)']), [31, 15, 1, 1], 'títulos só com o fim em outra ordem');
+  same(starts(['Até level 14', 'Até level 30'], 20), [20, 20], 'títulos só com o fim: o nível da fonte continua valendo');
+  same(starts(['Até level 14', 'Do 15 ao 30', 'Ato 3 (até o nível 45)']), [1, 15, null], 'título com começo ou ato não muda');
+  same(starts(['Até level 14', 'Do 15 ao 30', 'Até level 52', 'Endgame']), [1, 15, 31, null], 'títulos só com o fim: contam também as etapas com começo e fim');
+  same(starts(['Leveling até 20', 'Leveling 20-40', 'Leveling até 65']), [1, 20, 41], 'títulos só com o fim: a faixa do meio não é pulada');
+  same(starts(['Act 1 (until 14)', 'Act 2 (until 28)', 'Until level 45', 'Endgame']), [null, null, 29, null], 'títulos só com o fim: contam também os atos com fim');
+  same(starts(['Level 1-14', 'Up to level 30', 'Up to level 52']), [1, 15, 31], 'títulos só com o fim: depois de uma faixa que começa no nível 1');
+}
 const empty = model.makeBuild({ stages: [model.makeStage({ title: 'nada' })] });
 same(empty.stages.length, 0, 'etapa sem conteúdo some da build');
 
@@ -139,7 +173,60 @@ for (const [line, want] of [
   ['{range:0}+(-15-10)% to Fire Resistance', '-15% to Fire Resistance'],
   ['{range:0.25}(-20-20)% increased Rarity of Items found', '10% reduced Rarity of Items found'],
   ['(10-20)% increased Mana', '(10-20)% increased Mana'],
+  // Stats that PoB rolls in smaller steps than the range is written with.
+  ['{range:0.75}+(3-5)% to Critical Hit Chance', '+4.5% to Critical Hit Chance'],
+  ['{range:0.8}Leeches (5-10)% of Physical Damage as Life', 'Leeches 9% of Physical Damage as Life'],
+  ['{range:0.45}Leeches (5-10)% of Physical Damage as Life', 'Leeches 7.25% of Physical Damage as Life'],
+  ['{range:0.5}(10-15) Life Regeneration per second', '12.5 Life Regeneration per second'],
+  ['{range:0.83}Mana Flasks gain (1-2) charges per Second', 'Mana Flasks gain 1.83 charges per Second'],
+  ['{range:0.5}Skills have -(2-1) seconds to Cooldown', 'Skills have -1.5 seconds to Cooldown'],
+  ['{range:0.45}(20-30)% increased Critical Hit Chance', '25% increased Critical Hit Chance'],
+  ['{range:0.5}(-15-15)% reduced Skill Effect Duration', undefined],
+  ['{range:0}(0-20) to maximum Life', undefined],
+  ['{range:0}Adds (0-5) to (10-20) Fire Damage', 'Adds 0 to 10 Fire Damage'],
 ]) same(rolled(line), want, line);
+// A catalyst's quality only counts when PoB reads the item: the line is saved with the roll before it, and the tags say which ones grow.
+const withCatalyst = (line, catalyst = 'Catalyst: Flesh\nCatalystQuality: 20') => pobData.parseItem(`Rarity: RARE\nGolem Finger\nSapphire Ring\n${catalyst}\nImplicits: 0\n${line}`).mods[0];
+for (const [line, want, catalyst] of [
+  ['{tags:life}{prefix}+75 to maximum Life', '+90 to maximum Life'],
+  ['{tags:life}{range:0.5}{prefix}+(70-79) to maximum Life', '+90 to maximum Life'],
+  ['{tags:life}{suffix}+55 to maximum Life', '+66 to maximum Life'],
+  ['{tags:life}{suffix}9.5 Life Regeneration per second', '11.4 Life Regeneration per second'],
+  ['{tags:life,mana}(10-20)% increased maximum Life', '(10-20)% increased maximum Life'],
+  ['{tags:elemental,fire,resistance}{suffix}+25% to Fire Resistance', '+25% to Fire Resistance'],
+  ['+75 to maximum Life', '+75 to maximum Life'],
+  ['{unscalable}{tags:life}+75 to maximum Life', '+75 to maximum Life'],
+  ['{tags:life}+75 to maximum Life', '+75 to maximum Life', 'Item Level: 80'],
+  ['{tags:life}+75 to maximum Life', '+90 to maximum Life', 'Catalyst: Flesh'],
+  ['{tags:damage,elemental,fire}Take 79 Fire Damage when you Ignite an Enemy', 'Take 94 Fire Damage when you Ignite an Enemy', "Catalyst: Xoph's\nCatalystQuality: 20"],
+  ['{tags:damage,cold,attack}Adds 6 to 11 Cold damage to Attacks per 20 Dexterity', 'Adds 7 to 13 Cold damage to Attacks per 20 Dexterity', "Catalyst: Tul's\nCatalystQuality: 20"],
+  ['{tags:mana,defences}Gain 5% of maximum Mana as Extra maximum Energy Shield', 'Gain 5% of maximum Mana as Extra maximum Energy Shield', 'Catalyst: Neural\nCatalystQuality: 20'],
+  ['{tags:elemental,fire,resistance}-10% to Fire Resistance', '-12% to Fire Resistance', "Catalyst: Xoph's\nCatalystQuality: 20"],
+  ['{tags:resource,life}{range:0.5}Recover (20-30)% of Missing Life before being Hit by an Enemy', 'Recover 30% of Missing Life before being Hit by an Enemy'],
+  ['{tags:caster,curse}Curses you inflict spread to enemies within 3 metres when Cursed enemy dies', 'Curses you inflict spread to enemies within 3 metres when Cursed enemy dies', 'Catalyst: Sibilant\nCatalystQuality: 40'],
+]) same(withCatalyst(line, catalyst), want, `com catalisador: ${line}`);
+// What a mod of the item adds to the others only counts when PoB reads it too. The numbers are the ones PoB shows.
+const magnified = (base, head, ...lines) => pobData.parseItem(`Rarity: RARE\nT\n${base}\n${head}\nImplicits: 0\n${lines.join('\n')}`).mods;
+same(
+  magnified('Ruby', 'Crafted: true', '{tags:defences,armour}{prefix}14% increased Armour', '{tags:resource,life}{suffix}3% of Damage taken Recouped as Life', '{prefix}50% increased Effect of Suffixes'),
+  ['14% increased Armour', '4% of Damage taken Recouped as Life', '50% increased Effect of Suffixes'],
+  'joia que aumenta os sufixos: só eles crescem',
+);
+same(
+  magnified('Gemini Bow', 'Crafted: true', '{tags:attack,speed}{suffix}12% increased Attack Speed', '{tags:damage,elemental,cold,attack}{prefix}Adds 10 to 20 Cold Damage', '{prefix}28% increased Explicit Speed Modifier magnitudes'),
+  ['15% increased Attack Speed', 'Adds 10 to 20 Cold Damage', '28% increased Explicit Speed Modifier magnitudes'],
+  'arco que aumenta os mods de velocidade: só eles crescem',
+);
+same(
+  magnified('Ruby', 'Crafted: true', '{suffix}Fragment Skills deal 12% increased Damage', '{suffix}Shades have 13% increased maximum Life', '{suffix}25% increased Damage', '{prefix}16% increased Effect of Suffixes'),
+  ['Fragment Skills deal 12% increased Damage', 'Shades have 13% increased maximum Life', '28% increased Damage', '16% increased Effect of Suffixes'],
+  'mod que o PoB não lê fica como foi salvo, e a conta perde a fração como a dele',
+);
+same(
+  magnified('Ruby', 'Item Level: 80', '{tags:resource,life}{suffix}4% of Damage taken Recouped as Life', '{prefix}50% increased Effect of Suffixes'),
+  ['4% of Damage taken Recouped as Life', '50% increased Effect of Suffixes'],
+  'item colado do jogo já vem com o número final',
+);
 const versions = pobData.parseItem([
   'Rarity: UNIQUE', 'Headhunter', 'Heavy Belt', 'Version: Pre 0.2', 'Version: Current', 'Selected Version: 2', 'Base Variant: Heavy Belt', 'Variant: Pre 0.4', 'Variant: Current',
   'Selected Variant: 2', 'Has Alt Variant: true', 'Selected Alt Variant: 3', '{variant:2}Heavy Belt', 'Implicits: 2', '{variant:1}Has (1-3) Charm Slots', '{variant:2}Has 2 Charm Slots',
@@ -150,6 +237,8 @@ const grouped = pobData.parseItem('Rarity: UNIQUE\nMageblood\nUtility Belt\nSele
 same(grouped.mods, ['+2 to Strength'], 'só a variante escolhida do grupo');
 const magic = pobData.parseItem('Rarity: MAGIC\nClinician&apos;s Silver Charm\nImplicits: 0\n35% increased Duration');
 same([magic.name, magic.base, magic.mods], ["Clinician's Silver Charm", "Clinician's Silver Charm", ['35% increased Duration']], 'item mágico: base = nome');
+const foil = pobData.parseItem('Rarity: RELIC\nHeadhunter\nHeavy Belt\n+40 to maximum Life');
+same(foil, { name: 'Headhunter', base: 'Heavy Belt', rarity: 'unique', mods: ['+40 to maximum Life'], implicitCount: 0 }, 'único foil (RELIC no PoB): lido como o único que é');
 same(pobData.parseNotes('<PathOfBuilding2><Notes>^xFF0000Fogo^7 acima de 30%\n\n\n\nfim</Notes></PathOfBuilding2>'), 'Fogo acima de 30%\n\nfim', 'notas sem cores do PoB');
 same(pobData.parseNotes('<Notes>\n\t\t\n\t</Notes>'), '', 'notas vazias');
 
@@ -161,10 +250,21 @@ const sorc = pobFollow.buildFromPobXml(xml, { id: 'sorc', importedAt: 1 });
 same([sorc.className, sorc.ascendancy, sorc.stages.length, sorc.notes], ['Sorceress', 'Stormweaver', 1, ''], 'build do PoB sem etapas');
 const st = sorc.stages[0];
 same([st.groups.length, st.tree?.nodes.length, st.items.length], [12, 156, 12], 'gemas, árvore e itens da etapa única');
-same(st.groups[0].gems.map((g) => g.name), ['Elemental Storm', 'Blind II', 'Cooldown Recovery II', 'Magnified Area II', 'Slow Potency', 'Execute III'], 'primeiro grupo de gemas');
+same(st.groups[0].gems.map((g) => g.name), ['Elemental Storm', 'Blinding Potency', 'Cooldown Recovery II', 'Magnified Area II', 'Slow Potency', 'Execute III'], 'primeiro grupo de gemas');
 const belt = st.items.find((i) => i.slot === 'belt');
 same([belt?.name, belt?.base, belt?.rarity, belt?.implicitCount], ['Headhunter', 'Heavy Belt', 'unique', 2], 'cinto único');
 ok(st.items.every((i) => model.SLOT_ORDER.includes(i.slot) || /^(flask|charm)\d$/.test(i.slot)), 'todos os espaços conhecidos (troca de arma fica de fora)');
+
+// --- gems with the "Enabled" box unticked in PoB2 ---
+{
+  const gem = (name, on = true) => `<Gem nameSpec="${name}" gemId="Metadata/Items/Gems/${/^(Pierce|Chain)/.test(name) ? 'Support' : 'Skill'}Gem${name}" level="1" enabled="${on}"/>`;
+  const set = (id, ...groups) => `<SkillSet id="${id}" title="Level ${id}+">${groups.map((g) => `<Skill enabled="true">${g.join('')}</Skill>`).join('')}</SkillSet>`;
+  const offXml = `<PathOfBuilding2><Build className="Ranger" level="90"/><Skills activeSkillSet="2">${set(1, [gem('Spark'), gem('Pierce')])}${set(2, [gem('Spark'), gem('Pierce'), gem('Chain', false)], [gem('Comet', false), gem('Chain')])}</Skills></PathOfBuilding2>`;
+  const { stages } = pobFollow.buildFromPobXml(offXml, { id: 'off' });
+  same(stages[1].groups.map((g) => [g.enabled, g.gems.map((x) => x.name)]), [[true, ['Spark', 'Pierce I']], [false, ['Comet', 'Chain I']]], 'gema desmarcada no PoB fica fora; com a skill desmarcada o grupo todo fica desligado');
+  same([stage.noticeGroups(stages[0], stages[1]), stage.diffStages(stages[0], stages[1]).addedGems], [[], []], 'aviso: gema desmarcada no PoB não é para adicionar');
+  same(pobFollow.activeStageFromPobXml(offXml).groups.map((g) => g.gems.length), [3, 2], 'Meu personagem continua mostrando todas as gemas dele');
+}
 
 // --- stage pairing by title, by position and shared single sets ---
 const pairs = pobFollow.pairStages(
@@ -247,6 +347,36 @@ same(
   ],
   'PoB com contagens diferentes: começa no primeiro conjunto sem dono e não usa o do endgame antes',
 );
+// PoB2 loadouts: sets with the same id in braces belong together, whatever their names, counts and order.
+{
+  const rows = (...names) => names.map((title) => ({ title }));
+  const joined = (skills, trees, items) => pobFollow.pairStages(rows(...skills), rows(...trees), rows(...items)).map((p) => [p.skills?.title, p.spec?.title, p.itemSet?.title]);
+  same(
+    joined(['Act 1-3 {1}', 'Act 4 {2}', 'Maps {3}'], ['Leveling {1,2}', 'Endgame {3}'], ['Boss gear {3}', 'Leveling gear {1,2}']),
+    [
+      ['Act 1-3 {1}', 'Leveling {1,2}', 'Leveling gear {1,2}'],
+      ['Act 4 {2}', 'Leveling {1,2}', 'Leveling gear {1,2}'],
+      ['Maps {3}', 'Endgame {3}', 'Boss gear {3}'],
+    ],
+    'PoB com conjuntos ligados por {1}: árvore dividida por duas etapas',
+  );
+  same(joined(['Campaign gems {1}', 'Map gems {2}'], ['Endgame {2}', 'Leveling {1}'], ['x']).map((p) => p[1]), ['Leveling {1}', 'Endgame {2}'], 'PoB com conjuntos ligados por {1}: mesma quantidade em outra ordem');
+  same(joined(['Leveling {b}', 'Leveling {a}'], ['Leveling {a}', 'Leveling {b}'], []).map((p) => p[1]), ['Leveling {b}', 'Leveling {a}'], 'PoB com conjuntos ligados por {a}: vale antes do nome igual');
+  same(joined(['A {1}', 'B {2}'], ['x', 'y'], []).map((p) => p[1]), ['x', 'y'], 'PoB com a ligação só de um lado: pela posição');
+  same(joined(['Leveling {1}', 'Maps {2,3}'], ['Leveling {1,2}', 'Endgame {3}'], []).map((p) => p[1]), ['Leveling {1,2}', 'Endgame {3}'], 'PoB com um conjunto ligado a dois: usa a árvore que nenhuma etapa mostrou ainda');
+  // One set per act on one side, one for two acts on the other.
+  const perAct = ['Act 1', 'Act 2', 'Act 3', 'Act 4', 'Endgame'];
+  const forTwo = ['Act 1-2', 'Act 1-2', 'Act 3-4', 'Act 3-4', 'Endgame'];
+  same(joined(perAct, ['Act 1-2', 'Act 3-4', 'Endgame'], []).map((p) => p[1]), forTwo, 'uma árvore para dois atos: os atos 3 e 4 usam a deles');
+  same(joined(['Act 1-2', 'Act 3-4', 'Endgame'], perAct, []).map((p) => p[0]), forTwo, 'gemas para dois atos: os atos 3 e 4 usam as deles');
+  same(joined(['Endgame', 'Ato 1', 'Ato 2', 'Ato 3', 'Interlúdios'], ['Atos 3 e 4', 'Atos 1 e 2', 'Endgame'], []).map((p) => p[1]), ['Endgame', 'Atos 1 e 2', 'Atos 1 e 2', 'Atos 3 e 4', 'Atos 3 e 4'], 'árvore para dois atos em português e fora de ordem');
+  same(joined(['Act 1', 'Act 2', 'Swap to Comet', 'Act 3', 'Act 4', 'Endgame'], ['Act 1', 'Swap to Comet', 'Endgame'], []).map((p) => p[1]), ['Act 1', 'Act 1', 'Swap to Comet', 'Swap to Comet', 'Swap to Comet', 'Endgame'], 'árvore trocada no meio dos atos: a do ato 1 não volta');
+  const twice = ['Fire Act 1', 'Fire Act 2', 'Fire Act 3', 'Cold Act 1', 'Cold Act 2', 'Cold Act 3'];
+  same(joined(twice, ['Acts 1-2', 'Act 3'], []).map((p) => p[1]), ['Acts 1-2', 'Acts 1-2', 'Act 3', 'Acts 1-2', 'Acts 1-2', 'Act 3'], 'atos repetidos em duas versões da build: cada ato usa a árvore dele');
+  // Titles that say only where the stage ends: each one starts after the one before it, in every list.
+  same(joined(['Até level 14', 'Até level 30', 'Até level 52', 'Endgame'], ['Até level 30', 'Até level 65', 'Mapas'], []).slice(0, 3).map((p) => p[1]), ['Até level 30', 'Até level 30', 'Até level 65'], 'etapas e árvores só com o fim no título');
+  same(joined(['Até level 14', 'Até level 30', 'Até level 52', 'Endgame'], ['Level 1-14', 'Level 15-52', 'Endgame'], []).map((p) => p[1]), ['Level 1-14', 'Level 15-52', 'Level 15-52', 'Endgame'], 'etapas só com o fim e árvores com faixa de nível');
+}
 
 // --- Portuguese names of uniques and bases with an apostrophe (PoE2DB addresses drop it) ---
 {
@@ -321,6 +451,18 @@ const walked = (list) => walk.map((p) => stage.currentStageIndex(list, p, acts))
 same(walked(oil), [1, 3, 4, 5, 6, 6, 8, 8], 'endgame no começo da lista: a etapa de mapas depois dos atos entra no endgame');
 same(walked(giga), [3, 4, 5, 6, 7, 7, 8, 8], 'endgame no começo da lista: "Early Endgame" entra no endgame');
 same(walked(tactician), [5, 6, 7, 8, 9, 9, 9, 9], 'títulos que não dizem endgame: fica na última etapa de ato');
+for (const t of ['Maps', 'Mapas', 'Mapa inicial', 'Mapeamento', 'Fim de jogo']) {
+  const l = titles(['Ato 1', 'Ato 2', 'Ato 3', 'Ato 4', t]);
+  same([stage.currentStageIndex(l, { level: 68, act: 9 }, acts), stage.enteredStage(l, { level: 66, act: 6 }, { level: 66, act: 9 }, acts)], [4, 4], `"${t}" depois dos atos entra no endgame, com aviso`);
+}
+same(stage.currentStageIndex(titles(['Campanha', 'Mapas iniciais', 'Endgame']), { level: 68, act: 9 }, acts), 1, '"Mapas iniciais" vem antes de "Endgame"');
+for (const t of ['Campanha até os mapas', 'Leveling até mapas', 'Antes dos mapas', 'Pré-mapas', 'Leveling (sem mapas)', 'Do começo até o fim de jogo', 'Leveling until maps', 'Up to the endgame', 'Campanha até chegar nos mapas', 'Do início aos mapas', 'Leveling until you reach maps']) {
+  same(stage.currentStageIndex(titles([t, 'Endgame']), { level: 68, act: 9 }, acts), 1, `"${t}" acaba quando os mapas abrem`);
+}
+for (const t of ['Pre-Endgame', 'Pré-endgame', 'Use until Mageblood - Endgame']) {
+  same(stage.currentStageIndex(titles(['Ato 3', 'Ato 4', t, 'Endgame']), { level: 68, act: 9 }, acts), 2, `"${t}" é a primeira etapa dos mapas`);
+}
+same(stage.currentStageIndex(titles(['Ato 1', 'Até os mapas']), { level: 68, act: 9 }, acts), 1, '"Até os mapas" vale nos mapas quando nenhuma etapa é do endgame');
 const shown = (list) => stage.progressionOrder(list).map((s) => list.indexOf(s));
 same(shown(giga), [3, 4, 5, 6, 7, 8, 9, 2, 1, 0], 'na tela: campanha primeiro e o endgame do mais barato ao mais caro');
 same(shown(oil), [1, 2, 3, 4, 5, 6, 7, 8, 0], 'na tela: a única etapa de endgame da frente vai para o fim');
@@ -335,6 +477,17 @@ same(shown(titles(['1-20 points', 'Level 30-50', 'Endgame'])), [0, 1, 2], 'na te
 same(shown(titles(['98 points', 'Act 1', 'Act 2'])), [1, 2, 0], 'na tela: a build pronta com o número de pontos vai para o fim');
 same(shown(titles(['4-link start', 'Level 30-50', 'Endgame'])), [0, 1, 2], 'na tela: etapa de começo com poucos links continua no começo');
 for (const t of ['5 Link Endgame', '6 link mirror tier', '6 links', '4 link late game']) same(shown(titles([t, 'Act 1', 'Act 2'])), [1, 2, 0], `na tela: "${t}" é a build pronta, vai para o fim`);
+same(shown(titles(['1 a 20 pontos', 'Level 30-50', 'Endgame'])), [0, 1, 2], 'na tela: "1 a 20 pontos" também é começo de campanha');
+for (const t of ['League Start', 'League starter', 'Early Game', 'Start here', 'Comece aqui', 'Beginning', 'Início', 'Começo da liga', 'Primeiros níveis']) {
+  const l = titles([t, 'Act 2', 'Act 3', 'Endgame']);
+  same([shown(l), stage.currentStageIndex(l, { level: 3, act: 1 }, acts)], [[0, 1, 2, 3], 0], `na tela: "${t}" antes do ato 2 é o começo da campanha`);
+}
+same(shown(titles(['Início', 'Ato 1', 'Ato 2'])), [0, 1, 2], 'na tela: "Início" antes do ato 1 continua no começo');
+same(shown(titles(['Early Game', 'Late Game', 'Act 1', 'Act 2'])), [2, 3, 0, 1], 'na tela: "Early Game" com outras builds prontas vai para depois dos atos');
+same(shown(titles(['League Start', 'Mid Budget', 'High Budget', 'Level 1-30', 'Level 31-65'])), [3, 4, 0, 1, 2], 'na tela: "League Start" com outras builds prontas vai para depois da campanha');
+same(shown(titles(['League Start', 'Mid Budget', 'High Budget', 'Level 12-30', 'Level 31-52'])), [3, 4, 0, 1, 2], 'na tela: e também quando a campanha da lista não começa no nível 1');
+same(shown(titles(['Endgame', 'League Start', 'Act 2', 'Act 3'])), [2, 3, 0, 1], 'na tela: "Endgame" na frente de "League Start" não fica na primeira posição');
+same(shown(titles(['Endgame start', 'Act 2', 'Act 3'])), [1, 2, 0], 'na tela: "Endgame start" é a build pronta');
 // The stage is chosen in the creator's order and shown in the order it is played.
 for (const l of [oil, giga, tactician, mob, vault, ...['Endgame', 'Endgame (50+ div)', 'Endgame T15+'].map((t) => titles([t, 'Act 1', 'Act 2', 'Act 3', 'Act 4', 'Interludes', 'Early maps (Level 65+)', 'Level 80+']))]) {
   const played = stage.progressionOrder(l);
@@ -382,9 +535,10 @@ const mobWithPob = mobalytics.buildFromMobalyticsDoc(mobDoc('mobalytics-public-m
 ok(mobWithPob.stages.length > 1 && pobFollow.pobXmlOf(mobWithPob).startsWith('<'), 'Mobalytics com PoB: etapas do site e PoB para o Upgrader');
 same(pobFollow.pobXmlOf(mobalytics.buildFromMobalyticsDoc(mobDoc('mobalytics-public-act-titles.json'), { id: 'm2' })), '', 'Mobalytics sem PoB: sem build no Upgrader');
 
+const swapped = xml.replace('Elemental Storm', 'Spark').replace('SkillGemAscendancyElementalStorm', 'SkillGemSpark');
 const twoStages = { ...pobFollow.buildFromPobXml(xml, { id: 'p1' }) };
 const typedBuild = { ...twoStages, name: 'Minha Sorc', stages: twoStages.stages.map((s) => ({ ...s, userLevel: 42 })), pob: { profileId: 'pob-1', xmlPath: 'C:/x/b.xml', mtimeMs: 1 } };
-const again = followPob.refreshFromXml(typedBuild, xml.replace('Elemental Storm', 'Spark'), 2);
+const again = followPob.refreshFromXml(typedBuild, swapped, 2);
 same([again.name, again.stages[0].userLevel, again.pob.mtimeMs, again.pob.profileId], ['Minha Sorc', 42, 2, 'pob-1'], 'PoB editado: nome, nível digitado e ligação continuam');
 ok(again.stages[0].groups[0].gems[0].name === 'Spark', 'PoB editado: etapas lidas de novo');
 
@@ -415,6 +569,18 @@ ok(again.stages[0].groups[0].gems[0].name === 'Spark', 'PoB editado: etapas lida
 const mobLinked = { ...mobWithPob, pob: { profileId: 'm1', xmlPath: 'C:/x/m.xml', mtimeMs: 1 } };
 const mobAgain = followPob.refreshFromXml(mobLinked, xml, 9);
 same([mobAgain.stages.length, mobAgain.pob.mtimeMs], [mobWithPob.stages.length, 9], 'Mobalytics com PoB: PoB editado não troca as etapas do site');
+{
+  const onlyPob = mobalytics.buildFromMobalyticsDoc({ id: 'z', data: { name: 'Só PoB', pobCode: code, buildVariants: { values: {} } }, content: [] }, { id: 'm3' });
+  const edited = followPob.refreshFromXml({ ...onlyPob, pob: { profileId: 'm3', xmlPath: 'C:/x/z.xml', mtimeMs: 1 } }, swapped, 9);
+  same([edited.name, edited.source.kind, edited.stages[0].groups[0].gems[0].name], ['Só PoB', 'mobalytics', 'Spark'], 'Mobalytics só com o PoB: PoB editado troca as etapas');
+  // The ids of these stages are only positions: a stage added in front must not hand the marks to its neighbour.
+  const sets = (...titles) => `<PathOfBuilding2><Build className="Sorceress" level="90"/><Skills activeSkillSet="1">${titles.map((t, i) => `<SkillSet id="${i + 1}" title="${t}"><Skill enabled="true"><Gem nameSpec="Spark" gemId="Metadata/Items/Gems/SkillGemSpark" level="1" enabled="true"/></Skill></SkillSet>`).join('')}</Skills><Tree activeSpec="1"><Spec title="x" treeVersion="0_5" classId="1" ascendClassId="0" nodes="1,2"/></Tree></PathOfBuilding2>`;
+  const before = followPob.refreshFromXml({ ...onlyPob, pob: { profileId: 'm3', xmlPath: 'C:/x/z.xml', mtimeMs: 1 } }, sets('Campanha', 'Ramo de gelo', 'Mapas'), 9);
+  before.stages[1].skipped = true;
+  before.stages[2].userLevel = 70;
+  const after = followPob.refreshFromXml(before, sets('Nova primeira', 'Campanha', 'Ramo de gelo', 'Mapas'), 10);
+  same(after.stages.map((s) => [s.title, s.skipped === true, s.userLevel ?? null]), [['Nova primeira', false, null], ['Campanha', false, null], ['Ramo de gelo', true, null], ['Mapas', false, 70]], 'Mobalytics só com o PoB: etapa nova no começo não troca as marcas do jogador');
+}
 
 const prof = followPob.fromProfile({ id: 'pob-9', name: 'Do Upgrader', xmlPath: 'C:/x/u.xml' }, xml, { id: 'f9', importedAt: 5, mtimeMs: 7 });
 same([prof.id, prof.name, prof.source.kind, prof.pob], ['f9', 'Do Upgrader', 'pob', { profileId: 'pob-9', xmlPath: 'C:/x/u.xml', mtimeMs: 7 }], 'escolher no Upgrader segue a build');

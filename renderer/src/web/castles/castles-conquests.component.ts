@@ -93,11 +93,12 @@ export class CastlesConquestsComponent {
 
   protected readonly items = computed<JournalItem[]>(() => {
     const events = this.svc.state()?.events ?? [];
-    const seen = new Set(events.filter((e) => e.kind !== 'attacked').map((e) => e.index));
+    const seenAt = new Map<number, number>();
+    for (const e of events) if (e.kind !== 'attacked') seenAt.set(e.index, Math.max(e.at, seenAt.get(e.index) ?? 0));
     const out: JournalItem[] = events.map((e) => ({ key: `e${e.at}-${e.index}-${e.kind}`, at: e.at, index: e.index, kind: e.kind, faction: e.faction, from: e.previousFaction, mine: e.mine }));
     const now = this.svc.now();
     for (const c of this.svc.castles())
-      if (!seen.has(c.index) && takenWithin(c, now, DAY_MS))
+      if (takenWithin(c, now, DAY_MS) && parseTime(c.captured) > (seenAt.get(c.index) ?? 0))
         out.push({ key: `c${c.index}-${c.captured}`, at: parseTime(c.captured), index: c.index, kind: 'captured', faction: c.faction, mine: false });
     return out.sort((a, b) => b.at - a.at).slice(0, SHOWN);
   });

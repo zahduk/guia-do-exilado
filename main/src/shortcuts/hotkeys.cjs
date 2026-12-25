@@ -5,6 +5,7 @@ const { createPressGuard } = require('./one-press.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const chat = require('./chat.cjs');
+const clipboardWatch = require('./clipboard-watch.cjs');
 const escapeKey = require('./escape-key.cjs');
 const gameFocus = require('./game-focus.cjs');
 const { guideHoldKey, openGuideKey } = require('./guide-keys.cjs');
@@ -192,6 +193,7 @@ function registerHotkeys() {
       if (!fg.poeFocused) return;
       shared.forceShowUntil = Date.now() + 1500;
       sendItemCopy();
+      clipboardWatch.expectCopy();
     });
     dlog('omnikey registrada', { key: omnikey, ok });
   }

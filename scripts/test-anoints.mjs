@@ -52,6 +52,8 @@ const dict = lg.buildDictionary(recipes);
 ok(dict.has('Minion') && !dict.has('Minions'), '"Minions" vai para "Minion"');
 same(lg.keywordOf('Minions', dict), 'Minion', 'chave de uma palavra dobrada');
 same(dict.get('Damage'), 2, 'contagem no dicionário');
+const hyphen = lg.buildDictionary([{ ...recipes[0], stats: ['10% increased Damage with One-Handed Weapons', 'One Curse more'] }]);
+same([lg.keywordOf('One-Handed', hyphen), lg.keywordOf('One', hyphen)], ['One-Handed', 'One'], 'palavra com hífen continua sendo uma escolha própria');
 const f = (must = [], any = [], exclude = []) => ({ must, any, exclude });
 ok(lg.matchesKeywords(recipes[2].stats, f(['Minion'])), 'obrigatória encontrada (Minion em Minions)');
 ok(!lg.matchesKeywords(recipes[0].stats, f(['Cold'])), 'obrigatória ausente');
@@ -94,6 +96,17 @@ ok(real.recipes.every((r) => lg.anointSearch(r.name)), 'toda passiva cabe na bus
 same(new Set(real.recipes.map((r) => r.recipe.join())).size, real.recipes.length, 'cada mistura, na ordem, dá uma passiva só');
 const noFile = [...new Set(real.recipes.map((r) => lg.passiveImage(r.icon)))].filter((f) => f && !fs.existsSync(path.join('renderer/public', f)));
 ok(noFile.length <= 1, `imagens que faltam (rodar npx electron dataParser/build-passive-icons.cjs): ${noFile.join(', ')}`);
+
+// The price check has the recipes by the line of the item: the same as this list, and none for a name that two passives share.
+const price = JSON.parse(fs.readFileSync('renderer/public/data/anoints.json', 'utf8'));
+const byName = Map.groupBy(real.recipes, (r) => r.name.trim());
+for (const [name, list] of byName) {
+  const shown = price.map[`allocates ${name.toLowerCase()}`]?.map((i) => lg.shortEmotion(price.oils[i].en));
+  same(shown, list.length > 1 ? [] : list[0].recipe, `price check: emoções de ${name}`);
+  ok(list.length === 1 || !list.some((r) => /Isolation|Ferocity|Contempt/.test(r.recipe.join())), `${name}: duas passivas com esse nome e uma delas é cara, mas o price check trata as duas como baratas`);
+}
+same(Object.keys(price.map).length, byName.size, 'price check: nenhuma unção a mais');
+
 const asc = lg.sortAnoints(real.recipes, false);
 ok(asc.every((r, i) => !i || lg.recipeCost(asc[i - 1].recipe) <= lg.recipeCost(r.recipe)), 'crescente de verdade');
 const realDict = lg.buildDictionary(real.recipes);

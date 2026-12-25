@@ -64,6 +64,7 @@ function createCompareWindow() {
   shared.compareWin.webContents.on('render-process-gone', (_e, details) => {
     dlog('comparar: janela travou, será recriada', { motivo: String(details?.reason || '') });
     compareState.visible = false;
+    compareState.pinned = false;
     stopCompareWatch();
     if (shared.compareWin && !shared.compareWin.isDestroyed()) shared.compareWin.destroy();
   });
@@ -128,7 +129,7 @@ async function openCompareCard() {
   return true;
 }
 
-function evaluateWithProfile(text, prof) {
+function evaluateWithProfile(text, prof, wanted) {
   if (!shared.pobWorker) {
     return { ok: false, error: tr('O Path of Building ainda não abriu.', 'Path of Building has not started yet.'), code: 'WORKER_UNHEALTHY' };
   }
@@ -141,6 +142,7 @@ function evaluateWithProfile(text, prof) {
     treeSet: prof.treeSetId || '',
     loadout: prof.loadoutId || '',
     skill: prof.skillId || '',
+    wanted,
   });
 }
 
@@ -165,6 +167,7 @@ async function showCompare(text) {
   const prof = resolveActivePobProfile();
   const base = { raw: text, profileName: prof?.name || '', context: prof?.context || 'MAP', seq: mySeq };
   const emit = (extra) => emitCompareState({ ...base, pinned: compareState.pinned, ...extra });
+  const onScreen = () => compareState.seq === mySeq && compareState.visible;
 
   emit({ status: 'loading' });
   placeCompareWindow();
@@ -175,14 +178,14 @@ async function showCompare(text) {
   let evalText = text;
   if (isPtItem(text)) {
     const translated = await askTranslation(mySeq, emit);
-    if (compareState.seq !== mySeq || !compareState.visible) return;
+    if (!onScreen()) return;
     if (!translated) {
       return emit({ status: 'error', code: 'TRANSLATION_FAILED', error: tr('Não deu para traduzir o item.', 'Could not translate the item.') });
     }
     evalText = translated;
   }
-  const res = await evaluateWithProfile(evalText, prof);
-  if (compareState.seq !== mySeq || !compareState.visible) return;
+  const res = await evaluateWithProfile(evalText, prof, onScreen);
+  if (!onScreen()) return;
   compareState.readyAt = Date.now();
   if (res.ok) emit({ status: 'ready', data: res.data });
   else emit({ status: 'error', error: res.error, code: res.code, details: res.details ?? null });

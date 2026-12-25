@@ -4,7 +4,7 @@ import type { TempleRun } from '../background/models';
 import { I18n } from '../i18n/i18n';
 import type { EnginePlan } from './engine/engine.mjs';
 import { packBoard, packCard, readBoard, readGoal, readHand, readInventory } from './temple-codec';
-import { ALL_EXITS, ENTRANCE, HAND_MAX, MEDALLION_MAX, afterRun, blockReason, capOf, certainLosses, dropTierFour, planTurn, putRoom, removeRoom, setExits, setTier, spentInventory, start, tile } from './temple-engine';
+import { ALL_EXITS, ENTRANCE, HAND_MAX, MEDALLION_MAX, afterRun, blockReason, capOf, certainLosses, planTurn, putRoom, removeRoom, setConverted, setExits, setTier, spentInventory, start, tierFourSwitch, tile } from './temple-engine';
 import { TempleStore } from './temple.store';
 import type { Board, Cell, Goal, InventoryItem, RoomId } from './temple-types';
 
@@ -39,7 +39,10 @@ export class TempleRunStore {
   readonly needsBoss = computed(() => this.goal() === 'rush' && !this.board().some((c) => c?.id === 'architect' || c?.id === 'access'));
 
   private ready = false;
+  private readonly switchTiers = tierFourSwitch();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  // As in TempleStore: a run this version cannot read is not replaced by the empty one until the player changes something.
+  private unread = '';
 
   constructor() {
     effect(() => {
@@ -48,23 +51,30 @@ export class TempleRunStore {
       this.ready = true;
     });
     effect(() => {
-      const run: TempleRun = {
-        goal: this.goal(),
-        tier4: this.tier4(),
-        cells: packBoard(this.board()),
-        hand: this.hand().map(packCard),
-        inventory: [...this.inventory()],
-        turn: this.turn(),
-        after: this.phase() === 'after',
-        lost: [...this.lost()],
-      };
-      if (this.ready) this.saveSoon(run);
+      const run = this.run();
+      if (!this.ready || (this.unread && this.unread === JSON.stringify(run))) return;
+      this.unread = '';
+      this.saveSoon(run);
     });
+  }
+
+  private run(): TempleRun {
+    return {
+      goal: this.goal(),
+      tier4: this.tier4(),
+      cells: packBoard(this.board()),
+      hand: this.hand().map(packCard),
+      inventory: [...this.inventory()],
+      turn: this.turn(),
+      after: this.phase() === 'after',
+      lost: [...this.lost()],
+    };
   }
 
   private restore(): void {
     const r = this.cfg.config().temple.run;
     const board = r && readBoard(r.cells);
+    if (r && !board) this.unread = JSON.stringify(this.run());
     if (!r || !board) return;
     this.goal.set(readGoal(r.goal));
     this.tier4.set(r.tier4 !== false);
@@ -91,7 +101,7 @@ export class TempleRunStore {
   }
 
   toggleTier4(): void {
-    if (this.tier4()) this.board.update(dropTierFour);
+    this.board.update((b) => this.switchTiers(b, !this.tier4()));
     this.tier4.update((on) => !on);
     if (this.phase() === 'plan') this.solve();
   }
@@ -145,6 +155,10 @@ export class TempleRunStore {
     const i = this.selected();
     if (i !== null && this.board()[i]?.id === 'path') this.board.update((b) => setExits(b, i, mask, this.cap()));
     else this.mask.set(mask);
+  }
+
+  toggleConverted(i: number): void {
+    this.board.update((b) => setConverted(b, i, !b[i]?.converted));
   }
 
   restart(): void {

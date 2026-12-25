@@ -10,23 +10,25 @@ const require = createRequire(import.meta.url);
 
 const ConfigToken = class ConfigService {};
 const I18nToken = class I18n {};
+const LogToken = class LogWatcherService {};
 // What the field tells main: true while it waits for a key (ESC must not hide the Guide then).
 const keyCaptures = [];
 installTsHarness({
   virtual: {
-    '../background/config.service': { ConfigService: ConfigToken },
+    '../background/config.service': { ConfigService: ConfigToken, defaultHotkeys: () => ({ ...DEFAULT_HOTKEYS }) },
+    '../background/log-watcher.service': { LogWatcherService: LogToken },
     '../i18n/i18n': { TPipe: class {}, I18n: I18nToken },
     '../background/bridge': { bridge: { env: { keyCapture: (on) => keyCaptures.push(on) } } },
   },
   only: {
-    '../background/config.service': ['ui/hotkey-field.component.ts'],
-    '../i18n/i18n': ['ui/hotkey-field.component.ts'],
+    '../background/config.service': ['ui/hotkey-field.component.ts', 'help/help-keys.service.ts'],
+    '../i18n/i18n': ['ui/hotkey-field.component.ts', 'help/help-keys.service.ts'],
     '../background/bridge': ['ui/hotkey-field.component.ts'],
   },
 });
 const web = '../renderer/src/web/';
 const { assignHotkey, hotkeyGroup } = await import(web + 'ui/hotkey-swap.ts');
-const { hotkeyState } = await import(web + 'ui/hotkey-state.ts');
+const { closeKey, hotkeyState } = await import(web + 'ui/hotkey-state.ts');
 const { keyLabel, singleKeyName } = await import(web + 'ui/key-label.ts');
 const { HotkeyFieldComponent } = await import(web + 'ui/hotkey-field.component.ts');
 
@@ -152,10 +154,22 @@ for (const [label, e, why] of [
   ['Shift+letra', ev('A', { shift: true }), 'settings.hk.needMod'],
   ['Ctrl+C', ev('c', { ctrl: true }), 'settings.hk.reserved'],
   ['Alt+F4', ev('F4', { alt: true }), 'settings.hk.reserved'],
+  // Windows has another key code for the keypad: saved as Ctrl+5, the key pressed never worked.
+  ['Ctrl+5 do numpad', ev('5', { ctrl: true, code: 'Numpad5' }), 'settings.hk.numpad'],
+  ['Ctrl+- do numpad', ev('-', { ctrl: true, code: 'NumpadSubtract' }), 'settings.hk.numpad'],
+  ['5 do numpad sozinho', ev('5', { code: 'Numpad5' }), 'settings.hk.numpad'],
 ]) {
-  const { c } = field('runeshape');
+  const { c, cfg } = field('runeshape');
   c.capture(e);
-  same(c.reason(), why, `campo: ${label} diz o motivo`);
+  same([c.reason(), cfg.config().hotkeys.runeshape], [why, DEFAULT_HOTKEYS.runeshape], `campo: ${label} diz o motivo e não é salvo`);
+}
+for (const [e, want] of [
+  [ev('5', { ctrl: true, code: 'Digit5' }), 'Ctrl+5'],
+  [ev('-', { ctrl: true, code: 'Minus' }), 'Ctrl+-'],
+  [ev('ArrowUp', { alt: true, code: 'Numpad8' }), 'Alt+Up'],
+  [ev('Enter', { ctrl: true, code: 'NumpadEnter' }), 'Ctrl+Enter'],
+]) {
+  same(press('runeshape', e).value, want, `campo: ${want} (${e.code}) continua aceito`);
 }
 for (const k of ['Escape', 'Backspace', 'Delete']) same(press('passiveTree', ev(k)).value, '', `campo: ${k} apaga o atalho`);
 same(press('guideHold', ev('Escape')).value, 'Escape', 'campo: ESC vira a tecla de segurar do Guia');
@@ -202,6 +216,23 @@ same([keyLabel(undefined), keyLabel(''), keyLabel('  '), keyLabel('num7'), keyLa
 same(singleKeyName({ code: 'Numpad0', key: 'Insert' }), 'num0', 'numpad sem Num Lock');
 same(singleKeyName({ code: '', key: undefined }), '', 'evento sem tecla');
 
+// ---------- "Restore all" in Help ----------
+{
+  const { DestroyRef } = globalThis.__harnessModules['@angular/core'];
+  provide(DestroyRef, { onDestroy: () => undefined });
+  provide(LogToken, { env: () => ({ hotkeyConflicts: [] }) });
+  const { HelpKeysService } = await import(web + 'help/help-keys.service.ts');
+  const restored = (hotkeys) => {
+    const { cfg } = field('runeshape', { ...DEFAULT_HOTKEYS, ...hotkeys });
+    new HelpKeysService().restoreAll();
+    return cfg.config().hotkeys;
+  };
+  same(restored({ hideout: 'F1', priceCheck: '' }), DEFAULT_HOTKEYS, 'restaurar tudo: volta tudo ao padrão');
+  // The reading's key is only in Settings: it stays, and no other action may have the same one.
+  same(restored({ hideout: 'F1', rewardsScan: 'F10' }), { ...DEFAULT_HOTKEYS, rewardsScan: 'F10' }, 'restaurar tudo: a tecla da leitura de recompensas fica');
+  same(restored({ runeshape: '', rewardsScan: 'F9' }), { ...DEFAULT_HOTKEYS, runeshape: '', rewardsScan: 'F9' }, 'restaurar tudo: a tecla da leitura não vai também para outra ação');
+}
+
 // ---------- assignHotkey (beyond scripts/test-hotkey-swap.mjs) ----------
 same(assignHotkey({}, 'x', 'F5'), { x: 'F5' }, 'troca: mapa vazio');
 same(assignHotkey({ a: 'Alt+B' }, 'novo', 'alt+b'), { a: '', novo: 'alt+b' }, 'troca: ação nova pega tecla de outra (maiúscula não importa)');
@@ -245,6 +276,9 @@ same([hotkeyGroup('tree'), hotkeyGroup('treeX'), hotkeyGroup('gemSet'), hotkeyGr
   same(hotkeyState(c, 'omnikey'), { keys: 'Caps Lock', state: 'on' }, 'estado: CAPSLOCK em maiúsculas');
   same(hotkeyState(c, 'next').state, 'unset', 'estado: null = sem tecla');
   same(hotkeyState(c, 'prev').state, 'unset', 'estado: atalho que nem existe = sem tecla');
+  // The price window said "Fechar (Esc)" with the Guide on another key, and Esc went to the game.
+  const guide = (guideHold, escMenu = true) => closeKey({ hotkeys: { guideHold }, window: { escMenu } });
+  same([guide('Escape'), guide('F10'), guide(''), guide('Escape', false)], ['Esc', 'F10', '', ''], 'tecla que fecha as janelas: a de segurar do Guia, ou nenhuma com ela desligada');
 }
 
 // ---------- registerHotkeys (main/src/shortcuts/hotkeys.cjs) ----------

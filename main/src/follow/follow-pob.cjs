@@ -45,11 +45,12 @@ function keepMarks(fresh, old, sourceKind) {
 }
 
 // Stages read again from the edited PoB file.
-// Stages that came from the site (Mobalytics, Maxroll) stay: there the PoB file only feeds the Upgrader.
+// Stages that came from the site itself (Mobalytics) stay: there the PoB file only feeds the Upgrader. Their trees have no
+// version, unlike the ones read from a PoB that the site only keeps.
 function refreshFromXml(old, xml, mtimeMs) {
-  if (old.source.kind === 'mobalytics' || old.source.kind === 'maxroll') return { ...old, pob: { ...old.pob, mtimeMs } };
+  if (old.source.kind === 'mobalytics' && !old.stages.some((s) => s.tree?.version)) return { ...old, pob: { ...old.pob, mtimeMs } };
   const fresh = buildFromPobXml(xml, { id: old.id, name: old.name, sourceKind: old.source.kind, sourceUrl: old.source.url, importedAt: old.importedAt });
-  const stages = keepMarks(fresh.stages, old.stages, old.source.kind);
+  const stages = keepMarks(fresh.stages, old.stages, 'pob');
   return { ...fresh, name: old.name || fresh.name, stages, pob: { ...old.pob, mtimeMs } };
 }
 

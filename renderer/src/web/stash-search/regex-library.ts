@@ -77,7 +77,7 @@ export const REGEX_LIBRARY: LibraryEntry[] = [
     { name: 'Resistências elementais', desc: 'Resistência a fogo, gelo, raio ou a todas.' },
     { name: 'Elemental resistances', desc: 'Fire, cold, lightning or all resistances.' },
     { mods: ['res:fire', 'res:cold', 'res:light', 'res:allres'] },
-    '"(fire|cold|lightning) res|all elemental res"',
+    '"(fire|cold|lightning) (and chaos )?res|all elemental res"',
   ),
   entry(
     'lib-chaosres',

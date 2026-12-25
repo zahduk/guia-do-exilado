@@ -6,7 +6,7 @@ const { HOSTS, classifyInput } = require('./import-input.cjs');
 const { fail } = require('./follow-errors.cjs');
 const model = require('./follow-model.cjs');
 const common = require('./import-common.cjs');
-const { pairStages } = require('./pob-follow.cjs');
+const { pairStages, stagesOfProfiles } = require('./pob-follow.cjs');
 const paste = require('./import-paste.cjs');
 
 const RE_POBBIN_LINK = /https?:\/\/(?:www\.)?pobb\.in\/(?:pob\/)?([A-Za-z0-9_-]{1,80})/;
@@ -125,13 +125,14 @@ function stagesOfVariant(v, index, gemIndex) {
   const pairs = skills.length || trees.length ? pairStages(skills, trees, []) : [{ title: '' }];
   const name = String(v?.n || '');
   const items = itemsOf(v?.g);
+  const [groups, tree] = [model.once((s) => groupsOf(s, gemIndex)), model.once(treeOf)];
   return pairs.map((p, i) => {
     const sub = pairs.length > 1 && p.title !== name ? p.title : '';
     return model.makeStage({
       id: `${index + 1}.${i + 1}`,
       title: sub && name ? `${name}: ${sub}` : name || sub,
-      groups: groupsOf(p.skills, gemIndex),
-      tree: treeOf(p.spec),
+      groups: groups(p.skills),
+      tree: tree(p.spec),
       items,
     });
   });
@@ -139,7 +140,7 @@ function stagesOfVariant(v, index, gemIndex) {
 
 // plan = the decoded planner JSON; gemIndex = Map(planner number → game id).
 function buildFromPlan(plan, gemIndex, opts = {}) {
-  const stages = arr(plan.vs).flatMap((v, i) => stagesOfVariant(v, i, gemIndex));
+  const stages = stagesOfProfiles(arr(plan.vs), (v, i) => stagesOfVariant(v, i, gemIndex));
   return model.makeBuild({
     id: opts.id,
     name: opts.name || cap(plan.asc) || cap(plan.cls),

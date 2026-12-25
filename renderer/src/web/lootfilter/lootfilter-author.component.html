@@ -2,7 +2,7 @@
   @if (data(); as d) {
     @if (!d.loggedIn || d.problem === 'login') {
       <p class="banner">
-        <app-icon name="info" [size]="16" /> <span class="grow">{{ (filters().length ? 'lf.zh.loginFollow' : 'lf.zh.loginList') | t }}</span>
+        <app-icon name="info" [size]="16" /> <span class="grow">{{ loginError() || ((filters().length ? 'lf.zh.loginFollow' : 'lf.zh.loginList') | t) }}</span>
         <button class="btn small primary" (click)="login()" [disabled]="reading()" [appBusy]="reading()">{{ 'lf.zh.login' | t }}</button>
       </p>
     } @else if (d.problem === 'blocked') {

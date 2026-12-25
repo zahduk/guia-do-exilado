@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { requireMain } from './fixtures/test-harness.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
@@ -13,6 +14,7 @@ const { parseLine } = require(path.join(root, 'main/src/host-files/log-watcher.c
 const list = require(path.join(root, 'main/src/trade/request-list.cjs'));
 const reqItem = require(path.join(root, 'main/src/trade/request-item.cjs'));
 const view = await import(pathToFileURL(path.join(root, 'renderer/src/web/trade-requests/requests-view.ts')).href);
+const { toTip } = await import(pathToFileURL(path.join(root, 'renderer/src/web/price-check/trade/price-tip.ts')).href);
 const guard = await import(pathToFileURL(path.join(root, 'renderer/src/web/ui/click-guard.ts')).href);
 
 let failed = 0;
@@ -371,6 +373,81 @@ await test('reading: no result means no fetch', async () => {
   const trade = fakeTrade([]);
   assert.deepEqual(await reqItem.readRequestItem({ trade, req: REQ, account: 'Seller#1234' }), { ok: false, error: 'not-found' });
   assert.deepEqual(trade.calls.map((c) => c[0]), ['search']);
+});
+
+// What the site sends for one listing: every part its own item box draws, plus fields the app has no use for.
+const SITE_ITEM = {
+  name: 'Grim Reach',
+  typeLine: 'Warmonger Bow',
+  baseType: 'Warmonger Bow',
+  rarity: 'Rare',
+  frameType: 2,
+  ilvl: 82,
+  stackSize: 3,
+  maxStackSize: 20,
+  icon: 'https://web.poecdn.com/bow.png',
+  properties: [{ name: 'Physical Damage', values: [['56-84', 1]] }],
+  requirements: [{ name: 'Level', values: [['80', 0]] }],
+  sockets: [{}, {}],
+  socketedItems: [{ typeLine: 'Iron Rune' }],
+  grantedSkills: [{ name: 'Grants Skill', values: [['Level 16 Fulmination', 0]] }],
+  enchantMods: ['enchant'],
+  runeMods: ['rune'],
+  implicitMods: ['implicit'],
+  fracturedMods: ['fractured'],
+  desecratedMods: ['desecrated'],
+  mutatedMods: ['mutated'],
+  explicitMods: ['explicit'],
+  craftedMods: ['crafted'],
+  veiledMods: [{}, {}],
+  descrText: 'description',
+  secDescrText: 'second description',
+  flavourText: ['flavour'],
+  corrupted: true,
+  doubleCorrupted: true,
+  duplicated: true,
+  sanctified: true,
+  identified: false,
+  realm: 'poe2',
+  verified: true,
+};
+const partsSeen = (item) => ({ box: toTip(item), extra: ['realm', 'verified'].filter((k) => k in item) });
+
+await test('hover box of a request: nothing the site shows on the item is missing', async () => {
+  // "Twice Corrupted" takes the place of "Corrupted" in the box, so both are read.
+  for (const item of [SITE_ITEM, { ...SITE_ITEM, doubleCorrupted: false }]) {
+    const listing = { ...row('Grim Reach', '~price 1 exalted', 21, 16), item };
+    const res = await reqItem.readRequestItem({ trade: fakeTrade([listing]), req: REQ, account: 'Seller#1234' });
+    assert.deepEqual(partsSeen(res.item), { box: toTip(item), extra: [] });
+  }
+});
+
+await test('hover box of the live search list: the same item, with nothing missing', async () => {
+  const handlers = {};
+  let socket;
+  globalThis.WebSocket = class {
+    constructor() {
+      socket = this;
+    }
+    close() {}
+  };
+  const trade = { liveBlockedUntil: () => 0, data: async () => ({ static: [] }), fetchListings: async (ids) => ids.map((id) => ({ id, item: SITE_ITEM, listing: {} })) };
+  const live = requireMain('trade/trade-live-ipc.cjs', {
+    electron: { app: { getPath: () => '' }, ipcMain: { handle: (channel, fn) => (handlers[channel] = fn), on() {} } },
+    real: ['app/security.cjs', 'trade/request-item.cjs', 'trade/trade-live.cjs', 'trade/trade-site.cjs'],
+    stubs: {
+      'app/shared.cjs': { mainWin: null, priceWin: null, onGameGone: [], gameMissing: false, trade },
+      'app/win32.cjs': { foregroundInfo: () => ({ poeFocused: false }) },
+      'trade/trade-auth.cjs': { canSign: async () => true, authSession: () => ({ cookies: { get: async () => [] }, getUserAgent: () => 'x' }) },
+    },
+  });
+  live.registerTradeLiveIpc();
+  await handlers['live:add-link']({}, 'https://pathofexile2.com/trade/search/poe2/Standard/abcd1234', 'Arco');
+  socket.onopen();
+  await socket.onmessage({ data: JSON.stringify({ new: ['a'.repeat(32)] }) });
+  const { found } = (await handlers['live:state']({})).data;
+  live.stopTradeLive();
+  assert.deepEqual(partsSeen(found[0].item), { box: toTip(SITE_ITEM), extra: [] });
 });
 
 await test('cache: one load per request, errors kept, gone requests dropped', async () => {

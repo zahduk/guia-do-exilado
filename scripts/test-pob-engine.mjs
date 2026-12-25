@@ -86,6 +86,12 @@ try {
   assert.equal(await resist(20, -30), 30, 'a penalidade escolhida no PoB2 vale mais');
   assert.ok((await atLevel(20)).CombinedDPS > 0);
 
+  // PoB goes back to its build list when it refuses a build: the next good one must still open.
+  const refused = path.join(dir, 'refused.xml');
+  fs.writeFileSync(refused, xml.replace(/treeVersion="[^"]*"/g, 'treeVersion="9_9"'));
+  assert.equal((await worker.loadBuild({ ...build, buildPath: refused })).code, 'BUILD_PARSE_FAILED', 'versão de árvore que o PoB não conhece');
+  assert.deepEqual(must(await worker.loadBuild(build)).build.metrics, before, 'a build boa abre depois da recusada');
+
   const belt = must(await worker.traderGenerateQuery({ ...build, slotName: 'Belt', statWeights: [{ stat: 'FullDPS', weight: 1 }, { stat: 'TotalEHP', weight: 1 }] }));
   assert.ok(belt.mod_weights.length > 3 && !belt.mod_weights.some((m) => /^Legacy of/.test(m.text)), 'cinto não procura mods do Mageblood');
 
@@ -94,6 +100,10 @@ try {
 
   const life = async (itemRaw) => percent(must(await worker.evaluateItem({ ...build, itemRaw })).slots[0], 'ehp');
   assert.equal(await life(QUALITY_COPIED), await life(QUALITY_FINAL), 'mod aumentado pela qualidade vale o número do jogo');
+
+  // The game copies the roll with its range, and writes a "+" in one that crosses zero.
+  const fireWith = async (mod) => must(await worker.evaluateItem({ ...build, itemRaw: text('Rings', 'Gold Ring', '{ Unique Modifier — Elemental, Fire, Resistance }', mod) })).slots[0].presentation.resists.find((r) => r.key === 'fire').cand;
+  assert.equal(await fireWith('+38(-40-+40)% to Fire Resistance'), await fireWith('+38% to Fire Resistance'), 'resistência com a faixa que passa pelo zero');
 
   // The third ring only counts for a character that has the slot, from Unfurled Finger in the Ritualist tree.
   const ring3 = path.join(dir, 'ring3.xml');

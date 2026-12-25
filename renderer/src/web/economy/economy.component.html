@@ -72,7 +72,7 @@
 
       <footer class="foot">
         @if (usesHistory()) {
-          <span><i class="dot"></i> {{ 'eco2.source' | t }}</span>
+          <span><i class="dot" [class.bad]="status().tone === 'bad'"></i> {{ 'eco2.source' | t }}</span>
           <span class="muted"
             >{{ 'eco2.refreshNote' | t }}@if (hist.updatedText()) { · {{ 'eco2.dataHour' | t: { h: hist.updatedText() } }} }@if (hist.divEx(); as d) { · <app-eco-amount text="1" [src]="hist.icon('Divine Orb')" [name]="state.nm('Divine Orb')" /> = <app-eco-amount [text]="state.fmt(d)" [src]="hist.icon('Exalted Orb')" [name]="state.nm('Exalted Orb')" /> {{ 'eco2.divRate' | t }} }</span
           >
@@ -82,7 +82,7 @@
             <span class="muted">{{ 'eco2.ls.generated' | t: { d: lsDate(ls.generated) } }}</span>
           }
         } @else {
-          <span><i class="dot"></i> {{ 'eco.source' | t }}</span>
+          <span><i class="dot" [class.bad]="status().tone === 'bad'"></i> {{ 'eco.source' | t }}</span>
           <span class="muted">{{ 'eco.refreshNote' | t }}@if (time()) { · {{ 'eco.updatedAt' | t }} {{ time() }} }</span>
         }
       </footer>

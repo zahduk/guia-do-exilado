@@ -1,7 +1,10 @@
 // Usage: npm run test:services
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 import { installTsHarness, provide, requireMain } from './fixtures/test-harness.mjs';
 
 // The app imports TypeScript files without extension.
@@ -95,6 +98,7 @@ await test('horário: dias, minutos e fuso obrigatórios pelo app', () => {
   for (const z of [-721, 841, 1.5, undefined]) badInput(() => m.validateService(svc({ tz: z })));
 });
 
+const HIDDEN_LINKS = ['discord\u2060.gg/abc', 'dis\u00adcord.gg/abc', 'discord。gg/abc', 'discord．gg/abc', 'loja․com', 'golpe.com™ barato', '[Pagar](discord://-/channels/1/2)', 'steam://run/1'];
 await test('serviço: sem links, comandos ou menções', () => {
   for (const t of ['veja https://x.y', 'www.site.net', 'entra discord.gg/abc', 'loja.com/item', '/kick Nome', '@Nome oi']) badInput(() => m.validateService(svc({ type: 'other', title: t })));
   badInput(() => m.validateService(svc({ details: 'http://golpe' })));
@@ -103,7 +107,9 @@ await test('serviço: sem links, comandos ou menções', () => {
   for (const d of ['loja.net', 'meusite.gg agora', 'bit.ly/x', 'bit . ly barato', 'entra no discord .gg/abc', 'discord . gg abc', 'chama @everyone', 'oi @here', 'vendo.shop', 'meusite.pro', 'carry.ai barato', 'loja.de', 't . me/abc', 'T.me/abc', 'MEUSITE.ME', 'site.Me/abc', 'golpe.Shop?x=1', 'golpe.Shop:8080', 'golpe.Top#a']) {
     badInput(() => m.validateService(svc({ details: d })));
   }
-  for (const d of ['Feito. Me chama, 1.5 div', 'T15+ e ato 3.', 'Craft.Rápido', 'boss.', 'Mapa T15.Me passa', 'Ato 3 pronto.To online', 'chefe.Prontinho', 'boss.debaixo', 'Craft pronto.Pro mapa eu levo', 'Fechado.Ai te chamo', "I can't. Me and you"]) {
+  // Invisible characters, look-alike dots and addresses of apps.
+  for (const d of HIDDEN_LINKS) badInput(() => m.validateService(svc({ details: d })));
+  for (const d of ['½ div 🙂', '[PT] Carry', 'Ação às 19h – 23h', 'Feito. Me chama, 1.5 div', 'T15+ e ato 3.', 'Craft.Rápido', 'boss.', 'Mapa T15.Me passa', 'Ato 3 pronto.To online', 'chefe.Prontinho', 'boss.debaixo', 'Craft pronto.Pro mapa eu levo', 'Fechado.Ai te chamo', "I can't. Me and you"]) {
     assert.equal(m.validateService(svc({ details: d })).details, d);
   }
 });
@@ -113,6 +119,8 @@ await test('filtro de links: igual ao do Worker', async () => {
   const src = fs.readFileSync(new URL('../cloudflare/servicos/worker.js', import.meta.url), 'utf8');
   const worker = /const LINK_RE =\s*(\/.+\/[a-z]*);/.exec(src)[1];
   assert.equal(worker, String(m.LINK_RE));
+  const foldedIn = (text) => /const folded = .+;/.exec(text)[0];
+  assert.equal(foldedIn(src), foldedIn(fs.readFileSync(new URL('../main/src/services/services-model.cjs', import.meta.url), 'utf8')));
 });
 
 await test('avaliação: 1 a 5 estrelas inteiras', () => {
@@ -255,7 +263,7 @@ await test('resposta: me, pedidos e claim', () => {
   assert.deepEqual(me.rep, { count: 0, average: null, tier: 'none' });
   assert.throws(() => m.cleanMe({ user: { id: 'abc' } }), (e) => e.code === 'server');
   const reqs = m.cleanRequests({ requests: [{ id: 3, serviceId: null, character: 'Brasa', title: 't', createdAt: 9, canVouch: 1, vouched: true }, { id: 0 }] });
-  assert.deepEqual(reqs, [{ id: 3, serviceId: null, character: 'Brasa', title: 't', qty: null, kind: null, createdAt: 9, canVouch: false, vouched: true }]);
+  assert.deepEqual(reqs, [{ id: 3, serviceId: null, character: 'Brasa', title: 't', qty: null, kind: null, createdAt: 9, canVouch: false, vouched: true, ratedSeller: null }]);
   assert.equal(m.cleanRequests({ requests: [{ id: 4, qty: 20 }] })[0].qty, 20);
   assert.equal(m.cleanRequests({ requests: [{ id: 5, kind: 'sale' }] })[0].kind, 'sale');
   assert.equal(m.cleanRequests({ requests: [{ id: 6, kind: 'service' }] })[0].kind, 'service');
@@ -271,7 +279,8 @@ await test('erros: código do servidor ou pelo status, texto nos dois idiomas', 
   assert.equal(m.codeOf(409, { error: 'full_sell' }), 'full_sell');
   assert.match(m.errorText('full_service'), /2 serviços/);
   assert.match(m.errorText('full_sell'), /4 vendas/);
-  assert.equal(m.codeOf(401, null), 'login');
+  // An answer without the Worker's own code came from Cloudflare: it says nothing about the player, and must not sign them out.
+  for (const status of [401, 403, 404, 409, 429]) assert.equal(m.codeOf(status, null), 'server', String(status));
   assert.equal(m.codeOf(429, { error: 'qualquer' }), 'limit');
   assert.equal(m.codeOf(500, '<html>'), 'server');
   assert.equal(new m.ServiceError('inventado').code, 'server');
@@ -312,6 +321,21 @@ await test('histórico: as estrelas aparecem aos 15 minutos sem ler a lista de n
   assert.equal(at(15, { vouched: true }), false);
   assert.equal(at(14 * 24 * 60 + 1), false);
   assert.equal(at(1, { canVouch: true }), true);
+  assert.equal(at(15, { ratedSeller: true }), false, 'já avaliou esse vendedor em outro pedido');
+});
+
+await test('menos de um minuto: o tempo combina com a frase em volta', async () => {
+  const { span } = await import('../renderer/src/web/services/services-view.ts');
+  const { PT_BR } = await import('../renderer/src/web/i18n/pt-BR.ts');
+  const { EN } = await import('../renderer/src/web/i18n/en.ts');
+  const say = (dict, ms) => {
+    const t = (key, params = {}) => dict[key].replace(/\{(\w+)\}/g, (_, name) => params[name]);
+    return ['svc.ago', 'svc.expires', 'svc.vouch.wait'].map((key) => t(key, { t: span({ t }, ms) }));
+  };
+  // It used to read "há agora" and "now ago".
+  assert.deepEqual(say(PT_BR, 59_000), ['há instantes', 'expira em instantes', 'Avalie daqui a instantes']);
+  assert.deepEqual(say(EN, 59_000), ['moments ago', 'expires in moments', 'Rate in moments']);
+  assert.deepEqual(say(PT_BR, 60_000), ['há 1 min', 'expira em 1 min', 'Avalie daqui a 1 min']);
 });
 
 await test('lista grande do servidor cabe, e resposta sem fim continua recusada', async () => {
@@ -428,6 +452,264 @@ await test('avaliar não tira da mão os anúncios que estão na tela', async ()
   await handlers['services:list'](null, 'Standard', 'service', false);
   assert.equal(asked, 2, 'a próxima lista vem do servidor, com a nota nova');
 });
+
+// Another copy of a module, with its own fakes (requireMain gives back the one already loaded).
+function loadFresh(file, opts) {
+  for (const f of [file, ...opts.real]) delete require.cache[require.resolve('../main/src/' + f)];
+  return requireMain(file, opts);
+}
+
+await test('entrar: nada da página do Discord fica no computador', async () => {
+  // Electron writes a "persist:" session to the disk and forgets the others when the app closes.
+  const page = { onDisk: null, left: [] };
+  const ses = {
+    setPermissionRequestHandler() {},
+    clearStorageData: async () => (page.left = []),
+    cookies: { set: async (c) => void page.left.push(c.name) },
+  };
+  class BrowserWindow {
+    constructor() {
+      this.on = (ev, fn) => (this[ev] = fn);
+      this.webContents = { setWindowOpenHandler() {}, on: (ev, fn) => (this[ev] = fn) };
+    }
+    removeMenu() {}
+    isDestroyed() {
+      return false;
+    }
+    close() {
+      this.closed();
+    }
+    async loadURL() {
+      page.left.push('sessão do Discord');
+      this['did-navigate']({}, `${BASE}/oauth/done?state=abcdefgh12345678`);
+    }
+  }
+  const user = { id: '42', name: 'eu' };
+  let token = '';
+  const { login } = loadFresh('services/services-login.cjs', {
+    electron: { app: {}, BrowserWindow, session: { fromPartition: (name) => ((page.onDisk = name.startsWith('persist:')), ses) } },
+    real: ['services/services-model.cjs'],
+    stubs: {
+      'app/shared.cjs': { mainWin: null },
+      'services/services-client.cjs': { BASE_URL: BASE, setToken: async (t) => (token = t), call: async () => ({ token: 'A'.repeat(43), user }) },
+    },
+  });
+  assert.deepEqual([(await login()).user, token], [user, 'A'.repeat(43)]);
+  assert.deepEqual(page, { onDisk: false, left: [] });
+});
+
+await test('entrar sem internet: a janela fecha e avisa, em vez de ficar vazia', async () => {
+  // Plays what the window hears; undefined = still open.
+  const openAndHear = async (...events) => {
+    class BrowserWindow {
+      constructor() {
+        this.on = (ev, fn) => (this[ev] = fn);
+        this.webContents = { setWindowOpenHandler() {}, on: (ev, fn) => (this[ev] = fn) };
+      }
+      removeMenu() {}
+      isDestroyed() {
+        return false;
+      }
+      close() {
+        this.closed();
+      }
+      async loadURL() {
+        for (const [code, mainFrame] of events) this['did-fail-load']({}, code, '', 'x', mainFrame);
+      }
+    }
+    const { login } = loadFresh('services/services-login.cjs', {
+      electron: { app: {}, BrowserWindow, session: { fromPartition: () => ({ setPermissionRequestHandler() {}, clearStorageData: async () => {}, cookies: { set: async () => {} } }) } },
+      real: ['services/services-model.cjs'],
+      stubs: { 'app/shared.cjs': { mainWin: null }, 'services/services-client.cjs': { BASE_URL: BASE } },
+    });
+    return Promise.race([login().then(() => 'ok', (err) => err.code), new Promise((r) => setTimeout(r, 20))]);
+  };
+  assert.equal(await openAndHear([-106, true]), 'offline');
+  assert.equal(await openAndHear([-3, true], [-106, false]), undefined, 'página trocada por outra, ou só uma imagem que faltou');
+});
+
+const offline = async () => {
+  throw new m.ServiceError('offline');
+};
+// The Services handlers as the app opens them, with a folder of its own and a server that never answers (or answers with `call`).
+function openServices(userData, account, call = offline, BrowserWindow = class {}) {
+  const handlers = {};
+  const electron = {
+    app: { getPath: () => userData },
+    BrowserWindow,
+    session: { fromPartition: () => ({ setPermissionRequestHandler() {}, clearStorageData: async () => {}, cookies: { set: async () => {} } }) },
+    ipcMain: { handle: (channel, fn) => (handlers[channel] = fn) },
+  };
+  loadFresh('services/services-ipc.cjs', {
+    electron,
+    real: ['services/services-login.cjs', 'services/services-model.cjs', 'services/vouch-reminders.cjs', 'host-files/store.cjs', 'app/lang.cjs'],
+    stubs: {
+      'app/shared.cjs': { mainWin: null },
+      'services/services-client.cjs': {
+        BASE_URL: BASE,
+        clockSkew: () => 0,
+        getToken: async () => account.token,
+        setToken: async (t) => (account.token = t),
+        clearToken: async () => (account.token = ''),
+        call,
+      },
+    },
+  }).registerServicesIpc();
+  return handlers;
+}
+
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-services-'));
+
+await test('abrir o app apaga o que a tela de login antiga guardava, e só isso', async () => {
+  const cookies = ['guia-servicos-login', 'guia-trade'].map((name) => path.join(userData, 'Partitions', name, 'Network', 'Cookies'));
+  for (const file of cookies) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'x');
+  }
+  openServices(userData, { token: '' });
+  // The app does not wait for the deletion.
+  for (let i = 0; i < 200 && fs.existsSync(cookies[0]); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(cookies.map((file) => fs.existsSync(file)), [false, true]);
+});
+
+await test('botão Sair sem servidor: o primeiro clique avisa, o segundo sai neste computador', async () => {
+  const account = { token: 'T' };
+  const handlers = openServices(userData, account);
+  const first = await handlers['services:logout']({});
+  assert.deepEqual([first.ok, first.error, account.token], [false, m.errorText('logout'), 'T']);
+  const second = await handlers['services:logout']({}, true);
+  assert.deepEqual([second.ok, second.data?.loggedIn, account.token], [true, false, '']);
+});
+
+await test('já avaliou o vendedor: o histórico e os lembretes não pedem outra nota que o servidor recusaria', async () => {
+  const HOUR = 60 * 60 * 1000;
+  const createdAt = Date.now() - 2 * HOUR;
+  // Brasa and Martelo are characters of the same seller: only the newer server says so.
+  const answers = async ({ tells, rate, rated = true }) => {
+    const sent = [];
+    const requests = [[1, 'Brasa'], [2, 'Brasa'], [3, 'Martelo'], [4, 'Noturno']].map(([id, character]) => ({ id, character, title: 't', createdAt, canVouch: true, vouched: false }));
+    const server = async (method, route, { body } = {}) => {
+      sent.push(`${method} ${route}`);
+      if (route === '/v1/me') return { user: { id: '1', name: 'Ana' } };
+      if (method === 'POST') {
+        requests.find((r) => r.id === body.requestId).vouched = true;
+        if (tells) for (const r of requests.slice(0, 3)) Object.assign(r, { ratedSeller: rated, canVouch: !rated && !r.vouched });
+      }
+      return { requests: structuredClone(requests) };
+    };
+    const handlers = openServices(fs.mkdtempSync(path.join(userData, 'conta-')), { token: 'T' }, server);
+    await handlers['services:me']({});
+    await handlers['services:requests']({});
+    const waiting = () => handlers['services:reminders']({}).map((r) => r.id).sort();
+    assert.deepEqual(waiting(), [1, 2, 3, 4]);
+    sent.length = 0;
+    const reply = await handlers[rate]({}, 1, 5, '');
+    await new Promise(setImmediate);
+    return { waiting: waiting(), history: Array.isArray(reply.data) && reply.data.filter((r) => ratable(r, Date.now())).map((r) => r.id), sent };
+  };
+  const { ratable } = await import('../renderer/src/web/services/services-view.ts');
+  const history = { rate: 'services:vouch' };
+  const card = { rate: 'services:reminder-rate' };
+  const both = ['POST /v1/vouches', 'GET /v1/requests'];
+  assert.deepEqual(await answers({ tells: true, ...history }), { waiting: [4], history: [4], sent: both });
+  assert.deepEqual(await answers({ tells: true, ...card }), { waiting: [4], history: false, sent: both });
+  // The staff erased that rating: the server takes another one, and its answer wins over what this PC remembers.
+  assert.deepEqual((await answers({ tells: true, rated: false, ...history })).history, [2, 3, 4]);
+  // The server before this change: at least the same character is not asked about twice.
+  assert.deepEqual(await answers({ tells: false, ...history }), { waiting: [3, 4], history: [3, 4], sent: both });
+});
+
+await test('a ação deu certo e só a leitura da conta depois dela falhou: não é erro, e tentar de novo não repete', async () => {
+  class Discord {
+    constructor() {
+      this.on = (ev, fn) => (this[ev] = fn);
+      this.webContents = { setWindowOpenHandler() {}, on: this.on };
+    }
+    removeMenu() {}
+    isDestroyed = () => false;
+    close() {
+      this.closed();
+    }
+    async loadURL() {
+      this['did-navigate']({}, `${BASE}/oauth/done?state=abcdefgh12345678`);
+    }
+  }
+  const sent = [];
+  let up = true;
+  const server = async (method, route) => {
+    if (!up || method === 'GET') return offline();
+    sent.push(`${method} ${route}`);
+    return route === '/oauth/claim' ? { token: 'T'.repeat(43), user: { id: '1', name: 'Ana' } } : {};
+  };
+  const account = { token: '' };
+  const handlers = openServices(fs.mkdtempSync(path.join(userData, 'conta-')), account, server, Discord);
+  const ad = { linkId: 1, kind: 'service', type: 'boss', title: 'Carrego Arbiter', amount: 1, currency: 'divine', eta: '30m', needs: '', days: 1, fromMin: 0, toMin: 60, tz: 0, details: '' };
+  const actions = [['login'], ['add-link', 'Brasa', 'Ana#0001', 'Standard'], ['create', ad], ['renew', 5], ['remove', 5], ['remove-link', 1], ['vouch', 5, 5, '']];
+  const run = async () => {
+    const out = [];
+    for (const [name, ...args] of actions) out.push([name, (await handlers[`services:${name}`]({}, ...args)).ok]);
+    return out;
+  };
+  assert.deepEqual(await run(), actions.map(([name]) => [name, true]));
+  assert.equal(sent.length, actions.length);
+  up = false;
+  assert.deepEqual(await run(), actions.map(([name]) => [name, false]), 'a ação que não chegou ao servidor continua sendo erro');
+});
+
+await test('conta no computador: vale depois de reabrir, some quando o servidor recusa e fica quando ele só não responde', async () => {
+  // As in Chromium: a cookie reaches the disk on a flush, and one with no expiry goes away with the app.
+  const jar = { value: '', expires: 0, disk: '', broken: false };
+  const cookies = {
+    get: async () => (jar.value ? [{ value: jar.value }] : []),
+    set: async (c) => {
+      if (jar.broken) throw new Error('disk full');
+      Object.assign(jar, { value: c.value, expires: c.expirationDate ?? 0 });
+    },
+    flushStore: async () => void (jar.disk = jar.expires * 1000 > Date.now() ? jar.value : ''),
+  };
+  const sent = [];
+  let server;
+  const open = () => {
+    jar.value = jar.disk;
+    const fetch = async (_url, { headers }) => (sent.push(headers.authorization ?? ''), server());
+    const electron = { net: { fetch }, session: { fromPartition: () => ({ cookies, clearStorageData: async () => (jar.value = '') }) } };
+    return loadFresh('services/services-client.cjs', { electron, real: ['services/services-model.cjs'] });
+  };
+  const answers = (status, body) => (server = async () => new Response(JSON.stringify(body), { status }));
+  const me = (client) => client.call('GET', '/v1/me', { auth: true }).then(() => 'ok', (e) => e.code);
+  const [first, second] = ['A', 'B'].map((c) => c.repeat(43));
+  answers(200, {});
+  assert.deepEqual(await me(open()), 'login', 'sem conta: não chega a pedir');
+  await open().setToken(first);
+  let client = open();
+  assert.deepEqual([await me(client), sent.splice(0)], ['ok', [`Bearer ${first}`]], 'depois de reabrir o app');
+  for (const [status, body, code] of [[500, {}, 'server'], [429, { error: 'limit' }, 'limit'], [503, 'Cloudflare', 'server']]) {
+    answers(status, body);
+    assert.deepEqual([await me(client), jar.value], [code, first], `resposta ${status}: continua conectado`);
+  }
+  server = async () => {
+    throw new Error('ERR_INTERNET_DISCONNECTED');
+  };
+  assert.deepEqual([await me(client), jar.value], ['offline', first], 'sem internet: continua conectado');
+  // The refusal of the old session arrives after the player signed in again.
+  server = async () => {
+    await client.setToken(second);
+    return new Response('{"error":"login"}', { status: 401 });
+  };
+  assert.deepEqual([await me(client), jar.value], ['login', second], 'recusa atrasada da sessão antiga não derruba a nova');
+  answers(401, { error: 'login' });
+  sent.length = 0;
+  assert.deepEqual([await me(client), jar.value, await me(client), sent.length], ['login', '', 'login', 1], 'sessão recusada: sai e não pede de novo');
+  assert.deepEqual([await me(open()), jar.value], ['login', ''], 'sessão recusada: não volta quando o app reabre');
+  jar.disk = 'cookie estragado';
+  client = open();
+  sent.length = 0;
+  assert.deepEqual([await me(client), sent], ['login', []], 'conta guardada estragada: nada dela vai para o servidor');
+  jar.broken = true;
+  await assert.rejects(client.setToken(first), /disk full/, 'não deu para guardar a conta: quem entrou fica sabendo');
+});
+
+fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5 });
 
 console.log(errors ? `\n${errors} de ${checked} teste(s) falharam.` : `serviços: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);

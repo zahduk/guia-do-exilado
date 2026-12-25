@@ -105,7 +105,9 @@ export class LootfilterSoundComponent implements OnInit {
   protected readonly value = computed(() => {
     const c = this.current();
     if (!c) return NONE;
-    return c.kind === 'game' ? gameValue(c.id) : customValue(c.file);
+    if (c.kind === 'game') return gameValue(c.id);
+    // Windows ignores upper and lower case: the list has the name as it is in the folder.
+    return customValue(this.state.sounds().custom.find((f) => f.toLowerCase() === c.file.toLowerCase()) ?? c.file);
   });
 
   protected readonly options = computed<SelectOption[]>(() => {

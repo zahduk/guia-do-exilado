@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { TradeClient, TradeError, RateGate } = require('../main/src/trade/trade.cjs');
+const { TradeClient, TradeError, RateGate, LIVE_LIMITS } = require('../main/src/trade/trade.cjs');
 
 let errors = 0;
 let checked = 0;
@@ -174,6 +174,19 @@ await test('reserva: regra pequena ainda deixa um pedido passar', () => {
   assert.equal(g.waitMs(5), 0);
   g.record();
   assert.equal(g.waitMs(5), 10_000);
+});
+
+await test('reserva: muitas buscas ao vivo não tiram a lista do price check', async () => {
+  const c = Object.create(TradeClient.prototype);
+  c.hostBlockedUntil = new Map();
+  c.hasLogin = async () => true;
+  c.gates = { fetch: new RateGate([{ max: 12, period: 4 }, { max: 16, period: 12 }]) };
+  // The two ways live search reads a new listing.
+  const live = [() => c.fetchLiveBatch('a'.repeat(16), 'q1'), () => c.fetchListings(['ab12'], 'q1', LIVE_LIMITS)];
+  c.cache = new Map();
+  fill(c.gates.fetch, 10);
+  for (const read of live) await assert.rejects(read(), (err) => err.retry === 4);
+  assert.equal(c.gates.fetch.waitMs(), 0, 'as duas primeiras páginas do price check saem na hora');
 });
 
 await test('reserva: bloqueio do site vale para todos', () => {

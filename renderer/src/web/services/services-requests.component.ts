@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { ServiceRequest } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -25,8 +25,11 @@ export class ServicesRequestsComponent {
   protected readonly texts = signal<Record<number, string>>({});
 
   constructor() {
-    // Fresh on every visit: a request may have been rated on Discord.
-    if (this.state.loggedIn()) void this.state.loadRequests();
+    // Fresh on every visit (a request may have been rated on Discord) and after a rating sent from a reminder card.
+    effect(() => {
+      this.reminders.rated();
+      untracked(() => this.state.loggedIn() && void this.state.loadRequests());
+    });
   }
 
   protected ago(r: ServiceRequest): string {

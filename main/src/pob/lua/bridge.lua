@@ -154,10 +154,94 @@ local function set_context_inputs()
 	tab:BuildModList()
 end
 
+-- A PoB frame draws the window, fills the Calcs tab and calculates every other skill for warnings the app never reads:
+-- most of its time. A lean frame leaves those out and gives the same numbers for the skill in use.
+local LEAN = { on = false, trusted = false }
+
+-- PoB makes these functions again with every build.
+function LEAN.install()
+	local tab = build.calcsTab
+	local calcs = tab and tab.calcs
+	if not (calcs and calcs.buildOutput and calcs.buildActiveSkill and calcs.calcFullDPS and calcs.getMiscCalculator and calcs.initEnv) then return false end
+	-- Functions kept from another build (a PoB that no longer makes them again) still answer for that one.
+	if calcs.buildOutput == LEAN.build_output then return LEAN.tab == tab end
+	LEAN.tab = tab
+	local build_output, build_skill, full_dps, misc = calcs.buildOutput, calcs.buildActiveSkill, calcs.calcFullDPS, calcs.getMiscCalculator
+	local get_misc = tab.GetMiscCalculator
+	local main_env, other_skills, skipped, other_set, last_group
+
+	LEAN.build_output = function(target, mode)
+		if not LEAN.on or target ~= build then return build_output(target, mode) end
+		-- Only what the Calcs tab shows comes from this pass.
+		if mode == "CALCS" and main_env then return main_env end
+		other_skills, skipped, other_set, last_group = false, false, false, nil
+		main_env = build_output(target, mode)
+		other_skills = false
+		-- The passes left out also make the skill groups again for the weapon set in use, after a pass for the other set
+		-- took out the ones only this set has (thorns), and the list of skills as it was before the calculation.
+		if skipped or other_set then
+			calcs.initEnv(target, skipped and mode or "CALCULATOR", { mainSocketGroup = target.mainSocketGroup, weaponSet = main_env.weaponSet })
+		end
+		-- With the main skill switched off in PoB, the pass of any other skill leaves it without a name.
+		local main_group = target.skillsTab.socketGroupList[target.mainSocketGroup]
+		if last_group and main_group and not main_group.enabled and last_group ~= main_group then main_group.displaySkillList = {} end
+		return main_env
+	end
+	calcs.buildOutput = LEAN.build_output
+
+	-- In buildOutput, what comes after Full DPS is one pass for each skill of the build.
+	calcs.calcFullDPS = function(...)
+		local result = full_dps(...)
+		other_skills = LEAN.on
+		return result
+	end
+	calcs.buildActiveSkill = function(env, mode, skill, ...)
+		if not (LEAN.on and other_skills) then return build_skill(env, mode, skill, ...) end
+		local group = skill and skill.socketGroup
+		last_group = group or last_group
+		-- The groups of the other weapon set stay: their list of skills only comes from their own pass.
+		if group and group.usingSkillSet == env.weaponSet and group ~= build.skillsTab.socketGroupList[build.mainSocketGroup] then
+			skipped = true
+			return
+		end
+		other_set = true
+		-- What triggers this skill is calculated too, whatever its group.
+		other_skills = false
+		build_skill(env, mode, skill, ...)
+		other_skills = true
+	end
+
+	-- The calculator of the trade screens and of the lines of an item: made when one of them asks.
+	calcs.getMiscCalculator = function(target)
+		if target == build then tab.gde_misc_late = LEAN.on end
+		if not tab.gde_misc_late or target ~= build then return misc(target) end
+		return misc, main_env.player.output
+	end
+	tab.GetMiscCalculator = function(self, ...)
+		if self.gde_misc_late and not LEAN.on then
+			self.gde_misc_late = false
+			self.miscCalculator = { misc(build) }
+		end
+		return get_misc(self, ...)
+	end
+	return true
+end
+
+local function frame()
+	LEAN.on = LEAN.trusted
+	local view = build.viewMode
+	if LEAN.on then build.viewMode = "NOTES" end
+	local ok, err = pcall(runCallback, "OnFrame")
+	if LEAN.on then build.viewMode = view end
+	LEAN.on = false
+	if not ok then error(err, 0) end
+end
+gde_frame = frame
+
 local function apply_context()
 	set_context_inputs()
 	build.buildFlag = true
-	runCallback("OnFrame")
+	frame()
 end
 
 -- A PoB frame may change the auto character level without setting buildFlag; recalc until stable.
@@ -198,7 +282,7 @@ local function settle_frames()
 		build.buildFlag = true
 		local t_frame = PERF.on and perf_now() or 0
 		if PERF.on then PERF.frames = PERF.frames + 1 end
-		runCallback("OnFrame")
+		frame()
 		if PERF.on then
 			PERF.frame_ms = PERF.frame_ms or {}
 			PERF.frame_ms[#PERF.frame_ms + 1] = perf_now() - t_frame
@@ -216,6 +300,13 @@ local function recalc()
 	take_pob_error()
 	settle_frames()
 	local message = take_pob_error()
+	if message and LEAN.trusted then
+		LEAN.trusted = false
+		settle_frames()
+		message = take_pob_error()
+		-- PoB's own frame fails too: the build is at fault, not the lean frame.
+		LEAN.trusted = message ~= nil
+	end
 	if message then
 		STATE.healthy = false
 		error({ code = "CALC_FAILED", message = "PoB2 could not calculate this build: " .. tostring(message) })
@@ -2309,6 +2400,19 @@ local function metrics_equal(a, b, tol)
 	return true
 end
 
+-- Lean frames are used only after one gave the numbers of PoB's own frame for this build: a PoB update cannot change them unnoticed.
+function LEAN.check()
+	if not LEAN.install() then return recalc() end
+	local full, main_group = collect_metrics(), build.mainSocketGroup
+	LEAN.trusted = true
+	recalc()
+	if metrics_equal(collect_metrics(), full, 1e-6) then return end
+	-- Never a second try: a bad frame may have changed the skill in use, and would then be compared with itself.
+	LEAN.trusted = false
+	build.mainSocketGroup = main_group
+	recalc()
+end
+
 local function equipment_equal(a, b)
 	for slot, raw in pairs(a) do
 		if (b[slot] or "") ~= (raw or "") then
@@ -2505,17 +2609,46 @@ local function choice_id(identity)
 end
 
 -- Every skill of the enabled groups. PoB2 0.27 leaves the list of a group empty until its weapon set is the one in use.
+-- Calculating with the other weapon set can take the thorns out of the list and put them back at its end: the others move.
 function M.each_skill(visit)
-	for index, group in ipairs(build.skillsTab.socketGroupList) do
-		if group.enabled and group.slotEnabled ~= false then
-			if #(group.displaySkillList or {}) == 0 and #(group.gemList or {}) > 0 then
-				build.mainSocketGroup = index
-				if not pcall(recalc) then STATE.healthy = true end
-			end
-			for selector, skill in ipairs(group.displaySkillList or {}) do
-				local identity = group_identity(index, group, nil, skill, selector)
-				if identity.skill_id ~= "" and visit(index, group, selector, identity) then return end
-			end
+	local tab, done, thorns = build.skillsTab, {}, false
+	local function place(group)
+		for i, other in ipairs(tab.socketGroupList) do
+			if other == group then return i end
+		end
+	end
+	local function use(group)
+		build.mainSocketGroup = place(group)
+		if not pcall(recalc) then STATE.healthy = true end
+	end
+	local function visit_group(group)
+		if done[group] or not place(group) or not group.enabled or group.slotEnabled == false then return end
+		done[group] = true
+		thorns = thorns or group.source == "Thorns"
+		if #(group.displaySkillList or {}) == 0 and #(group.gemList or {}) > 0 then use(group) end
+		for selector, skill in ipairs(group.displaySkillList or {}) do
+			local index = place(group)
+			if not index then return end
+			local identity = group_identity(index, group, nil, skill, selector)
+			if identity.skill_id ~= "" and visit(index, group, selector, identity) then return true end
+		end
+	end
+	local function visit_all()
+		local groups = {}
+		for i, group in ipairs(tab.socketGroupList) do groups[i] = group end
+		for _, group in ipairs(groups) do
+			if visit_group(group) then return true end
+		end
+	end
+	if visit_all() or visit_all() or thorns or not tab.GetSocketGroupWeaponSet then return end
+	-- No thorns so far: they can be of the active weapon set, with the skill in use of the other one.
+	local active = tab:GetSocketGroupWeaponSet()
+	if not active or tab:GetSocketGroupWeaponSet(tab.socketGroupList[build.mainSocketGroup]) == active then return end
+	for _, group in ipairs(tab.socketGroupList) do
+		if group.enabled and tab:GetSocketGroupWeaponSet(group) == active then
+			use(group)
+			visit_all()
+			return
 		end
 	end
 end
@@ -2526,14 +2659,14 @@ function M.find_choice(wanted)
 	local gems = {}
 	for gem in (wanted_gems or ""):gmatch("[^,]+") do gems[gem] = true end
 	local best, best_score
-	M.each_skill(function(index, _, selector, identity)
+	M.each_skill(function(_, group, selector, identity)
 		local exact = choice_id(identity) == wanted
 		local score = 0
 		for _, gem in ipairs(identity.gems) do
 			if gems[gem] then score = score + 1 end
 		end
 		if exact or (identity.skill_id == wanted_skill and score > (best_score or -1)) then
-			best, best_score = { index = index, selector = selector }, score
+			best, best_score = { group = group, selector = selector }, score
 		end
 		return exact
 	end)
@@ -2561,7 +2694,19 @@ function M.set_main_skill(wanted)
 		recalc()
 		return {}
 	end
-	select_skill(found.index, found.selector)
+	-- The list put back can have the group in another place, the one that PoB made it from, or none (thorns).
+	local list, group, at = build.skillsTab.socketGroupList, found.group, nil
+	local function first_skill(g) return g.gemList[1] and g.gemList[1].skillId end
+	for i, other in ipairs(list) do
+		local same = other.source and other.source == group.source
+			and (group.source == "Thorns" or (other.slot == group.slot and first_skill(other) == first_skill(group)))
+		if other == group or (same and not at) then at = i end
+	end
+	if not at then
+		at = #list + 1
+		list[at] = group
+	end
+	select_skill(at, found.selector)
 	STATE.weapon_set = nil
 	STATE.choice = { wanted = wanted, id = choice_id(main_skill_identity()) }
 	return { id = STATE.choice.id }
@@ -4129,6 +4274,7 @@ function M.dispatch(req)
 		return {
 			loaded = STATE.loaded,
 			healthy = STATE.healthy,
+			lean = LEAN.trusted,
 			build_path = STATE.build_path,
 			context = STATE.context,
 			slots = STATE.loaded and slot_names() or {},
@@ -4187,11 +4333,14 @@ function M.dispatch(req)
 		-- xml_path: snapshot of the exact bytes the caller hashed.
 		local xml = read_file(params.xml_path or path)
 		take_pob_error()
+		LEAN.trusted = false
 		local ok, err = pcall(function()
 			loadBuildFromXML(xml, path)
 			runCallback("OnFrame")
 			local message = take_pob_error()
 			if message then error(message) end
+			-- PoB goes back to its build list when it refuses a build (a tree version it does not know).
+			if __mainObject__.main.mode ~= "BUILD" then error("PoB2 refused this build") end
 		end)
 		if not ok then
 			-- The previous build may be half-replaced: never reuse it.
@@ -4211,7 +4360,8 @@ function M.dispatch(req)
 		STATE.context = requested_context
 		remember_penalties()
 		apply_context()
-		recalc()
+		-- full_frames is only for the test that compares both.
+		if params.full_frames then recalc() else LEAN.check() end
 		settle_main_effect()
 		STATE.active_loadout = active_loadout_name()
 		STATE.active_item_set_id = build.itemsTab.activeItemSetId
