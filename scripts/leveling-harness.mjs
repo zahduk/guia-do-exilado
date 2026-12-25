@@ -87,6 +87,7 @@ const { PersistedStateService } = await imp('leveling/persisted-state.service.ts
 const { GuideEngine } = await imp('leveling/guide-engine.service.ts');
 const { CampaignCharactersService } = await imp('leveling/campaign-characters.service.ts');
 const timerMod = await imp('leveling/timer.service.ts');
+const { RewardsService } = await import(pathToFileURL(path.join(webDir, 'leveling/rewards.service.ts')).href);
 export const { TimerService, formatSeconds, TIMER_ACTS } = timerMod;
 
 export const realAreas = JSON.parse(fs.readFileSync(path.join(dataDir, 'areas.json'), 'utf8')).areas;
@@ -119,6 +120,7 @@ export function createApp({ config = defaultConfig(), areas = realAreas, guide =
       { provide: GuideEngine, useFactory: () => new GuideEngine(), deps: [] },
       { provide: CampaignCharactersService, useFactory: () => new CampaignCharactersService(), deps: [] },
       { provide: TimerService, useFactory: () => new TimerService(), deps: [] },
+      { provide: RewardsService, useFactory: () => new RewardsService(), deps: [] },
     ],
   });
   const data = injector.get(DataService);
@@ -146,6 +148,7 @@ export function createApp({ config = defaultConfig(), areas = realAreas, guide =
     intervals,
     engine: () => injector.get(GuideEngine),
     timer: () => injector.get(TimerService),
+    rewards: () => injector.get(RewardsService),
     characters: () => injector.get(CampaignCharactersService),
     withFakeIntervals,
     // Feeds an event exactly as main sends it over IPC.

@@ -8,7 +8,8 @@ const KEYWORDS: [RegExp, string][] = [
   [/^portal$/i, 'portal'],
   [/^checkpoints?$/i, 'checkpoint'],
   [/^(entrada|entrance)$/i, 'entrance'],
-  [/^arena$/i, 'arena'],
+  // Lower case only: "The Grand Arena" is an area name.
+  [/^arena$/, 'arena'],
   [/^(Renly|Una|Leitis|Finn|Zarka|Asala|Alva|Oswald|Dannig|Servi|Shambrin|Halani|Rhodri|Tujen|Hilda|Doryani)$/, 'npc'],
 ];
 

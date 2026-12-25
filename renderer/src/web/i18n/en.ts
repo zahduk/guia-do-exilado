@@ -1364,7 +1364,7 @@ export const EN: Record<string, string> = {
   'settings.guideStyle.rush': 'Rush',
   'settings.guideStyle.complete.d': 'Everything, with every extra.',
   'settings.guideStyle.basic.d': 'Only extras that give a gem or a permanent bonus.',
-  'settings.guideStyle.rush.d': 'Only extras with a permanent bonus.',
+  'settings.guideStyle.rush.d': 'Only the main path, with the permanent bonuses.',
   'settings.autoAdvance': 'Advance automatically',
   'settings.timer': 'Timer',
   'settings.timerEnabled': 'Enable timer',

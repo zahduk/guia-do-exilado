@@ -1359,7 +1359,7 @@ export const PT_BR: Record<string, string> = {
   'settings.guideStyle.rush': 'Rush',
   'settings.guideStyle.complete.d': 'Tudo, com todos os extras.',
   'settings.guideStyle.basic.d': 'Só os extras que dão gema ou bônus permanente.',
-  'settings.guideStyle.rush.d': 'Só os extras com bônus permanente.',
+  'settings.guideStyle.rush.d': 'Só o caminho principal, com os bônus permanentes.',
   'settings.autoAdvance': 'Avançar sozinho',
   'settings.timer': 'Cronômetro',
   'settings.timerEnabled': 'Ativar cronômetro',

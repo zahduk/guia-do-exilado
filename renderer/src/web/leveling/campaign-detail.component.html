@@ -70,7 +70,7 @@
           <span class="k"><app-icon name="bag" [size]="15" /> {{ 'camp.vendor' | t }}</span>
           <span class="v">
             {{ (favCount() === 1 ? 'camp.vendorFavs.one' : 'camp.vendorFavs') | t: { n: favCount() } }}
-            · <button class="link" (click)="openRegex()">{{ 'camp.openWith' | t: { key: cfg.config().hotkeys.regexMenu || 'F6' } }} →</button>
+            · <button class="link" (click)="openRegex()">{{ cfg.config().hotkeys.regexMenu ? ('camp.openWith' | t: { key: cfg.config().hotkeys.regexMenu }) : ('set.search.open' | t) }} →</button>
           </span>
         </div>
       }

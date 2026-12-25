@@ -1023,23 +1023,25 @@
           "target": "g5_3_1",
           "notes": [
             "Slums of Theopolis não tem waypoint; siga direto até a descida para The Cisterns."
+          ],
+          "optionals": [
+            {
+              "text": "Ursea, Matron of the Slumborn (chefe opcional)",
+              "en": "Ursea, Matron of the Slumborn (optional boss)"
+            }
           ]
         },
         {
           "id": "a5-04",
           "area": "g5_3_1",
           "kind": "boss",
-          "title": "Derrote The Vermin Lord e siga para Plaza of Patrons",
+          "title": "Destrua os Roach Nests, derrote The Vermin Lord e siga para Plaza of Patrons",
           "target": "g5_5",
-          "optionals": [
+          "rewards": [
             {
-              "text": "Restoring the Supply: destrua os Roach Nests na roda d'água e entregue a Elwynian",
-              "reward": {
-                "quest": "Restoring the Supply",
-                "items": "+5% increased maximum Life"
-              },
-              "en": "Restoring the Supply: destroy the Roach Nests on the waterwheel and turn in to Elwynian",
-              "style": "rush"
+              "quest": "Restoring the Supply",
+              "items": "+5% increased maximum Life",
+              "from": "Elwynian"
             }
           ]
         },
@@ -1047,19 +1049,12 @@
           "id": "a5-05",
           "area": "g5_5",
           "kind": "quest",
-          "title": "Sinalize para Cedrus e siga para Eternal Pantheon",
-          "target": "g5_7",
+          "title": "Chame Cedrus e entre em The Grand Arena",
+          "target": "g5_6",
+          "notes": [
+            "The Grand Arena dá +2 pontos passivos."
+          ],
           "optionals": [
-            {
-              "text": "Thrax, Cyclops of Trarthus (The Grand Arena)",
-              "reward": {
-                "quest": "Dear Veronica",
-                "items": "2 Weapon Set Passive Skill Points"
-              },
-              "en": "Thrax, Cyclops of Trarthus (The Grand Arena)",
-              "style": "rush",
-              "area": "g5_6"
-            },
             {
               "text": "The Profane Colossus (chefe opcional)",
               "en": "The Profane Colossus (optional boss)"
@@ -1067,31 +1062,74 @@
           ]
         },
         {
+          "id": "a5-05b",
+          "area": "g5_6",
+          "kind": "boss",
+          "side": true,
+          "title": "Derrote Thrax, Cyclops of Trarthus, pegue Veronica e siga para Eternal Pantheon",
+          "target": "g5_7",
+          "notes": [
+            "A entrada de Eternal Pantheon fica em Plaza of Patrons."
+          ],
+          "rewards": [
+            {
+              "quest": "Dear Veronica",
+              "items": "2 Weapon Set Passive Skill Points"
+            }
+          ]
+        },
+        {
           "id": "a5-06",
           "area": "g5_7",
-          "kind": "boss",
-          "title": "Resolva o puzzle do Eternal Pantheon e siga para The Hallowed Tombs",
+          "kind": "quest",
+          "title": "Fale com Innocence e siga para The Hallowed Tombs",
           "target": "g5_8_1",
           "notes": [
-            "Interaja com os altares no fundo da catedral e derrote Phanos, Last Disciple of Auria."
+            "Innocence fica no Temple of Innocence. Chame Cedrus e The Hooded One antes de falar."
+          ],
+          "optionals": [
+            {
+              "text": "Phanos, Last Disciple of Auria (chefe opcional)",
+              "en": "Phanos, Last Disciple of Auria (optional boss)"
+            }
           ]
         },
         {
           "id": "a5-07",
           "area": "g5_8_1",
           "kind": "travel",
-          "title": "Atravesse The Hallowed Tombs até Gardens of Cecilia",
-          "target": "g5_9",
+          "title": "Atravesse The Hallowed Tombs até Blighted Crypt",
+          "target": "g5_8_2",
+          "notes": [
+            "Blighted Crypt dá +40 Spirit."
+          ],
           "optionals": [
             {
-              "text": "Heart of the Blight (Blighted Crypt)",
-              "reward": {
-                "quest": "The Blighted",
-                "items": "+40 Spirit"
-              },
-              "en": "Heart of the Blight (Blighted Crypt)",
-              "style": "rush",
-              "area": "g5_8_2"
+              "text": "Caelus, Blighted Knight (chefe opcional)",
+              "en": "Caelus, Blighted Knight (optional boss)"
+            }
+          ]
+        },
+        {
+          "id": "a5-07b",
+          "area": "g5_8_2",
+          "kind": "boss",
+          "side": true,
+          "title": "Destrua o Heart of the Blight e siga para Gardens of Cecilia",
+          "target": "g5_9",
+          "notes": [
+            "Chame Elwynian na Source of the Blight e, depois da luta, fale com Elwynian em The Hideaway para receber a gema.",
+            "A saída para Gardens of Cecilia fica em The Hallowed Tombs."
+          ],
+          "rewards": [
+            {
+              "quest": "The Blighted",
+              "items": "+40 Spirit"
+            },
+            {
+              "quest": "The Blighted",
+              "items": "Uncut Skill Gem Level 14",
+              "from": "Elwynian"
             }
           ]
         },
@@ -1109,18 +1147,27 @@
           "id": "a5-09",
           "area": "g5_10",
           "kind": "travel",
-          "title": "Atravesse Fallen Estates até Estate of the High Templar",
+          "title": "Atravesse Fallen Estates até Den of Pleasure",
+          "target": "g5_4",
+          "notes": [
+            "Den of Pleasure dá +2 pontos passivos."
+          ]
+        },
+        {
+          "id": "a5-09b",
+          "area": "g5_4",
+          "kind": "boss",
+          "side": true,
+          "title": "Derrote Armando, the Showman e siga para Estate of the High Templar",
           "target": "g5_11",
-          "optionals": [
+          "notes": [
+            "A entrada do Estate of the High Templar fica em Fallen Estates. Chame Cedrus e Elwynian no portão."
+          ],
+          "rewards": [
             {
-              "text": "Armando, the Showman (Den of Pleasure)",
-              "reward": {
-                "quest": "Pleasure and Pain",
-                "items": "2 Weapon Set Passive Skill Points"
-              },
-              "en": "Armando, the Showman (Den of Pleasure)",
-              "style": "rush",
-              "area": "g5_4"
+              "quest": "Pleasure and Pain",
+              "items": "2 Weapon Set Passive Skill Points",
+              "from": "Armando, the Showman"
             }
           ]
         },
@@ -1128,8 +1175,11 @@
           "id": "a5-10",
           "area": "g5_11",
           "kind": "boss",
-          "title": "Derrote Siro, the Tortured Beast e desça para The Undercroft",
+          "title": "Coloque os quatro bustos, derrote Siro, the Tortured Beast e desça para The Undercroft",
           "target": "g5_12",
+          "notes": [
+            "Procure os bustos na mansão e coloque nos pedestais em The Dining Hall. Siro aparece em seguida."
+          ],
           "optionals": [
             {
               "text": "Gemling Apparatus",
@@ -1145,15 +1195,13 @@
           "kind": "travel",
           "title": "Atravesse The Undercroft até Cradle of the Nine",
           "target": "g5_13",
+          "notes": [
+            "Den of Pleasure também tem uma entrada aqui, se você ainda não derrotou Armando."
+          ],
           "optionals": [
             {
-              "text": "Resgate Rafe na Makeshift Prison",
-              "reward": {
-                "quest": "The Rat Eater",
-                "items": "Uncut Spirit Gem"
-              },
-              "en": "Rescue Rafe in the Makeshift Prison",
-              "style": "basic"
+              "text": "The Rat Eater: fale com o Deranged Man na Makeshift Prison",
+              "en": "The Rat Eater: talk to the Deranged Man in the Makeshift Prison"
             }
           ]
         },
@@ -1174,9 +1222,12 @@
         {
           "id": "a5-14",
           "area": "g5_15",
-          "kind": "travel",
-          "title": "Atravesse Noble Terraces até Square of the Saviour",
-          "target": "g5_16"
+          "kind": "boss",
+          "title": "Derrote Magnus, Gavel of the Saviour e siga para Square of the Saviour",
+          "target": "g5_16",
+          "notes": [
+            "Depois da luta, puxe a alavanca que abre o Sea Gate."
+          ]
         },
         {
           "id": "a5-15",
@@ -1254,14 +1305,14 @@
           "target": "g_endgame_town",
           "notes": [
             "Luta em três formas com alto dano físico e elemental (Fogo, Gelo e Raio).",
-            "Depois da luta, fale com Doryani e use o Book of Specialisation antes de sair.",
+            "Depois da luta, fale com Doryani em Ziggurat Refuge e use o Book of Specialisation.",
             "Fim da campanha: em Ziggurat Refuge começam os mapas."
           ],
           "rewards": [
             {
               "quest": "The Edge of Oblivion",
               "items": "2 Weapon Set Passive Skill Points",
-              "from": "The Beast"
+              "from": "Doryani"
             }
           ]
         }

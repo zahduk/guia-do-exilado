@@ -45,6 +45,8 @@ interface GuideStep {
   optionals?: GuideOptional[];
   rewards?: QuestReward[];
   tags?: StepTag[];
+  // Dead-end area the player can walk past: its permanent bonus only counts as done at the end of the act.
+  side?: boolean;
 }
 
 interface GuideAct {

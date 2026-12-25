@@ -230,7 +230,8 @@ export class GuideEngine {
       return;
     }
 
-    if (!initial && cur.target && cur.target === areaId) {
+    // The app opened inside a side area: its step is the one being played.
+    if (cur.target && cur.target === areaId && (!initial || steps[this.index() + 1]?.side)) {
       // Optional steps in other areas are passed over: the player went straight on with the main route.
       let k = this.index() + 1;
       while (k < steps.length - 1 && steps[k].tags?.includes('optional') && steps[k].area !== areaId) k++;

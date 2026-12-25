@@ -321,19 +321,38 @@
   ]
  },
  "a5-04": {
-  "title": "Defeat The Vermin Lord and head to Plaza of Patrons"
+  "title": "Destroy the Roach Nests, defeat The Vermin Lord and head to Plaza of Patrons"
  },
  "a5-05": {
-  "title": "Signal Cedrus and head to Eternal Pantheon"
+  "title": "Summon Cedrus and enter The Grand Arena",
+  "notes": [
+   "The Grand Arena gives +2 passive points."
+  ]
+ },
+ "a5-05b": {
+  "title": "Defeat Thrax, Cyclops of Trarthus, pick up Veronica and head to Eternal Pantheon",
+  "notes": [
+   "The entrance to Eternal Pantheon is in Plaza of Patrons."
+  ]
  },
  "a5-06": {
-  "title": "Solve the Eternal Pantheon puzzle and head to The Hallowed Tombs",
+  "title": "Talk to Innocence and head to The Hallowed Tombs",
   "notes": [
-   "Interact with the shrines at the back of the cathedral and defeat Phanos, Last Disciple of Auria."
+   "Innocence is in the Temple of Innocence. Summon Cedrus and The Hooded One before talking."
   ]
  },
  "a5-07": {
-  "title": "Cross The Hallowed Tombs to Gardens of Cecilia"
+  "title": "Cross The Hallowed Tombs to Blighted Crypt",
+  "notes": [
+   "Blighted Crypt gives +40 Spirit."
+  ]
+ },
+ "a5-07b": {
+  "title": "Destroy the Heart of the Blight and head to Gardens of Cecilia",
+  "notes": [
+   "Summon Elwynian at the Source of the Blight and, after the fight, talk to Elwynian in The Hideaway to get the gem.",
+   "The exit to Gardens of Cecilia is in The Hallowed Tombs."
+  ]
  },
  "a5-08": {
   "title": "Cross Gardens of Cecilia to Fallen Estates",
@@ -342,13 +361,28 @@
   ]
  },
  "a5-09": {
-  "title": "Cross Fallen Estates to Estate of the High Templar"
+  "title": "Cross Fallen Estates to Den of Pleasure",
+  "notes": [
+   "Den of Pleasure gives +2 passive points."
+  ]
+ },
+ "a5-09b": {
+  "title": "Defeat Armando, the Showman and head to Estate of the High Templar",
+  "notes": [
+   "The entrance to Estate of the High Templar is in Fallen Estates. Summon Cedrus and Elwynian at the gate."
+  ]
  },
  "a5-10": {
-  "title": "Defeat Siro, the Tortured Beast and descend to The Undercroft"
+  "title": "Place the four busts, defeat Siro, the Tortured Beast and descend to The Undercroft",
+  "notes": [
+   "Look for the busts around the estate and set them on the plinths in The Dining Hall. Siro comes right after."
+  ]
  },
  "a5-11": {
-  "title": "Cross The Undercroft to Cradle of the Nine"
+  "title": "Cross The Undercroft to Cradle of the Nine",
+  "notes": [
+   "Den of Pleasure also has an entrance here, if you have not defeated Armando yet."
+  ]
  },
  "a5-12": {
   "title": "Defeat Paulius, Protector of the Nine and head to The Procession Hall"
@@ -357,7 +391,10 @@
   "title": "Defeat Nero, Pontifex of Utopia and head to Noble Terraces"
  },
  "a5-14": {
-  "title": "Cross Noble Terraces to Square of the Saviour"
+  "title": "Defeat Magnus, Gavel of the Saviour and head to Square of the Saviour",
+  "notes": [
+   "After the fight, pull the lever that opens the Sea Gate."
+  ]
  },
  "a5-15": {
   "title": "Defeat Lumerius, the Saviour",
@@ -393,7 +430,7 @@
   "title": "Defeat The Beast and head to Ziggurat Refuge",
   "notes": [
    "Three-form fight with heavy physical and elemental damage (Fire, Cold and Lightning).",
-   "After the fight, talk to Doryani and use the Book of Specialisation before leaving.",
+   "After the fight, talk to Doryani in Ziggurat Refuge and use the Book of Specialisation.",
    "End of the campaign: mapping starts in Ziggurat Refuge."
   ]
  }

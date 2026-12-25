@@ -89,7 +89,7 @@ export class RewardsService {
       const side = b.atEnd || own ? undefined : act.find((s) => s.optionals?.some((o) => typeof o !== 'string' && o.area === b.area));
       const found = own ?? side ?? (b.atEnd ? undefined : act.find((s) => s.target === b.area));
       const stepId = (found ?? last)?.id ?? '';
-      return { b, stepId, doneId: side ? (last?.id ?? '') : stepId };
+      return { b, stepId, doneId: side || found?.side ? (last?.id ?? '') : stepId };
     });
   });
 

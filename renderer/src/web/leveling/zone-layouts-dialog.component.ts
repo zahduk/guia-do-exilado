@@ -9,7 +9,7 @@ import { ZoneLayoutsViewComponent } from './zone-layouts-view.component';
   imports: [TPipe, IconComponent, ZoneLayoutsViewComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="backdrop" (click)="closed.emit()">
+    <div #layer class="backdrop" popover="manual" (click)="closed.emit()">
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="zl-dialog-title" (click)="$event.stopPropagation()">
         <header>
           <h2 id="zl-dialog-title"><app-icon name="map" [size]="24" /> {{ areaName() || ('zl.title' | t) }}</h2>
@@ -25,10 +25,14 @@ import { ZoneLayoutsViewComponent } from './zone-layouts-view.component';
     </div>
   `,
   styles: `
+    // A popover, to stay above the side menu.
     .backdrop {
       position: fixed;
       inset: 0;
-      z-index: 50;
+      width: auto;
+      height: auto;
+      border: none;
+      color: inherit;
       display: grid;
       place-items: center;
       padding: 24px;
@@ -93,12 +97,14 @@ export class ZoneLayoutsDialogComponent implements AfterViewInit, OnDestroy {
   readonly closed = output<void>();
 
   protected readonly view = viewChild(ZoneLayoutsViewComponent);
+  private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private readonly closeBtn = viewChild<ElementRef<HTMLButtonElement>>('closeBtn');
   protected readonly canGoBack = computed(() => (this.view()?.path().length ?? 0) > 0);
 
   private readonly opener = document.activeElement as HTMLElement | null;
 
   ngAfterViewInit(): void {
+    this.layer().nativeElement.showPopover();
     this.closeBtn()?.nativeElement.focus();
   }
 
