@@ -2128,6 +2128,7 @@ export const EN: Record<string, string> = {
   'craft.err.hasDesecrated': 'the item already has a {g:desecrated:l} modifier',
   'craft.err.noDesecrated': 'the item has no {g:desecrated:l} modifier to remove',
   'craft.err.omenLord': 'this {g:omen:l} only works on weapons and jewellery',
+  'craft.err.omenLordMultiple': 'only one Abyssal Lord {g:omen:l} can be active at a time',
   'craft.socketEmpty': 'Empty socket: pick a {g:rune:l} and click the item',
   'craft.corrupted': '{g:corrupted}',
   'craft.sanctified': '{g:sanctified}',

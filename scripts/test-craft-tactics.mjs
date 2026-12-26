@@ -282,13 +282,14 @@ test('cetro: osso funciona, mas presságio de lorde recusa (o cetro não tem mod
   for (const id of ['om-black', 'om-liege', 'om-sover']) assert.equal(apply(it, S, bone, om(id)).key, 'craft.err.noDesecratedSide', id);
 });
 
-test('armadura só tem profanado no sufixo: Sinistral Necromancy recusa, Dextral e sem presságio vão no sufixo', () => {
+// 1.0: armaduras/elmos/escudos não têm prefixos exclusivos do Abismo, mas aceitam profanar prefixos normais (Sinistral Necromancy).
+test('armadura aceita profanar prefixo e sufixo (Sinistral/Dextral Necromancy)', () => {
   const S = 'Body_Armours_int';
   const rib = E.boneMaterials(load(S)).find((b) => b.name === 'Preserved Rib');
   for (let i = 0; i < RUNS; i++) {
     const it = ok(apply(fresh(S), S, cur('alchemy')), 'alchemy');
-    assert.equal(apply(it, S, rib, om('om-sin-necro')).key, 'craft.err.noDesecratedSide');
-    assert.equal(ok(apply(it, S, rib), 'rib').mods.find((m) => m.unrevealed).row.gen, 2);
+    assert.equal(ok(apply(it, S, rib, om('om-sin-necro')), 'sinistral').mods.find((m) => m.unrevealed).row.gen, 1);
+    assert.ok([1, 2].includes(ok(apply(it, S, rib), 'rib').mods.find((m) => m.unrevealed).row.gen));
     assert.equal(ok(apply(it, S, rib, om('om-dex-necro')), 'dextral').mods.find((m) => m.unrevealed).row.gen, 2);
   }
 });
@@ -304,7 +305,8 @@ test('osso em item cheio tira um mod aleatório do mesmo lado (PoE2DB) e nunca o
       assert.ok(!r.removed[0].fractured);
       assert.equal(r.item.mods.length, E.totalMax(it));
       assert.equal(r.added[0].row.gen, r.removed[0].row.gen);
-      if (S === 'Helmets_int') assert.equal(r.removed[0].row.gen, 2, 'elmo: tirou prefixo para profanado');
+      // 1.0: elmo também profana prefixo (pool normal); o lado removido sempre bate com o adicionado.
+      if (S === 'Helmets_int') assert.ok([1, 2].includes(r.removed[0].row.gen), 'elmo: lado inválido para profanado');
     }
   }
 });

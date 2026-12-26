@@ -3,7 +3,7 @@ import { plainText } from '../background/plain-text';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { TrimmedIconDirective } from './trimmed-icon.directive';
-import { CURRENCIES, FLUXES, OMENS, essenceType, maxSockets } from './craft-engine';
+import { CURRENCIES, FLUXES, OMENS, essenceType, isLordOmen, maxSockets } from './craft-engine';
 import { CraftPriceComponent } from './craft-price.component';
 import type { Material, Omen } from './craft-types';
 import { CraftState, Group } from './craft.state';
@@ -116,7 +116,16 @@ export class CraftMaterialsComponent {
       return;
     }
     const side = o.effect === 'sinistral' || o.effect === 'dextral';
-    this.state.omens.set([...cur.filter((x) => x.actions.some((a) => o.actions.includes(a)) && !(side && (x.effect === 'sinistral' || x.effect === 'dextral'))), o]);
+    const lord = isLordOmen(o);
+    this.state.omens.set([
+      ...cur.filter(
+        (x) =>
+          x.actions.some((a) => o.actions.includes(a)) &&
+          !(side && (x.effect === 'sinistral' || x.effect === 'dextral')) &&
+          !(lord && isLordOmen(x)),
+      ),
+      o,
+    ]);
   }
 
   protected omenOn(o: Omen): boolean {
