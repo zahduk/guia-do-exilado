@@ -174,13 +174,13 @@ export class PriceService {
     }
   }
 
-  // For listings already on screen when the prices arrive late.
+  // For listings already on screen when the prices arrive late: the ones valued with the old prices change too.
   private refreshDiv(): void {
     const rows = this.listings();
-    if (rows.some((x) => x.div === null)) this.listings.set(rows.map((x) => (x.div === null && x.currency ? { ...x, div: this.toDiv(x.currency, x.amount) } : x)));
+    if (rows.length) this.listings.set(rows.map((x) => (x.currency ? { ...x, div: this.toDiv(x.currency, x.amount) } : x)));
     const bulk = this.bulk();
-    if (bulk.some((x) => x.div === null)) {
-      const done = bulk.map((x) => (x.div === null ? { ...x, div: this.toDiv(x.have, x.rate) } : x));
+    if (bulk.length) {
+      const done = bulk.map((x) => ({ ...x, div: this.toDiv(x.have, x.rate) }));
       this.bulk.set(done.sort((a, b) => (a.div ?? Infinity) - (b.div ?? Infinity)));
     }
   }

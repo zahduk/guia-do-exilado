@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+// Same as test-item-copy.mjs: the fake below is the Windows layer, wherever this runs.
+Object.defineProperty(process, 'platform', { value: 'win32' });
 
 // Same rules as Electron 45: everything is asynchronous, and what read() gives is a live view that write() refuses.
 const board = { seq: 1, data: {}, writes: 0, files: false };

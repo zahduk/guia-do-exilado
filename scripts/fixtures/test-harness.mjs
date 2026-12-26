@@ -5,6 +5,8 @@ import Module, { createRequire, registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(import.meta.dirname, '..', '..');
+// The faked modules stand for the Windows app, wherever the tests run.
+Object.defineProperty(process, 'platform', { value: 'win32' });
 
 // Removes `@Name(...)` decorators (Node's type stripping cannot run them); strings and templates inside are skipped.
 function stripDecorators(src) {

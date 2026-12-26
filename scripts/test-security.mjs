@@ -28,7 +28,9 @@ const test = (name, fn) => {
   }
 };
 
-const RENDERER = path.join('C:\\', 'App', 'resources', 'app.asar', 'dist', 'guia-do-exilado', 'browser');
+// Real absolute paths of the system running the test: pathToFileURL only knows those.
+const DISK = path.parse(process.cwd()).root;
+const RENDERER = path.join(DISK, 'App', 'resources', 'app.asar', 'dist', 'guia-do-exilado', 'browser');
 const rel = { packaged: true, rendererDir: RENDERER };
 const dev = { packaged: false, rendererDir: RENDERER };
 const fileUrl = (p) => pathToFileURL(p).toString();
@@ -42,8 +44,8 @@ test('release: the built renderer folder is allowed', () => {
   assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER, 'index.html')) + '#/campanha', rel), true);
 });
 test('release: other files are refused', () => {
-  assert.equal(isAllowedNavigation(fileUrl(path.join('C:\\', 'Users', 'x', 'Downloads', 'evil.html')), rel), false);
-  assert.equal(isAllowedNavigation(fileUrl(RENDERER + '-evil\\index.html'), rel), false);
+  assert.equal(isAllowedNavigation(fileUrl(path.join(DISK, 'Users', 'x', 'Downloads', 'evil.html')), rel), false);
+  assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER + '-evil', 'index.html')), rel), false);
   assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER, '..', '..', 'evil.html')), rel), false);
 });
 test('release: local web servers, data: and the web are refused', () => {
@@ -220,7 +222,8 @@ test('game focus: an editor showing a file named after the game is not the game'
     ['OpusApp', 'Path of Exile 2 Guide.docx - Word'],
     ['Chrome_WidgetWin_1', 'Path of Exile 2 - Obsidian v1.5'],
   ]) assert.equal(matchGame(cls, title), '', title);
-  assert.equal(matchGame('POEWindowClass', 'Path of Exile 2'), 'classe+título');
+  const gameClass = process.platform === 'linux' ? 'steam_app_2694490' : 'POEWindowClass';
+  assert.equal(matchGame(gameClass, 'Path of Exile 2'), 'classe+título');
   assert.equal(matchGame('SomeClass', 'Path of Exile 2'), 'só título');
 });
 test('config from disk: same rules, never anything but an object', () => {
@@ -265,14 +268,16 @@ test('PoB: only the verified discovery pick is trusted', () => {
   assert.equal(u.isTrusted('D:\\Saved'), false, 'page-sent pick');
 });
 test('PoB: a verified manifest outside the install folders still asks', () => {
-  const env = { APPDATA: 'C:\\Users\\x\\AppData\\Roaming', USERPROFILE: 'C:\\Users\\x' };
+  const home = path.join(DISK, 'Users', 'x');
+  const env = { APPDATA: path.join(home, 'AppData', 'Roaming'), USERPROFILE: home };
   const t = new PobTrust(memStore(), async () => false);
-  const forged = 'C:\\Users\\x\\Downloads\\PathOfBuilding-PoE2';
+  const forged = path.join(home, 'Downloads', 'PathOfBuilding-PoE2');
+  const shortcut = path.join(home, 'Desktop', 'PoB');
   t.trustDiscovery({ selected: { path: forged, source: 'standard', identity_status: 'verified' } }, env);
-  t.trustDiscovery({ selected: { path: 'C:\\Users\\x\\Desktop\\PoB', source: 'shortcut', identity_status: 'verified' } }, env);
+  t.trustDiscovery({ selected: { path: shortcut, source: 'shortcut', identity_status: 'verified' } }, env);
   assert.equal(t.isTrusted(forged), false, 'Downloads');
-  assert.equal(t.isTrusted('C:\\Users\\x\\Desktop\\PoB'), false, 'shortcut');
-  const real = 'C:\\Users\\x\\AppData\\Roaming\\Path of Building Community (PoE2)';
+  assert.equal(t.isTrusted(shortcut), false, 'shortcut');
+  const real = path.join(env.APPDATA, 'Path of Building Community (PoE2)');
   t.trustDiscovery({ selected: { path: real, source: 'standard', identity_status: 'verified' } }, env);
   assert.equal(t.isTrusted(real), true, 'APPDATA install');
 });

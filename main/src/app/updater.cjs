@@ -1,6 +1,6 @@
 'use strict';
 // Only this repo's release files; size and GitHub's SHA-256 are checked (no SHA-256 = refused).
-const { app } = require('electron');
+const { app, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -10,6 +10,7 @@ const { pipeline } = require('node:stream/promises');
 const { tr } = require('./lang.cjs');
 
 const REPO = 'zahduk/guia-do-exilado';
+const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
 /** Longest wait for the release check, and longest time the installer download may go without receiving any data. */
 const CHECK_TIMEOUT_MS = 15000;
 const DOWNLOAD_STALL_MS = 60 * 1000;
@@ -64,7 +65,8 @@ class Updater {
     this.log = log || (() => {});
     this.current = process.env.GDE_FAKE_VERSION || app.getVersion();
     this.portableFile = process.env.PORTABLE_EXECUTABLE_FILE || null;
-    this.kind = !app.isPackaged ? 'dev' : this.portableFile ? 'portable' : 'installed';
+    // The releases only carry Windows EXEs: on Linux a new version is shown but never downloaded.
+    this.kind = !app.isPackaged ? 'dev' : process.platform === 'linux' ? 'linux' : this.portableFile ? 'portable' : 'installed';
     this.status = { state: 'idle', current: this.current, kind: this.kind };
     this.release = null;
     this.busy = false;
@@ -172,6 +174,11 @@ class Updater {
     if (this.busy || this.installing) return;
     if (this.kind === 'dev') {
       this.set({ state: 'error', error: tr('Atualização automática só funciona no EXE.', 'Automatic update only works in the packaged app.') });
+      return;
+    }
+    // An AppImage cannot replace itself here yet: the player downloads the new one from the release page.
+    if (this.kind === 'linux') {
+      await shell.openExternal(RELEASES_URL);
       return;
     }
     // Locked before the check (which has its own busy flag): two quick clicks never download twice.

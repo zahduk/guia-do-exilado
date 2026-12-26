@@ -4,6 +4,7 @@
 const { app, protocol, globalShortcut, Menu, session } = require('electron');
 // First: every IPC channel registered after this only answers the app's own pages.
 require('./app/ipc-guard.cjs').install();
+require('./app/ozone.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const { JsonStore } = require('./host-files/store.cjs');

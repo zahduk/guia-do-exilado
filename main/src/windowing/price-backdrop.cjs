@@ -7,10 +7,14 @@ const { disableWindowTransitions } = require('../app/win32.cjs');
 
 // Painted by a page: a bare window color is not sure to show, and fully clear pixels would let the click through.
 const BACKDROP_PAGE = 'data:text/html,' + encodeURIComponent('<!doctype html><body style="margin:0;background:rgba(0,0,0,0.35)"></body>');
+// On Linux an overlay under the mouse takes the keyboard from the game (linux.cjs), and this one covers the whole game:
+// no backdrop there. A click outside the check still closes it, it just reaches the game too.
+const SUPPORTED = process.platform !== 'linux';
 let win = null;
 let catching = false;
 
 function ensureBackdrop() {
+  if (!SUPPORTED) return null;
   if (win && !win.isDestroyed()) return win;
   win = new BrowserWindow({
     show: false,
@@ -36,6 +40,7 @@ function ensureBackdrop() {
 // Covers the game window, or the screen under `anchor` when the game window is not found.
 function showBackdrop(anchor, catchClicks) {
   const w = ensureBackdrop();
+  if (!w) return;
   const area = gameBounds() || screen.getDisplayNearestPoint(anchor).bounds;
   catching = !!catchClicks;
   w.setIgnoreMouseEvents(!catching);

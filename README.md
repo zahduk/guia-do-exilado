@@ -132,6 +132,8 @@ Depois de baixar, deixe o jogo em **janela** ou **tela cheia sem bordas**, abra 
 
 **Corro risco de ban?** O app segue as regras da GGG: uma ação por tecla e sem mexer na memória do jogo. Mesmo assim, nenhuma ferramenta é aprovada oficialmente. Mais em [Segurança](https://github.com/zahduk/guia-do-exilado/wiki/Seguran%C3%A7a) e [Privacidade](docs/PRIVACIDADE.md).
 
+**Funciona no Linux?** Sim, com o jogo pela Steam (Proton). Veja [LINUX.md](docs/LINUX.md).
+
 **Vai ter para o PoE 1?** Sim, mas por enquanto o foco é o PoE 2.
 
 ## Para desenvolvedores
@@ -142,6 +144,7 @@ Requisitos: Node.js 22+.
 npm install
 npm run dev     # app com recarga
 npm run dist    # gera instalador e portátil em release/
+npm run dist:linux  # gera o AppImage e o .tar.gz em release/ (no Linux)
 ```
 
 ## Licença

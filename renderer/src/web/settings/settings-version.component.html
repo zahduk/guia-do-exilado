@@ -27,7 +27,7 @@
     </div>
     <div class="set-ctrl">
       @if (up.state === 'available' && up.kind !== 'dev') {
-        <button class="btn small renew" (click)="updates.install()"><app-icon name="reset" [size]="16" /> {{ 'update.install' | t }}</button>
+        <button class="btn small renew" (click)="updates.install()"><app-icon name="reset" [size]="16" /> {{ (up.kind === 'linux' ? 'update.openPage' : 'update.install') | t }}</button>
       } @else {
         @if (up.installError && up.url; as url) {
           <button class="btn small quiet" (click)="openRelease(url)">{{ 'update.notes' | t }}</button>

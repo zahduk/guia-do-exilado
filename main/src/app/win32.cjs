@@ -2,6 +2,11 @@
 // Reads only class/title of the foreground window (exe name as a last resort); no memory reads or injection.
 // Keys are sent only from ONE player action and only with PoE2 focused.
 
+if (process.platform === 'linux') {
+  module.exports = require('./linux.cjs');
+  return;
+}
+
 const { isValidGameTitle } = require('./security.cjs');
 
 let api = null;
