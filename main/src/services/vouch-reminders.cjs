@@ -4,9 +4,9 @@
 const m = require('./services-model.cjs');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Same limits as the Worker: a request can be rated for 14 days, and a provider once every 30 by the same person.
+// Same limits as the Worker: a request can be rated for 14 days, and a provider once a day by the same person.
 const KEEP_MS = 14 * DAY_MS;
-const RATED_MS = 30 * DAY_MS;
+const RATED_MS = DAY_MS;
 const MAX_KEPT = 200;
 // Answers that will not change if the player tries again.
 const FINAL_CODES = new Set(['already', 'not_found', 'self', 'banned']);
@@ -68,7 +68,7 @@ const load = (raw, pcNow) => {
   return clean(raw, Math.min(pcNow, server), Math.max(pcNow, server));
 };
 
-const wasRated = (state, character) => state.rated.some((x) => x.owner === state.owner && x.character === character);
+const wasRated = (state, character, now) => state.rated.some((x) => x.owner === state.owner && x.character === character && now - x.at < RATED_MS);
 
 // request: cleaned reply of the server. type: category of the listing, for the picture ('' when unknown).
 function add(state, request, type, now) {
@@ -77,15 +77,15 @@ function add(state, request, type, now) {
   if (request.vouched) return finish(state, request.id, request.character, past(request.createdAt, now));
   // Another character of someone rated: out of the list, not `gone`, so the history brings it back once it can be rated.
   if (request.ratedSeller) return { ...state, items: state.items.filter((x) => x.id !== request.id || x.gone) };
-  if (state.items.some((x) => x.id === request.id) || wasRated(state, request.character)) return state;
+  if (state.items.some((x) => x.id === request.id) || wasRated(state, request.character, now)) return state;
   const item = cleanItem({ ...request, type, owner: state.owner }, now);
   return item ? clean({ ...state, items: [item, ...state.items] }, now) : state;
 }
 
-// The player just asked. The server gives the same request back for 14 days, so one dismissed before counts again from now.
+// The player just asked. Until it is rated, the server gives the same request back for 14 days, so one dismissed before counts again from now.
 function ask(state, request, type, now) {
   const old = request && !request.vouched && state.items.find((x) => x.id === request.id);
-  if (!old?.gone || request.ratedSeller || wasRated(state, old.character)) return add(state, request, type, now);
+  if (!old?.gone || request.ratedSeller || wasRated(state, old.character, now)) return add(state, request, type, now);
   return { ...state, items: state.items.map((x) => (x === old ? { ...x, askedAt: now, gone: false } : x)) };
 }
 
@@ -96,11 +96,12 @@ function sync(state, requests, now) {
 
 const dismiss = (state, id) => ({ ...state, items: state.items.map((x) => (x.id === id ? { ...x, gone: true } : x)) });
 
-// Rated: the other requests to the same person go too, the server would refuse them.
+// Rated: what was asked from the same person until then goes too. A purchase from the next day on can be rated again.
 function finish(state, id, character, at) {
   const who = character || state.items.find((x) => x.id === id)?.character || '';
   const known = state.rated.find((x) => x.owner === state.owner && x.character === who);
-  const items = state.items.map((x) => (x.id === id || (who && x.owner === state.owner && x.character === who) ? { ...x, gone: true } : x));
+  const sameDay = (x) => who && x.owner === state.owner && x.character === who && x.askedAt < at + RATED_MS;
+  const items = state.items.map((x) => (x.id === id || sameDay(x) ? { ...x, gone: true } : x));
   if (!who || (known && known.at >= at)) return { ...state, items };
   return { ...state, items, rated: [{ owner: state.owner, character: who, at }, ...state.rated.filter((x) => x !== known)] };
 }

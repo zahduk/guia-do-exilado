@@ -479,6 +479,8 @@ await test('avaliar não tira da mão os anúncios que estão na tela', async ()
   const handlers = {};
   const copied = [];
   let asked = 0;
+  let token = null;
+  let recorded = 0;
   const service = { id: 1, kind: 'service', type: 'boss' };
   const stubs = {
     electron: { app: { getPath: () => '' }, ipcMain: { handle: (c, f) => (handlers[c] = f), on() {} }, clipboard: { writeText: (t) => copied.push(t) } },
@@ -489,7 +491,7 @@ await test('avaliar não tira da mão os anúncios que estão na tela', async ()
     '../app/win32.cjs': {},
     '../trade/trade-ipc.cjs': {},
     '../anoints/anoints-ipc.cjs': {},
-    './services-client.cjs': { call: async (_m, p) => (p.startsWith('/v1/services?') && asked++, {}), getToken: async () => null, clockSkew: () => 0 },
+    './services-client.cjs': { call: async (method, p) => (p.startsWith('/v1/services?') && asked++, method === 'POST' && p === '/v1/requests' && recorded++, {}), getToken: async () => token, clockSkew: () => 0 },
     './services-login.cjs': { forgetOldLoginData() {} },
     './services-model.cjs': { ...m, cleanServices: () => ({ services: [service] }), cleanRequests: () => [], needDealQty: () => 0, whisperFor: () => '@Ana oi' },
   };
@@ -507,6 +509,15 @@ await test('avaliar não tira da mão os anúncios que estão na tela', async ()
   assert.deepEqual([(await handlers['services:request'](null, 1, 'copy')).ok, copied], [true, ['@Ana oi']]);
   await handlers['services:list'](null, 'Standard', 'service', false);
   assert.equal(asked, 2, 'a próxima lista vem do servidor, com a nota nova');
+
+  token = 'x';
+  const buy = () => handlers['services:request'](null, 1, 'copy');
+  await buy();
+  await buy();
+  assert.equal(recorded, 1, 'o mesmo pedido não vai duas vezes');
+  await handlers['services:vouch'](null, 5, 5, '');
+  await buy();
+  assert.equal(recorded, 2, 'comprou de novo depois de avaliar: é outro pedido');
 });
 
 // Another copy of a module, with its own fakes (requireMain gives back the one already loaded).

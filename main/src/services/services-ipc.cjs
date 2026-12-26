@@ -133,7 +133,7 @@ async function myRequests() {
   const requests = m.cleanRequests(await client.call('GET', '/v1/requests', { auth: true }));
   updateReminders((s, now) => reminders.sync(s, requests, now));
   const state = reminderState();
-  return requests.map((r) => ({ ...r, createdAt: r.createdAt - state.skew, ratedSeller: r.ratedSeller ?? reminders.wasRated(state, r.character) }));
+  return requests.map((r) => ({ ...r, createdAt: r.createdAt - state.skew, ratedSeller: r.ratedSeller ?? reminders.wasRated(state, r.character, Date.now() + state.skew) }));
 }
 
 async function vouch(requestId, stars, text) {
@@ -145,6 +145,8 @@ async function vouch(requestId, stars, text) {
     throw err;
   }
   updateReminders((s, now) => reminders.finish(s, body.requestId, '', now));
+  // Rated, a request is closed: buying again from the same ad is another one.
+  recorded.clear();
   // Out of date, not gone: the screen still shows these ads and asks for them by id.
   for (const list of listCache.values()) list.at = 0;
 }

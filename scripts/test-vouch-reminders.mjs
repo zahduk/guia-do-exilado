@@ -44,13 +44,20 @@ test('histórico traz o que foi pedido no Discord e tira o avaliado lá', () => 
   assert.deepEqual(r.sync(s, [ask(1, 'Brasa', HOUR, { vouched: true }), ask(2, 'Martelo', 2 * HOUR)], NOW + HOUR), s);
 });
 
-test('avaliou: os outros pedidos da mesma pessoa saem, e novos não entram por 30 dias', () => {
+test('avaliou: os outros pedidos da mesma pessoa saem, e novos não entram no mesmo dia', () => {
   let s = [ask(1, 'Brasa', HOUR), ask(2, 'Brasa', 3 * HOUR), ask(3, 'Martelo', HOUR)].reduce((acc, x) => r.add(acc, x, '', NOW), r.EMPTY);
   s = r.finish(s, 1, '', NOW);
   assert.deepEqual(ids(s), [3]);
   assert.deepEqual(ids(r.add(s, ask(4, 'Brasa', 0), '', NOW)), [3]);
-  const later = NOW + 31 * DAY;
-  assert.deepEqual(ids(r.add(r.clean(s, later), { ...ask(5, 'Brasa', 0), createdAt: later }, '', later), later), [5]);
+  // The app may stay open for days: the state is not cleaned in between.
+  const later = NOW + DAY;
+  assert.deepEqual(ids(r.add(s, { ...ask(5, 'Brasa', 0), createdAt: later }, '', later), later), [5, 3]);
+});
+
+test('comprou de novo no dia seguinte: a avaliação antiga do histórico não tira o lembrete novo', () => {
+  const history = [ask(2, 'Brasa', HOUR), ask(1, 'Brasa', 2 * DAY, { vouched: true })];
+  assert.deepEqual(ids(r.sync(r.EMPTY, history, NOW)), [2]);
+  assert.deepEqual(ids(r.sync(r.EMPTY, [...history].reverse(), NOW)), [2]);
 });
 
 test('outro personagem de quem já foi avaliado: não lembra enquanto o servidor recusaria', () => {
@@ -61,7 +68,7 @@ test('outro personagem de quem já foi avaliado: não lembra enquanto o servidor
   const told = r.sync(s, both({ ratedSeller: true }), NOW);
   assert.deepEqual(ids(told), [3]);
   assert.deepEqual(ids(r.ask(told, ask(4, 'Martelo', 0, { ratedSeller: true }), 'boss', NOW)), [3], 'comprou de novo dele');
-  assert.deepEqual(ids(r.sync(told, both({}), NOW)), [2, 3], 'passados os 30 dias, volta a lembrar');
+  assert.deepEqual(ids(r.sync(told, both({}), NOW)), [2, 3], 'no dia seguinte, volta a lembrar');
   const refused = r.dismiss(s, 2);
   for (const again of [r.sync(refused, both({ ratedSeller: true }), NOW), r.ask(refused, ask(2, 'Martelo', HOUR, { ratedSeller: true }), 'boss', NOW)]) assert.deepEqual(ids(r.sync(again, both({}), NOW)), [3], '"não aconteceu" continua valendo');
 });

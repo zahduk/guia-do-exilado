@@ -3695,7 +3695,7 @@ export const PT_BR: Record<string, string> = {
   'svc.vouch.btn': 'Avaliar',
   'svc.vouch.done': 'Avaliado',
   'svc.vouch.wait': 'Avalie daqui a {t}',
-  'svc.vouch.repeat': 'Você já avaliou este jogador nos últimos 30 dias',
+  'svc.vouch.repeat': 'Você já avaliou este jogador nas últimas 24 horas',
   'svc.vouched': 'Obrigado pela avaliação!',
   'svc.remind.q': 'Como foi com {who}?',
   'svc.remind.later': 'Deixar para depois',

@@ -18,7 +18,8 @@ const MAX_LINKS = 3;
 const MAX_ACTIVE = { service: 2, sell: 4 };
 const LIST_MAX = 100;
 const LIST_CACHE_MS = 60e3;
-const VOUCH_REPEAT = 30 * DAY;
+// The same person rates the same provider once in this time.
+const VOUCH_REPEAT = DAY;
 // How long a card Discord refuses to delete is still tried.
 const CARD_QUEUE_TTL = 7 * DAY;
 // Logins started in the last STATE_TTL; above this /oauth/start answers 429 instead of writing.
@@ -919,9 +920,10 @@ async function createRequest(c, user, serviceId, qtyIn) {
     qty = intIn(qtyIn, s.min_qty ?? 1, s.qty ?? MAX_QTY);
   }
   const extra = { svc_kind: s.kind, rated_seller: (await recentVouch(c, s.owner_id, user.id).first()) != null };
-  // One request per service and requester keeps vouches from being farmed on a single ad.
+  // One open request per service and requester. Rated, it is closed: buying again is another request.
+  // `+vouched`: without the plus, SQLite picks requests_old and reads everybody's open requests.
   const prev = await DB.prepare(
-    'SELECT id, service_id, character, title, qty, created_at, vouched FROM requests WHERE requester_id = ? AND created_at > ? AND service_id = ? ORDER BY created_at DESC LIMIT 1',
+    'SELECT id, service_id, character, title, qty, created_at, vouched FROM requests WHERE requester_id = ? AND created_at > ? AND service_id = ? AND +vouched = 0 ORDER BY created_at DESC LIMIT 1',
   )
     .bind(user.id, c.now - VOUCH_MAX, serviceId)
     .first();
@@ -936,10 +938,11 @@ async function createRequest(c, user, serviceId, qtyIn) {
   return { request: requestOut({ ...row, ...extra }, c.now), service: s };
 }
 
-// Vouches a provider got from voters with no verified character, since a time.
+// Vouches a provider got from voters with no verified character, since a time. Someone rating again takes no place from new voters.
 const WEAK_TODAY =
   '(SELECT COUNT(*) FROM vouches w WHERE w.provider_id = ? AND w.created_at > ? ' +
-  'AND NOT EXISTS (SELECT 1 FROM links l WHERE l.discord_id = w.voter_id AND l.verified_at IS NOT NULL))';
+  'AND NOT EXISTS (SELECT 1 FROM links l WHERE l.discord_id = w.voter_id AND l.verified_at IS NOT NULL) ' +
+  'AND NOT EXISTS (SELECT 1 FROM vouches e WHERE e.provider_id = w.provider_id AND e.voter_id = w.voter_id AND e.created_at < w.created_at))';
 
 async function vouchFor(c, user, requestId, starsIn, textIn, source) {
   writer(user);
@@ -964,7 +967,7 @@ async function vouchFor(c, user, requestId, starsIn, textIn, source) {
   if (weak && c.now - snowflakeTime(user.id) < MIN_VOTER_AGE) fail('young');
   const provider = providers.results[0];
   if (!provider || provider.status !== 'ok') fail('not_found');
-  // One accomplice must not grow a reputation: one vouch per voter and provider every 30 days.
+  // Reputation counts each voter once (REP_RECOMPUTE), so rating every day does not grow it.
   if (recent.results.length) fail('already');
   if (weak && weakToday.results[0].n >= MAX_VOUCHES_PER_DAY) fail('limit', 429);
   await useLimit(c, user.id, 'vouch');
@@ -1469,7 +1472,7 @@ const COMMAND_HANDLERS = {
     if (!RE.snowflake.test(providerId)) fail('bad_input');
     if (providerId === user.id) fail('self');
     const rows = await c.env.DB.prepare(
-      'SELECT id, created_at FROM requests WHERE requester_id = ? AND created_at > ? AND provider_id = ? AND vouched = 0 ORDER BY created_at DESC LIMIT 20',
+      'SELECT id, created_at FROM requests WHERE requester_id = ? AND created_at > ? AND provider_id = ? AND +vouched = 0 ORDER BY created_at DESC LIMIT 20',
     )
       .bind(user.id, c.now - VOUCH_MAX, providerId)
       .all();
