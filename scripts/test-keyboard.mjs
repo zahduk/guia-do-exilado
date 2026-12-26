@@ -19,6 +19,7 @@ class I18n {}
 class ServicesState {}
 installTsHarness({
   virtual: {
+    '@angular/common': { NgTemplateOutlet: class {} },
     '../background/data.service': { DataService },
     '../i18n/i18n': { I18n, TPipe: class {} },
     '../ui/busy.directive': { BusyDirective: class {} },
