@@ -98,6 +98,7 @@
     "test:regex-menu": "node --no-warnings scripts/test-regex-menu.mjs",
     "test:hotkeys-config": "node --no-warnings scripts/test-hotkeys-config.mjs",
     "test:updater": "node --no-warnings scripts/test-updater.mjs",
+    "test:auto-update": "node --no-warnings scripts/test-auto-update.mjs",
     "test:item-parser": "node --no-warnings scripts/test-item-parser.mjs",
     "test:mod-score": "node --no-warnings scripts/test-mod-score.mjs",
     "test:tablet-mods": "node --no-warnings scripts/test-tablet-mods.mjs",

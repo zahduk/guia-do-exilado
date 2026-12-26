@@ -91,12 +91,21 @@ try {
     $f.Size = (Get-Item -LiteralPath $f.Tmp).Length
     $f.Sha = (Get-FileHash -LiteralPath $f.Tmp -Algorithm SHA256).Hash.ToLower()
   }
+  # Automatic updates only take an installer signed with the author's key (scripts/update-key.mjs).
+  $setup = $files | Where-Object { $_.Name -like '*-instalador.exe' }
+  $signature = node scripts/update-key.mjs sign $setup.Tmp $version
+  if ($LASTEXITCODE -ne 0 -or -not "$signature".Trim()) { throw 'O instalador nao foi assinado: sem a assinatura ninguem atualiza sozinho.' }
+  $sig = @{ Name = "$($setup.Name).sig"; Tmp = Join-Path $env:TEMP ('gde-up-' + $setup.Name + '.sig') }
+  [IO.File]::WriteAllText($sig.Tmp, "$signature".Trim())
+  $sig.Size = (Get-Item -LiteralPath $sig.Tmp).Length
+  $sig.Sha = (Get-FileHash -LiteralPath $sig.Tmp -Algorithm SHA256).Hash.ToLower()
+  $files += $sig
   $notes = [IO.File]::ReadAllText((Resolve-Path $NotesFile))
   Assert-NoPrivate $notes 'notas da versao'
   $body = @{ tag_name = $Tag; target_commitish = $head; name = "Guia do Exilado $Tag"; body = $notes; draft = $true; prerelease = $false } | ConvertTo-Json
   $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repo/releases" -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8'
 
-  # The release stays a draft until both files are up; if an upload fails, delete the draft on GitHub and run again.
+  # The release stays a draft until every file is up; if an upload fails, delete the draft on GitHub and run again.
   foreach ($f in $files) {
     $uri = ($rel.upload_url -replace '\{.*\}', '') + '?name=' + [Uri]::EscapeDataString($f.Name)
     $asset = Invoke-RestMethod -Method Post -Uri $uri -Headers $h -InFile $f.Tmp -ContentType 'application/octet-stream' -TimeoutSec 1800

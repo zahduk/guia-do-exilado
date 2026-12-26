@@ -47,7 +47,8 @@ export const HELP_PT: HelpSection[] = [
         t: 'list',
         items: [
           'O **X** da janela só esconde o app. Para fechar de vez, use **Sair** no ícone da bandeja, ao lado do relógio do Windows.',
-          'Quando sai uma versão nova, o rodapé mostra o aviso com o botão **Atualizar agora**. O mesmo botão fica em **Configurações → Versão**.',
+          'Quando sai uma versão nova, o app baixa e instala quando você usa **Sair**. Se você só desligar o PC, ele instala na próxima vez que abrir.',
+          'Para escolher quando atualizar, vá em **Configurações → Versão** e marque **Só procurar atualizações**. Na versão portátil é sempre assim: o rodapé avisa e você clica em **Atualizar agora**.',
           'Configurações, buscas salvas, builds e notas continuam depois de atualizar.',
         ],
       },

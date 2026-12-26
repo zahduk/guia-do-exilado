@@ -55,6 +55,8 @@ Thumbs.db
 /.angular
 /.claude/settings.local.json
 /scripts/.privacy-patterns.txt
+/scripts/.update-key-path.txt
+update-key.pem
 /.claude/
 dataParser/.cache-poe2db*/
 dataParser/zone-layouts/.layouts-new/

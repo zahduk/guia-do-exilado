@@ -10,7 +10,7 @@ import { ROOT, collector, requireMain } from './fixtures/test-harness.mjs';
 const { ok, same, throwsNot, done } = collector('atualização');
 
 const electron = { app: { getVersion: () => '0.8.3', isPackaged: false, getPath: () => os.tmpdir(), quit: () => undefined } };
-const { Updater } = requireMain('app/updater.cjs', { electron, real: ['app/lang.cjs'] });
+const { Updater } = requireMain('app/updater.cjs', { electron, real: ['app/lang.cjs', 'app/pending-update.cjs', 'app/update-key.cjs'] });
 
 let reply = null;
 let fetched = [];

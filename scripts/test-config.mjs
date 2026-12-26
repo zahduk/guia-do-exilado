@@ -621,6 +621,19 @@ for (const [label, key, enabled, want] of [
   same(cfg.rewardsScan.enabled, true, 'v23: ligada antes de escolher a tecla continua ligada');
   same([DEFAULTS.rewardsScan.enabled, DEFAULTS.hotkeys.rewardsScan], [false, ''], 'defaults: leitura desligada e sem tecla');
 }
+// v24: who checked for updates now updates by itself; who had turned it off stays off.
+for (const [label, updates, want] of [
+  ['procurava', { autoCheck: true }, 'auto'],
+  ['não procurava', { autoCheck: false }, 'off'],
+  ['sem a opção', undefined, 'auto'],
+]) {
+  const { cfg } = await load({ version: 23, ui: { lang: 'en' }, updates, regex: { seeded: true, saved: [] } });
+  same(cfg.updates, { mode: want }, `v24: ${label}`);
+}
+{
+  const { cfg } = await load({ version: 24, ui: { lang: 'en' }, updates: { mode: 'check' }, regex: { seeded: true, saved: [] } });
+  same(cfg.updates, { mode: 'check' }, 'v24: a escolha do jogador fica');
+}
 
 // Missing sections / missing hotkeys.
 {

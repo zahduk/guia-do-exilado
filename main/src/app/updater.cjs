@@ -4,10 +4,12 @@ const { app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { tr } = require('./lang.cjs');
+const { PendingUpdate, isSigned } = require('./pending-update.cjs');
+const { PUBLIC_KEY } = require('./update-key.cjs');
 
 const REPO = 'zahduk/guia-do-exilado';
 /** Longest wait for the release check, and longest time the installer download may go without receiving any data. */
@@ -58,8 +60,25 @@ function installReason(err, opening) {
   return tr('O download foi interrompido.', 'The download was interrupted.');
 }
 
+// Where the installer notes itself in the registry: made from build.appId by electron-builder.
+const INSTALL_GUID = '35810698-fd39-5815-9fa7-cad732da1eaa';
+// Longest time an installer is waited for; past it, it is taken as stuck.
+const INSTALL_MAX_MS = 3 * 60 * 1000;
+
+function hasInstall(hive) {
+  try {
+    execFileSync('reg.exe', ['query', `${hive}\\Software\\${INSTALL_GUID}`, '/v', 'InstallLocation'], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// An install for every user of the PC asks for the administrator: never by itself.
+const isPerUserInstall = () => hasInstall('HKCU') && !hasInstall('HKLM');
+
 class Updater {
-  constructor(emit, log) {
+  constructor(emit, log, { mode = () => 'check', publicKey = PUBLIC_KEY, perUser = isPerUserInstall, now = Date.now } = {}) {
     this.emit = emit;
     this.log = log || (() => {});
     this.current = process.env.GDE_FAKE_VERSION || app.getVersion();
@@ -68,6 +87,11 @@ class Updater {
     this.status = { state: 'idle', current: this.current, kind: this.kind };
     this.release = null;
     this.busy = false;
+    this.mode = mode;
+    this.publicKey = publicKey;
+    this.perUser = perUser;
+    this.now = now;
+    this.pending = new PendingUpdate(path.join(app.getPath('userData'), 'updates'), publicKey, this.log);
   }
 
   set(patch) {
@@ -82,7 +106,7 @@ class Updater {
       const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: HEADERS, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
       if (res.status === 404) {
         this.set({ state: 'none', latest: undefined, checkedAt: Date.now() });
-        return this.status;
+        return this.settle(true);
       }
       if (!res.ok) throw new Error(tr('GitHub respondeu ', 'GitHub replied ') + res.status);
       const rel = await res.json();
@@ -101,8 +125,129 @@ class Updater {
     } catch (err) {
       this.set({ state: 'error', error: String(err.message || err) });
       this.log('update erro', String(err.message || err));
+      return this.settle(false);
     }
+    return this.settle(true);
+  }
+
+  isAuto() {
+    if (this.mode() !== 'auto' || this.kind !== 'installed' || !this.publicKey) return false;
+    this.isPerUser ??= this.perUser();
+    return this.isPerUser;
+  }
+
+  // What is already downloaded, against what GitHub just said.
+  settle(answered) {
+    const note = this.pending.read();
+    if (!note) return this.status;
+    // Release taken down, or installer removed by the antivirus.
+    if ((answered && note.version !== this.status.latest) || (note.file && !fs.existsSync(this.pending.path(note.file)))) this.pending.clear();
+    else if (note.file && !note.tried && note.version === this.status.latest && this.isAuto()) this.set({ state: 'ready', error: undefined });
     return this.status;
+  }
+
+  // At start and every few hours.
+  async tick() {
+    if (this.mode() === 'off') return;
+    await this.check();
+    await this.downloadAhead();
+  }
+
+  async modeChanged() {
+    if (this.busy || this.installing) return;
+    if (this.status.state === 'ready' && !this.isAuto()) this.set({ state: 'available' });
+    else if (this.status.state === 'available') {
+      this.settle(false);
+      await this.downloadAhead();
+    } else if (this.status.state === 'idle') await this.tick();
+  }
+
+  // Any failure here leaves the button of always; the next check tries again.
+  async downloadAhead() {
+    if (this.busy || this.installing || this.status.state !== 'available' || !this.isAuto()) return;
+    const version = this.status.latest;
+    if (this.pending.read()?.version === version) return;
+    this.busy = true;
+    try {
+      const asset = this.pickAsset();
+      const sha256 = String(asset?.digest || '').replace(/^sha256:/, '');
+      const signature = asset && (await this.signatureOf(asset));
+      if (!signature || !isSigned(version, sha256, signature, this.publicKey)) {
+        this.log('update: versão sem assinatura válida', version);
+        return;
+      }
+      this.pending.clear();
+      fs.mkdirSync(this.pending.dir, { recursive: true });
+      this.set({ state: 'downloading', progress: 0 });
+      await this.download(asset, this.pending.path(asset.name));
+      this.pending.write({ version, file: path.basename(asset.name), sha256, signature });
+      this.set({ state: this.isAuto() ? 'ready' : 'available' });
+      this.log('update pronta', version);
+    } catch (err) {
+      this.pending.clear();
+      this.set({ state: 'available' });
+      this.log('update erro', String(err.message || err));
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async signatureOf(asset) {
+    const sig = (this.release?.assets || []).find((a) => a.name === asset.name + '.sig');
+    if (!sig) return '';
+    const url = new URL(sig.browser_download_url);
+    if (url.hostname !== 'github.com') return '';
+    const res = await fetch(url, { headers: { 'User-Agent': HEADERS['User-Agent'] }, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+    return res.ok ? (await res.text()).trim().slice(0, 200) : '';
+  }
+
+  // Runs what is downloaded, once per version. true = the installer started.
+  runPending(args) {
+    const note = this.pending.read();
+    if (!note) return false;
+    if (!isNewer(note.version, this.current)) {
+      this.pending.clear();
+      return false;
+    }
+    if (this.installing || note.tried || !note.file || !this.isAuto()) return false;
+    const file = this.pending.installer(note.version);
+    if (!file) {
+      this.pending.clear();
+      return false;
+    }
+    // Noted before it runs: an installer that fails does not come back at every start.
+    this.pending.write({ ...note, tried: true, triedAt: this.now() });
+    const child = spawn(file, args, { detached: true, stdio: 'ignore' });
+    child.on('error', (err) => this.log('update erro', String(err.message || err)));
+    child.unref();
+    this.installing = !!child.pid;
+    this.log('update instalando sozinha', { version: note.version, started: this.installing });
+    return this.installing;
+  }
+
+  installOnQuit() {
+    try {
+      this.runPending(['/S', '--updated']);
+    } catch (err) {
+      this.log('update erro', String(err.message || err));
+    }
+  }
+
+  // For who turns the PC off without quitting the app. 'started' (the installer reopens the app) and 'running' (one from the
+  // last quit still works): this app must leave.
+  installOnStart() {
+    try {
+      const note = this.pending.read();
+      if (note?.tried && note.file && isNewer(note.version, this.current)) {
+        const age = this.now() - Number(note.triedAt);
+        if (age >= 0 && age < INSTALL_MAX_MS && this.pending.isRunning(note)) return 'running';
+        this.pending.giveUp(note);
+      }
+      return this.runPending(['/S', '--updated', '--force-run']) ? 'started' : '';
+    } catch (err) {
+      this.log('update erro', String(err.message || err));
+      return '';
+    }
   }
 
   pickAsset() {
@@ -190,9 +335,10 @@ class Updater {
       this.busy = true;
       this.set({ state: 'downloading', progress: 0, error: undefined, installError: undefined });
       const dir = this.kind === 'portable' ? path.dirname(this.portableFile) : app.getPath('temp');
+      const ready = this.kind === 'installed' && this.pending.installer(this.status.latest);
       // basename: the file always lands in dir, whatever the release lists as its name.
-      const dest = path.join(dir, path.basename(asset.name));
-      await this.download(asset, dest);
+      const dest = ready || path.join(dir, path.basename(asset.name));
+      if (!ready) await this.download(asset, dest);
       this.set({ state: 'installing' });
       this.log('update instalando', { kind: this.kind, file: asset.name });
       const args = this.kind === 'installed' ? ['/S', '--force-run'] : [];
@@ -213,4 +359,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater };
+module.exports = { Updater, INSTALL_GUID };

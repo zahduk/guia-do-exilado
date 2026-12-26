@@ -39,6 +39,9 @@ Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
 
 ## Atualizações
 
+Você escolhe em Configurações → Versão: atualizar automaticamente, só procurar ou não procurar. No automático, o app
+instalado baixa a versão nova e instala quando você sai dele, e só aceita arquivo assinado pelo autor.
+
 O app baixa só da página de Releases deste repositório e confere o arquivo antes de instalar. O Windows pode mostrar o aviso do
 SmartScreen porque o executável ainda não é assinado.
 
@@ -89,6 +92,9 @@ Always from a key press or click of yours, only with PoE2 focused:
   nothing on your account: it only searches for items.
 
 ## Updates
+
+You choose in Settings → Version: update automatically, only check or do not check. On automatic, the installed app
+downloads the new version and installs it when you quit, and only takes a file signed by the author.
 
 The app only downloads from this repository's Releases page and checks the file before installing. Windows may show the
 SmartScreen warning because the executable is not signed yet.

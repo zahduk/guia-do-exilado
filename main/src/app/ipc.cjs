@@ -7,6 +7,7 @@ const shared = require('./shared.cjs');
 const { dlog } = require('./debug-log.cjs');
 const { sanitizeConfig, openExternalHttps } = require('./security.cjs');
 const { tr } = require('./lang.cjs');
+const { updateMode } = require('./update-mode.cjs');
 const { itemLogFile } = require('./item-log.cjs');
 const { revealDebugLog } = require('./support-log.cjs');
 const { hudSize, appZoom } = require('../windowing/zoom.cjs');
@@ -115,6 +116,7 @@ function registerAppIpc() {
       }
     }
     obsMirror.syncObsServer(prev);
+    if (updateMode(prev) !== updateMode(shared.config)) void shared.updater?.modeChanged();
     // --- slot: castles ---
     castlesIpc.castlesConfigChanged(prev);
     // --- slot: treq ---
@@ -177,7 +179,11 @@ function registerAppIpc() {
   ipcMain.handle('channel:get', () => shared.channel?.status ?? null);
   ipcMain.handle('channel:refresh', () => shared.channel?.check());
   ipcMain.handle('update:get', () => shared.updater?.status ?? null);
-  ipcMain.handle('update:check', () => shared.updater?.check());
+  ipcMain.handle('update:check', async () => {
+    const status = await shared.updater?.check();
+    void shared.updater?.downloadAhead();
+    return status;
+  });
   ipcMain.handle('update:install', () => shared.updater?.install());
 }
 

@@ -18,7 +18,8 @@ import type {
 type Unsub = () => void;
 
 export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'available' | 'none' | 'downloading' | 'installing' | 'error';
+  // ready: downloaded, installs when the app quits.
+  state: 'idle' | 'checking' | 'available' | 'none' | 'downloading' | 'ready' | 'installing' | 'error';
   current: string;
   kind: 'installed' | 'portable' | 'dev';
   latest?: string;

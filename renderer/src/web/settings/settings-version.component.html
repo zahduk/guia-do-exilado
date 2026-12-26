@@ -3,13 +3,15 @@
   <p>{{ 'set.version.sub' | t }}</p>
 </header>
 
-<label class="set-row">
+<div class="set-row">
   <div class="set-label">
-    <span class="t">{{ 'set.upd.auto' | t }}</span>
-    <span class="d">{{ 'set.upd.auto.d' | t }}</span>
+    <span class="t">{{ 'set.upd.mode' | t }}</span>
+    <span class="d">{{ modeText() | t }}</span>
   </div>
-  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().updates.autoCheck" (change)="state.patchBool('updates', 'autoCheck', $event)" /></div>
-</label>
+  <div class="set-ctrl">
+    <app-select [options]="modeOptions()" [value]="state.c().updates.mode" (valueChange)="cfg.patch('updates', { mode: $any($event) })" [sort]="false" />
+  </div>
+</div>
 
 @if (updates.status(); as up) {
   <div class="set-row">
@@ -19,6 +21,8 @@
         @case ('checking') { <span class="d">{{ 'update.checking' | t }}</span> }
         @case ('none') { <span class="d">{{ 'update.upToDate' | t }}</span> }
         @case ('available') { <span class="d ok">{{ 'update.available' | t: { v: up.latest ?? '' } }}</span> }
+        @case ('downloading') { <span class="d">{{ 'update.downloading' | t: { p: ((up.progress ?? 0) * 100).toFixed(0) } }}</span> }
+        @case ('ready') { <span class="d ok">{{ 'update.ready' | t: { v: up.latest ?? '' } }}</span> }
         @case ('error') {
           @if (up.installError) { <span class="d warn">{{ 'update.failed' | t: { e: up.installError } }}</span> }
           @else { <span class="d warn">{{ 'set.upd.error' | t }}</span> }
@@ -26,9 +30,9 @@
       }
     </div>
     <div class="set-ctrl">
-      @if (up.state === 'available' && up.kind !== 'dev') {
-        <button class="btn small renew" (click)="updates.install()"><app-icon name="reset" [size]="16" /> {{ 'update.install' | t }}</button>
-      } @else {
+      @if ((up.state === 'available' || up.state === 'ready') && up.kind !== 'dev') {
+        <button class="btn small renew" (click)="updates.install()"><app-icon name="reset" [size]="16" /> {{ (up.state === 'ready' ? 'update.installNow' : 'update.install') | t }}</button>
+      } @else if (up.state !== 'downloading') {
         @if (up.installError && up.url; as url) {
           <button class="btn small quiet" (click)="openRelease(url)">{{ 'update.notes' | t }}</button>
         }

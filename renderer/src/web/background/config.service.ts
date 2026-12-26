@@ -7,7 +7,7 @@ import { refreshSavedSearches } from '../stash-search/vendor-regex-recover';
 const SEED_IDS = ['seed-ms', 'seed-res', 'seed-life', 'seed-lvl'];
 
 /** Config format version; goes up when a default changes and needs migration. */
-const CONFIG_VERSION = 23;
+const CONFIG_VERSION = 24;
 
 export const APP_SCALE_DEFAULT = 1;
 
@@ -67,7 +67,7 @@ const DEFAULT_CONFIG: AppConfig = {
     ],
   },
   itemInfo: { enabled: true, omnikey: true, tiers: true },
-  updates: { autoCheck: true },
+  updates: { mode: 'auto' },
   ui: { lang: 'pt-BR', gameNames: 'en', appScale: APP_SCALE_DEFAULT, welcomed: false },
   window: { escMenu: true, startMinimized: false, disableGpu: false },
   obs: { enabled: false, port: 47631, key: '' },
@@ -320,6 +320,11 @@ export class ConfigService {
       // v23: the reward reading was hidden but saved as on; it stays on only for whoever had picked a key.
       const enabled = cfg.rewardsScan.enabled && !!cfg.hotkeys.rewardsScan;
       cfg = { ...cfg, version: 23, rewardsScan: { ...cfg.rewardsScan, enabled } };
+    }
+    if ((cfg.version ?? 1) < 24) {
+      // v24: the "check for updates" switch became three choices; on = updates by itself.
+      const { autoCheck, ...updates } = cfg.updates as AppConfig['updates'] & { autoCheck?: unknown };
+      cfg = { ...cfg, version: 24, updates: { ...updates, mode: autoCheck === false ? 'off' : 'auto' } };
     }
     if (!cfg.regex.seeded) {
       const lg = cfg.ui.lang;

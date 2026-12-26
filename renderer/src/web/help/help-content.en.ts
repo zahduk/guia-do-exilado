@@ -47,7 +47,8 @@ export const HELP_EN: HelpSection[] = [
         t: 'list',
         items: [
           'The window **X** only hides the app. To quit, use **Quit** on the tray icon, next to the Windows clock.',
-          'When a new version is out, the footer shows a notice with an **Update now** button. The same button is in **Settings → Version**.',
+          'When a new version is out, the app downloads it and installs it when you use **Quit**. If you just turn the PC off, it installs the next time you open it.',
+          'To choose when to update, go to **Settings → Version** and pick **Only check for updates**. The portable version always works like that: the footer tells you and you click **Update now**.',
           'Settings, saved searches, builds and notes stay after updating.',
         ],
       },

@@ -12,6 +12,9 @@ const storeProblem = require('./host-files/store-problem.cjs');
 const { foregroundInfo, watchForeground } = require('./app/win32.cjs');
 const { TradeClient } = require('./trade/trade.cjs');
 const { Updater } = require('./app/updater.cjs');
+const { updateMode } = require('./app/update-mode.cjs');
+const { notify } = require('./app/notify.cjs');
+const { tr } = require('./app/lang.cjs');
 const { ChannelWatcher } = require('./app/channel.cjs');
 const shared = require('./app/shared.cjs');
 const { dlog, logUrl } = require('./app/debug-log.cjs');
@@ -265,6 +268,23 @@ function safeStep(name, fn) {
   }
 }
 
+// The installer waits for this process to end, then opens the new version.
+const LEAVE_FOR_UPDATE_MS = 400;
+
+function installPendingUpdate() {
+  shared.updater = new Updater((st) => overlays.send(shared.mainWin, 'update:status', st), dlog, { mode: () => updateMode(shared.config) });
+  const install = shared.updater.installOnStart();
+  if (!install) return false;
+  const body =
+    install === 'started'
+      ? tr('Instalando a versão nova. O app abre sozinho em instantes.', 'Installing the new version. The app opens by itself in a moment.')
+      : tr('A versão nova ainda está sendo instalada. Abra o app de novo em instantes.', 'The new version is still being installed. Open the app again in a moment.');
+  safeStep('updateNotice', () => notify({ title: 'Guia do Exilado', body }, () => undefined));
+  // exit, not quit: nothing that the quit handlers stop has started yet.
+  setTimeout(() => app.exit(0), LEAVE_FOR_UPDATE_MS);
+  return true;
+}
+
 app.whenReady().then(() => {
   // Config, IPC and the main window are what every later step builds on: a failure there still stops the start.
   splashWindow.showSplash();
@@ -276,6 +296,7 @@ app.whenReady().then(() => {
   trayMenu.applyLang();
   storeProblem.ready();
   dlog('inicio', { version: app.getVersion(), focus: foregroundInfo().available });
+  if (installPendingUpdate()) return;
   safeStep('permissions', () => limitPermissions(session.defaultSession));
 
   safeStep('logWatcher', () => logSession.createWatcher());
@@ -296,12 +317,9 @@ app.whenReady().then(() => {
   safeStep('castles', () => castlesIpc.startCastles());
 
   safeStep('updater', () => {
-    shared.updater = new Updater((st) => overlays.send(shared.mainWin, 'update:status', st), dlog);
-    const autoCheck = () => {
-      if (shared.config?.updates?.autoCheck !== false) void shared.updater.check();
-    };
-    setTimeout(autoCheck, 8000);
-    updateTimer = setInterval(autoCheck, 6 * 60 * 60 * 1000);
+    const tick = () => void shared.updater.tick();
+    setTimeout(tick, 8000);
+    updateTimer = setInterval(tick, 6 * 60 * 60 * 1000);
   });
   safeStep('channel', () => {
     shared.channel = new ChannelWatcher((st) => overlays.send(shared.mainWin, 'channel:status', st), dlog, () => true);
@@ -334,6 +352,8 @@ app.on('will-quit', () => {
   castlesIpc.stopCastles();
   logSession.stopWatcher();
   rewardsScan.stopRewardsScan();
+  // Windows does not send this event when it shuts down: the install then waits for the next start.
+  shared.updater?.installOnQuit();
   dlog('fim');
 });
 
