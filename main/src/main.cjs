@@ -296,7 +296,9 @@ app.whenReady().then(() => {
   trayMenu.applyLang();
   storeProblem.ready();
   dlog('inicio', { version: app.getVersion(), focus: foregroundInfo().available });
-  if (installPendingUpdate()) return;
+  let leaving = false;
+  safeStep('pendingUpdate', () => (leaving = installPendingUpdate()));
+  if (leaving) return;
   safeStep('permissions', () => limitPermissions(session.defaultSession));
 
   safeStep('logWatcher', () => logSession.createWatcher());
@@ -317,7 +319,7 @@ app.whenReady().then(() => {
   safeStep('castles', () => castlesIpc.startCastles());
 
   safeStep('updater', () => {
-    const tick = () => void shared.updater.tick();
+    const tick = () => void shared.updater?.tick();
     setTimeout(tick, 8000);
     updateTimer = setInterval(tick, 6 * 60 * 60 * 1000);
   });
