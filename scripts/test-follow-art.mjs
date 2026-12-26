@@ -68,10 +68,11 @@ for (const [k, img] of Object.entries(realMaps.uniques)) ok(fs.existsSync(path.j
 const gemIcons = data('gem-icons.json').names;
 const NO_ART = new Set(["morrigan's insight", "oisin's oath"]);
 const tier = / (I|II|III|IV|V)$/;
+const appIcon = (name) => gemIcons[name.toLowerCase()] ?? gemIcons[name.toLowerCase().replace(tier, '').trim()];
 for (const name of Object.keys(data('gem-catalog.json').gems)) {
   const k = name.toLowerCase();
   if (/[{}]/.test(name) || NO_ART.has(k)) continue;
-  const img = gemIcons[k] ?? gemIcons[k.replace(tier, '').trim()];
+  const img = appIcon(name);
   ok(img && fs.existsSync(path.join(pub, img)), `gema sem arte: ${name}`);
 }
 for (const g of ["Cadigan's Masterwork", 'Blazing Vortex', 'Projected Mirage', 'Durability II', 'Projectile Acceleration', 'Heavy Projectiles II']) {
@@ -113,7 +114,8 @@ ok(stage.items.length > 0 && stage.items.every((i) => poecdn(i.icon)), 'poe.ninj
 ok(/Headhunter/.test(stage.items.find((i) => i.name === 'Headhunter')?.icon ?? ''), 'poe.ninja: arte do único certo');
 ok(/DousingCharm/.test(stage.items.find((i) => i.slot === 'charm1')?.icon ?? ''), 'poe.ninja: item mágico casado pelo nome completo');
 const gems = stage.groups.flatMap((g) => g.gems);
-ok(gems.length > 0 && gems.every((g) => poecdn(g.icon)), 'poe.ninja: toda gema com arte');
+// Gems renamed since this capture have no art of their own: the screen uses the app's picture.
+ok(gems.some((g) => poecdn(g.icon)) && gems.every((g) => poecdn(g.icon) || appIcon(g.name)), 'poe.ninja: toda gema com arte');
 ok(/LineageKhatal/.test(gems.find((g) => g.name === "Khatal's Rejuvenation")?.icon ?? ''), 'poe.ninja: suporte de linhagem com arte');
 
 // A model without art, or with art from another host, keeps the build as it was.
