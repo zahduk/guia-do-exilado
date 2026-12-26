@@ -3,12 +3,12 @@ import { plainText } from '../background/plain-text';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { TrimmedIconDirective } from './trimmed-icon.directive';
-import { CURRENCIES, FLUXES, OMENS, essenceType, isLordOmen, maxSockets } from './craft-engine';
+import { FLUXES, OMENS, essenceType, isLord, maxSockets } from './craft-engine';
 import { CraftPriceComponent } from './craft-price.component';
 import type { Material, Omen } from './craft-types';
 import { CraftState, Group } from './craft.state';
 
-type MatTab = 'currencies' | 'essences' | 'desecrate' | 'forgemarks' | 'alloys' | 'fluxes' | 'sockets' | 'omens';
+type MatTab = 'currencies' | 'marks' | 'catalysts' | 'emotions' | 'essences' | 'desecrate' | 'alloys' | 'fluxes' | 'sockets' | 'omens';
 
 @Component({
   selector: 'app-craft-materials',
@@ -24,13 +24,17 @@ export class CraftMaterialsComponent {
   private groupsOf(tab: MatTab): Group[] {
     switch (tab) {
       case 'currencies':
-        return CraftState.group(CURRENCIES, (m) => m.action);
+        return CraftState.group(this.state.currencies(), (m) => m.action);
+      case 'marks':
+        return this.state.marks().map((m) => ({ key: m.id, list: [m] }));
+      case 'catalysts':
+        return this.state.catalysts().map((m) => ({ key: m.id, list: [m] }));
+      case 'emotions':
+        return this.state.emotions().map((m) => ({ key: m.id, list: [m] }));
       case 'essences':
         return CraftState.group(this.state.essenceMats(), (m) => essenceType(m.name));
       case 'desecrate':
         return this.state.bones().length ? [{ key: 'bones', list: this.state.bones() }] : [];
-      case 'forgemarks':
-        return this.state.forgemarkMats().length ? [{ key: 'forgemarks', list: this.state.forgemarkMats() }] : [];
       case 'alloys':
         return CraftState.group(this.state.alloyMats(), (m) => m.name);
       case 'fluxes':
@@ -46,10 +50,12 @@ export class CraftMaterialsComponent {
     const d = this.state.data();
     const t: { id: MatTab; label: string; icon: string[] }[] = [{ id: 'currencies', label: 'craft.currencies', icon: ['Chaos Orb'] }];
     const first = (names: (string | undefined)[]) => names.filter(Boolean) as string[];
-    t.push({ id: 'essences', label: 'craft.essences', icon: first([...this.state.essenceMats().map((m) => m.name), 'Essence of Abrasion']) });
+    t.push({ id: 'marks', label: 'craft.marks', icon: first(this.state.marks().map((m) => m.name)) });
+    if (this.state.emotions().length) t.push({ id: 'emotions', label: 'craft.emotions', icon: first([this.state.emotions()[0].name]) });
+    if (this.state.essenceMats().length) t.push({ id: 'essences', label: 'craft.essences', icon: first([...this.state.essenceMats().map((m) => m.name), 'Essence of Abrasion']) });
     t.push({ id: 'desecrate', label: 'craft.desecrate', icon: first([(this.state.bones()[1] ?? this.state.bones()[0])?.name, 'Preserved Rib']) });
-    if (this.state.forgemarkMats().length) t.push({ id: 'forgemarks', label: 'craft.forgemarks', icon: first([this.state.forgemarkMats()[1]?.name, this.state.forgemarkMats()[0]?.name]) });
     if (this.state.alloyMats().length) t.push({ id: 'alloys', label: 'craft.alloys', icon: first([this.state.alloyMats()[0].name]) });
+    if (this.state.catalysts().length) t.push({ id: 'catalysts', label: 'craft.catalysts', icon: first([this.state.catalysts()[0].name]) });
     t.push({ id: 'fluxes', label: 'craft.fluxes', icon: ['Blazing Flux'] });
     if (d && maxSockets(d) > 0 && this.state.socketMats().length) t.push({ id: 'sockets', label: 'craft.augments', icon: first([...this.state.socketMats().map((m) => m.name), 'Desert Rune']) });
     t.push({ id: 'omens', label: 'craft.omens', icon: ['Omen of Whittling'] });
@@ -116,16 +122,7 @@ export class CraftMaterialsComponent {
       return;
     }
     const side = o.effect === 'sinistral' || o.effect === 'dextral';
-    const lord = isLordOmen(o);
-    this.state.omens.set([
-      ...cur.filter(
-        (x) =>
-          x.actions.some((a) => o.actions.includes(a)) &&
-          !(side && (x.effect === 'sinistral' || x.effect === 'dextral')) &&
-          !(lord && isLordOmen(x)),
-      ),
-      o,
-    ]);
+    this.state.omens.set([...cur.filter((x) => x.actions.some((a) => o.actions.includes(a)) && !(side && (x.effect === 'sinistral' || x.effect === 'dextral')) && !(isLord(o) && isLord(x))), o]);
   }
 
   protected omenOn(o: Omen): boolean {
@@ -137,8 +134,6 @@ export class CraftMaterialsComponent {
   }
 
   protected tierShort(m: Material): string {
-    if (m.bloodvial) return 'B';
-    if (m.upgrade) return 'U';
     return this.state.tierLabel(m).charAt(0).toUpperCase();
   }
 

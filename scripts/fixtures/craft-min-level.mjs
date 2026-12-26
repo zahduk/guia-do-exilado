@@ -1,5 +1,7 @@
 // Minimum Modifier Level: at or above it, or the best tier (for the item level) of a type with none that high.
-import { variantOf } from '../../renderer/src/web/craft/craft-engine.ts';
+import { E } from './craft-engine.mjs';
+
+const { variantOf } = E;
 
 export function minLevelOk(row, min, rows, ilvl) {
   if (row.lvl >= min) return true;

@@ -96,3 +96,17 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.reforge {
+  justify-content: center;
+  width: 100%;
+  margin-top: 12px;
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
+.foresee {
+  margin: 12px 2px 0;
+  font-size: var(--fs-sm);
+  color: var(--edge);
+}

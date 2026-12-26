@@ -70,7 +70,7 @@ function check(screen, find, typed, plain, other) {
 
 {
   const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer/public/data/craft/Bows.json'), 'utf8'));
-  const { essenceMaterials } = await import(web + 'craft/craft-engine.ts');
+  const { CURRENCIES, essenceMaterials } = await import(web + 'craft/craft-engine.ts');
   const PT = { 'Essence of Abrasion': 'Essência de Abrasão', 'Chaos Orb': 'Orbe do Caos', 'Orb of Transmutation': 'Orbe da Transmutação', 'Lesser Essence of Abrasion': 'Essência Menor de Abrasão' };
   const base = { slug: data.slug, base: data.bases.at(-1), ilvl: 82, rarity: 'normal', mods: [], sockets: 0, socketed: [] };
   const query = signal('');
@@ -95,7 +95,10 @@ function check(screen, find, typed, plain, other) {
     alloyMats: () => [],
     socketMats: () => [],
     bones: () => [],
-    forgemarkMats: () => [],
+    marks: () => [],
+    emotions: () => [],
+    catalysts: () => [],
+    currencies: () => CURRENCIES,
   };
   give('./craft.state', 'CraftState', state);
   const pool = new (await load('craft/craft-pool.component', 'CraftPoolComponent'))();

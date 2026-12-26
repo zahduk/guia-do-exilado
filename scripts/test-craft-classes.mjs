@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import * as E from '../renderer/src/web/craft/craft-engine.ts';
+import { E } from './fixtures/craft-engine.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const RUNS = Number(process.argv[2] ?? 20);

@@ -1,7 +1,7 @@
 // Usage: npm run test:craft-min-level
 // Craft simulator: what Ancient bones and Perfect orbs can roll. The minimum level picks the better tiers and never takes a whole kind of modifier away.
 import { collector } from './fixtures/test-harness.mjs';
-import * as E from '../renderer/src/web/craft/craft-engine.ts';
+import { E } from './fixtures/craft-engine.mjs';
 
 const { ok, same, done } = collector('nível mínimo no craft');
 

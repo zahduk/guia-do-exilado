@@ -17,7 +17,7 @@ export class CraftHistoryComponent {
   protected stepLabel(label: string): string {
     const m = /^(.*?)( ×\d+)?$/.exec(label);
     const base = m?.[1] ?? label;
-    const named = base === 'unsocket' || base === 'reveal' || base === 'manual' ? this.i18n.t('craft.step.' + base) : this.state.shown(base);
+    const named = base === 'unsocket' || base === 'reveal' || base === 'manual' || base === 'reforge' ? this.i18n.t('craft.step.' + base) : this.state.shown(base);
     return named + (m?.[2] ?? '');
   }
 

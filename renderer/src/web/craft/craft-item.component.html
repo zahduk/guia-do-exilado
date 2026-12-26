@@ -1,5 +1,11 @@
 <section class="panel item-col">
   <app-craft-card />
+  @if (state.view()?.marked && !state.view()?.corrupted) {
+    <button class="btn reforge" (click)="state.reforge()">{{ 'craft.reforge' | t }}</button>
+  }
+  @if (state.foreseen(); as what) {
+    <p class="foresee">{{ what }}</p>
+  }
 
   <div class="strip" [class.err]="state.toast()?.kind === 'err'" [class.ok]="state.toast()?.kind === 'ok'">
     @if (state.toast(); as t) {
@@ -9,7 +15,7 @@
         @if (state.matIcon(m)) {
           <img [src]="state.matIcon(m)" alt="" />
         }
-        {{ 'craft.hint.active' | t: { name: state.shown(m.name) } }}
+        {{ (m.action === 'mark' ? 'craft.hint.mark' : 'craft.hint.active') | t: { name: state.shown(m.name) } }}
       </span>
       <button class="x" (click)="state.cancel()" aria-label="Esc">×</button>
     } @else {

@@ -37,9 +37,10 @@ export class CraftItemComponent {
       lines.push('--------');
       for (const s of it.socketed) lines.push(s.en + ' (rune)');
     }
+    if (it.enchants?.length) lines.push('--------', ...it.enchants.map((m) => modText(m, 'en') + ' (enchant)'));
     if (it.mods.length) {
       lines.push('--------');
-      for (const m of it.mods) lines.push(m.unrevealed ? '(unrevealed desecrated modifier)' : modText(m, 'en') + (m.fractured ? ' (fractured)' : ''));
+      for (const m of it.mods) lines.push(m.mark ? `(${m.mark.name})` : m.unrevealed ? '(unrevealed desecrated modifier)' : modText(m, 'en') + (m.fractured ? ' (fractured)' : ''));
     }
     for (const flag of [it.sanctified && 'Sanctified', it.corrupted && 'Corrupted']) if (flag) lines.push('--------', flag);
     const ok = await bridge.clipboard.write(lines.join('\n')).catch(() => false);

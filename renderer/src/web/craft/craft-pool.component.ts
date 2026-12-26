@@ -5,6 +5,8 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { addManual, chaosPoolItem, desecratedGroups, essenceType, genericText, modText, poolGroups, sideMax, sideOf, tierOf, variantOf } from './craft-engine';
 import type { PoolGroup } from './craft-engine';
+import { held } from './craft-core';
+import { catalysedWeight } from './craft-quality';
 import type { CraftRow, Material, Rarity } from './craft-types';
 import { CraftState, MAX_HISTORY } from './craft.state';
 
@@ -66,6 +68,7 @@ type SectionId = 'base' | 'desecrated' | 'essence' | 'alloy' | 'other';
 export class CraftPoolComponent {
   protected readonly i18n = inject(I18n);
   protected readonly state = inject(CraftState);
+  protected readonly round = Math.round;
   private readonly picked = signal('');
 
   protected readonly pool = computed(() => {
@@ -81,7 +84,8 @@ export class CraftPoolComponent {
     const side = adds && m && os.length && os.every((o) => o.actions.includes(m.action)) ? sideOf(os) : undefined;
     // Chaos: the omen picks the side that loses a modifier; the new one can land on either side.
     if (m?.action === 'chaos') return poolGroups(chaosPoolItem(it, side), d, { minLvl: m.minLvl ?? 0, rarity });
-    return poolGroups(it, d, { minLvl: adds ? (m?.minLvl ?? 0) : 0, side, rarity });
+    const weight = m?.action === 'exalt' && os.some((o) => o.effect === 'catalysing') ? (catalysedWeight(it) ?? undefined) : undefined;
+    return poolGroups(it, d, { minLvl: adds ? (m?.minLvl ?? 0) : 0, side, rarity, weight });
   });
 
   protected readonly poolShown = computed(() => this.pool().groups.filter((g) => this.matches(g, true)));
@@ -123,7 +127,7 @@ export class CraftPoolComponent {
         const n = tierOf(tm, r.row);
         byTier.set(n, (byTier.get(n) ?? false) || r.chance > 0);
       }
-      const onItem = it?.mods.find((m) => m.row.fam === g.fam);
+      const onItem = it?.mods.map(held).find((m) => m.row.fam === g.fam);
       const order = g.lines.map((l) => variantOf(l.row));
       return {
         g,
@@ -221,7 +225,7 @@ export class CraftPoolComponent {
         type: g.key,
         name: this.state.shown(essenceType(g.list[0].name)),
         icons: g.list.map((m) => m.name),
-        rows: g.list.map((m) => ({ id: m.id, row: m.row!, label: this.state.tierLabel(m) })),
+        rows: g.list.flatMap((m) => [1, 2].flatMap((gen) => (m.rows ?? [m.row!]).filter((r) => r.gen === gen).slice(0, 1).map((row) => ({ id: m.id + ':' + gen, row, label: this.state.tierLabel(m) })))),
       }))
       .map((g) => ({ ...g, pre: g.rows.filter((r) => r.row.gen === 1), suf: g.rows.filter((r) => r.row.gen === 2) }))
       .filter((g) => (!q || plainText(g.name).includes(q) || g.rows.some((r) => plainText(this.state.rowText(r.row)).includes(q))));

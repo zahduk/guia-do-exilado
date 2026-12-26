@@ -46,7 +46,7 @@
         <div class="col2"><ng-container *ngTemplateOutlet="side; context: { $implicit: sd, des: false }" /></div>
       }
     </div>
-    <p class="tw">{{ 'craft.totalWeight' | t: { n: pool().totalWeight } }}</p>
+    <p class="tw">{{ 'craft.totalWeight' | t: { n: round(pool().totalWeight) } }}</p>
 
     @if (desSides()[0]?.rows?.length || desSides()[1]?.rows?.length) {
       <div class="secx" data-sec="desecrated">
@@ -137,7 +137,7 @@
                 <span class="gt">{{ r.text }}</span>
                 <span class="lords">
                   <em class="org">{{ r.gen === 1 ? ('craft.prefixes' | t) : r.gen === 2 ? ('craft.suffixes' | t) : ('craft.implicit' | t) }}</em>
-                  @if (r.gen !== 3) {
+                  @if (r.gen === 1 || r.gen === 2) {
                     <button class="addas" [disabled]="!canAdd(r.row, false)" (click)="addToItem(r.row)" [title]="'craft.addToItem' | t" [attr.aria-label]="'craft.addToItem' | t"><app-icon name="plus" [size]="12" /></button>
                   }
                 </span>

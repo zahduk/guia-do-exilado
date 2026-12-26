@@ -20,8 +20,13 @@ for (const f of fs.readdirSync(dir)) {
   if (f === 'index.json') continue;
   const d = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
   for (const s of d.sockets ?? []) want.add(s.name.en);
-  for (const r of [...(d.essences ?? []), ...(d.alloys ?? [])]) if (r.essence?.en) want.add(r.essence.en);
+  for (const r of [...(d.essences ?? []), ...(d.alloys ?? []), ...(d.liquids ?? [])]) if (r.essence?.en) want.add(r.essence.en);
+  for (const s of d.sources ?? []) for (const r of s.rows) for (const v of r.vials ?? []) want.add(v);
 }
+// Craft materials the class pages do not name.
+const MARKS = ['Crimson Iron', 'Sanguine Iron', 'Sovereign Iron', 'Sanguar Resin', 'Scarlet Hide', 'Incurable Hide', 'Undying Hide', 'Sanguar Thread', 'Vermilion Gold', 'Auric Gold', 'Eternal Gold', 'Sanguar Oil', 'Raw Bloodstone'];
+const OMENS = ['Corruption', 'Homogenising Exaltation', 'Homogenising Coronation'].map((n) => `Omen of ${n}`);
+for (const n of [...MARKS, ...OMENS]) want.add(n);
 const TABLETS = ['Irradiated', 'Overseer', 'Ritual', 'Temple'].map((n) => `${n} Tablet`);
 const todo = [...(process.argv.includes('--maps') ? [] : want), ...TABLETS].filter((n) => !have(n));
 console.log(`${want.size} nomes no Craft e ${TABLETS.length} tablets, ${todo.length} sem ícone`);

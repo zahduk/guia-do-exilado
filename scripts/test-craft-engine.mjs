@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import * as E from '../renderer/src/web/craft/craft-engine.ts';
+import { E } from './fixtures/craft-engine.mjs';
 import { minLevelOk } from './fixtures/craft-min-level.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -590,8 +590,10 @@ console.log('ok (runas presas)');
     assert.ok(add(cold, chill).ok, `${base}: mesmo elemento`);
     for (const two of [[/all Physical Spell Skills/, burn], [/Withered Magnitude/, burn]]) assert.deepEqual([add(...two).ok, add(...two.toReversed()).ok], [true, true], `${base}: ${two}`);
   }
-  // The normal modifiers share the weight of the reveal: with fewer of them, an Abyss one comes more often.
-  const abyss = (name) => E.desecratedGroups(on(staves, name), staves).reduce((sum, x) => sum + x.chance, 0);
-  assert.ok(abyss('Ashen Staff') > abyss('Chiming Staff'), 'peso só do que a base recebe');
+  // Per side, the chances of the Abyss list add up to how many of the options are Abyss-only (1 + 2 × 8%).
+  for (const gen of [1, 2]) {
+    const sum = E.desecratedGroups(on(staves, 'Ashen Staff'), staves).filter((x) => x.gen === gen).reduce((t, x) => t + x.chance, 0);
+    assert.ok(Math.abs(sum - 1.16) < 1e-9, `lado ${gen}: ${sum}`);
+  }
   console.log('ok (varinhas e cajados só com os modificadores da base)');
 }

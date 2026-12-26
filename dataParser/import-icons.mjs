@@ -6,7 +6,7 @@ import { downloadImage } from './lib/safe-download.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const outDir = path.join(root, 'renderer', 'public', 'icons', 'ninja');
 const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/zahduk/guia-do-exilado)';
-const KINDS = ['Currency', 'Fragments', 'Runes', 'SoulCores', 'Essences', 'Idols', 'UncutGems', 'LineageSupportGems', 'Abyss', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium'];
+const KINDS = ['Currency', 'Fragments', 'Runes', 'SoulCores', 'Essences', 'Idols', 'UncutGems', 'LineageSupportGems', 'Abyss', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium', 'Forgemarks'];
 const IMAGE_HOSTS = ['web.poecdn.com', 'cdn.poe2db.tw'];
 const img = (url) => downloadImage(url, { hosts: IMAGE_HOSTS, headers: { 'User-Agent': UA } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

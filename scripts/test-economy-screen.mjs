@@ -55,7 +55,8 @@ let leaves = [];
 provide(core.DestroyRef, { onDestroy: (fn) => leaves.push(fn) });
 const { I18n } = await import(web + 'i18n/i18n.ts');
 const { IconsService } = await import(web + 'background/icons.service.ts');
-const { ALL_KINDS, EconomyState } = await import(web + 'economy/economy.state.ts');
+const { ALL_KINDS, KINDS, EconomyState } = await import(web + 'economy/economy.state.ts');
+const { GAME_TERMS } = await import(web + 'background/game-terms.ts');
 const { EconomyHistoryState } = await import(web + 'economy/economy-history.state.ts');
 const { EconomyComponent } = await import(web + 'economy/economy.component.ts');
 const { EconomyTableComponent } = await import(web + 'economy/economy-table.component.ts');
@@ -113,7 +114,7 @@ const history = (league, more = {}) => ({
 });
 const config = signal(null);
 provide(ConfigService, { config });
-provide(DataService, { namesMode: () => config().ui.gameNames, gameName: (en) => (config().ui.gameNames === 'pt' && NAMES[en]) || en, term: (k) => k });
+provide(DataService, { namesMode: () => config().ui.gameNames, gameName: (en) => (config().ui.gameNames === 'pt' && NAMES[en]) || en, term: (k) => (k === 'kind.Forgemarks' ? GAME_TERMS[k][config().ui.gameNames] : k) });
 provide(PriceDataService, { load: async () => null, loaded: () => false });
 const kinds = () => asked.filter(([n]) => n === 'ninja').map(([, league, kind]) => `${league}:${kind}`);
 
@@ -138,6 +139,18 @@ const kinds = () => asked.filter(([n]) => n === 'ninja').map(([, league, kind]) 
   converter.setAmount('abc');
   same(converter.convResult(), 0, 'texto no lugar do número não quebra a conta');
   same(screen.status().text, 'Atualizado agora', 'diz há quanto tempo atualizou');
+}
+
+// ---------- Forgemarks ----------
+for (const [lang, label] of [['pt-BR', 'Marcas da Forja'], ['en', 'Forgemarks']]) {
+  const { state, table, ready } = open({ lang });
+  await ready;
+  main.ninja = () => ({ ok: true, data: { at: now, rates: { exalted: 200 }, unpriced: {}, lines: { 'sovereign-iron': line('Sovereign Iron', 4.5) } } });
+  asked.length = 0;
+  await state.setView('Forgemarks');
+  same([kinds().includes('Dawn:Forgemarks'), table.rows().map((r) => [r.name, r.div]), state.kindLabel('Forgemarks')], [true, [['Sovereign Iron', 4.5]], label], `Marcas da Forja (${lang}): a categoria abre com o nome e os preços dela`);
+  const icons = [table.rows()[0].icon, KINDS.find((k) => k.id === 'Forgemarks').image];
+  ok(icons.every((i) => i.startsWith('icons/') && fs.existsSync(path.join(ROOT, 'renderer', 'public', i))), `Marcas da Forja (${lang}): as imagens vêm com o app`);
 }
 
 // ---------- League ----------

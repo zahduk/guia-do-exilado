@@ -42,18 +42,20 @@ const trade = {
   ninja: async (_league, type) => {
     site.onPrice();
     if (!site.prices) throw fail({ network: true });
+    if (type === 'Forgemarks') return { lines: { 'sovereign-iron': { name: 'Sovereign Iron', value: 4.5 } }, rates: {}, at: Date.now() };
     if (type !== 'Currency') return { lines: {}, rates: {}, at: Date.now() };
     return { lines: { a: { name: 'Divine Orb', value: 1 }, b: { name: 'Exalted Orb', value: 0.01 } }, rates: { exalted: 100 }, at: Date.now() };
   },
   search: async (league, { query }) => {
     await request('busca');
     site.league = league;
-    const own = site.stash[query.filters.trade_filters.filters.account.input] ?? [];
+    site.account = query.filters.trade_filters.filters.account.input;
+    const own = site.stash[site.account] ?? [];
     return { id: 'q', total: own.length, result: own.map((_, i) => `${i}`) };
   },
   fetchListings: async (ids) => {
     await request('anúncios');
-    return ids.map((i) => site.stash[ME][i]).map(([baseType, stackSize, name]) => ({ item: { baseType, typeLine: baseType, stackSize }, listing: { stash: { name } } }));
+    return ids.map((i) => site.stash[site.account][i]).map(([baseType, stackSize, name]) => ({ item: { baseType, typeLine: baseType, stackSize }, listing: { stash: { name } } }));
   },
 };
 
@@ -212,5 +214,14 @@ site.stash[ME].push(...Array.from({ length: 27 }, (_, i) => ['Divine Orb', 1, `A
   same(await read('Standard'), [true, 'Standard', 'Standard'], 'sem a lista de ligas do site: lê na liga escolhida');
   shared.config.price.league = '';
   same([(await update(31)).ok, site.asked], [false, []], 'sem liga escolhida e sem a lista do site: não pede nada ao trade');
+}
+
+// ---------- Forgemarks ----------
+{
+  shared.config.price = { accountName: 'Ferreiro#2222', league: 'Standard' };
+  site.stash['Ferreiro#2222'] = [['Sovereign Iron', 2, 'Forja']];
+  site.leagues = { suggested: 'Standard', list: [{ id: 'Standard' }] };
+  const r = await update(31);
+  same([r.ok, r.data.saved?.items.map((i) => [i.name, i.kind, i.price, i.qty])], [true, [['Sovereign Iron', 'Forgemarks', 4.5, 2]]], 'Marca da Forja no baú: vem com preço e com o tipo dela');
 }
 done();

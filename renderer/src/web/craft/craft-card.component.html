@@ -1,6 +1,5 @@
 @let v = state.view()!;
-@let fh = forgemarkHover();
-<div class="card" [class]="'r-' + v.rarity" [class.shake]="state.shake()" [class.target]="state.sel()" [class.corr]="v.corrupted" (click)="applyOnItem($event)" (mouseleave)="hoverModUid.set(null)" role="button" tabindex="0" (keydown.enter)="onKey($any($event))" (keydown.space)="onKey($any($event))">
+<div class="card" [class]="'r-' + v.rarity" [class.shake]="state.shake()" [class.target]="state.sel()" [class.corr]="v.corrupted" [class.dead]="v.destroyed" (click)="applyOnItem($event)" role="button" tabindex="0" (keydown.enter)="onKey($any($event))" (keydown.space)="onKey($any($event))">
   <div class="chead">
     <div class="cname">{{ v.name }}</div>
     @if (v.rarity === 'magic') {
@@ -10,6 +9,9 @@
       {{ rarityName(v.rarity) }} · iLvl {{ v.ilvl }}
       @if (v.corrupted) {
         · <span class="cor">{{ 'craft.corrupted' | t }}</span>
+      }
+      @if (v.destroyed) {
+        · <span class="cor">{{ 'craft.destroyed' | t }}</span>
       }
       @if (v.sanctified) {
         · <span class="san">{{ 'craft.sanctified' | t }}</span>
@@ -21,11 +23,14 @@
       <div class="art"><img [src]="v.img" [alt]="v.base" draggable="false" referrerpolicy="no-referrer" loading="lazy" /></div>
     }
     @if (state.sel()) {
-      <div class="apply">{{ 'craft.clickToApply' | t }}</div>
+      <div class="apply">{{ (state.sel()?.action === 'mark' ? 'craft.clickMod' : 'craft.clickToApply') | t }}</div>
     }
     <div class="props">
       @for (p of v.props; track p) {
         <div>{{ p }}</div>
+      }
+      @if (v.quality) {
+        <div class="qual">{{ v.quality }}</div>
       }
       @if (v.req) {
         <div class="req">{{ v.req }}</div>
@@ -47,8 +52,11 @@
         }
       }
     }
-    @if (v.implicit.length) {
+    @if (v.enchants.length || v.implicit.length) {
       <div class="sep"></div>
+      @for (en of v.enchants; track $index) {
+        <div class="ench">{{ en }}</div>
+      }
       @for (im of v.implicit; track im) {
         <div class="imp">{{ im }}</div>
       }
@@ -63,20 +71,7 @@
       </span>
     </div>
     @for (m of v.pre; track m.uid) {
-      <div class="mod" [class.flash]="state.flash().has(m.uid)" [class.frac]="m.fractured" [class.mrk]="m.marked" [class.unrev]="m.unrevealed" [class.des]="m.origin === 'desecrated' && !m.unrevealed" [class.ess]="m.origin === 'essence'" [class.fm-ok]="fh?.uid === m.uid && fh?.ok" [class.fm-no]="fh?.uid === m.uid && !fh?.ok" [attr.title]="fh?.uid === m.uid && !fh?.ok ? fh?.why : null" (mouseenter)="hoverModUid.set(m.uid)" (mouseleave)="onModLeave(m.uid)" (click)="m.unrevealed ? openReveal() : state.sel()?.action === 'forgemark' ? markMod(m.uid, $event) : null; m.unrevealed ? $event.stopPropagation() : null">
-        <span class="txt">{{ m.unrevealed ? ('craft.unrevealed' | t) : m.text }}</span>
-        <span class="tr">
-          @if (m.origin === 'essence') {
-            <em class="org e">{{ 'craft.craftTag' | t }}</em>
-          } @else if (m.origin === 'desecrated' && !m.unrevealed) {
-            <em class="org d">{{ state.lordName(m.lord) || state.gt('craft.desecrated') }}</em>
-          }
-          @if (!m.unrevealed) {
-            @if (m.marked) {<em class="org f">{{ 'craft.markedTag' | t }}</em>}
-            @if (m.fractured) {<em class="org f">{{ 'craft.fracturedTag' | t }}</em>}T{{ m.tier }}
-          }
-        </span>
-      </div>
+      <ng-container [ngTemplateOutlet]="modRow" [ngTemplateOutletContext]="{ $implicit: m }" />
     }
     @for (i of range(v.freePre); track i) {
       <div class="free">{{ 'craft.prefixFree' | t }}</div>
@@ -91,30 +86,26 @@
       </span>
     </div>
     @for (m of v.suf; track m.uid) {
-      <div class="mod" [class.flash]="state.flash().has(m.uid)" [class.frac]="m.fractured" [class.mrk]="m.marked" [class.unrev]="m.unrevealed" [class.des]="m.origin === 'desecrated' && !m.unrevealed" [class.ess]="m.origin === 'essence'" [class.fm-ok]="fh?.uid === m.uid && fh?.ok" [class.fm-no]="fh?.uid === m.uid && !fh?.ok" [attr.title]="fh?.uid === m.uid && !fh?.ok ? fh?.why : null" (mouseenter)="hoverModUid.set(m.uid)" (mouseleave)="onModLeave(m.uid)" (click)="m.unrevealed ? openReveal() : state.sel()?.action === 'forgemark' ? markMod(m.uid, $event) : null; m.unrevealed ? $event.stopPropagation() : null">
-        <span class="txt">{{ m.unrevealed ? ('craft.unrevealed' | t) : m.text }}</span>
-        <span class="tr">
-          @if (m.origin === 'essence') {
-            <em class="org e">{{ 'craft.craftTag' | t }}</em>
-          } @else if (m.origin === 'desecrated' && !m.unrevealed) {
-            <em class="org d">{{ state.lordName(m.lord) || state.gt('craft.desecrated') }}</em>
-          }
-          @if (!m.unrevealed) {
-            @if (m.marked) {<em class="org f">{{ 'craft.markedTag' | t }}</em>}
-            @if (m.fractured) {<em class="org f">{{ 'craft.fracturedTag' | t }}</em>}T{{ m.tier }}
-          }
-        </span>
-      </div>
+      <ng-container [ngTemplateOutlet]="modRow" [ngTemplateOutletContext]="{ $implicit: m }" />
     }
     @for (i of range(v.freeSuf); track i) {
       <div class="free">{{ 'craft.suffixFree' | t }}</div>
     }
-    @if (state.hasMarked()) {
-      <div class="sep"></div>
-      <div class="reforge-bar">
-        <button type="button" class="reforge-btn" (click)="runReforge($event)">{{ 'craft.reforgeBtn' | t }}</button>
-        <button type="button" class="reforge-clr" (click)="clearAllMarks($event)">{{ 'craft.clearMarksBtn' | t }}</button>
-      </div>
-    }
   </div>
 </div>
+
+<ng-template #modRow let-m>
+  <div class="mod" [class.flash]="state.flash().has(m.uid)" [class.frac]="m.fractured" [class.unrev]="m.unrevealed" [class.des]="m.origin === 'desecrated' && !m.unrevealed" [class.ess]="m.origin === 'essence'" [class.mark]="m.mark" [class.pick]="canMark(m)" [attr.role]="canMark(m) || m.unrevealed ? 'button' : null" [attr.tabindex]="canMark(m) || m.unrevealed ? 0 : null" (click)="onMod(m, $event)" (keydown.enter)="onModKey(m, $any($event))" (keydown.space)="onModKey(m, $any($event))">
+    <span class="txt">{{ m.unrevealed ? ('craft.unrevealed' | t) : m.text }}</span>
+    <span class="tr">
+      @if (m.origin === 'essence') {
+        <em class="org e">{{ 'craft.craftTag' | t }}</em>
+      } @else if (m.origin === 'desecrated' && !m.unrevealed) {
+        <em class="org d">{{ state.lordName(m.lord) || state.gt('craft.desecrated') }}</em>
+      }
+      @if (!m.unrevealed && !m.mark) {
+        @if (m.fractured) {<em class="org f">{{ 'craft.fracturedTag' | t }}</em>}T{{ m.tier }}
+      }
+    </span>
+  </div>
+</ng-template>

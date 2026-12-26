@@ -59,12 +59,12 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   console.log('ok (tier de essência igual ao do jogo)');
 }
 
-// A pasted item can't break the game's limits: one fractured, one desecrated, a rare's count per side.
+// A pasted item can't break the game's limits: one desecrated, a rare's count per side.
 {
   const p = parseItem(fs.readFileSync(path.join(root, 'scripts/fixtures/items', 'obliterator-bow.txt'), 'utf8'));
   const data = JSON.parse(fs.readFileSync(path.join(dataDir, 'Bows.json'), 'utf8'));
   const allFrac = importItem({ ...p, mods: p.mods.map((m) => ({ ...m, origin: 'fractured' })) }, data);
-  assert.equal(allFrac.item.mods.filter((m) => m.fractured).length, 1);
+  assert.ok(allFrac.item.mods.every((m) => m.fractured), 'reforged items have several fractured modifiers');
   const allDes = importItem({ ...p, mods: p.mods.map((m) => ({ ...m, origin: 'desecrated' })) }, data);
   assert.equal(allDes.item.mods.filter((m) => m.src === 'desecrated').length, 1);
   const pre = p.mods.filter((m) => m.kind === 'prefix');

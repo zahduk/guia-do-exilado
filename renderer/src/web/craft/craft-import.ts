@@ -53,7 +53,7 @@ function pickRow(m: ItemMod, data: CraftClassData, ilvl: number, tm: Map<string,
   return rows.find((r) => m.tier && tierOf(tm, r) === m.tier) ?? [...rows].filter((r) => r.lvl <= ilvl).sort((a, b) => b.lvl - a.lvl)[0] ?? rows[0];
 }
 
-// The game allows one fractured and one desecrated modifier: a second one is kept as a normal modifier.
+// The game allows one desecrated modifier: a second one is kept as a normal modifier. Reforged items have several fractured ones.
 function toMod(m: ItemMod, row: CraftRow, mods: CraftMod[]): CraftMod {
   const vals = rolled(m);
   const ranges = [...row.en.matchAll(RANGE)];
@@ -64,7 +64,7 @@ function toMod(m: ItemMod, row: CraftRow, mods: CraftMod[]): CraftMod {
     row,
     vals: vals.length === ranges.length ? vals : ranges.map((x) => Math.round((Number(x[1]) + Number(x[2])) / 2)),
     src,
-    fractured: m.origin === 'fractured' && !desecrated && !mods.some((x) => x.fractured),
+    fractured: m.origin === 'fractured' && !desecrated,
   };
 }
 
@@ -97,6 +97,11 @@ export function importItem(p: ParsedItem, cls: CraftClassData): ImportResult | n
   // Some bases hold more on one side ("+2 Prefix Modifiers allowed").
   const sideCap = (gen: 1 | 2): number => sideMax({ slug: data.slug, base, ilvl, rarity: 'rare', mods: [], sockets: 0, socketed: [], cap }, gen);
   const mods: CraftMod[] = [];
+  const enchants = p.mods.flatMap((m) => {
+    const rows = m.kind === 'enchant' ? (data.sources ?? []).filter((s) => s.id === 'corrupted' || s.id === 'sacrifice').flatMap((s) => s.rows.filter((r) => variantOf(r) === lineKey(m))) : [];
+    const row = rows.find((r) => fits(r, rolled(m))) ?? rows[0];
+    return row ? [toMod(m, row, [])] : [];
+  });
   let missed = 0;
   for (const m of p.mods) {
     if (m.kind !== 'prefix' && m.kind !== 'suffix') continue;
@@ -118,7 +123,7 @@ export function importItem(p: ParsedItem, cls: CraftClassData): ImportResult | n
   const sockets = Math.max((p.sockets ?? '').split(/\s+/).filter(Boolean).length, 0) || defaultSockets(data);
   const magicFits = mods.length <= 2 && ([1, 2] as const).every((g) => mods.filter((x) => x.row.gen === g).length <= 1);
   return {
-    item: { slug: data.slug, base, ilvl, rarity: rarity === 'magic' && !magicFits ? 'rare' : rarity, mods, sockets, socketed: [], cap, corrupted: p.corrupted || undefined, sanctified: p.sanctified || undefined },
+    item: { slug: data.slug, base, ilvl, rarity: rarity === 'magic' && !magicFits ? 'rare' : rarity, mods, sockets, socketed: [], cap, corrupted: p.corrupted || undefined, ...(enchants.length ? { enchants } : {}), sanctified: p.sanctified || undefined },
     missed,
     off: baseOff(p, base),
   };

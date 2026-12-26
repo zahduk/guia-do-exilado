@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import * as E from '../renderer/src/web/craft/craft-engine.ts';
+import { E } from './fixtures/craft-engine.mjs';
 import { minLevelOk } from './fixtures/craft-min-level.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -36,13 +36,13 @@ function check(it, d, ctx) {
   if (it.rarity === 'normal') assert.equal(it.mods.length, 0, `${ctx}: normal com mods`);
   const fams = it.mods.filter((m) => !m.unrevealed).map((m) => m.row.fam);
   assert.equal(new Set(fams).size, fams.length, `${ctx}: família repetida`);
-  assert.ok(it.mods.filter((m) => m.fractured).length <= 1, `${ctx}: dois fraturados`);
+  assert.ok(it.mods.filter((m) => m.fractured && m.src !== 'essence').length <= 1 || it.reforged, `${ctx}: dois fraturados`);
   if (!it.corrupted) assert.ok(it.mods.filter((m) => m.src === 'desecrated').length <= 1, `${ctx}: dois profanados`);
   for (const m of it.mods) {
     if (m.unrevealed) continue;
     if (m.src !== 'essence') assert.ok(m.row.lvl <= it.ilvl, `${ctx}: ${m.row.fam} nível ${m.row.lvl} > iLvl ${it.ilvl}`);
     const ranges = [...m.row.en.matchAll(RANGE)].map((x) => [Number(x[1]), Number(x[2])]);
-    if (!it.sanctified) ranges.forEach(([a, b], i) => assert.ok(m.vals[i] >= Math.min(a, b) && m.vals[i] <= Math.max(a, b), `${ctx}: valor fora da faixa em ${m.row.fam}`));
+    if (!it.sanctified && !it.corrupted) ranges.forEach(([a, b], i) => assert.ok(m.vals[i] >= Math.min(a, b) && m.vals[i] <= Math.max(a, b), `${ctx}: valor fora da faixa em ${m.row.fam}`));
   }
   assert.ok(it.socketed.length <= it.sockets, `${ctx}: soquetes`);
 }
@@ -104,10 +104,10 @@ function post(before, r, d, mat, oms, ctx) {
       else {
         const u = r.added[0];
         assert.ok(u.unrevealed && n(it) === n(before) + 1 - r.removed.length, ctx);
-        assert.ok(E.desecrateSides(d).includes(u.row.gen), `${ctx}: profanado num lado que a classe não tem`);
         if (side) assert.equal(u.row.gen, side, `${ctx}: Necromancy no lado errado`);
         // A mod only goes when every side the bone can use (class and omen) is full, and it comes from the side the new one takes.
-        const usable = E.desecrateSides(d).filter((g) => !side || g === side);
+        const lord = oms.find((o) => ['kurgal', 'amanamu', 'ulaman'].includes(o.effect))?.effect;
+        const usable = [1, 2].filter((g) => (!side || g === side) && (!lord || d.desecrated.some((r) => r.gen === g && r.lord === lord)));
         if (r.removed.length) {
           assert.ok(usable.every((g) => sideCount(before, g) >= E.sideMax(before, g)), `${ctx}: tirou mod com vaga sobrando`);
           assert.equal(r.removed[0].row.gen, u.row.gen, `${ctx}: tirou do outro lado`);
@@ -122,6 +122,24 @@ function post(before, r, d, mat, oms, ctx) {
     case 'flux':
       assert.ok(it.mods.some((m) => m.row.fam === mat.flux.to), `${ctx}: flux sem a resistência de destino`);
       break;
+    case 'mark':
+      assert.ok(n(it) === n(before) && it.mods.filter((m) => m.mark).length === before.mods.filter((m) => m.mark).length + 1 && r.removed[0].row.gen === r.added[0].row.gen, ctx);
+      break;
+    case 'vaal':
+      assert.ok(it.corrupted && r.removed.length <= 3 && r.added.length <= 3 && !(has('corruption') && r.outcome === 'nothing'), ctx);
+      break;
+    case 'architect':
+      assert.ok(it.destroyed || it.enchants.length === (before.enchants?.length ?? 0) + 1, ctx);
+      break;
+    case 'sacrifice':
+      assert.ok(n(it) === n(before) - 1 && it.enchants.length === before.enchants.length, ctx);
+      break;
+    case 'catalyst':
+      assert.ok(it.quality.kind === mat.quality && it.quality.value > 0 && it.quality.value <= E.maxQuality(it), ctx);
+      break;
+    case 'lock':
+      assert.ok(it.lock !== undefined, ctx);
+      break;
     case 'socket':
       assert.equal(it.socketed.length, before.socketed.length + 1, ctx);
       break;
@@ -131,6 +149,8 @@ function post(before, r, d, mat, oms, ctx) {
 // Expected success (true), refusal (false) or "depends on the pool" (undefined) from the item state alone.
 function expected(st, d, mat) {
   const it = st.item;
+  if (mat.action === 'architect') return !!it.corrupted;
+  if (mat.action === 'sacrifice') return it.corrupted && it.enchants ? undefined : false;
   if (it.corrupted || it.sanctified) return false;
   const r = it.rarity;
   switch (mat.action) {
@@ -151,13 +171,20 @@ function expected(st, d, mat) {
     case 'divine':
       return it.mods.length ? undefined : false;
     case 'fracture':
-      return r !== 'rare' || it.mods.some((m) => m.fractured) || it.mods.filter((m) => m.src !== 'desecrated').length < 4 ? false : true;
+      return r !== 'rare' || it.mods.some((m) => m.fractured) || it.mods.filter((m) => m.src !== 'desecrated' && !m.mark).length < 4 ? false : true;
     case 'desecrate':
       return r !== 'rare' || (mat.maxIlvl && it.ilvl > mat.maxIlvl) || it.mods.some((m) => m.src === 'desecrated') ? false : undefined;
     case 'essence':
       return ['lesser', 'normal', 'greater'].includes(mat.tier) ? (r === 'magic' ? undefined : false) : r === 'rare' ? undefined : false;
     case 'flux':
       return r === 'normal' ? false : undefined;
+    case 'mark':
+      return r !== 'rare' || it.mods.some((m) => m.fractured) || (mat.maxIlvl && it.ilvl > mat.maxIlvl) || it.ilvl < mat.minLvl ? false : undefined;
+    case 'vaal':
+    case 'lock':
+      return true;
+    case 'catalyst':
+      return it.quality?.kind !== mat.quality || it.quality.value < E.maxQuality(it);
     case 'socket':
       return it.sockets > it.socketed.length ? undefined : false;
   }
@@ -166,11 +193,12 @@ function expected(st, d, mat) {
 
 function use(st, d, mat, oms, label) {
   const before = snap(st.item);
-  const r = E.apply(st.item, d, mat, oms, rnd);
+  const target = mat.action === 'mark' ? E.markTargets(st.item, mat)[0]?.uid : undefined;
+  const r = E.apply(st.item, d, mat, oms, rnd, target);
   uses++;
   const ctx = `${d.slug} | ${st.item.base.name} | ilvl ${st.item.ilvl} | ${st.name} | ${mat.name}${oms.length ? ' + ' + oms.map((o) => o.name).join(' + ') : ''}`;
   assert.equal(snap(st.item), before, `${ctx}: o item original mudou`);
-  const exp = oms.length ? (expected(st, d, mat) === false ? false : undefined) : expected(st, d, mat);
+  const exp = oms.some((o) => o.effect === 'blessed') ? undefined : oms.length ? (expected(st, d, mat) === false ? false : undefined) : expected(st, d, mat);
   if (exp !== undefined) assert.equal(r.ok, exp, `${ctx}: esperado ${exp ? 'funcionar' : 'recusar'} (${r.key ?? 'ok'})`);
   if (!r.ok) for (const lang of ['en', 'pt']) assert.ok(KEYS[lang].has(r.key), `${ctx}: aviso ${r.key} sem texto em ${lang}`);
   if (!r.ok) for (const v of Object.values(r.params ?? {})) assert.ok(typeof v === 'string' || Number.isFinite(v), `${ctx}: aviso ${r.key} com número inválido (${v})`);
@@ -219,6 +247,20 @@ function states(d, base, ilvl) {
       if (rv) out.push({ name: 'raro com profanado revelado', item: rv.item });
     }
   }
+  const gold = E.markMaterials(d)[E.markMaterials(d).length > 1 && ilvl > 64 ? 1 : 0];
+  const marked = gold && E.apply(r4, d, gold, [], rnd, r4.mods[0].uid);
+  if (marked?.ok) {
+    out.push({ name: 'raro marcado', item: marked.item });
+    const r = E.reforge(marked.item, d, rnd);
+    if (r.ok) {
+      check({ ...r.item, reforged: true }, d, `${d.slug} reforjado`);
+      mark('reforjar', true);
+    }
+  }
+  const [cat] = E.catalystMaterials(d);
+  if (cat) out.push({ name: 'raro com qualidade', item: { ...r4, quality: { kind: cat.quality, value: E.maxQuality(r4) } } });
+  const rows = d.sources?.find((s) => s.id === 'corrupted')?.rows;
+  if (rows?.length) out.push({ name: 'corrompido com encantamento', item: { ...r4, corrupted: true, enchants: [{ uid: -1, row: rows[0], vals: [], src: 'explicit', fractured: false }] } });
   out.push({ name: 'corrompido', item: { ...r4, corrupted: true } });
   const sc = go(r4, cur('divine'), [omen('om-sanct')]);
   if (sc) out.push({ name: 'santificado', item: sc });
@@ -238,7 +280,7 @@ const t0 = Date.now();
 const perClass = [];
 for (const c of index.classes) {
   const d = load(c.slug);
-  const mats = [...E.CURRENCIES, ...E.boneMaterials(d), ...E.essenceMaterials(d), ...E.alloyMaterials(d), ...E.FLUXES, ...E.socketMaterials(d)];
+  const mats = [...E.CURRENCIES, ...E.boneMaterials(d), ...E.essenceMaterials(d), ...E.alloyMaterials(d), ...E.FLUXES, ...E.socketMaterials(d), ...E.markMaterials(d), ...E.catalystMaterials(d), ...E.liquidMaterials(d), E.sacrificeMaterial(d)];
   const n0 = uses;
   d.bases.forEach((base, bi) => {
     // Every base: every currency in every state. First and last base: every material and omen, at three item levels.
@@ -297,6 +339,7 @@ const both = (k, label) => {
 for (const m of E.CURRENCIES) both(m.id, m.name);
 for (const o of E.OMENS.filter((x) => x.actions.some((a) => a !== 'reveal'))) both('omen ' + o.id, o.name);
 for (const k of ['essência lesser', 'essência normal', 'essência greater', 'essência perfect', 'essência corrupted', 'alloy', 'soquete', 'osso Gnawed', 'osso Preserved', 'osso Ancient', 'osso Altered']) both(k, k);
+for (const k of ['essência liquid', 'mark:Crimson Iron', 'mark:Undying Hide', 'mark:Auric Gold', 'mark:Raw Bloodstone', 'mark:Bloodvial of Komaki', 'mark:Bloodvial of Eldra', 'mark:Bloodvial of Rithva', 'mark:Bloodvial of Sevira', 'catalyst:life', 'sacrifice']) both(k, k);
 for (const f of E.FLUXES) both(f.id, f.name);
 assert.deepEqual(problems, [], 'cobertura');
 const bases = index.classes.reduce((s, c) => s + c.bases, 0);

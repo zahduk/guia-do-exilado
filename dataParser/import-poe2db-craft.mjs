@@ -159,6 +159,9 @@ function fixedEn(pt) {
   return en ? en.replace('{n}', m[2]) : '';
 }
 
+// No site has the weight of the Otherworldly modifiers: a guess, about twice a common one.
+const OTHERWORLDLY_WEIGHT = 2500;
+
 function modRow(r, pt, src) {
   const out = {
     id: r.hover ? idOf(r.hover) : r.Code ?? '',
@@ -171,6 +174,8 @@ function modRow(r, pt, src) {
     pt: pt ? noInternal(text(pt.str)) : '',
   };
   if (!out.en) out.en = fixedEn(out.pt);
+  // PoE2DB has one with no family: on its own, not sharing an empty one.
+  if (!out.fam) out.fam = out.en;
   if (src === 'normal') out.name = { en: r.Name, pt: pt?.Name ?? r.Name };
   // PoE2DB writes a bare number 1 (real weights come as strings) when it has no weight for the modifier.
   if (src === 'normal' && r.DropChance === 1) out.unk = true;
@@ -182,11 +187,11 @@ function modRow(r, pt, src) {
   if (src === 'source') {
     out.name = { en: r.Name, pt: pt?.Name ?? r.Name };
   }
-  if (src === 'essence') {
+  if (src === 'essence' || src === 'liquid') {
     out.essence = { en: linkName(r.Name), pt: pt ? linkName(pt.Name) : linkName(r.Name) };
     out.perfect = r.IsPerfect === '1' || r.IsPerfect === 1;
     out.alloy = !!r.IsAlloy;
-    out.removes = !!r.Removes;
+    out.removes = !!r.Removes || src === 'liquid';
     out.req = Number(r.reqlvl ?? 0);
     out.items = r.spawn_no ?? [];
   }
@@ -464,12 +469,34 @@ function sources(en, pt) {
       rows: rows.map((r, i) => {
         const p = pt[key]?.[i];
         const row = modRow(r, p && p.Level === r.Level ? p : null, 'source');
-        row.gen = Number(r.ModGenerationTypeID);
+        if (id === 'bloodmark') {
+          row.vials = vialsOf(r);
+          // Rows without a family would block each other.
+          row.fam ||= 'Bloodmark:' + row.en;
+        }
         return row;
       }),
     });
   }
   return out;
+}
+
+// The influence runes ("Can roll Marksman modifiers") open these groups; the class page lists them for every attribute, Craft of Exile only the ones that roll.
+const INFLUENCES = ['soul', 'destruction', 'chronomancy', 'marksman', 'decay', 'berserking'];
+// The two sites order the lines of a modifier, and write one or many, each its own way.
+const linesKey = (lines) => [...new Set(lines.map((l) => normText(l).replace(/\ban?\b/g, '#').replace(/s\b/g, '')))].sort().join(' ');
+const weightKey = (r) => `${linesKey(r.en.split('\n'))}|${r.lvl}|${r.gen}`;
+function influenceWeights(data, coeW) {
+  for (const s of data.sources) {
+    if (INFLUENCES.includes(s.id)) for (const r of s.rows) r.w = coeW.get(weightKey(r)) ?? 0;
+    if (s.id === 'otherworldly') for (const r of s.rows) r.w = OTHERWORLDLY_WEIGHT;
+  }
+}
+
+// Which Bloodvial gives each Bloodmark: the warlord tag of the modifier.
+const VIALS = { karui: 'Bloodvial of Komaki', ezomyte: 'Bloodvial of Eldra', maraketh: 'Bloodvial of Rithva', vampire: 'Bloodvial of Sevira' };
+function vialsOf(r) {
+  return (r.fossil_no ?? []).map((t) => VIALS[/^conquerors_(\w+)_mod$/.exec(t)?.[1]]).filter(Boolean);
 }
 
 // Class pages are titled with the slug, so official names come from the app's name list.
@@ -500,8 +527,8 @@ async function localImage(url) {
   return 'icons/bases/' + file;
 }
 
-// Craft of Exile has the 1.0 weights PoE2DB still lacks (it writes 1): only those rows are filled, matched by text, level and side.
-const COE_VERSION = '1.0.0.1';
+// Craft of Exile has the 1.0 weights PoE2DB still lacks (it writes 1): and is newer where they differ: matched by text, level and side.
+const COE_VERSION = '1.0.1.1';
 async function coeFile(name) {
   const file = path.join(cacheDir, `coe_${COE_VERSION}_${name}.json`);
   if (!fs.existsSync(file)) {
@@ -539,9 +566,7 @@ async function coeWeights(cls, title) {
   for (const m of list(d.mods)) {
     const w = weights[m.id];
     if (!(w > 1)) continue;
-    // Two-value stats repeat the same line once per value.
-    const text = [...new Set(m.stats.map((st) => lang[st.label]))].join(' ');
-    const key = `${normText(text)}|${m.minlvl}|${side.get(m.group)}`;
+    const key = `${linesKey(m.stats.flatMap((st) => String(lang[st.label]).split('\n')))}|${m.minlvl}|${side.get(m.group)}`;
     // Two mods with the same line, level and side but other weights: no way to tell them apart, so neither is used.
     out.set(key, out.has(key) && out.get(key) !== w ? null : w);
   }
@@ -575,6 +600,7 @@ async function build(cls) {
     mods: zip(en.normal ?? [], br.normal ?? [], 'normal', (r) => Number(r.DropChance) > 0 && ['1', '2'].includes(String(r.ModGenerationTypeID))),
     essences: [],
     alloys: [],
+    liquids: [],
     desecrated: zip(en.desecrated ?? [], br.desecrated ?? [], 'desecrated'),
     sockets: socketRows(en.socketable ?? [], br.socketable ?? []),
     sources: sources(en, br),
@@ -582,17 +608,18 @@ async function build(cls) {
   const coeW = await coeWeights(cls, data.title.en);
   let filled = 0;
   for (const r of data.mods) {
-    // PoE2DB shows 1 when it has no real weight; no real weight in the data is that low.
-    if (r.w > 1) continue;
-    const w = coeW.get(`${normText(r.en)}|${r.lvl}|${r.gen}`);
+    // Craft of Exile first. PoE2DB shows 1 when it has no real weight; no real weight in the data is that low.
+    const w = coeW.get(weightKey(r));
     if (w) {
+      if (r.w !== w) filled++;
       r.w = w;
       delete r.unk;
-      filled++;
-    } else r.unk = true;
+    } else if (!(r.w > 1)) r.unk = true;
   }
   // A class with no real weight at all rolls every modifier evenly: nothing to flag there.
   if (!data.mods.some((r) => r.w > 1)) for (const r of data.mods) delete r.unk;
+  influenceWeights(data, coeW);
+  data.liquids = zip(en.liquid ?? [], br.liquid ?? [], 'liquid');
   const ess = zip([...(en.essence ?? []), ...(en.perfect_essence ?? [])], [...(br.essence ?? []), ...(br.perfect_essence ?? [])], 'essence');
   data.essences = ess.filter((r) => !r.alloy);
   data.alloys = ess.filter((r) => r.alloy);
@@ -603,7 +630,7 @@ async function build(cls) {
   checkCraftData(data);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, `${cls.slug}.json`), JSON.stringify(data));
-  console.log(`${cls.slug}: ${data.bases.length} bases, ${data.mods.length} tiers (${filled} pesos do Craft of Exile, ${data.mods.filter((r) => r.unk).length} sem peso), ${data.essences.length} essências, ${data.desecrated.length} profanados, ${data.sockets.length} augments`);
+  console.log(`${cls.slug}: ${data.bases.length} bases, ${data.mods.length} tiers (${filled} pesos do Craft of Exile, ${data.mods.filter((r) => r.unk).length} sem peso), ${data.essences.length} essências, ${data.liquids.length} emoções, ${data.desecrated.length} profanados, ${data.sockets.length} augments`);
   return { slug: cls.slug, group: cls.group, kind: cls.kind, attr: cls.attr ?? '', title: data.title, bases: data.bases.length };
 }
 
