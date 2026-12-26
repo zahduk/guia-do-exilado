@@ -140,7 +140,7 @@ export class CraftDataService {
           return 1;
         }
       };
-      const kinds = ['Currency', 'Essences', 'Ritual', 'Abyss', 'Expedition', 'Runes', 'SoulCores', 'Idols', 'Verisium'];
+      const kinds = ['Currency', 'Essences', 'Ritual', 'Abyss', 'Expedition', 'Runes', 'SoulCores', 'Idols', 'Verisium', 'Forgemarks'];
       const waits = await Promise.all(kinds.map(load));
       // Nine requests at once can hit the site's limit: a failed category used to stay without prices until the next visit.
       const failed = kinds.filter((_, i) => waits[i] !== null);

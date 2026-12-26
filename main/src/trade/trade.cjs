@@ -32,7 +32,7 @@ const LEAGUES_TTL_MS = 60 * 60 * 1000;
 const TRAVEL_KEEP_STATUS = new Set([401, 403, 408, 429]);
 const NINJA_RETRY_MS = 30 * 1000;
 // Same names as the trade "static" group ids.
-const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium']);
+const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium', 'Forgemarks']);
 // Uniques come from poe.ninja's stash listings, a different page than the currency exchange.
 const NINJA_UNIQUE_TYPES = new Set(['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueFlasks', 'UniqueCharms', 'UniqueJewels', 'UniqueRelics', 'UniqueTablets']);
 // New uniques have no price for the first days: keep only the last days in a row that have one.

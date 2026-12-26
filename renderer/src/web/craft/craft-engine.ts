@@ -1,4 +1,12 @@
-import type { Action, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, DesecrateRevealConfig, Material, Omen, Rarity } from './craft-types';
+import type { Action, ApplyResult, BloodvialId, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, DesecrateRevealConfig, ForgemarkSlotGroup, Material, Omen, Rarity } from './craft-types';
+
+/**
+ * Phase 1 Forgemark rules:
+ * - FORGEMARK_REQUIRE_RARE: conservative 1.0 guard (guides say Rare-only; CoE v1.0.1.1 allows Magic).
+ * - FORGEMARK_EXCLUDE_OLD_FAMILY: matches CoE v1.0.1.1 (original mod is removed on mark so its family may re-roll).
+ */
+export const FORGEMARK_REQUIRE_RARE = true;
+export const FORGEMARK_EXCLUDE_OLD_FAMILY = false;
 
 export const DESECRATE_REVEAL_DEFAULT: DesecrateRevealConfig = {
   mode: 'structural',
@@ -140,6 +148,70 @@ export function baseHint(b: CraftBase, data: CraftClassData, lang: 'en' | 'pt'):
   const taken = new Set(same.flatMap(lines));
   return same.length ? (lines(b).find((l) => !taken.has(l)) ?? '') : '';
 }
+
+export const FORGEMARKS: readonly Material[] = [
+  { id: 'forgemark:crimson-iron', action: 'forgemark', name: 'Crimson Iron', minLvl: 0, maxIlvl: 64, tier: 'lesser', forgemarkGroup: 'weapon_or_quiver' },
+  { id: 'forgemark:sanguine-iron', action: 'forgemark', name: 'Sanguine Iron', minLvl: 35, tier: 'greater', forgemarkGroup: 'weapon_or_quiver' },
+  { id: 'forgemark:sovereign-iron', action: 'forgemark', name: 'Sovereign Iron', minLvl: 50, tier: 'perfect', forgemarkGroup: 'weapon_or_quiver' },
+  { id: 'forgemark:sanguar-resin', action: 'forgemark', name: 'Sanguar Resin', minLvl: 0, maxIlvl: 35, tier: 'normal', upgrade: true, forgemarkGroup: 'weapon_or_quiver' },
+  { id: 'forgemark:scarlet-hide', action: 'forgemark', name: 'Scarlet Hide', minLvl: 0, maxIlvl: 64, tier: 'lesser', forgemarkGroup: 'armour_or_belt' },
+  { id: 'forgemark:incurable-hide', action: 'forgemark', name: 'Incurable Hide', minLvl: 35, tier: 'greater', forgemarkGroup: 'armour_or_belt' },
+  { id: 'forgemark:undying-hide', action: 'forgemark', name: 'Undying Hide', minLvl: 50, tier: 'perfect', forgemarkGroup: 'armour_or_belt' },
+  { id: 'forgemark:sanguar-thread', action: 'forgemark', name: 'Sanguar Thread', minLvl: 0, maxIlvl: 35, tier: 'normal', upgrade: true, forgemarkGroup: 'armour_or_belt' },
+  { id: 'forgemark:vermilion-gold', action: 'forgemark', name: 'Vermilion Gold', minLvl: 0, maxIlvl: 64, tier: 'lesser', forgemarkGroup: 'amulet_or_ring' },
+  { id: 'forgemark:auric-gold', action: 'forgemark', name: 'Auric Gold', minLvl: 35, tier: 'greater', forgemarkGroup: 'amulet_or_ring' },
+  { id: 'forgemark:eternal-gold', action: 'forgemark', name: 'Eternal Gold', minLvl: 50, tier: 'perfect', forgemarkGroup: 'amulet_or_ring' },
+  { id: 'forgemark:sanguar-oil', action: 'forgemark', name: 'Sanguar Oil', minLvl: 0, maxIlvl: 35, tier: 'normal', upgrade: true, forgemarkGroup: 'amulet_or_ring' },
+  { id: 'forgemark:raw-bloodstone', action: 'forgemark', name: 'Raw Bloodstone', minLvl: 0, tier: 'normal', forgemarkGroup: 'jewel' },
+  { id: 'bloodvial:komaki', action: 'forgemark', name: 'Bloodvial of Komaki', minLvl: 0, minItemLvl: 65, tier: 'corrupted', bloodvial: 'komaki' },
+  { id: 'bloodvial:eldra', action: 'forgemark', name: 'Bloodvial of Eldra', minLvl: 0, minItemLvl: 65, tier: 'corrupted', bloodvial: 'eldra' },
+  { id: 'bloodvial:rithva', action: 'forgemark', name: 'Bloodvial of Rithva', minLvl: 0, minItemLvl: 65, tier: 'corrupted', bloodvial: 'rithva' },
+  { id: 'bloodvial:sevira', action: 'forgemark', name: 'Bloodvial of Sevira', minLvl: 0, minItemLvl: 65, tier: 'corrupted', bloodvial: 'sevira' },
+];
+
+const AMULET_BLOODVIAL_EXCLUSIVE: Record<'rithva' | 'sevira', ReadonlySet<string>> = {
+  rithva: new Set(['Blind', 'IncreaseSocketedGemLevel']),
+  sevira: new Set(['LifeLeech', 'GainDarkness']),
+};
+
+export function bloodvialFits(data: Pick<CraftClassData, 'group' | 'kind'>, bv: BloodvialId): boolean {
+  switch (bv) {
+    case 'komaki':
+      return data.group === 'weapon';
+    case 'eldra':
+      return data.group === 'armour' || (data.group === 'offhand' && data.kind !== 'quiver');
+    case 'rithva':
+      return data.kind === 'amulet' || data.kind === 'ring';
+    case 'sevira':
+      return data.kind === 'amulet' || data.kind === 'belt';
+  }
+}
+
+export function forgemarkSlotGroupOf(data: Pick<CraftClassData, 'group' | 'kind'>): ForgemarkSlotGroup | null {
+  if (data.group === 'jewel') return 'jewel';
+  if (data.group === 'weapon' || data.kind === 'quiver') return 'weapon_or_quiver';
+  if (data.kind === 'amulet' || data.kind === 'ring') return 'amulet_or_ring';
+  if (data.group === 'armour' || (data.group === 'offhand' && data.kind !== 'quiver') || data.kind === 'belt') {
+    return 'armour_or_belt';
+  }
+  return null;
+}
+
+export function forgemarkMaterials(data: Pick<CraftClassData, 'group' | 'kind'>): Material[] {
+  const slot = forgemarkSlotGroupOf(data);
+  return FORGEMARKS.filter((m) => (m.bloodvial ? bloodvialFits(data, m.bloodvial) : Boolean(slot && m.forgemarkGroup === slot)));
+}
+
+export const REFORGE_MATERIAL: Material = {
+  id: 'reforge:bench',
+  action: 'reforge',
+  name: 'Reforge',
+  minLvl: 0,
+  tier: 'normal',
+};
+
+export const canBeForgemarked = (m: CraftMod): boolean =>
+  !m.unrevealed && !m.marked && !m.fractured && m.src !== 'desecrated';
 
 const ABYSS_MARK_FAM = 'EssenceAbyss';
 
@@ -328,7 +400,16 @@ function pickWeighted<T extends { w: number }>(rows: T[], rnd: () => number): T 
   return rows[rows.length - 1];
 }
 
-const clone = (item: CraftItem): CraftItem => ({ ...item, mods: item.mods.map((m) => ({ ...m, vals: [...m.vals] })), socketed: [...(item.socketed ?? [])], sockets: item.sockets ?? 0 });
+const clone = (item: CraftItem): CraftItem => ({
+  ...item,
+  mods: item.mods.map((m) => ({
+    ...m,
+    vals: [...m.vals],
+    ...(m.marked ? { marked: { ...m.marked } } : {}),
+  })),
+  socketed: [...(item.socketed ?? [])],
+  sockets: item.sockets ?? 0,
+});
 const fail = (key: string, params?: Record<string, string | number>): ApplyResult => ({ ok: false, key, params });
 const sideFull = (item: CraftItem, gen: 1 | 2): ApplyResult => fail(gen === 1 ? 'craft.err.noPrefix' : 'craft.err.noSuffix', { n: sideMax(item, gen) });
 
@@ -349,7 +430,7 @@ function addRandom(item: CraftItem, data: CraftClassData, rnd: () => number, min
 }
 
 function removeOne(item: CraftItem, rnd: () => number, side?: 1 | 2, lowest = false, onlyDesecrated = false): CraftMod | null {
-  const cand = item.mods.filter((m) => !m.fractured && (!side || m.row.gen === side) && (!onlyDesecrated || m.src === 'desecrated'));
+  const cand = item.mods.filter((m) => !m.fractured && !m.marked && (!side || m.row.gen === side) && (!onlyDesecrated || m.src === 'desecrated'));
   if (!cand.length) return null;
   const m = lowest ? cand.reduce((a, b) => (b.row.lvl < a.row.lvl ? b : a)) : cand[Math.floor(rnd() * cand.length)];
   item.mods.splice(item.mods.indexOf(m), 1);
@@ -475,12 +556,28 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
     }
     case 'fracture': {
       if (src.mods.some((m) => m.fractured)) return fail('craft.err.alreadyFractured');
+      if (src.mods.some((m) => m.marked)) return fail('craft.err.hasMarked');
       // Since 1.0 desecrated modifiers (revealed or not) can't be fractured and don't count toward the 4.
-      const cand = item.mods.filter((x) => x.src !== 'desecrated' && !x.unrevealed);
+      const cand = item.mods.filter((x) => x.src !== 'desecrated' && !x.unrevealed && !x.marked);
       if (src.rarity !== 'rare' || cand.length < 4) return fail('craft.err.fractureNeed4');
       const m = cand[Math.floor(rnd() * cand.length)];
       m.fractured = true;
       return { ok: true, item, added, removed, rerolled: false };
+    }
+    case 'forgemark': {
+      const preErr = checkForgemarkPreconditions(src, data, mat);
+      if (preErr) return preErr;
+      if (mat.bloodvial) {
+        const idx = item.mods.findIndex((m) => canBeForgemarked(m) && m.row.gen === 2);
+        if (idx < 0) return fail(item.mods.some(canBeForgemarked) ? 'craft.err.bloodmarkSuffixOnly' : 'craft.err.noForgemarkMod');
+        return applyForgemark(src, data, mat, idx);
+      }
+      const idx = item.mods.findIndex(canBeForgemarked);
+      if (idx < 0) return fail('craft.err.noForgemarkMod');
+      return applyForgemark(src, data, mat, idx);
+    }
+    case 'reforge': {
+      return reforge(src, data, rnd);
     }
     case 'desecrate': {
       if (src.rarity !== 'rare') return fail('craft.err.needRare');
@@ -624,6 +721,127 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
     }
   }
   return { ok: true, item, added, removed, rerolled: false, ...(skippedOmens ? { skippedOmens } : {}) };
+}
+
+function checkForgemarkPreconditions(src: CraftItem, data: CraftClassData, mat: Material): ApplyResult | null {
+  if (src.corrupted) return fail('craft.err.corrupted');
+  if (src.sanctified) return fail('craft.err.sanctified');
+  if (mat.action !== 'forgemark') return fail('craft.err.forgemarkSlot');
+  if (mat.bloodvial) {
+    if (!bloodvialFits(data, mat.bloodvial)) return fail('craft.err.forgemarkSlot');
+    if (FORGEMARK_REQUIRE_RARE && src.rarity !== 'rare') return fail('craft.err.needRare');
+    if (src.mods.some((m) => m.fractured)) return fail('craft.err.alreadyFractured');
+    if (mat.minItemLvl && src.ilvl < mat.minItemLvl) return fail('craft.err.ilvlLow', { n: mat.minItemLvl });
+    if (src.mods.some((m) => m.marked?.blood || m.bloodforged)) return fail('craft.err.alreadyBloodmarked');
+    return null;
+  }
+  const slot = forgemarkSlotGroupOf(data);
+  if (!slot || mat.forgemarkGroup !== slot) return fail('craft.err.forgemarkSlot');
+  if (FORGEMARK_REQUIRE_RARE && src.rarity !== 'rare') return fail('craft.err.needRare');
+  if (src.mods.some((m) => m.fractured)) return fail('craft.err.alreadyFractured');
+  if (mat.minLvl && src.ilvl < mat.minLvl) return fail('craft.err.ilvlLow', { n: mat.minLvl });
+  if (mat.maxIlvl && src.ilvl > mat.maxIlvl) return fail('craft.err.maxIlvl', { n: mat.maxIlvl });
+  return null;
+}
+
+export function applyForgemark(src: CraftItem, data: CraftClassData, mat: Material, modIndex: number): ApplyResult {
+  const err = checkForgemarkPreconditions(src, data, mat);
+  if (err) return err;
+  const target = src.mods[modIndex];
+  if (!target || !canBeForgemarked(target)) return fail('craft.err.noForgemarkMod');
+  if (mat.bloodvial && target.row.gen !== 2) return fail('craft.err.bloodmarkSuffixOnly');
+  const item = clone(src);
+  const m = item.mods[modIndex];
+  m.marked = {
+    materialId: mat.id,
+    minLvl: mat.minLvl,
+    ...(mat.upgrade ? { upgradeKey: m.row.id } : {}),
+    ...(mat.bloodvial ? { blood: mat.bloodvial } : {}),
+  };
+  return { ok: true, item, added: [m], removed: [], rerolled: false };
+}
+
+export function clearMarks(src: CraftItem): CraftItem {
+  const item = clone(src);
+  for (const m of item.mods) delete m.marked;
+  return item;
+}
+
+export function reforge(src: CraftItem, data: CraftClassData, rnd: () => number = Math.random): ApplyResult {
+  if (src.corrupted) return fail('craft.err.corrupted');
+  if (src.sanctified) return fail('craft.err.sanctified');
+  if (src.mods.some((m) => m.fractured)) return fail('craft.err.alreadyFractured');
+  const pending = src.mods.filter((m) => m.marked);
+  if (!pending.length) return fail('craft.err.noMarked');
+
+  const item = clone(src);
+  const removed: CraftMod[] = [];
+  const added: CraftMod[] = [];
+  const queue: { orig: CraftMod; side: 1 | 2; marked: NonNullable<CraftMod['marked']> }[] = [];
+
+  for (let i = item.mods.length - 1; i >= 0; i--) {
+    const m = item.mods[i];
+    if (m.marked) {
+      queue.unshift({ orig: { ...m, marked: undefined }, side: m.row.gen, marked: m.marked });
+      removed.push(m);
+      item.mods.splice(i, 1);
+    }
+  }
+
+  const fams = new Set(item.mods.map((m) => m.row.fam));
+  if (FORGEMARK_EXCLUDE_OLD_FAMILY) {
+    for (const q of queue) fams.add(q.orig.row.fam);
+  }
+
+  for (const q of queue) {
+    let nextRow: CraftRow | null = null;
+    if (q.marked.blood) {
+      const bmRows = (data.sources ?? []).find((s) => s.id === 'bloodmark')?.rows ?? [];
+      const excluded =
+        data.kind === 'amulet' && (q.marked.blood === 'rithva' || q.marked.blood === 'sevira')
+          ? AMULET_BLOODVIAL_EXCLUSIVE[q.marked.blood === 'rithva' ? 'sevira' : 'rithva']
+          : null;
+      const pool = bmRows.filter(
+        (r) => r.w > 0 && fitsItem(item, r) && r.gen === 2 && r.lvl <= item.ilvl && !fams.has(r.fam) && (!excluded || !excluded.has(r.fam)),
+      );
+      nextRow = pickWeighted(pool, rnd);
+    } else if (q.marked.upgradeKey) {
+      const origRow = data.mods.find((r) => r.id === q.marked.upgradeKey) ?? q.orig.row;
+      const vKey = variantOf(origRow);
+      const tiers = data.mods
+        .filter((r) => r.w > 0 && fitsItem(item, r) && r.fam === origRow.fam && r.gen === q.side && variantOf(r) === vKey && r.lvl <= item.ilvl)
+        .sort((a, b) => a.lvl - b.lvl);
+      const curIdx = tiers.findIndex((r) => r.id === origRow.id);
+      if (curIdx >= 0 && curIdx < tiers.length - 1) {
+        nextRow = tiers[curIdx + 1];
+      } else {
+        nextRow = origRow;
+      }
+    } else {
+      const rawPool = data.mods.filter(
+        (r) => r.w > 0 && fitsItem(item, r) && r.gen === q.side && r.lvl <= item.ilvl && !fams.has(r.fam),
+      );
+      const pool = aboveMinimum(rawPool, q.marked.minLvl, item.ilvl);
+      nextRow = pickWeighted(pool, rnd);
+    }
+
+    if (nextRow) {
+      const nm = makeMod(nextRow, rnd, 'explicit');
+      nm.fractured = true;
+      if (q.marked.blood) nm.bloodforged = true;
+      item.mods.push(nm);
+      added.push(nm);
+      fams.add(nextRow.fam);
+    } else {
+      // Fallback aligned with CoE: restore original modifier unmarked if pool is empty.
+      const restored: CraftMod = { ...q.orig, vals: [...q.orig.vals], fractured: false };
+      delete restored.marked;
+      item.mods.push(restored);
+      fams.add(restored.row.fam);
+    }
+  }
+
+  return { ok: true, item, added, removed, rerolled: false };
 }
 
 // Desecration can target any side that has rollable modifiers (normal or Abyss-only).

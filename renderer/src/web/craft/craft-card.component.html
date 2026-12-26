@@ -1,5 +1,6 @@
 @let v = state.view()!;
-<div class="card" [class]="'r-' + v.rarity" [class.shake]="state.shake()" [class.target]="state.sel()" [class.corr]="v.corrupted" (click)="applyOnItem($event)" role="button" tabindex="0" (keydown.enter)="onKey($any($event))" (keydown.space)="onKey($any($event))">
+@let fh = forgemarkHover();
+<div class="card" [class]="'r-' + v.rarity" [class.shake]="state.shake()" [class.target]="state.sel()" [class.corr]="v.corrupted" (click)="applyOnItem($event)" (mouseleave)="hoverModUid.set(null)" role="button" tabindex="0" (keydown.enter)="onKey($any($event))" (keydown.space)="onKey($any($event))">
   <div class="chead">
     <div class="cname">{{ v.name }}</div>
     @if (v.rarity === 'magic') {
@@ -62,7 +63,7 @@
       </span>
     </div>
     @for (m of v.pre; track m.uid) {
-      <div class="mod" [class.flash]="state.flash().has(m.uid)" [class.frac]="m.fractured" [class.unrev]="m.unrevealed" [class.des]="m.origin === 'desecrated' && !m.unrevealed" [class.ess]="m.origin === 'essence'" (click)="m.unrevealed ? openReveal() : null; m.unrevealed ? $event.stopPropagation() : null">
+      <div class="mod" [class.flash]="state.flash().has(m.uid)" [class.frac]="m.fractured" [class.mrk]="m.marked" [class.unrev]="m.unrevealed" [class.des]="m.origin === 'desecrated' && !m.unrevealed" [class.ess]="m.origin === 'essence'" [class.fm-ok]="fh?.uid === m.uid && fh?.ok" [class.fm-no]="fh?.uid === m.uid && !fh?.ok" [attr.title]="fh?.uid === m.uid && !fh?.ok ? fh?.why : null" (mouseenter)="hoverModUid.set(m.uid)" (mouseleave)="onModLeave(m.uid)" (click)="m.unrevealed ? openReveal() : state.sel()?.action === 'forgemark' ? markMod(m.uid, $event) : null; m.unrevealed ? $event.stopPropagation() : null">
         <span class="txt">{{ m.unrevealed ? ('craft.unrevealed' | t) : m.text }}</span>
         <span class="tr">
           @if (m.origin === 'essence') {
@@ -71,6 +72,7 @@
             <em class="org d">{{ state.lordName(m.lord) || state.gt('craft.desecrated') }}</em>
           }
           @if (!m.unrevealed) {
+            @if (m.marked) {<em class="org f">{{ 'craft.markedTag' | t }}</em>}
             @if (m.fractured) {<em class="org f">{{ 'craft.fracturedTag' | t }}</em>}T{{ m.tier }}
           }
         </span>
@@ -89,7 +91,7 @@
       </span>
     </div>
     @for (m of v.suf; track m.uid) {
-      <div class="mod" [class.flash]="state.flash().has(m.uid)" [class.frac]="m.fractured" [class.unrev]="m.unrevealed" [class.des]="m.origin === 'desecrated' && !m.unrevealed" [class.ess]="m.origin === 'essence'" (click)="m.unrevealed ? openReveal() : null; m.unrevealed ? $event.stopPropagation() : null">
+      <div class="mod" [class.flash]="state.flash().has(m.uid)" [class.frac]="m.fractured" [class.mrk]="m.marked" [class.unrev]="m.unrevealed" [class.des]="m.origin === 'desecrated' && !m.unrevealed" [class.ess]="m.origin === 'essence'" [class.fm-ok]="fh?.uid === m.uid && fh?.ok" [class.fm-no]="fh?.uid === m.uid && !fh?.ok" [attr.title]="fh?.uid === m.uid && !fh?.ok ? fh?.why : null" (mouseenter)="hoverModUid.set(m.uid)" (mouseleave)="onModLeave(m.uid)" (click)="m.unrevealed ? openReveal() : state.sel()?.action === 'forgemark' ? markMod(m.uid, $event) : null; m.unrevealed ? $event.stopPropagation() : null">
         <span class="txt">{{ m.unrevealed ? ('craft.unrevealed' | t) : m.text }}</span>
         <span class="tr">
           @if (m.origin === 'essence') {
@@ -98,6 +100,7 @@
             <em class="org d">{{ state.lordName(m.lord) || state.gt('craft.desecrated') }}</em>
           }
           @if (!m.unrevealed) {
+            @if (m.marked) {<em class="org f">{{ 'craft.markedTag' | t }}</em>}
             @if (m.fractured) {<em class="org f">{{ 'craft.fracturedTag' | t }}</em>}T{{ m.tier }}
           }
         </span>
@@ -105,6 +108,13 @@
     }
     @for (i of range(v.freeSuf); track i) {
       <div class="free">{{ 'craft.suffixFree' | t }}</div>
+    }
+    @if (state.hasMarked()) {
+      <div class="sep"></div>
+      <div class="reforge-bar">
+        <button type="button" class="reforge-btn" (click)="runReforge($event)">{{ 'craft.reforgeBtn' | t }}</button>
+        <button type="button" class="reforge-clr" (click)="clearAllMarks($event)">{{ 'craft.clearMarksBtn' | t }}</button>
+      </div>
     }
   </div>
 </div>

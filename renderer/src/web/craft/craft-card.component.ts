@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DataService } from '../background/data.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { CraftDataService } from './craft-data.service';
-import { apply, essenceType, firstUnrevealed, isBound, modText, revealOptions } from './craft-engine';
+import { apply, applyForgemark, clearMarks, essenceType, firstUnrevealed, isBound, modText, reforge, revealOptions } from './craft-engine';
 import type { CraftMod, CraftSocket, Material, Rarity } from './craft-types';
 import { CraftState, MAX_HISTORY } from './craft.state';
 
@@ -19,6 +19,24 @@ export class CraftCardComponent {
   protected readonly i18n = inject(I18n);
   private readonly game = inject(DataService);
   protected readonly state = inject(CraftState);
+
+  protected readonly hoverModUid = signal<number | null>(null);
+
+  protected readonly forgemarkHover = computed<{ uid: number; ok: boolean; why: string } | null>(() => {
+    const uid = this.hoverModUid();
+    const m = this.state.sel();
+    const it = this.state.item();
+    const d = this.state.data();
+    if (uid === null || !m || m.action !== 'forgemark' || !it || !d) return null;
+    const idx = it.mods.findIndex((x) => x.uid === uid);
+    if (idx < 0) return null;
+    const res = applyForgemark(it, d, m, idx);
+    return res.ok ? { uid, ok: true, why: '' } : { uid, ok: false, why: this.i18n.t(res.key, res.params) };
+  });
+
+  protected onModLeave(uid: number): void {
+    if (this.hoverModUid() === uid) this.hoverModUid.set(null);
+  }
 
   // Keys on a socket or another button of the card already become a click there.
   protected onKey(ev: KeyboardEvent): void {
@@ -127,6 +145,56 @@ export class CraftCardComponent {
   protected socketIcon(s: CraftSocket): string {
     this.cd.info();
     return this.cd.iconAny([s.name.en, essenceType(s.name.en)]);
+  }
+
+  protected markMod(uid: number, ev: Event): void {
+    const m = this.state.sel();
+    const it = this.state.item();
+    const d = this.state.data();
+    if (!m || m.action !== 'forgemark' || !it || !d) return;
+    ev.stopPropagation();
+    const idx = it.mods.findIndex((x) => x.uid === uid);
+    if (idx < 0) return;
+    const res = applyForgemark(it, d, m, idx);
+    if (!res.ok) {
+      this.state.say(this.i18n.t('craft.blocked', { why: this.i18n.t(res.key, res.params) }), 'err');
+      this.state.shake.set(true);
+      setTimeout(() => this.state.shake.set(false), 450);
+      return;
+    }
+    this.state.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.state.used(), label: m.name }]);
+    this.state.item.set(res.item);
+    this.state.used.update((u) => ({ ...u, [m.id]: (u[m.id] ?? 0) + 1 }));
+    this.state.flashUids(new Set([uid]));
+    this.hoverModUid.set(null);
+    this.state.say(this.i18n.t('craft.forgemarkApplied', { name: this.state.shown(m.name) }), 'ok');
+    if (!(ev as MouseEvent).shiftKey) this.state.sel.set(null);
+  }
+
+  protected runReforge(ev: Event): void {
+    ev.stopPropagation();
+    const it = this.state.item();
+    const d = this.state.data();
+    if (!it || !d) return;
+    const res = reforge(it, d, Math.random);
+    if (!res.ok) {
+      this.state.say(this.i18n.t('craft.blocked', { why: this.i18n.t(res.key, res.params) }), 'err');
+      this.state.shake.set(true);
+      setTimeout(() => this.state.shake.set(false), 450);
+      return;
+    }
+    this.state.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.state.used(), label: 'Reforge' }]);
+    this.state.item.set(res.item);
+    this.state.flashUids(new Set(res.added.map((x) => x.uid)));
+    this.state.say(this.i18n.t('craft.reforgeDone', { n: res.added.length }), 'ok');
+  }
+
+  protected clearAllMarks(ev: Event): void {
+    ev.stopPropagation();
+    const it = this.state.item();
+    if (!it) return;
+    this.state.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.state.used(), label: 'Clear marks' }]);
+    this.state.item.set(clearMarks(it));
   }
 
   protected openReveal(): void {

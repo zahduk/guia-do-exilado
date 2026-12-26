@@ -261,6 +261,58 @@
   margin-right: 4px;
 }
 
+.mod.mrk {
+  border-left: 2px solid #c94b4b;
+  padding-left: 6px;
+  background: rgba(201, 75, 75, 0.08);
+}
+
+:host-context(.bench.carrying) .mod.fm-ok,
+.mod.fm-ok {
+  cursor: pointer !important;
+  outline: 1.5px solid var(--ember);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--ember) 18%, transparent);
+  box-shadow: inset 3px 0 0 var(--ember);
+  transition: background 0.1s, outline-color 0.1s, box-shadow 0.1s;
+}
+
+:host-context(.bench.carrying) .mod.fm-no,
+.mod.fm-no {
+  cursor: not-allowed !important;
+  opacity: 0.65;
+  outline: 1px dashed rgba(190, 175, 160, 0.35);
+  outline-offset: -1px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.reforge-bar {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.reforge-btn {
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid #c94b4b;
+  background: rgba(201, 75, 75, 0.22);
+  color: #f3e7d3;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.reforge-clr {
+  padding: 5px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
 @keyframes shake {
   20%,
   60% {
