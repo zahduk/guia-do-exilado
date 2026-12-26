@@ -146,7 +146,7 @@ npm run dist    # gera instalador e portátil em release/
 
 ## Licença
 
-MIT ([LICENSE](LICENSE)). Licenças de terceiros: [NOTICE.md](NOTICE.md).
+O código é público para ler, usar e contribuir, mas não pode ser republicado nem usado em outro projeto público. Texto completo: [LICENSE](LICENSE). Licenças de terceiros: [NOTICE.md](NOTICE.md).
 Path of Exile é marca da Grinding Gear Games; este projeto não é afiliado à GGG.
 
 ---
@@ -287,5 +287,5 @@ After downloading, set the game to **windowed** or **borderless fullscreen**, op
 
 ### License
 
-MIT ([LICENSE](LICENSE)). Third-party licenses: [NOTICE.md](NOTICE.md).
+The code is public to read, use and contribute to, but it cannot be republished or used in another public project. Full text: [LICENSE](LICENSE). Third-party licenses: [NOTICE.md](NOTICE.md).
 Path of Exile is a trademark of Grinding Gear Games; this project is not affiliated with GGG.

@@ -10,7 +10,7 @@ const { treeJson } = require('../main/src/pob/pob2-data.cjs');
 const root = path.resolve(import.meta.dirname, '..');
 const out = path.join(root, 'renderer', 'public', 'data', 'classes.json');
 const BASE = 'https://poe2db.tw/pt/';
-const UA = { 'User-Agent': 'guia-do-exilado-data-import (open source, github.com/zahduk/guia-do-exilado)' };
+const UA = { 'User-Agent': 'guia-do-exilado-data-import (github.com/zahduk/guia-do-exilado)' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const decode = (s) =>

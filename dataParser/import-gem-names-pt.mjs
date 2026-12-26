@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const PAGES = ['Skill_Gems', 'Support_Gems', 'Spirit_Gems', 'Lineage_Supports'];
-const UA = { 'User-Agent': 'guia-do-exilado-data-import (open source)' };
+const UA = { 'User-Agent': 'guia-do-exilado-data-import (github.com/zahduk/guia-do-exilado)' };
 const OUT = path.resolve(import.meta.dirname, '..', 'renderer/public/data/gem-names-pt.json');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

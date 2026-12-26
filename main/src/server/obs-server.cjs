@@ -370,7 +370,7 @@ class ObsServer {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(PAGE);
       return;
     }
-    // App files (open source, read only) used by the recorded pages; the data still requires the key.
+    // App files (public code, read only) used by the recorded pages; the data still requires the key.
     if (url.pathname.startsWith('/app/') && !url.pathname.includes('..')) return this.serveApp(res, url.pathname);
     if (!this.keyOk(url)) return void res.writeHead(401).end();
     if (url.pathname === '/obs-api/rrweb.js' || url.pathname === '/obs-api/rrweb.css') {

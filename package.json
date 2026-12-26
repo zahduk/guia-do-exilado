@@ -231,13 +231,13 @@
     "@parcel/watcher": false
   },
   "description": "Guia do Exilado — Act Tracker e Regex para Path of Exile 2 (pt-BR)",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "Guia do Exilado",
   "main": "main/src/main.cjs",
   "build": {
     "appId": "br.guiadoexilado.app",
     "productName": "Guia do Exilado",
-    "copyright": "MIT — Guia do Exilado.",
+    "copyright": "Copyright (c) 2026 Zahduk e contribuidores do Guia do Exilado",
     "directories": {
       "output": "release",
       "buildResources": "build"

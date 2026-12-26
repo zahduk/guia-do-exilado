@@ -1,21 +1,128 @@
-MIT License
+Licença do Guia do Exilado
 
-Copyright (c) 2026 Guia do Exilado contributors
+Copyright (c) 2026 Zahduk e contribuidores do Guia do Exilado
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+O código deste projeto é público para consulta, uso pessoal e contribuição.
+Ele não é open source.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. O que você pode fazer
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+- Usar o app de graça.
+- Ler e estudar o código.
+- Modificar e compilar o código para seu próprio uso, sem distribuir o
+  resultado.
+- Fazer fork no GitHub para preparar e enviar contribuições a este projeto.
+- Divulgar o link oficial e mostrar o app em vídeos, lives e textos, inclusive
+  monetizados.
+
+2. O que você não pode fazer sem autorização por escrito
+
+- Publicar, distribuir ou vender cópias do app ou do código, modificadas ou
+  não, inclusive o instalador e a versão portátil.
+- Usar o código, os textos ou as artes deste projeto em outro projeto público
+  ou distribuído a outras pessoas, gratuito ou pago.
+- Divulgar um fork como outro app ou publicar versões por ele.
+- Usar o nome ou o logo do Guia do Exilado em outro app, ou dar a entender que
+  ele é oficial.
+- Remover os avisos de autoria e de licença.
+
+Para pedir autorização, abra uma issue no repositório oficial.
+
+3. Contribuições
+
+Ao enviar uma contribuição, você confirma que tem o direito de enviá-la e
+continua sendo o autor dela. Você também autoriza Zahduk, de forma gratuita e
+permanente, a usar, modificar e distribuir essa contribuição no Guia do
+Exilado, inclusive sob outra licença no futuro.
+
+4. Partes de terceiros
+
+As partes listadas no NOTICE.md seguem as licenças delas, e nada aqui limita os
+direitos que elas dão. Nomes, imagens e textos de Path of Exile pertencem à
+Grinding Gear Games.
+
+5. Versões anteriores
+
+O que foi publicado sob a licença MIT continua sob a MIT. Esta licença vale
+para o que for publicado a partir da alteração que a adicionou.
+
+6. Descumprimento
+
+Quem descumprir esta licença perde as permissões dela. Na primeira vez, elas
+voltam se o problema for corrigido em até 30 dias após o aviso.
+
+7. Sem garantia
+
+O app é fornecido como está, sem garantia de nenhum tipo. Até onde a lei
+permitir, os autores não respondem por danos causados pelo uso.
+
+8. Direitos mantidos
+
+Esta licença não limita os direitos garantidos por lei nem os que os Termos de
+Serviço do GitHub dão aos usuários do site. Se houver diferença entre as
+versões, vale o texto em português.
+
+------------------------------------------------------------------------------
+
+Guia do Exilado License
+
+Copyright (c) 2026 Zahduk and Guia do Exilado contributors
+
+This project's code is public for reference, personal use and contributions.
+It is not open source.
+
+1. What you can do
+
+- Use the app for free.
+- Read and study the code.
+- Modify and build the code for your own use, without distributing the result.
+- Fork it on GitHub to prepare and submit contributions to this project.
+- Share the official link and show the app in videos, streams and articles,
+  including monetized ones.
+
+2. What you cannot do without written permission
+
+- Publish, distribute or sell copies of the app or its code, modified or not,
+  including the installer and the portable version.
+- Use this project's code, text or artwork in another project that is public or
+  distributed to others, free or paid.
+- Promote a fork as another app or publish releases from it.
+- Use the Guia do Exilado name or logo in another app, or suggest that it is
+  official.
+- Remove copyright and license notices.
+
+To ask for permission, open an issue in the official repository.
+
+3. Contributions
+
+By submitting a contribution, you confirm that you have the right to submit it,
+and you remain its author. You also grant Zahduk free and permanent permission
+to use, modify and distribute that contribution in Guia do Exilado, including
+under a different license in the future.
+
+4. Third-party parts
+
+The parts listed in NOTICE.md follow their own licenses, and nothing here
+limits the rights they grant. Path of Exile names, images and text belong to
+Grinding Gear Games.
+
+5. Earlier versions
+
+Anything published under the MIT License remains under the MIT License. This
+license applies to what is published from the change that added it onward.
+
+6. Violations
+
+Anyone who violates this license loses its permissions. The first time, they
+are restored if the problem is fixed within 30 days of notice.
+
+7. No warranty
+
+The app is provided as is, without warranty of any kind. To the extent allowed
+by law, the authors are not liable for damages caused by its use.
+
+8. Rights that remain
+
+This license does not limit rights guaranteed by law or those the GitHub Terms
+of Service give to the site's users. If the versions differ, the Portuguese
+text prevails.
