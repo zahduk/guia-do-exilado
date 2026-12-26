@@ -1,6 +1,5 @@
-import { DIVINE_ID, EXALTED_ID, EcoItem, EcoSummary, Verdict } from './economy-history';
+import { CHAOS_ID, DIVINE_ID, EXALTED_ID, EcoItem, EcoSummary, Verdict } from './economy-history';
 
-const CHAOS_ID = 'Metadata/Items/Currency/CurrencyRerollRare';
 const ANNUL_ID = 'Metadata/Items/Currency/CurrencyRemoveMod';
 
 // Browser test data only (#/economia?demo=1): sample numbers, not real prices.

@@ -1,6 +1,6 @@
 // Rows of the tier list on the item card. Pure: the parsed item (English) plus the copied text in the game's language.
 import type { ItemMod, ModPart, ParsedItem } from '../../parser/item-parser';
-import { affixRoom, lookupLine, tierClass, tierCount, type AffixRoom, type TierClass, type TierIndex } from './mod-tiers';
+import { affixRoom, lookupLine, tierCount, type AffixRoom, type TierIndex } from './mod-tiers';
 
 export interface TierRow {
   text: string;
@@ -8,8 +8,7 @@ export interface TierRow {
   tiers: number | null;
   // 0..1; null = a fixed value (no bar).
   roll: number | null;
-  cls: TierClass;
-  side: 'prefix' | 'suffix' | 'other';
+  kind: 'explicit' | 'fractured' | 'desecrated' | 'crafted';
 }
 
 export interface TierView {
@@ -17,6 +16,7 @@ export interface TierView {
   room: (AffixRoom & { max: number }) | null;
 }
 
+const KINDS = new Set<string>(['fractured', 'desecrated', 'crafted']);
 const SHOWN = new Set(['prefix', 'suffix', 'desecrated', 'explicit']);
 const SEP = /^-{8}$/;
 // Same as the item parser: "92(80-99)" shows as "92".
@@ -73,7 +73,8 @@ export function tierView(item: ParsedItem, raw: string, index: TierIndex | null)
     const roll = m.roll ?? (found && found.min !== found.max ? found.roll : null);
     const block = sameOrder ? blocks[i - skip] : undefined;
     const text = (block?.length ? block : en).join('\n');
-    rows.push({ text, tier, tiers, roll, cls: tier ? tierClass(tier, tiers) : 'mid', side: m.kind === 'prefix' ? 'prefix' : m.kind === 'suffix' ? 'suffix' : 'other' });
+    const origin = m.origin ?? m.kind;
+    rows.push({ text, tier, tiers, roll, kind: KINDS.has(origin) ? (origin as TierRow['kind']) : 'explicit' });
   });
   const room = item.advanced && item.maxAffixes ? { ...affixRoom(item.prefixes, item.suffixes, item.maxAffixes), max: item.maxAffixes } : null;
   return { rows, room };

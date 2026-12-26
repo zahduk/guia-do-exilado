@@ -24,9 +24,11 @@ import { PartnerBadgeComponent } from '../ui/partner-badge.component';
 import { IntroComponent } from '../ui/intro.component';
 import { CraftDataService } from '../craft/craft-data.service';
 import { CastlesService } from '../castles/castles.service';
+import { VouchRemindersComponent } from '../services/vouch-reminders.component';
+import { VouchRemindersService } from '../services/vouch-reminders.service';
 import { MotionService } from '../ui/motion.service';
 import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
-import { CASTLES, NAV_GROUPS, NavLink, findNav, linkKey } from './nav-groups';
+import { CASTLES, NAV_GROUPS, NavLink, SERVICES, findNav, linkKey } from './nav-groups';
 
 // Same limits as appZoom() in main/src/windowing/zoom.cjs.
 const MIN_SCALE = 0.8;
@@ -37,7 +39,7 @@ const LONE_PAGES: Readonly<Record<string, string>> = { '/configuracoes': 'nav.se
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, IconComponent, EmblemComponent, ChannelBadgeComponent, PartnerBadgeComponent, IntroComponent, SlideIndicatorDirective, SessionRecapComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, IconComponent, EmblemComponent, ChannelBadgeComponent, PartnerBadgeComponent, IntroComponent, SlideIndicatorDirective, SessionRecapComponent, VouchRemindersComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
@@ -60,16 +62,17 @@ export class ShellComponent {
   });
 
   protected openProblem(): void {
-    void this.router.navigateByUrl('/ajuda?tab=inicio');
+    void this.router.navigateByUrl('/ajuda?v=fix');
   }
   // Injected here so alarms keep counting and ringing without opening the tab.
   private readonly tools = inject(ToolsService);
   private readonly widgetSync = inject(WidgetSyncService);
-  // Records map runs even without opening the tab.
+  // Records map runs even without opening the Map history screen.
   private readonly mapTracker = inject(MapTrackerService);
   protected readonly lootfilterNotice = inject(LootfilterNoticeService);
   // The Castles entry shows only while the league has a castle war.
   protected readonly castles = inject(CastlesService);
+  protected readonly vouches = inject(VouchRemindersService);
 
   // The three window buttons are 138 window pixels; the page zoom (interface scale) shrinks that in CSS pixels.
   private readonly cfgSvc = inject(ConfigService);
@@ -79,6 +82,7 @@ export class ShellComponent {
 
   protected readonly groups = NAV_GROUPS;
   protected readonly CASTLES = CASTLES;
+  protected readonly SERVICES = SERVICES;
   private readonly url = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
@@ -110,7 +114,7 @@ export class ShellComponent {
     const cfg = inject(ConfigService);
     const welcome = effect(() => {
       if (!cfg.loaded()) return;
-      if (!cfg.config().ui.welcomed) void this.router.navigateByUrl('/ajuda?tab=inicio');
+      if (!cfg.config().ui.welcomed) void this.router.navigateByUrl('/ajuda');
       welcome.destroy();
     });
     inject(MotionService).start();
@@ -118,6 +122,7 @@ export class ShellComponent {
     inject(FollowService).init();
     this.lootfilterNotice.init();
     this.castles.init();
+    this.vouches.init();
     const pob = inject(PobService);
     const unsub = bridge.pobTrader.onOpenFromItem((payload) => {
       if (!payload?.raw) return;
@@ -138,6 +143,17 @@ export class ShellComponent {
 
   protected toggleSide(): void {
     this.cfgSvc.patch('ui', { sidePinned: this.autoMini(), sideMini: false });
+  }
+
+  // The next key pressed would turn the focus a mouse click leaves into a visible one and open the menu again.
+  // Enter on an entry (a click with no presses counted) takes the focus to the screen: the menu closes and Tab goes on there.
+  protected releaseFocus(ev: MouseEvent, screen: HTMLElement): void {
+    if (ev.detail > 0) (document.activeElement as HTMLElement | null)?.blur();
+    else if ((ev.target as Element).closest('a')) {
+      // Only until the next click: a screen that takes the focus on every click stops Page Down and the arrows in its lists.
+      screen.tabIndex = -1;
+      screen.focus({ preventScroll: true });
+    }
   }
 
   protected isActive(link: NavLink): boolean {

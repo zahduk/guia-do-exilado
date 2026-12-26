@@ -14,6 +14,8 @@ export interface Alarm {
   endsAt: number | null;
   // ms left when paused.
   left: number;
+  // Snoozed: this countdown (ms) in place of the total.
+  span?: number;
   state: AlarmState;
   at?: boolean;
   icon?: string;
@@ -26,6 +28,8 @@ export interface Note {
   text: string;
   updated: number;
   pinned?: boolean;
+  // Over the game: always shows the whole note, not only under the mouse.
+  open?: boolean;
   icon?: string;
   tasks?: NoteTask[];
 }
@@ -126,6 +130,9 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
+// Name of an alarm saved without one.
+const timeName = (secs: number, at?: number): string => (at !== undefined ? hhmm(at, true) : clock(secs * 1000));
+
 export function clock(ms: number, floor = false): string {
   const s = Math.max(0, floor ? Math.floor(ms / 1000) : Math.ceil(ms / 1000));
   const h = Math.floor(s / 3600);
@@ -157,7 +164,9 @@ export class ToolsService {
   // Only changes when the text changes, to avoid resending all the time.
   readonly hudAlarms = computed(
     () =>
-      this.alarms()
+      // The ones ringing come first: only three fit.
+      [...this.alarms()]
+        .sort((a, b) => Number(b.state === 'ringing') - Number(a.state === 'ringing'))
         .slice(0, 3)
         .map((a) => ({ label: a.label, time: a.state === 'ringing' ? '' : clock(this.leftOf(a)), ringing: a.state === 'ringing', paused: a.state === 'paused' })),
     { equal: (x, y) => JSON.stringify(x) === JSON.stringify(y) },
@@ -250,6 +259,12 @@ export class ToolsService {
     return a.state === 'running' && a.endsAt !== null ? Math.max(0, a.endsAt - this.now()) : a.left;
   }
 
+  // How much of the countdown has passed, 0 to 100.
+  pctOf(a: Alarm): number {
+    const span = a.span ?? a.total;
+    return a.state === 'ringing' ? 100 : span ? 100 - (this.leftOf(a) / span) * 100 : 0;
+  }
+
   pauseAlarm(id: string): void {
     this.alarms.update((l) =>
       l.map((a) => (a.id === id && a.state === 'running' && a.endsAt !== null ? { ...a, state: 'paused' as const, left: Math.max(0, a.endsAt - Date.now()), endsAt: null } : a)),
@@ -258,16 +273,21 @@ export class ToolsService {
 
   resumeAlarm(id: string): void {
     this.alarms.update((l) => l.map((a) => (a.id === id && a.state === 'paused' ? { ...a, state: 'running' as const, endsAt: Date.now() + a.left } : a)));
+    // The clock stops while nothing counts.
+    this.now.set(Date.now());
   }
 
   snoozeAlarm(id: string): void {
-    this.alarms.update((l) => l.map((a) => (a.id === id ? { ...a, state: 'running' as const, endsAt: Date.now() + SNOOZE_MS, total: SNOOZE_MS, left: SNOOZE_MS, at: false } : a)));
+    // An alarm by the clock has no duration of its own to go back to on restart.
+    const snoozed = { state: 'running' as const, left: SNOOZE_MS, span: SNOOZE_MS, at: false };
+    this.alarms.update((l) => l.map((a) => (a.id === id ? { ...a, ...snoozed, endsAt: Date.now() + SNOOZE_MS, total: a.at ? SNOOZE_MS : a.total } : a)));
     this.now.set(Date.now());
     this.stopRingingIfNone();
   }
 
   restartAlarm(id: string): void {
-    this.alarms.update((l) => l.map((a) => (a.id === id ? { ...a, state: 'running' as const, endsAt: Date.now() + a.total, left: a.total } : a)));
+    this.alarms.update((l) => l.map((a) => (a.id === id ? { ...a, state: 'running' as const, endsAt: Date.now() + a.total, left: a.total, span: undefined } : a)));
+    this.now.set(Date.now());
     this.stopRingingIfNone();
   }
 
@@ -284,7 +304,10 @@ export class ToolsService {
   savePreset(p: { id?: string; label: string; secs: number; icon: string; at?: number }): void {
     if (!(p.secs >= 1)) return;
     const at = p.at !== undefined && p.at >= 0 && p.at < DAY_MIN ? Math.floor(p.at) : undefined;
-    const label = p.label.trim() || (at !== undefined ? hhmm(at, true) : clock(p.secs * 1000));
+    const old = this.presets().find((x) => x.id === p.id);
+    const typed = p.label.trim();
+    // A name that is only the old time follows the new one.
+    const label = typed && !(old && typed === timeName(old.secs, old.at)) ? typed : timeName(p.secs, at);
     if (p.id) this.presets.update((l) => l.map((x) => (x.id === p.id ? { ...x, label, secs: p.secs, icon: p.icon, at } : x)));
     else this.presets.update((l) => [...l, { id: uid(), label, secs: p.secs, icon: p.icon, at }]);
   }
@@ -345,8 +368,8 @@ export class ToolsService {
     this.notes.update((l) => l.map((n) => (n.id === noteId ? { ...n, tasks: (n.tasks ?? []).filter((t) => t.id !== taskId), updated: Date.now() } : n)));
   }
 
-  unpinAll(): void {
-    this.notes.update((l) => l.map((n) => (n.pinned ? { ...n, pinned: false } : n)));
+  toggleOpen(id: string): void {
+    this.notes.update((l) => l.map((n) => (n.id === id ? { ...n, open: !n.open } : n)));
   }
 
   togglePin(id: string): void {

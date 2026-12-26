@@ -137,6 +137,23 @@ function cacheSet(prefix, stamp, value) {
   cache.set(prefix + stamp, value);
 }
 
+const statLines = (stats) => (Array.isArray(stats) ? stats.filter((s) => typeof s === 'string' && s) : []);
+
+// PoB2 swaps a "switchable" passive for another one in some classes ("options" by class or ascendancy name).
+function switchedTexts(n) {
+  if (!n.isSwitchable || !n.options || Array.isArray(n.options)) return null;
+  const own = { name: n.name || '', stats: statLines(n.stats) };
+  const out = {};
+  for (const [cls, o] of Object.entries(n.options)) {
+    const text = { name: o?.name || own.name, stats: statLines(o?.stats ?? n.stats) };
+    if (JSON.stringify(text) !== JSON.stringify(own)) out[cls] = text;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// The tree files of 0.1 to 0.3 give the classes no number.
+const CLASS_IDS = { Witch: 1, Ranger: 2, Warrior: 6, Sorceress: 7, Huntress: 8, Mercenary: 9, Monk: 10 };
+
 /** Node `group` is the 1-based index used by tree.json. */
 function trimTree(tree, version) {
   const nodes = {};
@@ -153,8 +170,10 @@ function trimTree(tree, version) {
       connections: (n.connections || []).map((c) => ({ id: Number(c.id), orbit: Number(c.orbit) || 0 })),
       name: n.name || '',
     };
-    const stats = Array.isArray(n.stats) ? n.stats.filter((s) => typeof s === 'string' && s) : [];
+    const stats = statLines(n.stats);
     if (stats.length) out.stats = stats;
+    const byClass = switchedTexts(n);
+    if (byClass) out.byClass = byClass;
     if (n.isNotable) out.notable = true;
     if (n.isKeystone) out.keystone = true;
     if (n.isJewelSocket) out.jewel = true;
@@ -175,7 +194,7 @@ function trimTree(tree, version) {
   const startNodes = {};
   for (const n of Object.values(nodes)) for (const cls of n.classesStart || []) startNodes[cls] = n.id;
   const classes = (tree.classes || []).map((c) => ({
-    id: c.integerId,
+    id: c.integerId ?? CLASS_IDS[c.name],
     name: c.name,
     startNode: startNodes[c.name] ?? null,
     ascendancies: (c.ascendancies || []).map((a) => ({ id: a.id, name: a.name })),
@@ -213,7 +232,7 @@ function treeJson(pobPath, version) {
 function recipesOf(tree) {
   return Object.values(tree.nodes || {})
     .filter((n) => n && Array.isArray(n.recipe) && n.recipe.length === 3)
-    .map((n) => ({ id: Number(n.skill), name: n.name || '', stats: Array.isArray(n.stats) ? n.stats.map(String) : [], recipe: n.recipe.map(String) }))
+    .map((n) => ({ id: Number(n.skill), name: n.name || '', stats: Array.isArray(n.stats) ? n.stats.map(String) : [], recipe: n.recipe.map(String), icon: String(n.icon || '') }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -298,8 +317,10 @@ function parseGemsLua(text) {
       family: str('gemFamily'),
       gameId: str('gameId'),
     };
-    // A few names appear twice (old and new versions of a gem): the first one, as PoB2 lists them, wins.
-    if (!out[name]) out[name] = info;
+    // A few names appear twice (old and new versions of a gem): the first one, as PoB2 lists them, wins, and keeps the other game ids.
+    const first = out[name];
+    if (!first) out[name] = info;
+    else if (info.gameId && info.gameId !== first.gameId) first.otherIds = [...(first.otherIds ?? []), info.gameId];
   }
   return out;
 }

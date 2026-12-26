@@ -1,13 +1,17 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { bridge } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { CHARACTER_PROFILE_ID, PobService } from '../background/pob.service';
+import { FollowGemData } from '../builds/follow/card/follow-gem-data';
 import { FollowDollComponent } from '../builds/follow/follow-doll.component';
 import { FollowGemsComponent } from '../builds/follow/follow-gems.component';
 import { FollowTreeComponent } from '../builds/follow/follow-tree.component';
 import { FollowService } from '../builds/follow/follow.service';
 import { I18n, TPipe } from '../i18n/i18n';
+import { nodeFor } from '../passive-tree/node-for';
+import { classArt } from '../ui/class-art';
 import { IconComponent } from '../ui/icon.component';
 import { characterDiff, type CharacterDiff } from './character-diff';
 import { DEMO_CHARACTER } from './character-demo';
@@ -20,25 +24,31 @@ interface DiffRow {
   label: string;
   count: number;
   bad: boolean;
+  icon: string;
+  // Art in the place of the icon, when there is one.
+  img?: string;
+  // What the row has, shown while it is closed.
+  names: string;
 }
 
 @Component({
   selector: 'app-my-character',
-  imports: [TPipe, IconComponent, RouterLink, CharacterPasteComponent, FollowDollComponent, FollowGemsComponent, FollowTreeComponent],
+  imports: [NgTemplateOutlet, TPipe, IconComponent, RouterLink, CharacterPasteComponent, FollowDollComponent, FollowGemsComponent, FollowTreeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './my-character.component.html',
-  styleUrl: './my-character.component.scss',
+  styleUrls: ['../patrimony/patrimony.component.scss', '../builds/follow/follow-side.scss', './my-character.component.scss'],
 })
 export class MyCharacterComponent {
   protected readonly pob = inject(PobService);
   protected readonly character = inject(CharacterService);
   protected readonly follow = inject(FollowService);
   private readonly data = inject(DataService);
+  private readonly gems = inject(FollowGemData);
   private readonly i18n = inject(I18n);
 
   protected readonly confirmRemove = signal(false);
   protected readonly pasting = signal(false);
-  private readonly opened = signal<ReadonlySet<DiffRowId>>(new Set());
+  private readonly opened = signal<ReadonlySet<DiffRowId>>(new Set<DiffRowId>(['gems']));
 
   // Browser test: #/meu-personagem?demo=1 shows a sample character (character-demo.ts).
   private readonly demo = !bridge.isElectron && /[?&]demo=1\b/.test(location.hash);
@@ -47,9 +57,18 @@ export class MyCharacterComponent {
   protected readonly pastedDate = computed(() => (this.demo ? this.character.formatDate(this.demoPastedAt) : this.character.pastedDate()));
 
   private readonly info = computed(() => (this.demo ? DEMO_CHARACTER : this.character.info()));
+  // The ascendancy names the character; the class stands in while there is none.
   protected readonly classTitle = computed(() => {
     const c = this.info();
-    return c ? [c.className, c.ascendancy].filter(Boolean).map((x) => this.data.gameName(x, 'classes')).join(' · ') : '';
+    return c ? this.data.gameName(c.ascendancy || c.className, 'classes') : '';
+  });
+  protected readonly classLine = computed(() => {
+    const c = this.info();
+    return c?.ascendancy ? this.data.gameName(c.className, 'classes') : '';
+  });
+  protected readonly portrait = computed(() => {
+    const c = this.info();
+    return c ? classArt(c.className, c.ascendancy ?? '') : null;
   });
   protected readonly levelText = computed(() => {
     const level = this.info()?.level;
@@ -75,7 +94,7 @@ export class MyCharacterComponent {
       if (!res.ok) return null;
       const spec = res.data.treeSpecs.find((s) => s.active) ?? res.data.treeSpecs[0];
       const tree = spec && params.stage?.tree ? await this.pob.pob2Tree(spec.treeVersion || undefined).then((r) => (r.ok ? r.data : null), () => null) : null;
-      return characterDiff(res.data, params.stage, params.kind, (id) => tree?.nodes[String(id)] ?? null);
+      return characterDiff(res.data, params.stage, params.kind, (id) => nodeFor(tree, id, spec?.classId, spec?.ascendClassId) ?? null);
     },
   });
   // Items, gems and tree of the pasted character, drawn by the Build do guia panels.
@@ -84,6 +103,7 @@ export class MyCharacterComponent {
     loader: () => bridge.character.stage().catch(() => null),
   });
   protected readonly mine = computed(() => (this.mineData.hasValue() ? this.mineData.value() : null));
+  protected readonly mineLoading = computed(() => this.mineData.isLoading() && !this.mine());
   protected readonly mineGems = computed(() => !!this.mine()?.groups.some((g) => g.gems.length));
   protected readonly mineTree = computed(() => (this.mine()?.tree?.nodes.length ? this.mine()!.tree : null));
 
@@ -99,16 +119,23 @@ export class MyCharacterComponent {
     const d = this.diff();
     if (!d) return [];
     const gems = d.missingSkills.length + d.missingSupports.reduce((n, s) => n + s.supports.length, 0);
-    const rows: DiffRow[] = [{ id: 'gems', label: 'character.diff.gems', count: gems, bad: true }];
+    const skills = [...d.missingSkills, ...d.missingSupports.map((s) => s.skill)];
+    const rows: DiffRow[] = [
+      { id: 'gems', label: 'character.diff.gems', count: gems, bad: true, icon: 'gem', img: skills.map((s) => this.gems.icon(s)).find(Boolean), names: this.gemNames(skills) },
+    ];
     if (d.hasTree) {
       rows.push(
-        { id: 'notables', label: 'character.side.notables', count: d.missingNotables.length, bad: true },
-        { id: 'small', label: 'character.side.small', count: d.missingSmall, bad: false },
-        { id: 'extra', label: 'character.diff.treeExtra', count: d.extraNotables.length + d.extraSmall, bad: false },
+        { id: 'notables', label: 'character.side.notables', count: d.missingNotables.length, bad: true, icon: 'star', names: d.missingNotables.join(', ') },
+        { id: 'small', label: 'character.side.small', count: d.missingSmall, bad: false, icon: 'branch', names: '' },
+        { id: 'extra', label: 'character.diff.treeExtra', count: d.extraNotables.length + d.extraSmall, bad: false, icon: 'minus', names: d.extraNotables.join(', ') },
       );
     }
     return rows;
   });
+
+  constructor() {
+    this.gems.load();
+  }
 
   protected isOpen(id: DiffRowId): boolean {
     return this.opened().has(id);
@@ -127,5 +154,9 @@ export class MyCharacterComponent {
   protected async remove(): Promise<void> {
     this.confirmRemove.set(false);
     await this.pob.clearCharacter();
+  }
+
+  protected gemNames(names: readonly string[]): string {
+    return names.map((n) => this.gems.name(n)).join(', ');
   }
 }

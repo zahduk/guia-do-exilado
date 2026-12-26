@@ -62,6 +62,23 @@ function draw(img: ImageBitmap, src: string): string {
   return out.toDataURL('image/png');
 }
 
+// A search lists the icons of every tab at once: a few at a time leaves room for the letters being typed.
+const AT_ONCE = 4;
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function inTurn(src: string): Promise<string> {
+  if (running < AT_ONCE) running++;
+  else await new Promise<void>((go) => waiting.push(go));
+  try {
+    return await trim(src);
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
 // Remote icons are blocked by the page's connect-src, so they stay as they are.
 const isLocal = (src: string): boolean => !/^https?:\/\//i.test(src) || src.startsWith(location.origin);
 
@@ -69,7 +86,7 @@ function trimmed(src: string): Promise<string> {
   if (!isLocal(src)) return Promise.resolve(src);
   let p = pending.get(src);
   if (!p) {
-    p = trim(src)
+    p = inTurn(src)
       .catch(() => src)
       .then((out) => {
         done.set(src, out);

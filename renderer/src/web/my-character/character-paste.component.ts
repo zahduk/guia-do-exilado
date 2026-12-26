@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { CharacterImportResult } from '../background/bridge';
 import { PobService } from '../background/pob.service';
@@ -11,6 +11,7 @@ const ERROR_KEYS: Record<string, string> = {
   fetch: 'character.err.fetch',
   invalid: 'character.err.invalid',
   file: 'character.err.file',
+  disk: 'character.err.disk',
 };
 
 // Code, link or file of the player's character: My character and the Upgrader share it.
@@ -61,6 +62,7 @@ export class CharacterPasteComponent {
   private readonly pob = inject(PobService);
   private readonly i18n = inject(I18n);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly destroyRef = inject(DestroyRef);
   readonly rows = input(4);
   readonly focus = input(false);
   readonly saved = output<void>();
@@ -91,7 +93,8 @@ export class CharacterPasteComponent {
       const res = await read();
       if (res.ok) {
         this.code.set('');
-        this.saved.emit();
+        // The new character may already have replaced the page this was on.
+        if (!this.destroyRef.destroyed) this.saved.emit();
       } else if (res.code !== 'cancelled') this.error.set(this.i18n.t(ERROR_KEYS[res.code] ?? 'character.err.invalid'));
     } catch {
       this.error.set(this.i18n.t('character.err.invalid'));

@@ -11,6 +11,9 @@ import { UpgraderGearService } from './upgrader-gear.service';
   imports: [TPipe, IconComponent, GearSlotComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (gear.loading()) {
+      <p class="wait-line" role="status">{{ 'busy.loading' | t }}</p>
+    }
     <div class="box" role="group" [attr.aria-label]="'upg.gear' | t">
       <div class="doll">
         @for (s of worn(); track s.key) {

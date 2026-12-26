@@ -8,16 +8,21 @@ const { dlog } = require('../app/debug-log.cjs');
 const { kindZoom, applyZoom } = require('./zoom.cjs');
 const overlays = require('./overlays.cjs');
 const { showOverlay, hideOverlay } = require('./overlay-show.cjs');
-const { clampToScreen } = require('./overlay-drag.cjs');
+const { createResize } = require('./overlay-resize.cjs');
+const { reloadOnCrash } = require('./crash-reload.cjs');
 const { uiArea } = require('./game-place.cjs');
+const { anchorFrom, boundsFrom, clampRect, keepUnder, readAnchor, cleanSize, maxHeight } = require('./widget-place.cjs');
 
 const WIDGET_KINDS = ['alarm', 'note'];
 
-const WIDGET_WIDTH = { alarm: 340, note: 330 };
+// Window widths at 1080p before the capsules (0.12.2 and older): only to read positions saved back then.
+const OLD_WIDTH = { alarm: 237, note: 230 };
+const OLD_ZOOM = 0.906;
 const widgetWins = shared.widgetWins;
 const widgetShown = {};
 const widgetDrag = {};
-const widgetSize = { alarm: 120, note: 140 };
+const widgetSize = { alarm: cleanSize(), note: cleanSize() };
+const widgetAnchor = {};
 let widgetStore = null;
 let widgetPos = {};
 let widgetState = null;
@@ -27,26 +32,56 @@ function loadWidgetPositions(dataDir) {
   widgetPos = widgetStore.read() || {};
 }
 
-function widgetDefaultPosition(kind) {
-  const bounds = uiArea(screen.getPrimaryDisplay().bounds);
+const areaOf = (b) => screen.getDisplayMatching({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, b.width), height: Math.max(1, b.height) }).bounds;
+
+function widgetDefaultAnchor(kind) {
+  const area = uiArea(screen.getPrimaryDisplay().bounds);
   const z = kindZoom(kind);
   return kind === 'alarm'
-    ? { x: Math.round(bounds.x + bounds.width - (WIDGET_WIDTH.alarm + 24) * z), y: Math.round(bounds.y + 90 * z) }
-    : { x: Math.round(bounds.x + 24 * z), y: Math.round(bounds.y + 140 * z) };
+    ? { x: Math.round(area.x + area.width - 18 * z), y: Math.round(area.y + 70 * z), right: true }
+    : { x: Math.round(area.x + 18 * z), y: Math.round(area.y + 108 * z), right: false };
+}
+
+function screenSize(kind) {
+  const z = kindZoom(kind);
+  return { width: Math.ceil(widgetSize[kind].width * z), height: Math.ceil(widgetSize[kind].height * z) };
+}
+
+// The whole screen, not the work area: the game covers the taskbar. A monitor unplugged or a lower resolution must not leave it outside.
+function shownBounds(kind) {
+  const b = boundsFrom(widgetAnchor[kind], screenSize(kind));
+  return clampRect(b, areaOf(b));
+}
+
+// An open capsule that would leave the screen is pulled back; the anchor stays, so it closes where it was.
+function placeWidget(kind) {
+  const win = widgetWins[kind];
+  if (!win || win.isDestroyed()) return;
+  // setPosition on scaled monitors makes the window grow.
+  win.setBounds(widgetDrag[kind] ? boundsFrom(widgetAnchor[kind], screenSize(kind)) : shownBounds(kind));
+}
+
+// The anchor holds its side of the screen, so only the size changes.
+for (const kind of WIDGET_KINDS) {
+  createResize(kind, {
+    getWin: () => widgetWins[kind],
+    left: () => !!widgetAnchor[kind]?.right,
+    size: () => screenSize(kind),
+    place: () => placeWidget(kind),
+    end: () => sendWidgetState(kind),
+  });
+}
+
+function sendWidgetState(kind) {
+  if (!widgetState || !widgetAnchor[kind]) return;
+  const area = areaOf(boundsFrom(widgetAnchor[kind], screenSize(kind)));
+  overlays.send(widgetWins[kind], 'widgets:state', { ...widgetState, right: !!widgetAnchor[kind].right, maxHeight: maxHeight(area, kindZoom(kind)) });
 }
 
 function createWidgetWindow(kind) {
-  const z = kindZoom(kind);
-  const width = Math.round(WIDGET_WIDTH[kind] * z);
-  const height = Math.round(widgetSize[kind] * z);
-  const saved = widgetPos[kind] || widgetDefaultPosition(kind);
-  // A monitor unplugged or a lower resolution must not leave the widget off screen.
-  const pos = clampToScreen(saved.x, saved.y, width, height);
+  widgetAnchor[kind] = readAnchor(widgetPos[kind], Math.round((OLD_WIDTH[kind] * kindZoom(kind)) / OLD_ZOOM), areaOf) || widgetDefaultAnchor(kind);
   const win = new BrowserWindow({
-    width,
-    height,
-    x: pos.x,
-    y: pos.y,
+    ...shownBounds(kind),
     show: false,
     frame: false,
     transparent: true,
@@ -64,6 +99,7 @@ function createWidgetWindow(kind) {
   // Own origin per widget: Chromium zoom is per origin.
   win.loadURL(overlays.overlayUrl('widget/' + kind, kind));
   win.webContents.on('did-finish-load', () => applyZoom(win));
+  reloadOnCrash(win, kind, () => overlays.overlayUrl('widget/' + kind, kind));
   win.on('closed', () => {
     widgetWins[kind] = null;
     widgetShown[kind] = false;
@@ -71,17 +107,24 @@ function createWidgetWindow(kind) {
   widgetWins[kind] = win;
 }
 
+// The side comes from where the capsule was dropped: closing it must not move it.
 function saveWidgetPosition(kind) {
   const win = widgetWins[kind];
   if (!win || win.isDestroyed() || !widgetStore) return;
-  const [x, y] = win.getPosition();
-  widgetPos[kind] = { x, y };
+  const b = shownBounds(kind);
+  const area = areaOf(b);
+  const closed = Math.ceil(cleanSize().height * kindZoom(kind));
+  // A tall open note dropped low keeps the height where it was dropped, for when it closes.
+  widgetAnchor[kind] = { ...anchorFrom(b, area), y: clampRect({ ...b, y: widgetAnchor[kind].y, height: closed }, area).y };
+  widgetPos[kind] = { ...widgetAnchor[kind] };
   widgetStore.write(widgetPos);
+  sendWidgetState(kind);
+  placeWidget(kind);
 }
 
 // A ringing alarm always shows.
 function evalWidgets(fg = shared.lastFg) {
-  if (!widgetState) return;
+  if (!widgetState || shared.quitting) return;
   const inGame = !fg.available || fg.poeFocused || BrowserWindow.getFocusedWindow() !== null;
   const ringing = widgetState.alarms.some((a) => a.state === 'ringing');
   const want = {
@@ -107,7 +150,11 @@ function evalWidgets(fg = shared.lastFg) {
     if (visible !== !!widgetShown[kind]) {
       widgetShown[kind] = visible;
       if (visible) showOverlay(win);
-      else hideOverlay(win);
+      else {
+        hideOverlay(win);
+        // A hidden window gets no mouseleave, and the capsule would come back open.
+        win.webContents.sendInputEvent({ type: 'mouseLeave', x: -1, y: -1 });
+      }
     }
   }
 }
@@ -126,25 +173,22 @@ function registerWidgetIpc() {
   ipcMain.on('widgets:state', (_e, state) => {
     // evalWidgets runs every second and reads both lists.
     widgetState = state && typeof state === 'object' && Array.isArray(state.alarms) && Array.isArray(state.notes) ? state : null;
-    for (const kind of WIDGET_KINDS) overlays.send(widgetWins[kind], 'widgets:state', widgetState);
+    for (const kind of WIDGET_KINDS) sendWidgetState(kind);
     evalWidgets();
   });
   ipcMain.on('widgets:ready', (e) => {
-    if (widgetState) e.sender.send('widgets:state', widgetState);
+    const kind = WIDGET_KINDS.find((k) => widgetWins[k] && !widgetWins[k].isDestroyed() && widgetWins[k].webContents === e.sender);
+    if (kind) sendWidgetState(kind);
     overlays.send(shared.mainWin, 'widgets:request-state', null);
   });
   ipcMain.on('widgets:command', (_e, cmd) => {
     dlog('widget-clique', { tipo: String(cmd?.type || '') });
     overlays.send(shared.mainWin, 'widgets:command', cmd);
   });
-  ipcMain.on('widget:size', (_e, kind, height) => {
+  ipcMain.on('widget:size', (_e, kind, width, height) => {
     if (!WIDGET_KINDS.includes(kind)) return;
-    const win = widgetWins[kind];
-    if (!win || win.isDestroyed()) return;
-    const z = kindZoom(kind);
-    widgetSize[kind] = Math.max(40, Math.min(900, Math.round(Number(height) || 120)));
-    const b = win.getBounds();
-    win.setBounds({ x: b.x, y: b.y, width: Math.round(WIDGET_WIDTH[kind] * z), height: Math.round(widgetSize[kind] * z) });
+    widgetSize[kind] = cleanSize(width, height);
+    placeWidget(kind);
   });
   ipcMain.on('widget:drag-start', (_e, kind) => {
     if (!WIDGET_KINDS.includes(kind)) return;
@@ -154,11 +198,12 @@ function registerWidgetIpc() {
       clearInterval(widgetDrag[kind]);
       widgetDrag[kind] = null;
     }
+    // Drags the anchor, not the window, starting from where the capsule is seen: it may be pulled back from the edge.
     const cur = screen.getCursorScreenPoint();
-    const [wx, wy] = win.getPosition();
-    const off = { x: cur.x - wx, y: cur.y - wy };
-    let lx = null;
-    let ly = null;
+    const b = shownBounds(kind);
+    const from = { x: widgetAnchor[kind].right ? b.x + b.width : b.x, y: b.y, right: widgetAnchor[kind].right };
+    widgetAnchor[kind] = from;
+    let last = null;
     const t0 = Date.now();
     const stop = () => {
       clearInterval(widgetDrag[kind]);
@@ -169,24 +214,20 @@ function registerWidgetIpc() {
       if (win.isDestroyed()) return stop();
       if (Date.now() - t0 > 250 && !isKeyDown(0x01)) return stop();
       const p = screen.getCursorScreenPoint();
-      const x = p.x - off.x;
-      const y = p.y - off.y;
-      if (x === lx && y === ly) return;
-      lx = x;
-      ly = y;
-      // setPosition on scaled monitors makes the window grow.
-      const z = kindZoom(kind);
-      win.setBounds({ x, y, width: Math.round(WIDGET_WIDTH[kind] * z), height: Math.round(widgetSize[kind] * z) });
+      const size = screenSize(kind);
+      if (last && p.x === last.x && p.y === last.y && size.width === last.width && size.height === last.height) return;
+      last = { ...p, ...size };
+      widgetAnchor[kind] = keepUnder({ ...from, x: from.x + p.x - cur.x, y: from.y + p.y - cur.y }, size, p);
+      placeWidget(kind);
     }, DRAG_MS);
   });
   ipcMain.on('widget:reset-position', (_e, kind) => {
     if (!WIDGET_KINDS.includes(kind)) return;
     delete widgetPos[kind];
     if (widgetStore) widgetStore.write(widgetPos);
-    const win = widgetWins[kind];
-    if (!win || win.isDestroyed()) return;
-    const z = kindZoom(kind);
-    win.setBounds({ ...widgetDefaultPosition(kind), width: Math.round(WIDGET_WIDTH[kind] * z), height: Math.round(widgetSize[kind] * z) });
+    widgetAnchor[kind] = widgetDefaultAnchor(kind);
+    sendWidgetState(kind);
+    placeWidget(kind);
   });
   ipcMain.on('widget:drag-end', (_e, kind) => {
     if (!WIDGET_KINDS.includes(kind)) return;
@@ -202,9 +243,10 @@ function resizeWidgets() {
     const win = widgetWins[kind];
     if (!win || win.isDestroyed()) continue;
     applyZoom(win);
-    const z = kindZoom(kind);
-    const b = win.getBounds();
-    win.setBounds({ x: b.x, y: b.y, width: Math.round(WIDGET_WIDTH[kind] * z), height: Math.round(widgetSize[kind] * z) });
+    // Never moved: the default corner of the screen there is now.
+    if (!widgetPos[kind] && !widgetDrag[kind]) widgetAnchor[kind] = widgetDefaultAnchor(kind);
+    sendWidgetState(kind);
+    placeWidget(kind);
   }
 }
 

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, inject, linkedSignal, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
@@ -5,13 +6,14 @@ import { DataService } from '../background/data.service';
 import { IconsService } from '../background/icons.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
-import { OverlayTopbarComponent } from '../ui/overlay-topbar.component';
+import { OverlayHeroComponent } from '../ui/overlay-hero.component';
 import { RUNES_DEMO_LINES, RUNES_DEMO_RATES } from './runes-demo';
 import {
   addPick,
   bestPick,
   buildRows,
   formatAmount,
+  leadOver,
   parseQuick,
   pickTotals,
   quickMatch,
@@ -25,6 +27,7 @@ import {
   type RewardRow,
 } from './runes-logic';
 import { ninjaImage } from '../ui/ninja-image';
+import { ResizeGripComponent } from '../ui/resize-grip.component';
 
 const CORE_NAMES: Record<string, string> = { exalted: 'Exalted Orb', chaos: 'Chaos Orb', divine: 'Divine Orb' };
 const MAX_ROWS = 80;
@@ -39,10 +42,10 @@ interface PriceView {
 // Nothing is read from the screen. Browser test: #/runes?demo=1.
 @Component({
   selector: 'app-runes-overlay',
-  imports: [TPipe, IconComponent, OverlayTopbarComponent],
+  imports: [NgTemplateOutlet, TPipe, IconComponent, OverlayHeroComponent, ResizeGripComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './runes-overlay.component.html',
-  styleUrls: ['../tools/widgets.scss', './runes-overlay.component.scss'],
+  styleUrl: './runes-overlay.component.scss',
 })
 export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   private host = inject(ElementRef<HTMLElement>);
@@ -55,7 +58,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   protected readonly pinned = linkedSignal(() => this.cfg.config().runes?.pinned === true);
   private readonly demo = /[?&]demo=1\b/.test(location.hash);
   private readonly defs = signal<RewardDef[]>([]);
-  private readonly lines = signal<PriceLine[]>([]);
+  protected readonly lines = signal<PriceLine[]>([]);
   private readonly rates = signal<Record<string, number>>({});
 
   protected readonly query = signal('');
@@ -63,7 +66,10 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly league = signal('');
+  // Prices already here stay on screen while the new ones arrive.
+  protected readonly waiting = computed(() => this.busy() && !this.lines().length);
   private loadSeq = 0;
+  private pricesLeague = '';
   protected readonly typing = signal(false);
 
   private readonly rows = computed(() => buildRows(this.defs(), this.lines()));
@@ -77,7 +83,10 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   protected readonly quickQty = computed(() => parseQuick(this.query()).qty);
   protected readonly totals = computed(() => pickTotals(this.picks(), this.rows()));
   protected readonly best = computed(() => (this.totals().length > 1 ? bestPick(this.totals()) : null));
-  protected readonly topRow = computed(() => this.visible().find((r) => r.div !== null)?.name ?? null);
+  // Divine; 0 = the first two are worth the same.
+  protected readonly lead = computed(() => leadOver(this.totals()));
+  // In the medal: the best one, or the first picked while none is better.
+  protected readonly hero = computed(() => this.totals().find((t) => t.name === this.best()) ?? this.totals()[0] ?? null);
 
   // A second click waits for the pending focus answer.
   private focusing = false;
@@ -98,9 +107,8 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     const el = this.host.nativeElement as HTMLElement;
     this.ro = new ResizeObserver(() => {
-      const card = el.querySelector('.rn') as HTMLElement | null;
-      if (!card) return;
-      const r = card.getBoundingClientRect();
+      // The host: the card's own box leaves out the medal.
+      const r = el.getBoundingClientRect();
       bridge.runes.size(Math.ceil(r.width) + 8, Math.ceil(r.height) + 8);
     });
     this.ro.observe(el);
@@ -132,9 +140,16 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
     try {
       const l = await bridge.price.leagues();
       if (!l.ok) throw new Error(l.error);
+      if (my !== this.loadSeq) return;
       const wanted = this.cfg.config().price.league;
       const league = wanted && l.data.list.some((x) => x.id === wanted) ? wanted : l.data.suggested;
       this.league.set(l.data.list.find((x) => x.id === league)?.text ?? league);
+      // Another league: its name must not show over the old prices.
+      if (league !== this.pricesLeague) {
+        this.lines.set([]);
+        this.rates.set({});
+      }
+      this.pricesLeague = league;
       await this.waitDefs();
       // Ritual and Verisium: poe.ninja lists the Sagas and Alloys there.
       const cats = [...new Set(['Currency', ...this.defs().map((d) => d.cat), ...EXTRA_TYPES])];

@@ -10,12 +10,21 @@ const { buildPlan } = await import('../renderer/src/web/price-check/filters/crea
 const { buildSearchQuery, statIds, impliedRarity, searchSiteUrl } = await import('../renderer/src/web/price-check/trade/pathofexile-trade.ts');
 const { buildExchangeQuery, exchangeMinimum, exchangeSiteUrl } = await import('../renderer/src/web/price-check/trade/pathofexile-bulk.ts');
 const { toListingRows, groupListings, needMorePages, timeAgo, sellerStatus, normalizedPrice } = await import('../renderer/src/web/price-check/trade/listing-rows.ts');
+const { siteErrorKey } = await import('../renderer/src/web/price-check/trade/site-error.ts');
 const { cleanMarkup, toTip } = await import('../renderer/src/web/price-check/trade/price-tip.ts');
 
 const { test, note, done } = runner('busca no trade');
 const fixtures = loadFixtures();
 const byName = (n) => fixtureText(fixtures, n);
 const clone = (o) => JSON.parse(JSON.stringify(o));
+
+test('erro cru do site vira texto do app; mensagem do próprio app passa como está', () => {
+  assert.equal(siteErrorKey({ error: 'Unknown item base type', status: 400 }), 'price.siteUnknownItem');
+  assert.equal(siteErrorKey({ error: 'Unknown item name' }), 'price.siteUnknownItem');
+  assert.equal(siteErrorKey({ error: 'Invalid query', status: 400 }), 'price.siteRefused');
+  assert.equal(siteErrorKey({ error: 'Query is too complex. Please reduce the amount of filters used.', status: 400 }), 'price.siteComplex');
+  for (const status of [0, 403, 429, 503]) assert.equal(siteErrorKey({ error: 'Limite de pesquisas atingido. Aguarde 10 s.', status }), null);
+});
 
 // ---------- query from plans without the site lists ----------
 
@@ -63,7 +72,7 @@ test('filtros do item: ilvl, qualidade, encaixes, nível exigido (só máximo), 
   const f = buildSearchQuery(p, 'online').query.filters;
   assert.deepEqual(f.type_filters.filters.ilvl, { min: 79, max: 82 });
   assert.equal(f.type_filters.filters.quality, undefined, 'mínimo 0 sem máximo fica de fora');
-  assert.deepEqual(f.equipment_filters.filters.rune_sockets, { min: 2 });
+  assert.deepEqual(f.equipment_filters.filters.total_augment_sockets, { min: 2 });
   assert.deepEqual(f.req_filters.filters.lvl, { max: 59 });
   assert.equal(f.map_filters, undefined, 'tier desligado não entra');
   p.filters.tier.enabled = true;
@@ -531,6 +540,25 @@ test('toTip: propriedades, requisitos, mods com tier, pilha e estados', () => {
   assert.ok(tip.sections.every((s) => s.length && s.every((l) => l.text)), 'seção ou linha vazia');
 });
 
+test('toTip: o site marca espelhado, corrompido duas vezes e os mods especiais dentro dos explícitos', () => {
+  const mod = (description, flag) => ({ description, mods: [{ tier: 'P1' }], ...(flag ? { flags: { [flag]: true } } : {}) });
+  const tip = toTip({
+    name: 'Test Name',
+    typeLine: 'Volatile Wand',
+    corrupted: true,
+    doubleCorrupted: true,
+    duplicated: true,
+    grantedSkills: [{ name: 'Grants Skill', values: [['Level 16 [Fulmination]', 25]], displayMode: 0 }],
+    explicitMods: [mod('a', 'fractured'), mod('b', 'desecrated'), mod('c', 'mutated'), mod('d', 'crafted'), mod('e')],
+    veiledMods: ['Prefix01'],
+  });
+  assert.deepEqual(tip.sections.map((s) => s.map((l) => `${l.kind}: ${l.label ?? ''}${l.text}`)), [
+    ['prop: Grants Skill: Level 16 Fulmination'],
+    ['fractured: a', 'desecrated: b', 'desecrated: c', 'crafted: d', 'explicit: e', 'desecrated: 1 Unrevealed Modifiers'],
+    ['state: Twice Corrupted', 'state: Mirrored'],
+  ]);
+});
+
 // ---------- low-price currency (EE2 autoCurrency) ----------
 
 test('preço convertido: abaixo de 0,8 div vai para a moeda escolhida; acima, para divine; sem repetir a moeda do anúncio', () => {
@@ -603,11 +631,11 @@ if (trade) {
   const t = client(async (url, init) => {
     const pt = !!init?.headers && Object.keys(init.headers).length > 0;
     calls.push(pt ? 'pt' : 'en');
-    return url.endsWith('/stats') ? lists(pt ? '# de vida máxima' : '# to maximum Life') : { result: [] };
+    return url.endsWith('/stats') ? lists(pt ? '# de vida máxima' : '# to maximum Life') : { result: [{ id: 'x', entries: [] }] };
   });
   t.dataDir = dir;
   // Old Portuguese lists on disk, without the English stamp.
-  fsx.writeFileSync(pathx.join(dir, 'trade-data-pt.json'), JSON.stringify({ stats: lists('# de vida máxima').result, items: [], static: [] }));
+  fsx.writeFileSync(pathx.join(dir, 'trade-data-pt.json'), JSON.stringify({ stats: lists('# de vida máxima').result, items: [{ id: 'x' }], static: [{ id: 'x' }] }));
   const en = await t.data();
   const pt = await t.statsPt();
   const ptCalls = calls.filter((c) => c === 'pt').length;

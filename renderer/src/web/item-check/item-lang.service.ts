@@ -1,12 +1,14 @@
 import { Injectable, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
-import { buildDicts, buildNameMap, buildStatMap, buildStatTexts, isPtItemText, translateItemText, type PtDicts } from '../../parser/item-lang';
+import { buildDicts, buildNameMap, buildStatMap, buildStatTexts, isPtItemText, statNamesakes, translateItemText, type PtDicts, type StatName } from '../../parser/item-lang';
 import { buildGameDicts, type GameDicts } from '../../parser/item-lang-game';
 
 // The dictionaries load only the first time a Portuguese item shows up.
 @Injectable({ providedIn: 'root' })
 export class ItemLangService {
   readonly ready = signal(false);
+  // The site's protection asked for a check before giving the Portuguese lists.
+  readonly blocked = signal(false);
   private dicts: PtDicts | null = null;
   private game: GameDicts | null = null;
   private loading: Promise<string | null> | null = null;
@@ -25,6 +27,7 @@ export class ItemLangService {
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
     ]);
+    this.blocked.set(!pt.ok && pt.code === 'blocked');
     if (!en.ok) return en.error;
     if (!pt.ok) return pt.error;
     // The names ship with the app: if missing, item and base names would silently stay untranslated.
@@ -42,6 +45,11 @@ export class ItemLangService {
   gameDicts(): GameDicts | null {
     if (!this.dicts) return null;
     return (this.game ??= buildGameDicts(this.dicts));
+  }
+
+  // Other stats of the same kind written the same way in Portuguese ("Atribui Sede de Poder" is two passives): the item does not say which.
+  namesakes(tradeId: string): StatName[] {
+    return this.dicts?.byId ? statNamesakes(this.dicts.byId, tradeId) : [];
   }
 
   translate(raw: string): string {

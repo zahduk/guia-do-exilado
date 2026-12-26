@@ -3,7 +3,7 @@
 const { BrowserWindow, screen } = require('electron');
 const shared = require('../app/shared.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
-const { applyZoom } = require('../windowing/zoom.cjs');
+const { menuZoom } = require('../windowing/zoom.cjs');
 const { gameBounds } = require('../windowing/game-place.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const overlayExclusive = require('../windowing/overlay-exclusive.cjs');
@@ -33,7 +33,7 @@ function createWindow() {
   win.setIgnoreMouseEvents(true);
   // Own origin: Chromium zoom is per origin.
   win.loadURL(overlays.overlayUrl('rewards', 'rewards'));
-  win.webContents.on('did-finish-load', () => applyZoom(win));
+  win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(menuZoom()));
   win.on('closed', () => {
     if (state.win === win) state.win = null;
     state.visible = false;

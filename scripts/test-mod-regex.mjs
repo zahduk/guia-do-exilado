@@ -5,9 +5,9 @@ import { registerHooks } from 'node:module';
 
 // The app imports TypeScript files without extension.
 registerHooks({
-  resolve: (spec, ctx, next) => (spec.startsWith('./') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
+  resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
-const { statLines, modTokens, numberAtLeast, hasMin, mergeModData } = await import('../renderer/src/web/stash-search/mod-regex.ts');
+const { statLines, modTokens, numberAtLeast, hasMin } = await import('../renderer/src/web/stash-search/mod-regex.ts');
 const { BASE_CLASS_IDS } = await import('../renderer/src/web/stash-search/base-classes.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -73,42 +73,54 @@ for (const file of fs.readdirSync(dir)) {
   }
 }
 
-// "All equipment": every class gets every equipment modifier; each token must still find only its own line.
-const equip = BASE_CLASS_IDS.map((id) => {
-  const file = path.join(dir, `${id}.json`);
-  if (!fs.existsSync(file)) fail(`classe ${id} sem arquivo de dados`);
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-}).filter(Boolean);
-let mergedChecked = 0;
-for (const [i, own] of equip.entries()) {
-  const merged = mergeModData(own, equip);
-  const lines = statLines(merged);
-  const ownKeys = new Set(statLines(own).map((l) => l.key));
-  if (lines.filter((l) => ownKeys.has(l.key)).length !== ownKeys.size) fail(`${BASE_CLASS_IDS[i]}: perdeu mods próprios ao juntar`);
-  for (const l of statLines(own)) if (lines.find((x) => x.key === l.key).gen !== l.gen) fail(`${BASE_CLASS_IDS[i]}: "${l.en}" trocou de lado (prefixo/sufixo) ao juntar`);
+// Quality words of a name ("Exceptional Sapphire", "Safira Excepcional") never light up a modifier or another base.
+const QUALITY = { en: (n) => [`Exceptional ${n}`, `Superior ${n}`], pt: (n) => [`${n} Excepcional`, `${n} Superior`] };
+for (const id of BASE_CLASS_IDS) {
+  const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
   for (const lang of ['en', 'pt']) {
-    const tokens = modTokens(merged, lang);
-    const of = (l) => (lang === 'pt' ? l.pt : l.en);
-    const texts = [...lines.map(of), ...lines.flatMap((x) => x.alt.map((a) => a[lang])), ...merged.extra[lang]];
-    for (const l of lines) {
-      const term = tokens.term(l.key);
-      if (!term) {
-        fail(`todos (${BASE_CLASS_IDS[i]}) ${lang}: sem token para "${of(l)}"`);
-        continue;
-      }
-      const rx = new RegExp(term, 'i');
-      mergedChecked++;
-      if (!rx.test(sample(of(l), 7))) fail(`todos (${BASE_CLASS_IDS[i]}) ${lang}: "${term}" não acha "${of(l)}"`);
-      const own = [of(l), ...l.alt.map((a) => a[lang])].map((o) => o.toLowerCase());
-      for (const o of texts) if (!own.includes(o.toLowerCase()) && rx.test(sample(o, 7))) fail(`todos (${BASE_CLASS_IDS[i]}) ${lang}: "${term}" de "${of(l)}" também acha "${o}"`);
-      if (hasMin(l)) {
-        const min = new RegExp(tokens.term(l.key, 45), 'i');
-        if (!min.test(sample(of(l), 45)) || min.test(sample(of(l), 12))) fail(`todos (${BASE_CLASS_IDS[i]}) ${lang}: mínimo errado em "${of(l)}" (${min.source})`);
+    const tokens = modTokens(data, lang);
+    const named = data.bases.map((b) => ({ b, names: QUALITY[lang](b[lang]) }));
+    for (const l of statLines(data)) {
+      const rx = new RegExp(tokens.term(l.key), 'i');
+      const hit = named.find((x) => x.names.some((n) => rx.test(n)));
+      if (hit) fail(`${id} ${lang}: "${rx.source}" de "${l[lang]}" acende o nome "${hit.names.find((n) => rx.test(n))}"`);
+    }
+    for (const b of data.bases) {
+      const rx = new RegExp(tokens.base(b.en), 'i');
+      for (const x of named) {
+        const same = x.b[lang] === b[lang];
+        for (const n of x.names) if (rx.test(n) !== same) fail(`${id} ${lang}: base "${rx.source}" de "${b[lang]}" ${same ? 'não acha' : 'acende'} "${n}"`);
       }
     }
   }
 }
-if (!mergedChecked) fail('nenhum mod conferido em "todos os equipamentos"');
+
+// Lines from runes and alloys, seen on real items.
+for (const [id, key, line] of [
+  ['helmets', '+# to maximum Life', 'Regenerate 0.35% of maximum Life per second'],
+  ['staves', '#% chance when you gain a Power Charge to gain an additional Power Charge', "38% chance to gain Nature's Archon when your Plants Overgrow"],
+]) {
+  const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
+  const term = modTokens(data, 'en').term(key);
+  if (!term || new RegExp(term, 'i').test(line)) fail(`${id}: "${term}" de "${key}" acende "${line}"`);
+}
+
+// Real texts the lists must have (jewels and charms copied from the game).
+for (const [id, lang, line] of [
+  ['charms', 'pt', 'Cargas máximas aumentadas em #%'],
+  ['charms', 'en', '#% increased maximum Charges'],
+  ['lflasks', 'en', '#% increased maximum Charges'],
+  ['mflasks', 'pt', 'Cargas máximas aumentadas em #%'],
+  ['jewels', 'en', '#% increased Damage with Daggers'],
+  ['jewels', 'en', 'Fragment Skills deal #% increased Damage'],
+  ['jewels', 'en', 'You can apply +# Maximum Impales on targets'],
+  ['jewels', 'en', 'Add #% of maximum Energy Shield to your Ailment Threshold'],
+  ['jewels', 'en', 'Notable Passive Skills in Radius also grant #% increased Magnitude of Poison you inflict'],
+  ['jewels', 'en', 'Small Passive Skills in Radius also grant #% increased Elemental Ailment Threshold'],
+]) {
+  const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
+  if (!statLines(data).some((l) => l[lang] === line && !l.old)) fail(`${id}: falta "${line}"`);
+}
 
 const { buildVendorRegex, VENDOR_CLASSES, VENDOR_GROUPS } = await import('../renderer/src/web/stash-search/vendor-regex.ts');
 const { recoverVendorSel } = await import('../renderer/src/web/stash-search/vendor-regex-recover.ts');
@@ -185,11 +197,18 @@ for (const id of ['helmets', 'gloves', 'boots', 'body', 'rings', 'amulets'])
   notHit(id, 'en', ['Requires: Level 45, 52 Str', 'Requires: Level 45, 52 Dex, 40 Int', 'Item Class: Rings', 'Carrion Slicer', 'Dread Collar', 'Blight Dash', 'Mind Grasp', 'Golem Mantle', 'Dusk Flight', 'Viper Coil', 'Empyrean Brow', 'Hate Clasp'], `equipamento ${id}`);
 // Desecrated mods copied from the game: not on the lists, so no other search may light them up.
 notHit('daggers', 'en', ['Shades have 24% increased maximum Life', '60% increased damage with Shades'], 'mod profanado');
-notHit('jewels', 'en', ['Fragment Skills deal 12% increased Damage', 'You can apply +1 Maximum Impales on targets'], 'mod de joia');
+notHit('bows', 'en', ['+4.88% to Critical Hit Chance'], 'crítico da arma');
 notHit('rings', 'en', ['+10 to Dexterity and Intelligence'], 'mod duplo');
 notHit('charms', 'en', ['Used when you become Poisoned', 'Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.'], 'patuá');
 notHit('tablet', 'en', ['Void Abyss', 'Interdimensional Provocation', 'Celestial Emblem', 'Mythical Edict', 'Delirium Tablet of Madness', 'Crystallised Essence Tablet'], 'tábua');
 notHit('tablet', 'pt', ['Abismo Tocado pelo Vazio', 'Abismo Interdimensional', 'EncargoLegendário'], 'tábua');
+
+// The price note of an item for sale: no token of any class may light it up.
+const priceNotes = (label) => ['divine', 'exalted', 'chaos', 'alch', 'vaal', 'transmute', 'artificers', 'whetstone', 'scrap', 'greater-exalted-orb', 'lesser-jewellers-orb'].flatMap((c) => [`${label}: ~b/o 5 ${c}`, `${label}: ~price 5 ${c}`]);
+for (const id of fs.readdirSync(dir).map((f) => path.basename(f, '.json'))) {
+  notHit(id, 'en', priceNotes('Note'), `preço em ${id}`);
+  notHit(id, 'pt', priceNotes('Nota'), `preço em ${id}`);
+}
 
 // Real items copied on the Portuguese client (21/12/2026): each token lights only lines of its own stat, and every one of them.
 // The rare name line is left out: the Portuguese words of rare names are not known yet.
@@ -268,6 +287,25 @@ for (const id of ['rings', 'foci', 'crossbows']) {
   checked++;
   if (!singular.test('Ritual Altars in Map allow rerolling Favours an additional time')) fail(`tábua singular: "${singular.source}"`);
 }
+// With 1 the game writes the singular, and a unique tablet shows its story text.
+{
+  const tokens = modTokens(load('tablet'), 'pt');
+  const rx = (key) => new RegExp(tokens.term(key), 'i');
+  const cases = [
+    ['Map has #% increased chance to contain Shrines', ['Mapa tem uma chance de conter altares aumentada em 40%'], ['Mapa tem 1 modificador aleatório adicional']],
+    ['Map has # additional random Modifiers', ['Mapa tem 1 modificador aleatório adicional'], []],
+    ['Expeditions contain # Vaal Relics in Map', ['Expedições contêm 1 Relíquia Vaal no mapa', 'Expedições contêm 2 Relíquias Vaal no mapa'], []],
+    ['Expeditions contain # buried Strongboxes in Map', ['Expedições contêm 1 caixa-forte enterrada no mapa', 'Expedições contêm 2 caixas-forte enterradas no mapa'], []],
+    ['Monsters Sacrificed at Ritual Altars in Map grant #% increased Tribute', [], ['Uma instrução simples que purificará uma região inteira,']],
+    ['Map Bosses grant #% increased Experience', [], ['este mundo, moldá-lo como bem entendessem. Meu povo tinha a mesma ambição..."']],
+    ['Wombgifts have #% chance to drop one Level higher in Map', [], ['O poço sempre esteve lá.']],
+    ['Unstable Breaches in Map spawn # additional Rare Monsters when Stabilised', ['Fendas Instáveis no mapa geram 1 monstro raro adicional quando estabilizadas'], ['Por um breve e glorioso período, os Precursores puderam']],
+  ];
+  for (const [key, finds, misses] of cases) {
+    for (const l of finds) if ((checked++, !rx(key).test(l))) fail(`tábua pt: "${rx(key).source}" não acha "${l}"`);
+    for (const l of misses) if ((checked++, rx(key).test(l))) fail(`tábua pt: "${rx(key).source}" acende "${l}"`);
+  }
+}
 // Portuguese wordings not confirmed in game: the token must find both.
 {
   const tokens = modTokens(load('relic'), 'pt');
@@ -281,5 +319,5 @@ for (const id of ['rings', 'foci', 'crossbows']) {
   }
 }
 
-console.log(errors ? `${errors} erro(s) em ${checked} buscas` : `Tudo certo: ${checked} buscas conferidas (${mergedChecked} com todos os equipamentos).`);
+console.log(errors ? `${errors} erro(s) em ${checked} buscas` : `Tudo certo: ${checked} buscas conferidas.`);
 process.exit(errors ? 1 : 0);

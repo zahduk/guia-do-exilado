@@ -4,6 +4,7 @@
 }
 
 .eco {
+  container: eco / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
@@ -30,12 +31,6 @@
 
 .upd.bad {
   color: var(--danger);
-}
-
-.refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .stale-note {
@@ -71,6 +66,9 @@
   margin-right: 6px;
   border-radius: 50%;
   background: #7bd88f;
+  &.bad {
+    background: var(--danger);
+  }
 }
 
 // Currency view: the table and the detail scroll on their own; search, quotes and footer stay put.
@@ -97,7 +95,7 @@
   color: var(--muted);
 }
 
-// The category menu belongs to Prices; the other tabs use the whole width.
+// The category menu belongs to Prices and Rates; the other tabs use the whole width.
 .side-shell.solo {
   grid-template-columns: minmax(0, 1fr);
 }

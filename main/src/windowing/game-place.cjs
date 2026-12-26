@@ -55,6 +55,19 @@ function uiWorkArea(display) {
   return uiRectIn(display.bounds, display.workArea, ultrawideMode(shared.config));
 }
 
+// The game's side panel (inventory, stash) is this wide for its height.
+const PANEL_RATIO = 986 / 1600;
+
+// Where a card of width `w` goes to sit beside the panel under `point`. In windowed mode the panels follow the game's
+// window, not the screen's edge.
+function besidePanel(point, screenRect, w) {
+  const game = gameBounds();
+  const onGame = game && point.x >= game.x && point.x < game.x + game.width && point.y >= game.y && point.y < game.y + game.height;
+  const ui = uiArea(onGame ? game : screenRect);
+  const panel = Math.round(ui.height * PANEL_RATIO);
+  return { x: point.x - ui.x > ui.width / 2 ? ui.x + ui.width - panel - w : ui.x + panel, y: ui.y };
+}
+
 // Returns true when the game window was found (false = placed on the screen under the mouse).
 function placeOnGame(win, opts = {}) {
   if (!win || win.isDestroyed()) return false;
@@ -67,4 +80,4 @@ function placeOnGame(win, opts = {}) {
   return !!game;
 }
 
-Object.assign(exports, { placeOnGame, gameBounds, uiArea, uiWorkArea });
+Object.assign(exports, { placeOnGame, gameBounds, besidePanel, uiArea, uiWorkArea });

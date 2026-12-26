@@ -1,7 +1,7 @@
 :host {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
   container: search / inline-size;
 }
@@ -9,8 +9,8 @@
 .top {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 18px;
+  gap: 10px;
+  padding: 12px 16px;
 }
 
 .bar {
@@ -25,19 +25,8 @@
   }
 }
 
-.cur {
-  width: 13rem;
-  line-height: 1.2;
-
-  small {
-    display: block;
-    color: var(--muted);
-    font-size: var(--fs-sm);
-  }
-
-  b {
-    color: var(--title);
-  }
+.btn {
+  font-size: var(--fs-sm);
 }
 
 .opts {
@@ -103,7 +92,7 @@
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 400px;
-  gap: 16px;
+  gap: 12px;
   align-items: start;
 
   @container search (max-width: 860px) {
@@ -114,13 +103,16 @@
 app-listing-panel {
   position: sticky;
   top: 0;
-  padding: 16px 18px;
+  padding: 14px 16px;
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  overflow: hidden;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(36, 32, 28, 0.6), rgba(22, 19, 16, 0.6));
 }
 
 .row {
@@ -128,39 +120,41 @@ app-listing-panel {
   grid-template-columns: 26px 44px minmax(0, 1fr) auto 92px;
   align-items: center;
   gap: 12px;
-  padding: 9px 14px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--bg-2);
+  padding: 7px 14px;
+  border: 0;
+  background: none;
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 
+  &:nth-child(odd) {
+    background: var(--zebra);
+  }
+
   &:hover {
-    border-color: var(--line-2);
+    background: rgba(201, 138, 82, 0.12);
   }
 
   &:focus-visible {
     outline: 2px solid var(--copper);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 
   &.on {
-    border-color: rgba(201, 138, 82, 0.7);
-    background: linear-gradient(90deg, rgba(194, 122, 67, 0.2), rgba(194, 122, 67, 0.04));
+    background: linear-gradient(90deg, rgba(194, 122, 67, 0.28), rgba(194, 122, 67, 0.06));
+    box-shadow: inset 3px 0 0 var(--copper);
   }
 }
 
 .k {
   color: var(--muted);
-  font-family: var(--font-title);
   font-weight: 700;
 }
 
 .p {
   width: 42px;
-  height: 46px;
+  height: 38px;
   object-fit: contain;
   filter: brightness(1.35) drop-shadow(0 2px 4px #000);
 }
@@ -216,8 +210,6 @@ app-listing-panel {
 
 .sc {
   color: var(--ok);
-  font-family: var(--font-title);
-  font-size: var(--fs-lg);
   font-weight: 700;
   text-align: right;
 

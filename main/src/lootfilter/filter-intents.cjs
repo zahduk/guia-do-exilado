@@ -5,7 +5,7 @@ const {
   LINE_PREFIX_RE,
   findTier,
   makeBlock,
-  replaceChunk,
+  makeFilter,
   parseBodyLine,
   formatLine,
 } = require('./filter-parser.cjs');
@@ -65,8 +65,9 @@ function cleanSound(raw) {
 
 const isName = (v) => typeof v === 'string' && NAME_RE.test(v);
 const cleanTarget = (t) => (t && typeof t === 'object' && isName(t.type) && isName(t.tier) ? { type: t.type, tier: t.tier } : null);
+// Kept exactly as written: some filters list part of a name, with a space at the end ("Omen ").
 const cleanBase = (b) =>
-  typeof b === 'string' && b.trim() && b.length <= BASE_MAX && !/["\u0000-\u001f\u007f]/.test(b) ? b.trim() : null;
+  typeof b === 'string' && b.trim() && b.length <= BASE_MAX && !/["\u0000-\u001f\u007f]/.test(b) ? b : null;
 
 function validateIntent(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -207,15 +208,21 @@ function sourceOfBase(filter, intent, targetIndex) {
   return { index: found.length ? found[0] : -1 };
 }
 
+// Writes on the working copy `filter`: one new filter per list of changes, not per change.
 function applyOne(filter, intent) {
   const index = findTier(filter, intent.target.type, intent.target.tier);
   if (index < 0) return { reason: 'tier-missing' };
   const block = filter.chunks[index];
   if (block.fragile) return { reason: 'unsafe-block' };
-  const put =(next) => (next ? { filter: next === block ? filter : replaceChunk(filter, index, next) } : null);
+  const put = (next) => {
+    if (next) filter.chunks[index] = next;
+    return next ? { ok: true } : null;
+  };
 
   switch (intent.type) {
     case 'set-visibility': {
+      // The screen only asks for shown or hidden: a 'Minimal' tier is already shown.
+      if (intent.visibility === 'Show' && block.visibility === 'Minimal') return { ok: true };
       const head = block.lines[0];
       const text = head.text.replace(/^([ \t]*#?)(Show|Hide|Minimal)/, `$1${intent.visibility}`);
       const lines = block.lines.slice();
@@ -234,9 +241,9 @@ function applyOne(filter, intent) {
       const source = sourceOfBase(filter, intent, index);
       if (source.ambiguous) return { reason: 'ambiguous' };
       if (source.index >= 0 && filter.chunks[source.index].fragile) return { reason: 'unsafe-block' };
-      let next = replaceChunk(filter, index, added);
-      if (source.index >= 0) next = replaceChunk(next, source.index, withoutBase(next.chunks[source.index], intent.base));
-      return { filter: next };
+      filter.chunks[index] = added;
+      if (source.index >= 0) filter.chunks[source.index] = withoutBase(filter.chunks[source.index], intent.base);
+      return { ok: true };
     }
     case 'set-threshold': {
       const cond = block.conditions.find((c) => c.key === intent.condition);
@@ -275,14 +282,13 @@ function withSound(block, sound) {
 }
 
 function applyIntents(filter, intents) {
-  let current = filter;
+  const work = { chunks: filter.chunks.slice() };
   const unresolved = [];
   (intents || []).forEach((intent, index) => {
-    const result = applyOne(current, intent);
-    if (result.filter) current = result.filter;
-    else unresolved.push({ index, intent, reason: result.reason });
+    const result = applyOne(work, intent);
+    if (!result.ok) unresolved.push({ index, intent, reason: result.reason });
   });
-  return { filter: current, unresolved };
+  return { filter: makeFilter(work.chunks), unresolved };
 }
 
 Object.assign(exports, { validateIntent, cleanTarget, applyIntents, isSoundFile, THRESHOLD_KEYS });

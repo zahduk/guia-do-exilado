@@ -7,8 +7,8 @@ const PAGE = 10;
 // Same budget as the stash reading: a Ctrl+D in the middle still goes out at once.
 const RESERVE = 2;
 const WAIT_MS = 15_000;
-// Only what the item box draws goes to the card.
-const ITEM_KEYS = ['name', 'typeLine', 'baseType', 'rarity', 'frameType', 'ilvl', 'icon', 'corrupted', 'mirrored', 'sanctified', 'identified', 'stackSize', 'maxStackSize', 'properties', 'requirements', 'sockets', 'socketedItems', 'enchantMods', 'runeMods', 'implicitMods', 'fracturedMods', 'desecratedMods', 'explicitMods', 'craftedMods', 'mutatedMods', 'descrText', 'secDescrText', 'flavourText'];
+// Only what the item box draws goes to the card (what price-tip.ts reads); the live search uses the same list.
+const ITEM_KEYS = ['name', 'typeLine', 'baseType', 'rarity', 'frameType', 'ilvl', 'icon', 'corrupted', 'doubleCorrupted', 'duplicated', 'sanctified', 'identified', 'stackSize', 'maxStackSize', 'properties', 'requirements', 'sockets', 'socketedItems', 'grantedSkills', 'enchantMods', 'runeMods', 'implicitMods', 'fracturedMods', 'desecratedMods', 'explicitMods', 'craftedMods', 'mutatedMods', 'veiledMods', 'descrText', 'secDescrText', 'flavourText'];
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -113,4 +113,4 @@ function createItemCache(load) {
   };
 }
 
-module.exports = { splitItem, searchTypes, buildItemQuery, pickListing, readRequestItem, createItemCache };
+module.exports = { pickItem, splitItem, searchTypes, buildItemQuery, pickListing, readRequestItem, createItemCache };

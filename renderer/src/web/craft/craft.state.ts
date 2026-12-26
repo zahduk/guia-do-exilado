@@ -4,7 +4,7 @@ import { I18n } from '../i18n/i18n';
 import { parseItem } from '../../parser/item-parser';
 import { CraftDataService } from './craft-data.service';
 import { canImport, importCandidates, importItem } from './craft-import';
-import { CURRENCIES, FLUXES, alloyMaterials, boneMaterials, defaultSockets, essenceMaterials, essenceType, modText, rareCap, sideMax, socketMaterials, tierMap, tierOf, whyNot } from './craft-engine';
+import { CURRENCIES, FLUXES, alloyMaterials, boneMaterials, dataFor, defaultSockets, essenceMaterials, essenceType, modText, rareCap, rollsRing, sideMax, socketMaterials, tierMap, tierOf, whyNot, withRingMods } from './craft-engine';
 import type { CraftClassData, CraftItem, CraftMod, CraftRow, Material, Omen } from './craft-types';
 
 export interface Step {
@@ -35,12 +35,17 @@ export const MAX_HISTORY = 200;
 
 const TIER_ORDER: Record<Material['tier'], number> = { lesser: 0, normal: 1, greater: 2, perfect: 3, corrupted: 4, alloy: 5 };
 
+export const shownRange = (t: string): string => t.replace(/\(([^)—]*)—([^)]*)\)/g, '$1–$2');
+
 // Options rolled for one item (`for`), rerolled at most once by Abyssal Echoes.
 export interface Reveal {
   opts: CraftRow[];
   rerolled: boolean;
   for: CraftItem;
 }
+
+// What the options depend on.
+const rollKey = (it: CraftItem): string => [it.ilvl, ...it.mods.map((m) => m.uid)].join('|');
 
 @Injectable()
 export class CraftState {
@@ -49,12 +54,16 @@ export class CraftState {
   private readonly game = inject(DataService);
 
   readonly slug = signal(DEFAULT_SLUG);
-  readonly data = signal<CraftClassData | null>(null);
+  readonly classData = signal<CraftClassData | null>(null);
   readonly loading = signal(true);
   readonly failed = signal(false);
-  readonly baseName = signal('');
   readonly ilvl = signal(82);
   readonly item = signal<CraftItem | null>(null);
+  // The class as the chosen base sees it.
+  readonly data = computed(() => {
+    const d = this.classData();
+    return d && dataFor(d, this.item()?.base);
+  });
   readonly matQuery = signal('');
 
   readonly matTab = signal<string>(CraftState.loadPref('gde.craft.tab', 'currencies'));
@@ -100,6 +109,8 @@ export class CraftState {
   readonly open = signal<Set<string>>(new Set());
 
   readonly revealing = signal<Reveal | null>(null);
+  // Rolled once per hidden modifier, as in the game: closing, clicking again, undoing or changing the sockets shows the same options.
+  private readonly rolled = new Map<string, Reveal>();
   // Only open while the item is the one it was rolled for.
   readonly openReveal = computed(() => {
     const r = this.revealing();
@@ -178,7 +189,7 @@ export class CraftState {
       img: it.base.img,
       rarity: it.rarity,
       props: (lang === 'pt' ? it.base.ptProps : it.base.props).filter((p) => !/Movement Speed/i.test(p)),
-      req: it.base.req,
+      req: (lang === 'pt' && it.base.ptReq) || it.base.req,
       implicit: (lang === 'pt' ? it.base.ptImplicit : it.base.implicit).filter((l) => !/hidden/i.test(l)),
       pre,
       suf,
@@ -202,18 +213,21 @@ export class CraftState {
     this.loading.set(true);
     this.failed.set(false);
     try {
-      const d = await this.cd.loadClass(slug);
+      const d = await this.loadClass(slug);
       if (req !== this.classReq) return;
       this.slug.set(slug);
-      this.data.set(d);
-      const best = [...d.bases].sort((a, b) => b.lvl - a.lvl)[0];
-      this.baseName.set(best?.name ?? '');
-      this.resetItem();
+      this.classData.set(d);
+      this.resetItem([...d.bases].sort((a, b) => b.lvl - a.lvl)[0]);
     } catch {
       if (req === this.classReq) this.failed.set(true);
     } finally {
       if (req === this.classReq) this.loading.set(false);
     }
+  }
+
+  async loadClass(slug: string): Promise<CraftClassData> {
+    const d = await this.cd.loadClass(slug);
+    return d.bases.some(rollsRing) ? withRingMods(d, await this.cd.loadClass('Rings')) : d;
   }
 
   async importText(raw: string): Promise<boolean> {
@@ -224,28 +238,32 @@ export class CraftState {
       this.say(this.i18n.t('craft.import.fail'), 'err');
       return false;
     }
-    for (const slug of importCandidates(p, classes)) {
-      const d = await this.cd.loadClass(slug).catch(() => null);
+    // Classes of the same kind can share a base name too (the Grasping Mails): the closest one is the item.
+    const loaded = await Promise.all(importCandidates(p, classes).map((slug) => this.loadClass(slug).catch(() => null)));
+    const found = loaded.flatMap((d) => {
       const r = d && importItem(p, d);
-      if (!d || !r) continue;
-      this.classReq++;
-      this.slug.set(slug);
-      this.data.set(d);
-      this.baseName.set(r.item.base.name);
-      this.ilvl.set(r.item.ilvl);
-      this.resetItem();
-      this.item.set(r.item);
-      this.say(r.missed ? this.i18n.t('craft.import.missed', { n: r.missed }) : this.i18n.t('craft.import.ok'), r.missed ? 'err' : 'ok');
-      return true;
+      return d && r ? [{ d, r }] : [];
+    });
+    const best = found.sort((a, b) => a.r.off - b.r.off)[0];
+    if (!best) {
+      this.say(this.i18n.t('craft.import.fail'), 'err');
+      return false;
     }
-    this.say(this.i18n.t('craft.import.fail'), 'err');
-    return false;
+    const { d, r } = best;
+    this.classReq++;
+    this.slug.set(d.slug);
+    this.classData.set(d);
+    this.ilvl.set(r.item.ilvl);
+    this.resetItem(r.item.base);
+    this.item.set(r.item);
+    this.say(r.missed ? this.i18n.t('craft.import.missed', { n: r.missed }) : this.i18n.t('craft.import.ok'), r.missed ? 'err' : 'ok');
+    return true;
   }
 
-  resetItem(): void {
+  resetItem(from = this.item()?.base): void {
     const d = this.data();
     if (!d) return;
-    const base = d.bases.find((b) => b.name === this.baseName()) ?? d.bases[0];
+    const base = from && d.bases.includes(from) ? from : d.bases[0];
     this.item.set(base ? { slug: d.slug, base, ilvl: this.ilvl(), rarity: 'normal', mods: [], sockets: defaultSockets(d), socketed: [], cap: rareCap(d) } : null);
     this.history.set([]);
     this.used.set({});
@@ -254,6 +272,7 @@ export class CraftState {
     this.toast.set(null);
     this.open.set(new Set());
     this.revealing.set(null);
+    this.rolled.clear();
   }
 
   icon(name: string): string {
@@ -285,6 +304,17 @@ export class CraftState {
     if (n > 0 && n < 0.01) return n.toLocaleString(this.i18n.locale(), { maximumSignificantDigits: 2 });
     const r = n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;
     return r.toLocaleString(this.i18n.locale());
+  }
+
+  showReveal(it: CraftItem, options: () => Reveal['opts']): void {
+    this.sel.set(null);
+    const held = this.rolled.get(rollKey(it));
+    this.keepReveal(held ? { ...held, for: it } : { opts: options(), rerolled: false, for: it });
+  }
+
+  keepReveal(r: Reveal): void {
+    this.rolled.set(rollKey(r.for), r);
+    this.revealing.set(r);
   }
 
   closeReveal(): void {
@@ -353,12 +383,7 @@ export class CraftState {
     return this.i18n.t('craft.desc.omen', { effect: this.i18n.t('craft.omenFx.' + o.effect) });
   }
 
-  priceOf(name: string): string {
-    const ex = this.cd.info1(name)?.ex;
-    return ex == null ? this.i18n.t('craft.noPrice') : this.fmt(ex) + ' ex';
-  }
-
   rowText(row: CraftMod['row']): string {
-    return (this.lang() === 'pt' && row.pt ? row.pt : row.en).replace(/\(([^)—]*)—([^)]*)\)/g, '$1–$2');
+    return shownRange(this.lang() === 'pt' && row.pt ? row.pt : row.en);
   }
 }

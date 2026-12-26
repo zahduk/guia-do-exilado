@@ -3,6 +3,8 @@ const { BrowserWindow, powerMonitor } = require('electron');
 const { foregroundInfo, foregroundGameElevated, restoreForeground, gameWindowExists, setExtraTitle, foregroundHandle, gameWindowBelow } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
+const clipboardWatch = require('./clipboard-watch.cjs');
+const { play } = require('./controller-play.cjs');
 const hotkeys = require('./hotkeys.cjs');
 const macroMenu = require('../windowing/macro-menu.cjs');
 const overlays = require('../windowing/overlays.cjs');
@@ -80,6 +82,7 @@ function syncHotkeys(fg = stableForeground()) {
     // Never the window title, which may hold personal data.
     if (fg.via && fg.via !== 'classe+título') dlog('jogo reconhecido por estratégia alternativa', { via: fg.via, classe: fg.className });
     shared.hotkeysActive = want;
+    clipboardWatch.syncCtrlPoll();
     hotkeys.registerHotkeys();
   }
   overlayLifecycle.trackGameForOverlays(fg.available && fg.poeFocused);
@@ -160,6 +163,7 @@ let hotkeySeenAt = 0;
 function setGameElevated(value) {
   if (value === gameElevated) return;
   gameElevated = value;
+  shared.gameElevated = value;
   dlog('jogo como administrador', { elevado: value });
 }
 
@@ -234,6 +238,7 @@ function notifyGameFocused() {
 }
 
 function pollEnv() {
+  if (shared.quitting) return;
   setExtraTitle(shared.config?.window?.gameTitle);
   const fg = stableForeground();
   const gained = fg.available && fg.poeFocused && !shared.lastFg?.poeFocused;
@@ -310,7 +315,7 @@ function pollEnv() {
   if (!process.env.GDE_SNAPSHOT_DIR) requestsWindow.setRequestsGameFocus(!!fg.poeFocused);
 
   // --- slot: whiteboard ---
-  if (!process.env.GDE_SNAPSHOT_DIR) whiteboardWindow.setWhiteboardGameFocus(!!fg.poeFocused);
+  if (!process.env.GDE_SNAPSHOT_DIR) whiteboardWindow.setWhiteboardGameFocus(!!fg.poeFocused && !shared.overGame);
 
   // --- slot: rewards ---
   if (rewardsWindow.isRewardsOpen() && !fg.poeFocused && !process.env.GDE_SNAPSHOT_DIR) rewardsWindow.hideRewards();
@@ -329,7 +334,7 @@ function pollEnv() {
     }
   }
   const ours = BrowserWindow.getFocusedWindow() !== null;
-  const idleSec = powerMonitor.getSystemIdleTime();
+  const idleSec = play.idle(powerMonitor.getSystemIdleTime());
   const env = { focusDetection: fg.available, poeFocused: fg.poeFocused, appFocused: ours, idleSec, hotkeyConflicts: [...shared.hotkeyConflicts], gameElevated, gameMissing };
   // AFK only matters per whole second.
   const envKey = `${env.focusDetection}|${env.poeFocused}|${env.appFocused}|${Math.floor(idleSec)}|${env.hotkeyConflicts.join(',')}|${gameElevated}|${gameMissing}`;
@@ -344,7 +349,7 @@ function pollEnv() {
     const onlyWithGame = shared.config?.hud?.onlyWithGame !== false;
     const hideOutside = shared.config?.hud?.hideOutsideCampaign !== false;
     const inGame = shared.game.hasArea && !shared.game.atLogin && (!hideOutside || shared.game.campaign);
-    const focusOk = !onlyWithGame || !fg.available || fg.poeFocused || shared.dragTimer !== null || (shared.overGame && !!shared.mainWin && shared.mainWin.isVisible());
+    const focusOk = !onlyWithGame || !fg.available || fg.poeFocused || shared.dragTimer !== null || shared.resizing || (shared.overGame && !!shared.mainWin && shared.mainWin.isVisible());
     const visible = wanted && inGame && focusOk;
     const key = String(visible);
     if (key !== shared.lastEnvKey) {

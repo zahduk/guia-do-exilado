@@ -1,5 +1,11 @@
 <h3>{{ 'upg.sheet' | t }}</h3>
 @if (pob.loadedBuild()) {
+  @if (pob.busy()) {
+    <p class="wait-line" role="status">{{ 'upg.loading' | t }}</p>
+  }
+  @if (!skill.mute() && skill.chosen()) {
+    <app-skill-choice />
+  }
   <dl class="big">
     @for (s of big(); track s.key) {
       <div [class.main]="s.key === 'dps'">

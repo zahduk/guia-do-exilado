@@ -1,7 +1,7 @@
 <div class="box">
   <div class="box-head">
     <h3>{{ 'pob.up.w.title' | t }}</h3>
-    <button class="link-btn" (click)="s.resetWeights()"><app-icon name="reset" [size]="13" /> {{ 'pob.up.w.reset' | t }}</button>
+    <button class="link-btn" (click)="s.resetWeights()"><app-icon name="undo" [size]="13" /> {{ 'pob.up.w.reset' | t }}</button>
   </div>
   <p class="box-sub">{{ 'pob.up.w.sub' | t }}</p>
   @for (w of s.statWeights(); track w.stat) {

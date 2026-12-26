@@ -1,12 +1,29 @@
 // Usage: npm run test:layouts
+// Area drawings: which options show, their labels, turning and mirroring them on screen, and the files that ship with the app.
 import fs from 'node:fs';
 import path from 'node:path';
-import { registerHooks } from 'node:module';
+import { installTsHarness, provide, signal } from './fixtures/test-harness.mjs';
+import { transpileTs } from './fixtures/transpile-hook.mjs';
 
-// The app imports TypeScript files without extension.
-registerHooks({
-  resolve: (spec, ctx, next) => (spec.startsWith('./') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
+class ConfigService {}
+class DataService {}
+class I18n {}
+class ZoneLayoutsIndexService {}
+// What the main window sends to the Alt+L window.
+const sent = {};
+installTsHarness({
+  virtual: {
+    '../background/config.service': { ConfigService },
+    '../background/data.service': { DataService },
+    '../i18n/i18n': { I18n, TPipe: class {} },
+    '../ui/icon.component': { IconComponent: class {} },
+    '../ui/overlay-hero.component': { OverlayHeroComponent: class {} },
+    '../background/bridge': { bridge: { layouts: { onShow: (cb) => (sent.show = cb), onArea: (cb) => (sent.area = cb) } } },
+    './zone-layouts-index.service': { ZoneLayoutsIndexService },
+  },
 });
+transpileTs();
+const { ElementRef } = await import('@angular/core');
 const zl = await import('../renderer/src/web/leveling/zone-layouts.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -57,7 +74,65 @@ same(zl.turnCss({ r: 0, f: false }), '', 'sem giro');
 same(zl.turnCss({ r: 'x', f: true }), 'rotate(0deg) scaleX(-1)', 'giro inválido na config vira sem giro');
 same(zl.turnCss({ r: -1, f: false }), 'rotate(270deg)', 'giro negativo volta para 0–3');
 same(zl.turnCss('lixo'), '', 'valor que não é giro');
+// Where a corner of the drawing ends up on screen: turnCss mirrors first, then turns clockwise.
+const onScreen = ({ r, f }, [x, y]) => {
+  let p = [f ? -x : x, y];
+  for (let i = 0; i < r; i++) p = [-p[1], p[0]];
+  return p.map((n) => n + 0);
+};
+for (const f of [false, true])
+  for (let r = 0; r < 4; r++) {
+    const [x, y] = onScreen({ r, f }, [1, 2]);
+    same(onScreen(zl.flipped({ r, f }), [1, 2]), [-x, y], `espelhar troca esquerda e direita na tela (giro ${r}, espelhado ${f})`);
+  }
 same(zl.asTurn({ r: 2.5, f: 1 }), { r: 0, f: false }, 'só inteiro e true contam');
+
+// --- the buttons under each drawing (the real component; the choice is saved in the config) ---
+{
+  const config = signal({ layouts: { turns: {} } });
+  provide(ConfigService, { config, loaded: () => true, patch: (key, value) => config.set({ ...config(), [key]: { ...config()[key], ...value } }) });
+  provide(DataService, { load: async () => undefined, gameName: (n) => n });
+  provide(I18n, { lang: () => 'pt-BR', t: (k) => k });
+  provide(ZoneLayoutsIndexService, { load: () => undefined, index: () => ({}), of: (area) => (area === 'g1_5' ? { variants: ['1', '2'] } : null) });
+  const { ZoneLayoutsViewComponent } = await import('../renderer/src/web/leveling/zone-layouts-view.component.ts');
+  const view = new ZoneLayoutsViewComponent();
+  view.areaId.set('G1_5');
+  const press = (what) => view.turn(view.tiles()[0], { stopPropagation: () => undefined }, what);
+  // Where the entrance, drawn in the lower right corner, shows with the CSS of the drawing.
+  const entrance = () => {
+    const css = view.tiles()[0].turn;
+    return onScreen({ r: Number(/rotate\((\d+)deg\)/.exec(css)?.[1] ?? 0) / 90, f: css.includes('scaleX(-1)') }, [1, 2]);
+  };
+  press('flip');
+  same(entrance(), [-1, 2], 'Espelhar no desenho sem giro troca esquerda e direita');
+  press('flip');
+  same([entrance(), config().layouts.turns], [[1, 2], {}], 'Espelhar de novo volta ao original e não deixa nada salvo');
+  press('rotate');
+  same(entrance(), [-2, 1], 'Girar leva a entrada um quarto de volta no sentido do relógio');
+  press('flip');
+  same(entrance(), [2, 1], 'Espelhar no desenho girado troca esquerda e direita, não em cima e embaixo');
+  press('rotate');
+  same(entrance(), [-1, 2], 'Girar depois de espelhar continua no sentido do relógio');
+  same(view.tiles()[1].turn, '', 'o outro desenho da área fica como estava');
+  press('restore');
+  same([entrance(), config().layouts.turns], [[1, 2], {}], 'Restaurar volta ao desenho original');
+}
+
+// --- the title of the Alt+L window ---
+{
+  const names = { g3_town: 'Ziggurat Encampment' };
+  // As in the real service: a place outside the campaign has no name, only the id of the log.
+  provide(DataService, { load: async () => undefined, loaded: () => true, area: (id) => names[id] && { id }, areaName: (id) => (id ? (names[id] ?? id) : '') });
+  provide(ElementRef, {});
+  globalThis.document = { body: { classList: { add: () => undefined } } };
+  const { ZoneLayoutsComponent } = await import('../renderer/src/web/leveling/zone-layouts.component.ts');
+  const win = new ZoneLayoutsComponent();
+  const title = (areaId) => {
+    sent.area({ areaId });
+    return win.areaName();
+  };
+  same([title('G3_town'), title('HideoutFelled'), title('MapAugury')], ['Ziggurat Encampment', '', ''], 'no esconderijo e no mapa fica o título geral, não o id do log');
+}
 
 const indexFile = path.join(root, 'renderer', 'public', 'data', 'zone-layouts.json');
 const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));

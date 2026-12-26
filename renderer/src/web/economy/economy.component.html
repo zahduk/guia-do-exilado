@@ -1,11 +1,14 @@
-<div class="side-shell" [class.solo]="state.mode() !== 'currency'">
+<div class="side-shell" [class.solo]="state.mode() !== 'currency' && state.mode() !== 'rates'">
   @if (state.mode() === 'currency') {
     <app-side-nav class="big-img" title="eco.categories" [items]="navItems()" [active]="!state.searching() ? state.view() : ''" (select)="openView($event)" />
+  } @else if (state.mode() === 'rates') {
+    <app-side-nav class="big-img" title="eco.categories" [items]="rateNav()" [active]="hist.searchingRates() ? '' : hist.rateCat() || ALL_RATES" (select)="openRates($event)" />
   }
 
   <div class="side-main">
     <div class="eco" [class.split]="state.mode() === 'currency'">
-      @if (state.error()) {
+      <!-- The league start file ships with the app: a price failure is not about it. -->
+      @if (state.error() && state.mode() !== 'league') {
         <p class="err">{{ state.error() }}</p>
       }
 
@@ -16,7 +19,7 @@
         <!-- The league start file ships with the app: nothing to refresh there. -->
         @if (state.mode() !== 'league') {
           <span class="upd" role="status" [class.ok]="status().tone === 'ok'" [class.bad]="status().tone === 'bad'" [title]="(usesHistory() ? 'eco2.upd.hourly' : 'eco.refreshNote') | t">{{ status().text }}</span>
-          <button class="btn small refresh" (click)="refresh()" [disabled]="busy()" [class.spin]="busy()"><app-icon name="reset" [size]="16" /> {{ 'eco.refresh' | t }}</button>
+          <button class="btn small renew" (click)="refresh()" [disabled]="busy()" [attr.aria-busy]="busy() || null"><app-icon name="reset" [size]="16" /> {{ 'eco.refresh' | t }}</button>
         }
       </app-page-head>
 
@@ -69,9 +72,9 @@
 
       <footer class="foot">
         @if (usesHistory()) {
-          <span><i class="dot"></i> {{ 'eco2.source' | t }}</span>
+          <span><i class="dot" [class.bad]="status().tone === 'bad'"></i> {{ 'eco2.source' | t }}</span>
           <span class="muted"
-            >{{ 'eco2.refreshNote' | t }}@if (hist.updatedText()) { · {{ 'eco2.dataHour' | t: { h: hist.updatedText() } }} }@if (hist.divEx(); as d) { · {{ 'eco2.divRate' | t: { v: state.fmt(d) } }} }</span
+            >{{ 'eco2.refreshNote' | t }}@if (hist.updatedText()) { · {{ 'eco2.dataHour' | t: { h: hist.updatedText() } }} }@if (hist.divEx(); as d) { · <app-eco-amount text="1" [src]="hist.icon('Divine Orb')" [name]="state.nm('Divine Orb')" /> = <app-eco-amount [text]="state.fmt(d)" [src]="hist.icon('Exalted Orb')" [name]="state.nm('Exalted Orb')" /> {{ 'eco2.divRate' | t }} }</span
           >
         } @else if (state.mode() === 'league') {
           <span><i class="dot"></i> {{ 'eco2.source' | t }}</span>
@@ -79,7 +82,7 @@
             <span class="muted">{{ 'eco2.ls.generated' | t: { d: lsDate(ls.generated) } }}</span>
           }
         } @else {
-          <span><i class="dot"></i> {{ 'eco.source' | t }}</span>
+          <span><i class="dot" [class.bad]="status().tone === 'bad'"></i> {{ 'eco.source' | t }}</span>
           <span class="muted">{{ 'eco.refreshNote' | t }}@if (time()) { · {{ 'eco.updatedAt' | t }} {{ time() }} }</span>
         }
       </footer>

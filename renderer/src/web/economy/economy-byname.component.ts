@@ -5,11 +5,17 @@ import { DataService } from '../background/data.service';
 import { tradeSiteUrl } from '../background/trade-site';
 import { I18n, TPipe } from '../i18n/i18n';
 import { PriceDataService } from '../price-check/trade/price-data.service';
+import { IconComponent } from '../ui/icon.component';
 import { ALL_KINDS, EconomyState, Row } from './economy.state';
-import { fold } from './economy-history';
-import { TradeSearch, amountText, baseSearch, exchangeUrl, onExchange, parseAmount, searchUrl, typeSearch, uniqueSearch } from './economy-trade';
+import { EconomyAmountComponent } from './economy-amount.component';
+import { fold, movers, pctText } from './economy-history';
+import { EconomyItemComponent } from './economy-item.component';
+import { EconomySearchBoxComponent } from './economy-search-box.component';
+import { TradeSearch, amountText, baseSearch, exchangeUrl, onExchange, parseAmount, searchUrl, siteBase, typeSearch, uniqueSearch } from './economy-trade';
 
 const MAX_SUGGESTIONS = 8;
+const MIN_CHARS = 2;
+const LIST_ROWS = 9;
 
 interface Pick {
   name: string;
@@ -20,7 +26,7 @@ interface Pick {
 // "Pelo nome": price of a unique, gem or currency without having it, plus a trade search.
 @Component({
   selector: 'app-economy-byname',
-  imports: [TPipe],
+  imports: [TPipe, IconComponent, EconomyAmountComponent, EconomyItemComponent, EconomySearchBoxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy-byname.component.html',
   styleUrls: ['./eco2.scss', './economy-byname.component.scss'],
@@ -47,11 +53,25 @@ export class EconomyBynameComponent implements OnInit {
   protected readonly watchMax = signal('');
   protected readonly watchCur = signal<LiveCurrency>('divine');
   protected readonly watchMsg = signal<{ text: string; bad: boolean } | null>(null);
+  protected readonly watchBusy = signal(false);
   protected readonly currencies: readonly LiveCurrency[] = ['exalted', 'divine', 'chaos'];
+
+  protected readonly typing = computed(() => fold(this.text()).length >= MIN_CHARS);
+  // Something to look at before typing.
+  protected readonly lists = computed<{ label: string; rows: Row[] }[]>(() => {
+    const all = Object.values(this.eco.data()).flat();
+    if (!all.length) return [];
+    const m = movers(all, LIST_ROWS);
+    return [
+      { label: 'eco2.byname.up', rows: m.up },
+      { label: 'eco2.byname.down', rows: m.down },
+      { label: 'eco2.byname.top', rows: m.top },
+    ];
+  });
 
   protected readonly suggestions = computed<Pick[]>(() => {
     const q = fold(this.text());
-    if (q.length < 2) return [];
+    if (q.length < MIN_CHARS) return [];
     const hit = (s: string) => fold(s).includes(q) || fold(this.game.gameName(s)).includes(q);
     const out: Pick[] = [];
     for (const rows of Object.values(this.eco.data())) for (const r of rows) if (hit(r.name)) out.push({ name: r.name, base: r.base ?? '', row: r });
@@ -98,6 +118,14 @@ export class EconomyBynameComponent implements OnInit {
     this.watchMsg.set(null);
   }
 
+  protected chooseRow(r: Row): void {
+    this.choose({ name: r.name, base: r.base ?? '', row: r });
+  }
+
+  protected changeText(r: Row): string {
+    return pctText(r.change === null ? null : r.change / 100, this.i18n.locale());
+  }
+
   protected kindText(p: Pick): string {
     if (!p.row) return this.i18n.t('eco2.byname.base');
     return (p.row.base ? this.game.gameName(p.row.base) + ' · ' : '') + this.eco.kindLabel(p.row.kind);
@@ -111,6 +139,10 @@ export class EconomyBynameComponent implements OnInit {
     return !!p.row?.base;
   }
 
+  private uniqueQuery(p: Pick): TradeSearch {
+    return uniqueSearch(p.name, siteBase(p.name, p.base, this.siteData.loaded() ? this.siteData.uniquesOf(p.base) : null));
+  }
+
   // Exchange items open on the exchange page; uniques and bases on the item search.
   // The item search carries English names, which the Portuguese site refuses, so only the exchange page follows the game language.
   protected openTrade(p: Pick): void {
@@ -120,7 +152,7 @@ export class EconomyBynameComponent implements OnInit {
       const url = onExchange(id, kind, this.siteData.exchangeIds()) ? tradeSiteUrl(exchangeUrl(league, id), this.game.namesMode()) : searchUrl(league, typeSearch(p.name));
       return void bridge.files.openExternal(url);
     }
-    const url = this.isUnique(p) ? searchUrl(league, uniqueSearch(p.name, p.base)) : searchUrl(league, baseSearch(p.base));
+    const url = this.isUnique(p) ? searchUrl(league, this.uniqueQuery(p)) : searchUrl(league, baseSearch(p.base));
     void bridge.files.openExternal(url);
   }
 
@@ -135,12 +167,19 @@ export class EconomyBynameComponent implements OnInit {
   }
 
   protected async startWatch(p: Pick): Promise<void> {
+    if (this.watchBusy()) return;
     const amount = parseAmount(this.watchMax(), this.i18n.locale());
     if (!(amount > 0)) return this.watchMsg.set({ text: this.i18n.t('live.badPrice'), bad: true });
-    const q: TradeSearch = this.isUnique(p) ? uniqueSearch(p.name, p.base) : baseSearch(p.base);
+    const q: TradeSearch = this.isUnique(p) ? this.uniqueQuery(p) : baseSearch(p.base);
     const filters = q.query['filters'] as Record<string, { filters: Record<string, unknown> }>;
     filters['trade_filters'] = { filters: { price: { option: this.watchCur(), max: amount } } };
-    const r = await bridge.live.addQuery(this.eco.league(), q, p.name, { amount, currency: this.watchCur() });
-    this.watchMsg.set(r.ok ? { text: this.i18n.t('live.started'), bad: false } : { text: r.error, bad: true });
+    this.watchBusy.set(true);
+    this.watchMsg.set(null);
+    try {
+      const r = await bridge.live.addQuery(this.eco.league(), q, p.name, { amount, currency: this.watchCur() });
+      this.watchMsg.set(r.ok ? { text: this.i18n.t('live.started'), bad: false } : { text: r.error, bad: true });
+    } finally {
+      this.watchBusy.set(false);
+    }
   }
 }

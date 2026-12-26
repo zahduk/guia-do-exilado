@@ -2,14 +2,17 @@ import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestro
 import { bridge, type QuickRegexItem } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { TPipe } from '../i18n/i18n';
-import { IconComponent } from '../ui/icon.component';
+import { SEARCH_LIMIT } from './regex';
+
+// The game would cut it in the middle.
+const tooLong = (text: string): boolean => text.length > SEARCH_LIMIT;
 
 @Component({
   selector: 'app-quick-regex',
-  imports: [TPipe, IconComponent],
+  imports: [TPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../ui/overlay-menu.scss'],
-  styles: ':host { display: block; padding: 4px; user-select: none; }',
+  styles: ':host { display: block; padding: 3px; user-select: none; }',
   templateUrl: './quick-regex.component.html',
 })
 export class QuickRegexComponent implements AfterViewInit, OnDestroy {
@@ -19,6 +22,7 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
   protected readonly items = signal<QuickRegexItem[]>([]);
   protected readonly sel = signal(0);
   protected readonly sub = signal<QuickRegexItem | null>(null);
+  protected readonly limit = { n: SEARCH_LIMIT };
   protected readonly key = computed(() => this.cfg.config().hotkeys.regexMenu || '');
   private subs: (() => void)[] = [];
   private ro: ResizeObserver | null = null;
@@ -40,7 +44,7 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
     const el = this.host.nativeElement as HTMLElement;
     this.ro = new ResizeObserver(() => {
       const menu = el.querySelector('.menu') as HTMLElement | null;
-      if (menu) bridge.regex.size(Math.ceil(menu.getBoundingClientRect().height) + 8);
+      if (menu) bridge.regex.size(Math.ceil(menu.getBoundingClientRect().height) + 6);
     });
     this.ro.observe(el);
   }
@@ -52,7 +56,7 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
 
   protected rows = computed(() => {
     const s = this.sub();
-    return s ? s.variants.map((v, i) => ({ id: s.id + ':' + i, name: v, variant: i })) : this.items().map((it, i) => ({ id: it.id, name: it.name, variant: i }));
+    return s ? s.variants.map((v, i) => ({ id: s.id + ':' + i, name: v, long: tooLong(v) })) : this.items().map((it) => ({ id: it.id, name: it.name, long: it.variants.every(tooLong) }));
   });
 
   protected onKey(k: string): void {
@@ -65,6 +69,7 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
   }
 
   protected choose(i: number): void {
+    if (this.rows()[i]?.long) return;
     const s = this.sub();
     if (s) {
       bridge.regex.pick(s.id, i);
@@ -76,17 +81,6 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
       this.sub.set(it);
       this.sel.set(0);
     } else bridge.regex.pick(it.id, 0);
-  }
-
-  protected icon(name: string): string {
-    const n = name.toLowerCase();
-    if (/bota|boot|moviment|movement|speed/.test(n)) return 'steps';
-    if (/resist|armou?r|armadura|escudo|shield|defes/.test(n)) return 'shield';
-    if (/vida|life|heart/.test(n)) return 'heart';
-    if (/mana|spirit|esp[ií]rito/.test(n)) return 'drop';
-    if (/gema|gem|n[ií]vel|level|skill|habilidade/.test(n)) return 'spark';
-    if (/arma|weapon|bow|arco|besta|crossbow|sword|espada|dano|damage/.test(n)) return 'sword';
-    return 'bookmark';
   }
 
   protected short(text: string): string {

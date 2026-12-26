@@ -8,6 +8,9 @@ let splashWin = null;
 let splashAt = 0;
 let splashShown = false;
 let splashFinishWanted = false;
+let appLoaded = false;
+let splashSkipped = false; // the player clicked before the end
+let splashLeaving = false;
 const SPLASH_HOLD_MS = 600; // the still banner stays on screen at least this long before the name animation starts
 const SPLASH_PLAY_MS = 2200; // duration of the name animation
 
@@ -19,6 +22,7 @@ function showSplash() {
       show: false, focusable: false, backgroundColor: '#00000000', center: true, hasShadow: false,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
     });
+    endOnClick(splashWin.webContents);
     splashWin.once('ready-to-show', () => {
       if (!splashWin || splashWin.isDestroyed()) return;
       splashWin.showInactive();
@@ -40,16 +44,36 @@ function finishSplash() {
     return;
   }
   splashFinishWanted = false;
+  appLoaded = true;
+  if (splashSkipped) return void leaveSplash();
   const wait = Math.max(0, SPLASH_HOLD_MS - (Date.now() - splashAt));
   setTimeout(() => {
-    if (!splashWin || splashWin.isDestroyed()) return;
+    if (!splashWin || splashWin.isDestroyed() || splashLeaving) return;
     void splashWin.webContents.executeJavaScript("document.body.classList.add('go')").catch(() => undefined);
-    setTimeout(() => {
-      if (!splashWin || splashWin.isDestroyed()) return;
-      void splashWin.webContents.executeJavaScript("document.body.classList.add('out')").catch(() => undefined);
-      setTimeout(closeSplash, 340);
-    }, SPLASH_PLAY_MS);
+    setTimeout(leaveSplash, SPLASH_PLAY_MS);
   }, wait);
+}
+
+function leaveSplash() {
+  if (!splashWin || splashWin.isDestroyed() || splashLeaving) return;
+  splashLeaving = true;
+  // It keeps the clicks while it fades: the second one of a double click would press what is still covered.
+  void splashWin.webContents.executeJavaScript("document.body.classList.add('out')").catch(() => undefined);
+  setTimeout(closeSplash, 340);
+}
+
+// It covers the middle of the app: a player who clicks (on it or on the app) wants the app now, not the rest of the animation.
+function endOnClick(wc) {
+  if (!splashWin || splashWin.isDestroyed()) return;
+  const onInput = (_e, input) => {
+    if (input.type !== 'mouseDown') return;
+    splashSkipped = true;
+    if (appLoaded) leaveSplash(); // still loading: it is the only sign that the app opened, and leaves when the app is there
+  };
+  wc.on('input-event', onInput);
+  splashWin.once('closed', () => {
+    if (!wc.isDestroyed()) wc.off('input-event', onInput);
+  });
 }
 
 function closeSplash() {
@@ -57,4 +81,4 @@ function closeSplash() {
   splashWin = null;
 }
 
-Object.assign(exports, { finishSplash, showSplash });
+Object.assign(exports, { endOnClick, finishSplash, showSplash });

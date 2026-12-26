@@ -9,72 +9,127 @@
   {
    "id": "alpineridge",
    "name": "Alpine Ridge",
-   "boss": "beira + ignagduk"
+   "boss": "ignatia + gelida"
+  },
+  {
+   "id": "amphitheatre",
+   "name": "Amphitheatre",
+   "boss": "incarnation of death"
+  },
+  {
+   "id": "uniquereactor_02",
+   "name": "Ancient Gateway",
+   "boss": null
+  },
+  {
+   "id": "archives",
+   "name": "Archives",
+   "boss": "acheron"
   },
   {
    "id": "aridplains",
    "name": "Arid Plains",
-   "boss": "anundr + akthi"
+   "boss": "akthi + anundr"
+  },
+  {
+   "id": "ashlands",
+   "name": "Ashlands",
+   "boss": "the queen of filth"
+  },
+  {
+   "id": "asylum",
+   "name": "Asylum",
+   "boss": "margot"
   },
   {
    "id": "augury",
    "name": "Augury",
-   "boss": "uxmal"
+   "boss": "gressor-kul"
   },
   {
    "id": "azmerianranges",
    "name": "Azmerian Ranges",
-   "boss": "lythara"
+   "boss": "morwyn"
   },
   {
    "id": "backwash",
    "name": "Backwash",
-   "boss": "queen of filth"
+   "boss": "yaota"
+  },
+  {
+   "id": "conquerors_ziggurat_endgame",
+   "name": "Barren Marsh",
+   "boss": null
   },
   {
    "id": "bastille",
    "name": "Bastille",
-   "boss": "oswin"
+   "boss": "veynar"
   },
   {
    "id": "bazaar",
    "name": "Bazaar",
-   "boss": "viper"
+   "boss": "viper napuatzi"
+  },
+  {
+   "id": "conquerors_village_offense_endgame_story",
+   "name": "Besieged Village",
+   "boss": null
   },
   {
    "id": "bloodwood",
    "name": "Bloodwood",
-   "boss": "devourer"
+   "boss": "gorian"
   },
   {
    "id": "bloomingfield",
    "name": "Blooming Field",
-   "boss": "crowbell"
+   "boss": "the black crow"
   },
   {
    "id": "bluff",
    "name": "Bluff",
-   "boss": "uxmal"
+   "boss": "gressor-kul"
   },
   {
    "id": "burialbog",
    "name": "Burial Bog",
-   "boss": "rootdredge"
+   "boss": "grudgelash"
+  },
+  {
+   "id": "cabaret",
+   "name": "Cabaret",
+   "boss": "valentino"
+  },
+  {
+   "id": "uberboss_ritual",
+   "name": "Caer Tarth",
+   "boss": "the bodach"
   },
   {
    "id": "caldera",
    "name": "Caldera",
-   "boss": "blind beast"
+   "boss": "the ravenous fang"
   },
   {
    "id": "canyon",
    "name": "Canyon",
-   "boss": "vornas"
+   "boss": "morvak"
+  },
+  {
+   "id": "uniquecastaway",
+   "name": "Castaway",
+   "boss": "torrek of the drowned fleet"
+  },
+  {
+   "id": "catacombs",
+   "name": "Catacombs",
+   "boss": "core of the blight"
   },
   {
    "id": "cenotes",
    "name": "Cenotes",
-   "boss": null
+   "boss": "bahlak"
   },
   {
    "id": "channel",
@@ -87,24 +142,57 @@
    "boss": "diamora"
   },
   {
+   "id": "circuit",
+   "name": "Circuit",
+   "boss": "netor"
+  },
+  {
    "id": "cliffside",
    "name": "Cliffside",
-   "boss": "torvian"
+   "boss": "brakkus"
+  },
+  {
+   "id": "cloister",
+   "name": "Cloister",
+   "boss": "remius"
+  },
+  {
+   "id": "conquerors_karui_defence_endgame",
+   "name": "Coastal Warcamp",
+   "boss": null
+  },
+  {
+   "id": "birdcolony",
+   "name": "Colony",
+   "boss": "chetza"
+  },
+  {
+   "id": "conquerors_picts_village_endgame",
+   "name": "Commune of the Lost",
+   "boss": "vasya"
   },
   {
    "id": "sevenwaters",
    "name": "Confluence",
-   "boss": "kabala"
+   "boss": "manassa"
   },
   {
    "id": "creek",
    "name": "Creek",
-   "boss": "bloated miller"
+   "boss": "tierney",
+   "aliases": [
+    "trail"
+   ]
   },
   {
    "id": "crimsonshores",
    "name": "Crimson Shores",
-   "boss": "rattlecage"
+   "boss": "volkhar"
+  },
+  {
+   "id": "crossing",
+   "name": "Crossing",
+   "boss": "remius"
   },
   {
    "id": "ritualleagueboss",
@@ -114,67 +202,146 @@
   {
    "id": "crypt",
    "name": "Crypt",
-   "boss": "candlemass"
+   "boss": "meltwax"
   },
   {
    "id": "decay",
    "name": "Decay",
-   "boss": "rotten druid"
+   "boss": "the fungus behemoth"
+  },
+  {
+   "id": "conquerors_village_offense_endgame",
+   "name": "Defiled Village",
+   "boss": null
   },
   {
    "id": "deforestation",
    "name": "Deforestation",
-   "boss": "lythara"
+   "boss": "morwyn"
   },
   {
    "id": "derelictmansion",
    "name": "Derelict Mansion",
-   "boss": "elswyth + wulfric"
+   "boss": "varloch + avelyne"
+  },
+  {
+   "id": "conquerors_watertemple_endgame",
+   "name": "Desert Forum",
+   "boss": null
   },
   {
    "id": "deserted",
    "name": "Deserted",
-   "boss": "lord of the pit"
+   "boss": "lord of the pit",
+   "aliases": [
+    "kingdomsedge"
+   ]
   },
   {
    "id": "excavation",
    "name": "Digsite",
-   "boss": "benedictus"
+   "boss": "aurelian"
+  },
+  {
+   "id": "docks",
+   "name": "Docks",
+   "boss": "ultor"
+  },
+  {
+   "id": "domes",
+   "name": "Domes",
+   "boss": "trividon"
+  },
+  {
+   "id": "domicile",
+   "name": "Domicile",
+   "boss": "netor"
+  },
+  {
+   "id": "conquerors_faridunqimah_endgame",
+   "name": "Dried Cistern",
+   "boss": "meslar"
+  },
+  {
+   "id": "uberboss_stonecitadel_quest",
+   "name": "Eastern Enigma Chamber",
+   "boss": "doryani"
+  },
+  {
+   "id": "uniquereactor_03",
+   "name": "Eastern Gateway",
+   "boss": "precursor refiner"
   },
   {
    "id": "epitaph",
    "name": "Epitaph",
-   "boss": "asinia"
+   "boss": "saphira",
+   "aliases": [
+    "academy"
+   ]
+  },
+  {
+   "id": "expeditionlogbook",
+   "name": "Expedition Logbook",
+   "boss": null
   },
   {
    "id": "flotsam",
    "name": "Flotsam",
-   "boss": "hartlin"
+   "boss": "malgor"
   },
   {
    "id": "forge",
    "name": "Forge",
-   "boss": "zalmarath"
+   "boss": "vastweld",
+   "aliases": [
+    "precipice"
+   ]
+  },
+  {
+   "id": "conquerors_prison_endgame",
+   "name": "Fortified Penitentiary",
+   "boss": "oswin"
   },
   {
    "id": "fortress",
    "name": "Fortress",
-   "boss": "balbala"
+   "boss": "pirasha"
+  },
+  {
+   "id": "conquerors_karui_offence_endgame",
+   "name": "Frenzied Village",
+   "boss": null
   },
   {
    "id": "frozenfalls",
    "name": "Frozen Falls",
-   "boss": "rakkar"
+   "boss": "thraeven"
+  },
+  {
+   "id": "conquerors_temples_endgame",
+   "name": "Gemling Sanctum",
+   "boss": "paron"
+  },
+  {
+   "id": "ghetto",
+   "name": "Ghetto",
+   "boss": "margot"
   },
   {
    "id": "greenhouse",
    "name": "Greenhouse",
-   "boss": "brambleghast"
+   "boss": "rootgrasp"
   },
   {
    "id": "grimhaven",
    "name": "Grimhaven",
-   "boss": "asinia"
+   "boss": "saphira"
+  },
+  {
+   "id": "conquerors_estatesiege_endgame",
+   "name": "Guarded Manse",
+   "boss": null
   },
   {
    "id": "headland",
@@ -184,17 +351,27 @@
   {
    "id": "hiddengrotto",
    "name": "Hidden Grotto",
-   "boss": "tor gul"
+   "boss": "zar wali"
   },
   {
    "id": "hive",
    "name": "Hive",
-   "boss": "rotten druid"
+   "boss": "the fungus behemoth"
+  },
+  {
+   "id": "conquerors_forestcamp_endgame",
+   "name": "Hostage Encampment",
+   "boss": null
   },
   {
    "id": "icecave",
    "name": "Ice Cave",
-   "boss": "yeti"
+   "boss": "the frostborn fiend"
+  },
+  {
+   "id": "conquerors_faridungates_endgame",
+   "name": "Impenetrable Fortress",
+   "boss": "ryaldon"
   },
   {
    "id": "inferno",
@@ -202,9 +379,22 @@
    "boss": null
   },
   {
+   "id": "expeditionleagueboss",
+   "name": "Kalguuran Tomb",
+   "boss": "olroth"
+  },
+  {
+   "id": "conquerors_castle_maraketh",
+   "name": "Lazarin Castle",
+   "boss": "rithva"
+  },
+  {
    "id": "loftysummit",
    "name": "Lofty Summit",
-   "boss": "blackjaw"
+   "boss": "oloton",
+   "aliases": [
+    "divineheights"
+   ]
   },
   {
    "id": "losttowers",
@@ -214,7 +404,17 @@
   {
    "id": "marrow",
    "name": "Marrow",
-   "boss": "tor gul"
+   "boss": "zar wali"
+  },
+  {
+   "id": "mausoleum",
+   "name": "Mausoleum",
+   "boss": "ravaging blightfiend"
+  },
+  {
+   "id": "conquerors_carver_endgame",
+   "name": "Merciless Tribe",
+   "boss": "amatili + apokito"
   },
   {
    "id": "mesa",
@@ -222,44 +422,77 @@
    "boss": "karash"
   },
   {
+   "id": "mezzanine",
+   "name": "Mezzanine",
+   "boss": "acheron"
+  },
+  {
    "id": "mineshaft",
    "name": "Mineshaft",
-   "boss": "rudja"
+   "boss": "vorrik"
   },
   {
    "id": "mire",
    "name": "Mire",
-   "boss": "beira"
+   "boss": "riona"
   },
   {
    "id": "vaalfoundry",
    "name": "Molten Vault",
-   "boss": "mektul"
+   "boss": "gulzal"
   },
   {
    "id": "mortuary",
    "name": "Mortuary",
-   "boss": null
+   "boss": "micata"
+  },
+  {
+   "id": "conquerors_castle_karui",
+   "name": "Morukoa Castle",
+   "boss": "laukoto"
+  },
+  {
+   "id": "conquerors_lostmen_ritual_endgame",
+   "name": "Necromancer's Gathering",
+   "boss": "rek tak por"
   },
   {
    "id": "necropolis",
    "name": "Necropolis",
-   "boss": "draven"
+   "boss": "tycho",
+   "aliases": [
+    "suburb"
+   ]
+  },
+  {
+   "id": "conquerors_docks_endgame",
+   "name": "Neglected Lighthouse",
+   "boss": "avalius"
+  },
+  {
+   "id": "conquerors_noblecemetery_endgame",
+   "name": "Noble Necropolis",
+   "boss": "sigbert of the sullied oath + godwin of the shattered creed"
   },
   {
    "id": "oasis",
    "name": "Oasis",
-   "boss": "jamanra"
+   "boss": "ishtaroth"
+  },
+  {
+   "id": "conquerors_picts_ritual_endgame",
+   "name": "Ominous Altar",
+   "boss": "crizar"
   },
   {
    "id": "orbalascrossing",
    "name": "Orbala's Crossing",
-   "boss": "elzarah"
+   "boss": "serath"
   },
   {
    "id": "ornatechambers",
    "name": "Ornate Chambers",
-   "boss": "elzarah"
+   "boss": "serath"
   },
   {
    "id": "outlands",
@@ -267,203 +500,384 @@
    "boss": null
   },
   {
+   "id": "conquerors_caravan_endgame",
+   "name": "Outlaw Convoy",
+   "boss": null
+  },
+  {
    "id": "overgrown",
    "name": "Overgrown",
-   "boss": "zicoatl"
+   "boss": "tetzcatl"
   },
   {
    "id": "penitentiary",
    "name": "Penitentiary",
-   "boss": "executioner"
+   "boss": "incarnation of death"
   },
   {
    "id": "pit",
    "name": "Pit",
-   "boss": "torvian"
+   "boss": "brakkus"
   },
   {
    "id": "plantation",
    "name": "Plantation",
-   "boss": "wulfric"
+   "boss": "varloch"
+  },
+  {
+   "id": "plaza",
+   "name": "Plaza",
+   "boss": "the heinous violation"
   },
   {
    "id": "port",
    "name": "Port",
-   "boss": "hartlin"
+   "boss": "malgor"
   },
   {
-   "id": "precipice",
-   "name": "Precipice",
-   "boss": "vornas"
+   "id": "precursortower",
+   "name": "Precursor Tower",
+   "boss": "precursor displacer + precursor extractor",
+   "aliases": [
+    "precursortowerdesert",
+    "precursortowerforest",
+    "precursortowergrass",
+    "precursortowermountain",
+    "precursortowerswamp",
+    "uniqueinitialtower"
+   ]
+  },
+  {
+   "id": "conquerors_castle_ezomyte",
+   "name": "Rathmire Castle",
+   "boss": "eldra"
+  },
+  {
+   "id": "conquerors_goblincamp_endgame",
+   "name": "Raucous Menagerie",
+   "boss": "karash"
   },
   {
    "id": "ravine",
    "name": "Ravine",
-   "boss": "zicoatl"
+   "boss": "tetzcatl"
   },
   {
    "id": "razedfields",
    "name": "Razed Fields",
-   "boss": "beira + ignagduk"
+   "boss": "elvara + rael"
   },
   {
    "id": "reservoir",
    "name": "Reservoir",
-   "boss": "rootdredge"
+   "boss": "grudgelash"
   },
   {
    "id": "riverhold",
    "name": "Riverhold",
-   "boss": "siora"
+   "boss": "thariel",
+   "aliases": [
+    "urbanpark"
+   ]
   },
   {
    "id": "riverside",
    "name": "Riverside",
-   "boss": "silverfist"
+   "boss": "zekoa"
   },
   {
    "id": "rockpools",
    "name": "Rockpools",
-   "boss": "krutog"
+   "boss": "brughor"
   },
   {
    "id": "rugosa",
    "name": "Rugosa",
-   "boss": "diamora"
+   "boss": "syvora"
+  },
+  {
+   "id": "uberboss_fallenstar",
+   "name": "Ruins of Kingsmarch",
+   "boss": "the aberration"
   },
   {
    "id": "rupture",
    "name": "Rupture",
-   "boss": "silverfist"
+   "boss": "zekoa"
   },
   {
    "id": "rustbowl",
    "name": "Rustbowl",
-   "boss": "rust king"
+   "boss": "gozen"
   },
   {
    "id": "caverncity",
    "name": "Sacred Reservoir",
-   "boss": "azmadi"
+   "boss": "zahmir"
   },
   {
    "id": "sanctuary",
    "name": "Sanctuary",
-   "boss": "balbala"
+   "boss": "pirasha"
   },
   {
    "id": "sandspit",
    "name": "Sandspit",
-   "boss": "great white one"
+   "boss": "the sandstrider",
+   "aliases": [
+    "marooned"
+   ]
   },
   {
    "id": "savanna",
    "name": "Savannah",
-   "boss": "hyena"
+   "boss": "caedron"
   },
   {
    "id": "vaalvault",
    "name": "Sealed Vault",
-   "boss": "zelina + zolin"
+   "boss": "ytzara + maztli"
   },
   {
    "id": "seepage",
    "name": "Seepage",
-   "boss": "rotten druid"
+   "boss": "the fungus behemoth"
+  },
+  {
+   "id": "septic",
+   "name": "Septic",
+   "boss": "the rabid king"
+  },
+  {
+   "id": "conquerors_serpentclan_endgame",
+   "name": "Serpent Territory",
+   "boss": "ihemod"
+  },
+  {
+   "id": "delirium_act1town",
+   "name": "Simulacrum of Delusion",
+   "boss": null
   },
   {
    "id": "sinkhole",
    "name": "Sinkhole",
-   "boss": "yama"
+   "boss": "yama the white"
   },
   {
    "id": "swamptower",
    "name": "Sinking Spire",
-   "boss": "blackjaw2"
+   "boss": "stormgore"
   },
   {
    "id": "sinterrift",
    "name": "Sinter Rift",
-   "boss": "krutog"
+   "boss": "brughor"
+  },
+  {
+   "id": "uniquereactor_04",
+   "name": "Site of the Chosen",
+   "boss": null
   },
   {
    "id": "slash",
    "name": "Slash",
-   "boss": "crowbell"
+   "boss": "the black crow"
   },
   {
    "id": "slick",
    "name": "Slick",
-   "boss": "rudja"
+   "boss": "vorrik"
   },
   {
    "id": "snowfall",
    "name": "Snowfall",
-   "boss": "siora"
+   "boss": "thariel"
   },
   {
    "id": "spiderwoods",
    "name": "Spider Woods",
-   "boss": "brambleghast"
+   "boss": "rootgrasp"
+  },
+  {
+   "id": "spring_",
+   "name": "Spring",
+   "boss": "manassa"
   },
   {
    "id": "steamingsprings",
    "name": "Steaming Springs",
-   "boss": "kabala"
+   "boss": "manassa"
   },
   {
    "id": "steppe",
    "name": "Steppe",
-   "boss": "rust king"
+   "boss": "gozen"
   },
   {
    "id": "stronghold",
    "name": "Stronghold",
-   "boss": "the prisoner"
+   "boss": "the shackled horror"
   },
   {
    "id": "sulphuriccaverns",
    "name": "Sulphuric Caverns",
-   "boss": "lord of the pit + bone colossus"
+   "boss": "the bone colossus + lord of the pit"
   },
   {
    "id": "sump",
    "name": "Sump",
-   "boss": "ignagduk"
+   "boss": "brakka"
   },
   {
    "id": "suntemple",
    "name": "Sun Temple",
-   "boss": "ketzuli"
+   "boss": "tonqui"
   },
   {
    "id": "swarm",
    "name": "Swarm",
-   "boss": "rattlecage"
+   "boss": "gorian"
   },
   {
    "id": "vaalfactory",
-   "name": "the Assembly",
-   "boss": "zicoatl"
+   "name": "The Assembly",
+   "boss": "tetzcatl"
+  },
+  {
+   "id": "uberboss_monolith",
+   "name": "The Burning Monolith",
+   "boss": "the arbiter of ash"
+  },
+  {
+   "id": "uberboss_coppercitadel",
+   "name": "The Copper Citadel",
+   "boss": "jamanra",
+   "aliases": [
+    "uberboss_coppercitadel_quest"
+   ]
+  },
+  {
+   "id": "uniquemegalith",
+   "name": "The Ezomyte Megaliths",
+   "boss": "10 random bosses"
+  },
+  {
+   "id": "uniquelake",
+   "name": "The Fractured Lake",
+   "boss": null
+  },
+  {
+   "id": "uberboss_ironcitadel",
+   "name": "The Iron Citadel",
+   "boss": "geonor"
+  },
+  {
+   "id": "uberboss_jadecitadel",
+   "name": "The Jade Isles",
+   "boss": "manoki"
+  },
+  {
+   "id": "mothersoul_female",
+   "name": "The Matriarch Halls",
+   "boss": "phya",
+   "aliases": [
+    "mothersoul_female_quest"
+   ]
   },
   {
    "id": "monument",
-   "name": "the Monument",
+   "name": "The Monument",
    "boss": null
+  },
+  {
+   "id": "uberboss_divinity",
+   "name": "The Origin Tower",
+   "boss": "the arbiter of divinity"
+  },
+  {
+   "id": "mothersoul_male",
+   "name": "The Patriarch Halls",
+   "boss": "phyx",
+   "aliases": [
+    "mothersoul_male_quest"
+   ]
+  },
+  {
+   "id": "conquerors_castle_vampire_arena",
+   "name": "The Sanguar Sanctuary",
+   "boss": "sevira"
+  },
+  {
+   "id": "uniqueselenite",
+   "name": "The Silent Cave",
+   "boss": "random boss"
+  },
+  {
+   "id": "uberboss_stonecitadel",
+   "name": "The Stone Citadel",
+   "boss": "doryani"
+  },
+  {
+   "id": "uniquewildwood",
+   "name": "The Viridian Wildwood",
+   "boss": null
+  },
+  {
+   "id": "abyss_pinnacle",
+   "name": "The Well of Souls",
+   "boss": "vessel of kulemak"
+  },
+  {
+   "id": "uberboss_delirium",
+   "name": "The Withered Willow",
+   "boss": "the raven trickster"
+  },
+  {
+   "id": "conquerors_quarrycamp_endgame",
+   "name": "Treacherous Dig Site",
+   "boss": "bodom"
   },
   {
    "id": "trenches",
    "name": "Trenches",
-   "boss": "devourer"
+   "boss": "gorian"
+  },
+  {
+   "id": "conquerors_lighthouse_endgame",
+   "name": "Twilight Watchtower",
+   "boss": "pruvius"
+  },
+  {
+   "id": "breachdomain_01",
+   "name": "Twisted Domain",
+   "boss": "xesht"
+  },
+  {
+   "id": "uniqueuntaintedparadise",
+   "name": "Untainted Paradise",
+   "boss": null
   },
   {
    "id": "vaalcity",
    "name": "Vaal City",
-   "boss": "viper"
+   "boss": "viper napuatzi",
+   "aliases": [
+    "overlook"
+   ]
   },
   {
    "id": "vaalvillage",
    "name": "Vaal Village",
+   "boss": null
+  },
+  {
+   "id": "uniquevault",
+   "name": "Vaults of Kamasa",
+   "boss": null
+  },
+  {
+   "id": "conquerors_village_defence_endgame",
+   "name": "Vulnerable Colony",
    "boss": null
   },
   {
@@ -472,19 +886,43 @@
    "boss": "lord of the pit"
   },
   {
+   "id": "uberboss_ironcitadel_quest",
+   "name": "Western Enigma Chamber",
+   "boss": "geonor"
+  },
+  {
+   "id": "uniquereactor_01",
+   "name": "Western Gateway",
+   "boss": "precursor separator"
+  },
+  {
    "id": "wetlands",
    "name": "Wetlands",
-   "boss": "hyena"
+   "boss": "caedron"
+  },
+  {
+   "id": "wharf",
+   "name": "Wharf",
+   "boss": "raynor"
   },
   {
    "id": "willow",
    "name": "Willow",
-   "boss": "lachlann"
+   "boss": "connal"
   },
   {
    "id": "woodland",
    "name": "Woodland",
-   "boss": "bloated miller"
+   "boss": "murtagh + colm"
   }
+ ],
+ "skipped": [
+  "arroyo",
+  "chateau",
+  "fetid",
+  "uniquefreight_",
+  "geode",
+  "karst",
+  "terrace"
  ]
 }

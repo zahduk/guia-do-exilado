@@ -20,7 +20,11 @@ const decode = (s) =>
     .replace(/&quot;/g, '"')
     .trim();
 
+// The page title is the passive's name; the ascendancy itself is in the feminine on PoE2DB.
+const ASCENDANCY_PT = { 'Spirit Walker': 'Andarilha Espiritual' };
+
 async function ptName(en) {
+  if (ASCENDANCY_PT[en]) return ASCENDANCY_PT[en];
   const res = await fetch(BASE + encodeURIComponent(en.replace(/ /g, '_')), { headers: UA });
   await sleep(600);
   // 404 is a page PoE2DB does not have; any other error (429, 5xx) stops the run so good names are never replaced by English.

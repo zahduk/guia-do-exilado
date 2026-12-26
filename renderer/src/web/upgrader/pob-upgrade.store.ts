@@ -24,6 +24,9 @@ export const DEFAULT_WEIGHTS: PobTraderStatWeight[] = [
 ];
 export const MAX_PAGES = 10;
 
+export const UPGRADER_TABS = ['gear', 'upgrade', 'compare'] as const;
+export type UpgraderTab = (typeof UPGRADER_TABS)[number];
+
 @Injectable({ providedIn: 'root' })
 export class PobUpgradeStore {
   private readonly cfg = inject(ConfigService);
@@ -39,8 +42,10 @@ export class PobUpgradeStore {
   readonly loads = signal(0);
   readonly loadingMeta = computed(() => this.loads() > 0);
   readonly pastedAt = computed(() => this.cfg.config().character?.pastedAt ?? 0);
-  // Hideout tokens already used: each works once.
-  readonly usedTravel = signal<ReadonlySet<string>>(new Set());
+  // Listings the site no longer has.
+  readonly sold = signal<ReadonlySet<string>>(new Set());
+  // The page reopens where it was, so a search left running is still on screen.
+  readonly tab = signal<UpgraderTab>('gear');
   readonly searching = signal(false);
   readonly progress = signal<PobTraderProgress | null>(null);
   readonly error = signal('');

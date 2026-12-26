@@ -7,6 +7,7 @@
     "main/src/rewards-scan/icon-worker.cjs",
     "dataParser/*.mjs",
     "scripts/*.{mjs,cjs}",
+    "scripts/fixtures/fake-lua51.cjs",
     "cloudflare/twitch-status/worker.js"
   ],
   "project": ["main/src/**/*.cjs", "renderer/src/**/*.ts", "ipc/**/*.ts", "dataParser/**/*.mjs", "scripts/**/*.{mjs,cjs}"],

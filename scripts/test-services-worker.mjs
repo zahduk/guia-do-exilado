@@ -59,6 +59,7 @@ function fakeD1(schema) {
     async run() {
       return exec(sql, args);
     },
+    sql,
     _exec: () => exec(sql, args),
   });
   return {
@@ -415,8 +416,17 @@ await test('serviços: criar, validar textos, postar no canal do tipo', async ()
     { details: 'meusite.gg agora' },
     { details: 'bit.ly/x' },
     { details: 'bit . ly barato' },
+    { details: 'meusite.pro' },
+    { details: 'carry.ai barato' },
+    { details: 'loja.de' },
+    { details: 't . me/abc' },
+    { details: 'site.Me/abc' },
     { details: 'entra no discord .gg/abc' },
     { details: 'discord . gg abc' },
+    { details: 'dis\u00adcord.gg/abc' },
+    { details: 'discord。gg/abc' },
+    { details: 'loja․com' },
+    { details: 'golpe.com™ barato' },
     { details: 'chama @everyone' },
     { details: 'oi @here' },
     { title: '/kick todos' },
@@ -524,7 +534,8 @@ await test('serviços: campos novos validados por tipo de anúncio', async () =>
 await test('serviços: até 2 serviços e 4 vendas no ar por pessoa, 10 por dia', async () => {
   const daily = () => DB.raw.prepare("SELECT count FROM limits WHERE kind = 'service' AND discord_id = ?").get(users.ana.id).count;
   const make = () => call('POST', '/v1/services', { token: tokens.ana, body: ad(anaLink.id, { type: 'craft', title: 'Craft de arma', amount: 5, currency: 'exalted' }) });
-  const sell = () => call('POST', '/v1/services', { token: tokens.ana, body: bulk(anaLink.id) });
+  let lot = 500;
+  const sell = () => call('POST', '/v1/services', { token: tokens.ana, body: bulk(anaLink.id, { qty: ++lot }) });
   // Two services already exist.
   const third = await make();
   assert.deepEqual([third.status, third.data], [409, { error: 'full_service' }]);
@@ -572,7 +583,7 @@ await test('lista: liga obrigatória, memória de 60 s, cópia na borda só no W
   assert.equal(DB.stats.queries, q1, 'served from the memo');
   assert.equal(second.text, first.text);
   assert.deepEqual([cacheLog.match - c0.match, cacheLog.put - c0.put], [1, 1], 'one edge miss, then stored; the memo answers the second');
-  const stored = edge.get(`${BASE}/v1/services?kind=service&league=${L}`);
+  const stored = edge.get(`${BASE}/v1/services?kind=service&league=${L.toLowerCase()}`);
   assert.ok(stored && stored.until === clock + 60e3, 'edge copy keeps 60 s');
 
   // A write clears the memo at once.
@@ -591,7 +602,7 @@ await test('lista: liga obrigatória, memória de 60 s, cópia na borda só no W
   advance(61e3);
   const after = await call('GET', `/v1/services?league=${L}`);
   assert.equal(after.data.services.length, 1, 'expired hidden');
-  assert.ok(after.data.services[0].createdAt >= after.data.services.at(-1).createdAt, 'newest first');
+  assert.ok(after.data.services[0].createdAt >= after.data.services.at(-1).createdAt, 'last posted or renewed first');
 });
 
 await test('links: trocar a liga do personagem leva os anúncios junto', async () => {
@@ -609,6 +620,26 @@ await test('links: trocar a liga do personagem leva os anúncios junto', async (
 // ---------- market (bulk), renew, request qty ----------
 
 let dudaSell;
+
+await test('lista: com mais anúncios do que cabem, renovar traz o anúncio de volta', async () => {
+  const seller = { id: '100000000000000093', username: 'nico', global_name: 'Nico' };
+  const t = await login(seller);
+  const link = (await call('POST', '/v1/links', { token: t, body: { character: 'Nico_Um', account: 'Nico#0001', league: 'Standard' } })).data.link;
+  const { id } = (await call('POST', '/v1/services', { token: t, body: bulk(link.id, { title: 'O primeiro' }) })).data.service;
+  DB.raw.exec(`CREATE TEMP TABLE newer AS SELECT * FROM services WHERE id = ${id}; UPDATE newer SET id = NULL, title = 'Mais novo'`);
+  for (let i = 0; i < 100; i++) DB.raw.exec('UPDATE newer SET created_at = created_at + 1000, expires_at = expires_at + 1000; INSERT INTO services SELECT * FROM newer');
+  advance(200e3);
+  const listed = async () => {
+    const { services } = (await call('GET', '/v1/services?league=Standard&kind=sell')).data;
+    return [services.length, services.some((s) => s.id === id)];
+  };
+  assert.deepEqual(await listed(), [100, false]);
+  assert.equal((await call('POST', `/v1/services/${id}/renew`, { token: t })).status, 200);
+  advance(61e3);
+  assert.deepEqual(await listed(), [100, true]);
+  await call('DELETE', `/v1/links/${link.id}`, { token: t });
+  DB.raw.exec('DROP TABLE newer');
+});
 
 await test('mercado: lista por kind, memória separada por kind, bulk vai para CHANNEL_MARKET', async () => {
   tokens.duda = await login(users.duda);
@@ -670,6 +701,28 @@ await test('mercado: lista por kind, memória separada por kind, bulk vai para C
 
   const me = await call('GET', '/v1/me', { token: tokens.duda });
   assert.deepEqual(me.data.services.map((s) => s.kind).sort(), ['sell', 'sell', 'sell', 'service']);
+});
+
+await test('serviços: o mesmo anúncio mandado de novo (a resposta se perdeu) não vira dois', async () => {
+  const u = { id: '100000000000007777', username: 'eco' };
+  const token = await login(u);
+  const { link } = (await call('POST', '/v1/links', { token, body: { character: 'EcoDoVale', account: 'eco#7777', league: 'Standard' } })).data;
+  const post = (extra) => call('POST', '/v1/services', { token, body: ad(link.id, extra) });
+  const cards = () => discordCalls(/channels\/800000000000000001\/messages$/, 'POST').length;
+  const before = cards();
+  const [first, twin] = await Promise.all([post(), post()]);
+  const again = await post();
+  assert.deepEqual([first.status, twin.status, again.status], [200, 200, 200]);
+  assert.deepEqual([twin.data.service.id, again.data.service.id], [first.data.service.id, first.data.service.id]);
+  assert.equal(cards() - before, 1, 'one card');
+  const other = await post({ amount: 2 });
+  assert.notEqual(other.data.service.id, first.data.service.id, 'another price is another ad');
+  assert.equal((await post({ amount: 2 })).data.service.id, other.data.service.id, 'a repeat is answered even with no slot left');
+  assert.equal((await post({ amount: 3 })).data.error, 'full_service');
+  await call('DELETE', `/v1/services/${other.data.service.id}`, { token });
+  advance(6 * 60e3);
+  assert.notEqual((await post()).data.service.id, first.data.service.id, 'minutes later it is a new ad on purpose');
+  await call('POST', '/v1/logout', { token });
 });
 
 await test('renovar: só o dono, só anúncio ativo, 10 por dia', async () => {
@@ -757,7 +810,7 @@ await test('pedidos: não no próprio serviço; repetido devolve o mesmo', async
   assert.equal((await call('POST', '/v1/requests', { token: tokens.bruno, body: { serviceId: 999999 } })).status, 404);
   const r = await call('POST', '/v1/requests', { token: tokens.bruno, body: { serviceId: anaService.id } });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual(r.data.request, { id: r.data.request.id, serviceId: anaService.id, kind: 'service', character: 'Ançelote_1', title: 'Carrego Arbiter', qty: null, createdAt: clock, canVouch: false, vouched: false });
+  assert.deepEqual(r.data.request, { id: r.data.request.id, serviceId: anaService.id, kind: 'service', character: 'Ançelote_1', title: 'Carrego Arbiter', qty: null, createdAt: clock, canVouch: false, vouched: false, ratedSeller: false });
   reqId = r.data.request.id;
   const again = await call('POST', '/v1/requests', { token: tokens.bruno, body: { serviceId: anaService.id } });
   assert.equal(again.data.request.id, reqId);
@@ -830,7 +883,15 @@ await test('vouch: a mesma pessoa conta uma vez; outra avaliação só depois de
   advance(HOUR);
   const again = await vouch(r1);
   assert.deepEqual([again.status, again.data], [409, { error: 'already' }], 'second vouch inside 30 days');
-  assert.equal((await call('GET', '/v1/requests', { token: tokens.bruno })).data.requests.find((r) => r.id === r1).vouched, false);
+  // The app must not offer the stars that the server just refused.
+  const rating = async (id) => {
+    const r = (await call('GET', '/v1/requests', { token: tokens.bruno })).data.requests.find((x) => x.id === id);
+    return [r.vouched, r.canVouch, r.ratedSeller];
+  };
+  assert.deepEqual(await rating(r1), [false, false, true], 'another purchase from someone already rated');
+  const { serviceId } = (await call('GET', '/v1/requests', { token: tokens.bruno })).data.requests.find((r) => r.id === r1);
+  const asked = (await call('POST', '/v1/requests', { token: tokens.bruno, body: { serviceId } })).data.request;
+  assert.deepEqual([asked.id, asked.canVouch, asked.ratedSeller], [r1, false, true], 'the same in the reply to the request');
 
   advance(16 * DAY);
   // Sessions last 30 days: sign in again.
@@ -839,6 +900,7 @@ await test('vouch: a mesma pessoa conta uma vez; outra avaliação só depois de
   advance(HOUR);
   DB.raw.prepare("UPDATE users SET status = 'banned' WHERE discord_id = ?").run(users.ana.id);
   assert.equal((await vouch(r2)).status, 404, 'banned provider');
+  assert.deepEqual(await rating(r2), [false, true, false], '30 days later the seller can be rated again');
   DB.raw.prepare("UPDATE users SET status = 'ok' WHERE discord_id = ?").run(users.ana.id);
   const ok = await vouch(r2, 5);
   assert.equal(ok.status, 200, ok.text);
@@ -955,8 +1017,8 @@ await test('discord: /ligar, /personagem, /servico, /pedir, /vouch e /rep', asyn
   assert.equal(card.fields[0].value, '**2** Exalted');
   assert.ok(!card.fields.some((x) => x.name.startsWith('Horário')), 'no schedule field');
   // /servico goes through the same per-kind cap.
-  assert.match((await servico(2, 'exalted')).data.data.content, /ID \d+/);
-  assert.equal((await servico(2, 'exalted')).data.data.content, 'Você já tem 2 serviços no ar. Apague um para anunciar outro.');
+  assert.match((await servico(3, 'exalted')).data.data.content, /ID \d+/);
+  assert.equal((await servico(4, 'exalted')).data.data.content, 'Você já tem 2 serviços no ar. Apague um para anunciar outro.');
 
   // /pedir only looks at services: a newer bulk ad of the same character is skipped.
   const brunoLink = DB.raw.prepare("SELECT id FROM links WHERE character = 'BrunoBoss'").get().id;
@@ -981,6 +1043,52 @@ await test('discord: /ligar, /personagem, /servico, /pedir, /vouch e /rep', asyn
   const repUser = await interact(slash(users.caio, 'rep', [{ name: 'usuario', type: 1, options: [o('usuario', users.ana.id, 6)] }], { locale: 'en-US' }));
   assert.equal(repUser.data.data.embeds[0].title, 'Ana');
   assert.match(repUser.data.data.embeds[0].description, /Bronze/);
+});
+
+await test('discord: liga digitada com outras maiúsculas aparece na lista do app, junto com os outros anúncios dela', async () => {
+  const league = 'Fate of the Vaal';
+  const listed = async () => (await call('GET', `/v1/services?league=${encodeURIComponent(league)}`)).data.services.map((s) => s.title);
+  const [rita, igor] = ['rita', 'igor'].map((username, i) => ({ id: `10000000000000007${i}`, username }));
+  const t = await login(igor);
+  await login(rita);
+  assert.deepEqual(await listed(), []);
+  const add = await interact(slash(rita, 'personagem', [{ name: 'adicionar', type: 1, options: [o('nome', 'RitaBoss'), o('conta', 'Rita#0001'), o('liga', 'fate of the vaal')] }]));
+  assert.match(add.data.data.content, /RitaBoss/);
+  const posted = await interact(slash(rita, 'servico', [o('tipo', 'boss'), o('titulo', 'Pelo Discord'), o('preco', 2, 10), o('moeda', 'exalted'), o('personagem', 'RitaBoss')]));
+  const id = Number(/ID (\d+)/.exec(posted.data.data.content)[1]);
+  assert.deepEqual(await listed(), ['Pelo Discord'], 'o app pede a liga pelo nome oficial');
+  const link = (await call('POST', '/v1/links', { token: t, body: { character: 'IgorBoss', account: 'Igor#0001', league } })).data.link;
+  advance(1000);
+  await call('POST', '/v1/services', { token: t, body: ad(link.id, { title: 'Pelo app' }) });
+  assert.deepEqual(await listed(), ['Pelo app', 'Pelo Discord'], 'o mais novo primeiro');
+  await interact(slash(users.staff, 'apagar', [o('servico_id', id, 4)], { roles: [STAFF_ROLE] }));
+  assert.deepEqual(await listed(), ['Pelo app'], 'apagado some na hora');
+  // D1 refuses a query with more than 100 values, and a made-up spelling must not push out the real one.
+  const invented = Array.from({ length: 120 }, (_, i) => [...league].map((ch, k) => ((i + 2) >> k) & 1 ? ch.toUpperCase() : ch.toLowerCase()).join(''));
+  const { prepare } = DB;
+  DB.prepare = (sql) => {
+    if ((sql.match(/\?/g) ?? []).length > 100) throw new Error('D1_ERROR: too many SQL variables');
+    return prepare(sql);
+  };
+  try {
+    const row = DB.raw.prepare('SELECT * FROM services WHERE title = ?').get('Pelo app');
+    const cols = Object.keys(row).filter((k) => k !== 'id');
+    const add2 = DB.raw.prepare(`INSERT INTO services (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`);
+    for (const l of [...invented, ...invented]) add2.run(...cols.map((k) => (k === 'league' ? l : k === 'title' ? `cópia ${l}` : row[k])));
+    advance(61e3);
+    const titles = await listed();
+    assert.ok(titles.includes('Pelo app') && titles.length <= 100, JSON.stringify(titles.slice(0, 5)));
+    advance(61e3);
+    await call('GET', `/v1/services?league=${encodeURIComponent(invented[0])}`);
+    assert.ok((await listed()).includes('Pelo app'), 'a list asked for with another spelling does not take the place of this one');
+    const q = DB.stats.queries;
+    assert.ok((await listed()).includes('Pelo app'));
+    assert.equal(DB.stats.queries, q, 'and it is still served from the memo');
+  } finally {
+    DB.prepare = prepare;
+    DB.raw.prepare("DELETE FROM services WHERE title LIKE 'cópia %'").run();
+    advance(61e3);
+  }
 });
 
 await test('discord: /conferir só equipe; botão aprovar marca conferido e dá o cargo', async () => {
@@ -1392,6 +1500,375 @@ await test('discord: /apagar e /banir apagam o cartão do anúncio no canal', as
   await interact(slash(users.staff, 'desbanir', [o('usuario', users.duda.id, 6)], STAFF));
 });
 
+const cron = () => worker.scheduled({ cron: '0 6 * * *', scheduledTime: clock }, env, { waitUntil() {} });
+// How many times the card of this ad was deleted on Discord.
+const cardOf = (id) => DB.raw.prepare('SELECT post_message FROM services WHERE id = ?').get(id).post_message;
+const cardGone = (post) => discordCalls(new RegExp(`/channels/\\d+/messages/${post}$`), 'DELETE').length;
+
+await test('cartão do anúncio some do Discord por qualquer caminho: apagar, tirar o personagem, sair, /desligar e vencer', async () => {
+  clearTable('DELETE FROM limits');
+  const u = { id: '100000000000000071', username: 'gil', global_name: 'Gil' };
+  let t = await login(u);
+  const link = async (character) => (await call('POST', '/v1/links', { token: t, body: { character, account: 'Gil#0001', league: 'Standard' } })).data.link;
+  const post = async (linkId, title) => {
+    const made = await call('POST', '/v1/services', { token: t, body: ad(linkId, { title }) });
+    assert.equal(made.status, 200, made.text);
+    const id = made.data.service.id;
+    const card = cardOf(id);
+    assert.match(card, /^\d{17,20}$/);
+    return { id, card };
+  };
+  let l = await link('Gil_Um');
+  const own = await post(l.id, 'Apago eu mesmo');
+  assert.equal((await call('DELETE', `/v1/services/${own.id}`, { token: t })).status, 200);
+  assert.equal(cardGone(own.card), 1, 'apagado pelo dono');
+
+  const moved = await post(l.id, 'Vai com o personagem');
+  assert.equal((await call('DELETE', `/v1/links/${l.id}`, { token: t })).status, 200);
+  assert.equal(cardGone(moved.card), 1, 'personagem removido');
+
+  l = await link('Gil_Dois');
+  const out = await post(l.id, 'Vai ao sair');
+  await call('POST', '/v1/logout', { token: t });
+  assert.equal(cardGone(out.card), 1, 'sair do app');
+
+  t = await login(u);
+  const quit = await post(l.id, 'Vai no desligar');
+  await interact(slash(u, 'desligar'));
+  assert.equal(cardGone(quit.card), 1, '/desligar');
+
+  t = await login(u);
+  l = await link('Gil_Tres');
+  const old = [await post(l.id, 'Vence um'), await post(l.id, 'Vence dois')];
+  for (const x of old) DB.raw.prepare('UPDATE services SET expires_at = ? WHERE id = ?').run(clock - 1, x.id);
+  await cron();
+  const left = old.map((x) => DB.raw.prepare('SELECT COUNT(*) n FROM services WHERE id = ?').get(x.id).n);
+  assert.deepEqual([left, old.map((x) => cardGone(x.card))], [[0, 0], [1, 1]], 'anúncio vencido');
+});
+
+const queued = () => DB.raw.prepare("SELECT * FROM limits WHERE kind = 'card' ORDER BY discord_id").all();
+const enqueue = (channel, n) => {
+  for (let i = 0; i < n; i++) DB.raw.prepare("INSERT INTO limits VALUES (?, '2099-01-01', 'card', 0)").run(`card:${channel}/messages/${910000000000000000n + BigInt(i)}`);
+};
+
+// Card deletions answered by `answer(path)`; the paths asked for are returned.
+async function withCards(answer, run) {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const p = String(input).replace('https://discord.com/api/v10', '');
+    if (init.method !== 'DELETE' || !p.startsWith('/channels/')) return real(input, init);
+    asked.push(p);
+    return answer(p, init, asked.length);
+  };
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = real;
+  }
+  return asked;
+}
+const answers = (status, headers) => () => new Response(null, { status, headers });
+
+await test('Discord falhou ao apagar o cartão: o anúncio some na hora e a limpeza diária tenta de novo', async () => {
+  const u = { id: '100000000000000074', username: 'joca', global_name: 'Joca' };
+  const setup = async (character) => {
+    clearTable('DELETE FROM limits');
+    const t = await login(u);
+    const linked = await call('POST', '/v1/links', { token: t, body: { character, account: 'Joca#0001', league: 'Standard' } });
+    const made = await call('POST', '/v1/services', { token: t, body: ad(linked.data.link.id, { title: 'Cartão teimoso' }) });
+    assert.equal(made.status, 200, made.text);
+    return { t, link: linked.data.link.id, id: made.data.service.id, card: cardOf(made.data.service.id) };
+  };
+  const ways = {
+    'apagar o anúncio': (x) => call('DELETE', `/v1/services/${x.id}`, { token: x.t }),
+    'tirar o personagem': (x) => call('DELETE', `/v1/links/${x.link}`, { token: x.t }),
+    sair: (x) => call('POST', '/v1/logout', { token: x.t }),
+    '/desligar': () => interact(slash(u, 'desligar')),
+    '/apagar': (x) => interact(slash(users.staff, 'apagar', [o('servico_id', x.id, 4)], STAFF)),
+    vencer: async (x) => {
+      DB.raw.prepare('UPDATE services SET expires_at = ? WHERE id = ?').run(clock - 1, x.id);
+      await cron();
+    },
+  };
+  const down = () => {
+    throw new Error('network');
+  };
+  const failures = [answers(403), answers(429), answers(500), down];
+  let n = 0;
+  for (const [name, act] of Object.entries(ways)) {
+    const x = await setup('Joca_Teimoso');
+    await withCards(failures[n++ % failures.length], () => act(x));
+    assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM services WHERE id = ?').get(x.id).n, 0, name);
+    assert.deepEqual(queued().map((r) => r.discord_id), [`card:800000000000000001/messages/${x.card}`], name);
+    assert.doesNotMatch(JSON.stringify(queued()), /100000000000000074|joca|teimoso/i, name);
+    await cron();
+    assert.deepEqual([cardGone(x.card), queued().length], [1, 0], name);
+  }
+  // A card Discord never lets go of leaves the queue in the end.
+  enqueue('800000000000000001', 1);
+  DB.raw.prepare("UPDATE limits SET day = ? WHERE kind = 'card'").run(new Date(clock - 3 * DAY).toISOString().slice(0, 10));
+  assert.equal((await withCards(answers(403), cron)).length, 0);
+  assert.equal(queued().length, 0);
+});
+
+await test('limpeza diária: cartão que o Discord recusa não segura os outros', async () => {
+  clearTable('DELETE FROM limits');
+  enqueue('800000000000000001', 205);
+  const good = 'card:800000000000000005/messages/920000000000000001';
+  const answer = (p) => new Response(null, { status: p.includes('800000000000000001') ? 403 : 204 });
+  assert.equal((await withCards(answer, cron)).length, 200);
+  DB.raw.prepare("INSERT INTO limits VALUES (?, '2099-01-02', 'card', 0)").run(good);
+  const asked = await withCards(answer, cron);
+  assert.equal(asked.length, 200);
+  assert.ok(asked.includes('/channels/800000000000000005/messages/920000000000000001'));
+  assert.equal(queued().length, 205);
+});
+
+await test('limpeza diária: espera curta do Discord vale uma nova tentativa; espera longa para', async () => {
+  const run = async (answer, n) => {
+    clearTable('DELETE FROM limits');
+    enqueue('800000000000000001', n);
+    return [(await withCards(answer, cron)).length, queued().length];
+  };
+  const wait = (s) => new Response(null, { status: 429, headers: { 'retry-after': s } });
+  const ok = () => new Response(null, { status: 204 });
+  assert.deepEqual(await run((p, init, i) => (i === 2 ? wait('0.01') : ok()), 3), [4, 0], 'curta');
+  assert.deepEqual(await run(() => wait('0.01'), 3), [2, 3], 'curta duas vezes seguidas');
+  assert.deepEqual(await run(() => wait('60'), 3), [1, 3], 'longa');
+  assert.deepEqual(await run((p, init, i) => (i % 2 ? wait('0.01') : ok()), 300), [200, 200], 'o teto conta as repetições');
+});
+
+await test('Discord mudo não trava: todo pedido tem tempo limite e a limpeza termina', async () => {
+  clearTable('DELETE FROM limits');
+  enqueue('800000000000000001', 3);
+  DB.raw.prepare("INSERT INTO sessions VALUES ('muda', '100000000000000074', ?)").run(clock - 1);
+  const realTimeout = AbortSignal.timeout;
+  const limits = [];
+  AbortSignal.timeout = (ms) => {
+    limits.push(ms);
+    return AbortSignal.abort(new Error('timeout'));
+  };
+  const mute = (p, init) => (init.signal ? Promise.reject(init.signal.reason) : new Promise(() => {}));
+  try {
+    const asked = await Promise.race([withCards(mute, cron), new Promise((r) => setTimeout(r, 500, 'travou'))]);
+    assert.equal(asked.length, 1);
+  } finally {
+    AbortSignal.timeout = realTimeout;
+  }
+  assert.deepEqual([...new Set(limits)], [5000]);
+  assert.equal(queued().length, 3);
+  assert.equal(DB.raw.prepare("SELECT COUNT(*) n FROM sessions WHERE token_hash = 'muda'").get().n, 0);
+  clearTable('DELETE FROM limits');
+});
+
+await test('Discord pede uma pausa: o cargo sai mesmo assim; pausa longa desiste', async () => {
+  const u = { id: '100000000000000094', username: 'olga', global_name: 'Olga' };
+  await login(u);
+  const real = globalThis.fetch;
+  // The first `times` answers to each address ask for a pause.
+  const banWith = async (seconds, times) => {
+    const asked = new Map();
+    globalThis.fetch = async (input, init = {}) => {
+      const n = (asked.get(String(input)) ?? 0) + 1;
+      asked.set(String(input), n);
+      return n <= times ? new Response(null, { status: 429, headers: { 'retry-after': seconds } }) : real(input, init);
+    };
+    try {
+      await interact(slash(users.staff, 'banir', [o('usuario', u.id, 6), o('motivo', 'golpe')], { roles: [STAFF_ROLE] }));
+    } finally {
+      globalThis.fetch = real;
+    }
+    return Math.max(...asked.values());
+  };
+  const removed = () => discordCalls(/members\/100000000000000094\/roles\/700000000000000001$/, 'DELETE');
+  assert.deepEqual([await banWith('60', 1), removed().length], [1, 0], 'pausa longa');
+  assert.deepEqual([await banWith('0.01', 9), removed().length], [3, 0], 'nunca mais que três tentativas');
+  assert.deepEqual([await banWith('0.01', 2), removed().length], [3, 1], 'pausa curta');
+  const noName = calls.filter((c) => !/^DiscordBot \(https:\/\/\S+, [\d.]+\)$/.test(c.headers['user-agent']));
+  assert.deepEqual(noName.map((c) => c.url), [], 'todo pedido ao Discord diz quem é, também o do login');
+});
+
+await test('Discord pede uma pausa: o cartão e a avaliação são postados mesmo assim, e a medalha não espera por eles', async () => {
+  const real = globalThis.fetch;
+  // Every address asks for a pause once.
+  const slow = async (run) => {
+    const asked = [];
+    globalThis.fetch = async (input, init = {}) => {
+      const at = `${init.method} ${String(input).split('/api/v10')[1]}`;
+      asked.push(at);
+      return asked.filter((a) => a === at).length > 1 ? real(input, init) : new Response(null, { status: 429, headers: { 'retry-after': '0.05' } });
+    };
+    try {
+      return [await run(), asked];
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  const provider = { id: '100000000000000095', username: 'paulo' };
+  const t = await login(provider);
+  const link = (await call('POST', '/v1/links', { token: t, body: { character: 'Paulo_Lento', account: 'Paulo#0001', league: 'Standard' } })).data.link;
+  verifyLink('id = ?', link.id);
+  const card = 'POST /channels/800000000000000001/messages';
+  const [made, posts] = await slow(() => call('POST', '/v1/services', { token: t, body: ad(link.id, { title: 'Com pausa', details: 'Faço *já* [rápido]' }) }));
+  assert.deepEqual([made.status, posts.filter((a) => a === card).length], [200, 2]);
+  assert.ok(DB.raw.prepare('SELECT post_message AS id FROM services WHERE id = ?').get(made.data.service.id).id, 'o cartão fica salvo, para sair junto com o anúncio');
+  assert.equal(JSON.parse(discordCalls(/channels\/800000000000000001\/messages$/).at(-1).body).embeds[0].description, 'Faço \\*já\\* \\[rápido\\]', 'o texto do jogador não vira link nem formatação');
+
+  const ask = DB.raw.prepare("INSERT INTO requests (service_id, provider_id, requester_id, character, title, created_at) VALUES (999998, ?, ?, 'Paulo_Lento', 'Teste', ?) RETURNING id");
+  const rated = DB.raw.prepare("INSERT INTO vouches (request_id, provider_id, voter_id, stars, text, source, created_at) VALUES (?, ?, ?, 5, '', 'app', ?)");
+  for (let i = 1; i <= 4; i++) rated.run(ask.get(provider.id, `31000000000000000${i}`, clock).id, provider.id, `31000000000000000${i}`, clock);
+  const caio = await login(users.caio);
+  const [vote, asked] = await slow(() => call('POST', '/v1/vouches', { token: caio, body: { requestId: ask.get(provider.id, users.caio.id, clock - 20 * 60e3).id, stars: 5 } }));
+  assert.deepEqual([vote.status, vote.data.rep?.tier], [200, 'bronze'], vote.text);
+  const [message, medal] = ['POST /channels/800000000000000009/messages', `PUT /guilds/${env.GUILD_ID}/members/${provider.id}/roles/${env.ROLE_BRONZE}`];
+  assert.deepEqual(asked.slice(0, 2).sort(), [message, medal]);
+  assert.deepEqual([asked.filter((a) => a === message).length, asked.filter((a) => a === medal).length], [2, 2]);
+});
+
+await test('criar o cartão espera mais que apagar: o Discord pode criar e demorar a responder', async () => {
+  const u = { id: '100000000000000075', username: 'lia' };
+  const t = await login(u);
+  const link = (await call('POST', '/v1/links', { token: t, body: { character: 'Lia_Lenta', account: 'Lia#0001', league: 'Standard' } })).data.link;
+  verifyLink('id = ?', link.id);
+  const realTimeout = AbortSignal.timeout;
+  const limits = [];
+  AbortSignal.timeout = (ms) => (limits.push(ms), realTimeout.call(AbortSignal, ms));
+  try {
+    assert.equal((await call('POST', '/v1/services', { token: t, body: ad(link.id, { title: 'Demora' }) })).status, 200);
+  } finally {
+    AbortSignal.timeout = realTimeout;
+  }
+  assert.ok(limits.includes(20000), limits.join());
+
+  // The card's id is saved right before /desligar deletes the ad.
+  const { batch } = env.DB;
+  let late = false;
+  env.DB.batch = function (list) {
+    if (!late && list.some((q) => /DELETE FROM services WHERE discord_id/.test(q.sql))) {
+      late = true;
+      DB.raw.prepare("UPDATE services SET post_channel = '800000000000000001', post_message = '900000000000000999' WHERE discord_id = ?").run(u.id);
+    }
+    return batch.call(this, list);
+  };
+  try {
+    DB.raw.prepare('UPDATE services SET post_channel = NULL, post_message = NULL WHERE discord_id = ?').run(u.id);
+    await interact(slash(u, 'desligar'));
+  } finally {
+    env.DB.batch = batch;
+  }
+  assert.equal(late, true);
+  assert.equal(discordCalls(/messages\/900000000000000999$/, 'DELETE').length, 1);
+
+  // The database fails right after the ad is gone, for someone who had rated a provider.
+  const w = { id: '100000000000000076', username: 'nina' };
+  const wt = await login(w);
+  const wl = (await call('POST', '/v1/links', { token: wt, body: { character: 'Nina_Nota', account: 'Nina#0001', league: 'Standard' } })).data.link;
+  verifyLink('id = ?', wl.id);
+  await call('POST', '/v1/services', { token: wt, body: ad(wl.id, { title: 'Some' }) });
+  await login(users.ana);
+  const rq = DB.raw.prepare('INSERT INTO requests (service_id, provider_id, requester_id, character, title, qty, created_at) VALUES (NULL, ?, ?, ?, ?, NULL, ?) RETURNING id').get(users.ana.id, w.id, 'X', 'Teste', clock);
+  DB.raw.prepare("INSERT INTO vouches (request_id, provider_id, voter_id, stars, text, source, created_at) VALUES (?, ?, ?, 5, '', 'app', ?)").run(rq.id, users.ana.id, w.id, clock);
+  const card = DB.raw.prepare('SELECT post_message FROM services WHERE discord_id = ?').get(w.id).post_message;
+  assert.ok(card);
+  const { prepare } = env.DB;
+  env.DB.prepare = (sql) => {
+    if (/^SELECT discord_id, rep_total, rep_good, rep_sum FROM users/.test(sql)) throw new Error('D1 fora do ar');
+    return prepare(sql);
+  };
+  try {
+    await interact(slash(w, 'desligar'));
+  } finally {
+    env.DB.prepare = prepare;
+  }
+  assert.equal(discordCalls(new RegExp(`messages/${card}$`), 'DELETE').length, 1, 'o cartão sai mesmo com o banco falhando depois');
+});
+
+await test('cartão que chega ao Discord depois de o anúncio ser apagado também some', async () => {
+  clearTable('DELETE FROM limits');
+  const t = await login({ id: '100000000000000073', username: 'iris', global_name: 'Iris' });
+  const link = (await call('POST', '/v1/links', { token: t, body: { character: 'Iris_Rapida', account: 'Iris#0001', league: 'Standard' } })).data.link;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const res = await real(input, init);
+    if (init.method === 'POST' && /\/channels\/\d+\/messages$/.test(String(input))) DB.raw.prepare('DELETE FROM services WHERE link_id = ?').run(link.id);
+    return res;
+  };
+  const before = discordCalls(/\/channels\/\d+\/messages\/\d+$/, 'DELETE').length;
+  try {
+    assert.equal((await call('POST', '/v1/services', { token: t, body: ad(link.id, { title: 'Corrida' }) })).status, 200);
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(discordCalls(/\/channels\/\d+\/messages\/\d+$/, 'DELETE').length, before + 1);
+});
+
+await test('lista: tirar o personagem e /desligar somem com o anúncio para todos na hora', async () => {
+  clearTable('DELETE FROM limits');
+  const u = { id: '100000000000000091', username: 'kika', global_name: 'Kika' };
+  const t = await login(u);
+  const addAd = async (character) => {
+    const link = (await call('POST', '/v1/links', { token: t, body: { character, account: 'Kika#0001', league: 'Standard' } })).data.link;
+    assert.equal((await call('POST', '/v1/services', { token: t, body: ad(link.id) })).status, 200);
+    return link.id;
+  };
+  // What any other player sees; asked before too, so the 60 s memory holds the ad.
+  const listed = async () => {
+    const { services } = (await call('GET', '/v1/services?league=Standard&kind=service')).data;
+    return services.filter((s) => s.owner.id === u.id).map((s) => s.character);
+  };
+  const id = await addAd('Kika_Um');
+  assert.deepEqual(await listed(), ['Kika_Um']);
+  await call('DELETE', `/v1/links/${id}`, { token: t });
+  assert.deepEqual(await listed(), [], 'personagem removido');
+  await addAd('Kika_Dois');
+  assert.deepEqual(await listed(), ['Kika_Dois']);
+  await interact(slash(u, 'desligar'));
+  assert.deepEqual(await listed(), [], '/desligar');
+});
+
+await test('oauth: quem está bloqueado entra de novo e não ganha cargo nenhum', async () => {
+  const u = { id: '100000000000000092', username: 'lobo', global_name: 'Lobo' };
+  await login(u);
+  DB.raw.prepare("UPDATE users SET status = 'banned' WHERE discord_id = ?").run(u.id);
+  const given = () => discordCalls(/members\/100000000000000092\/roles\//, 'PUT').length;
+  const before = given();
+  const { verifier, challenge } = await pkce();
+  await startAndCallback(u, challenge, verifier);
+  assert.deepEqual([before, given()], [1, 1], 'só o cargo de antes do bloqueio');
+});
+
+await test('cargo de conferido sai com o último personagem conferido; cargo do nível volta em quem saiu e voltou', async () => {
+  clearTable('DELETE FROM limits');
+  const u = { id: '100000000000000072', username: 'hugo', global_name: 'Hugo' };
+  const t = await login(u);
+  const link = async (character, account = 'Hugo#0001') => (await call('POST', '/v1/links', { token: t, body: { character, account, league: 'Standard' } })).data.link;
+  const roleOff = () => discordCalls(/members\/100000000000000072\/roles\/700000000000000002$/, 'DELETE').length;
+  const [a, b, plain] = [await link('Hugo_Um'), await link('Hugo_Dois'), await link('Hugo_Tres')];
+  verifyLink('id = ?', a.id);
+  verifyLink('id = ?', b.id);
+  await call('DELETE', `/v1/links/${plain.id}`, { token: t });
+  await call('DELETE', `/v1/links/${a.id}`, { token: t });
+  assert.equal(roleOff(), 0, 'ainda tem outro conferido');
+  // A new account name takes the check away.
+  assert.equal((await link('Hugo_Dois', 'Outro#0001')).verified, false);
+  assert.equal(roleOff(), 1, 'conta trocada');
+  verifyLink('id = ?', b.id);
+  await call('DELETE', `/v1/links/${b.id}`, { token: t });
+  assert.equal(roleOff(), 2, 'último conferido removido');
+
+  for (let i = 0; i < 5; i++) {
+    const voter = `10000000000000008${i}`;
+    const r = DB.raw.prepare('INSERT INTO requests (service_id, provider_id, requester_id, character, title, qty, created_at) VALUES (NULL, ?, ?, ?, ?, NULL, ?) RETURNING id').get(u.id, voter, 'Hugo_Um', 'Teste', clock);
+    DB.raw.prepare("INSERT INTO vouches (request_id, provider_id, voter_id, stars, text, source, created_at) VALUES (?, ?, ?, 5, '', 'app', ?)").run(r.id, u.id, voter, clock);
+  }
+  const bronzeOn = () => discordCalls(/members\/100000000000000072\/roles\/700000000000000003$/, 'PUT').length;
+  await interact(slash(u, 'desligar'));
+  assert.equal(bronzeOn(), 0);
+  await login(u);
+  assert.equal(bronzeOn(), 1);
+});
+
 await test('antes do migrate-005: /apagar, /banir, /liberar e /conferir seguem funcionando', async () => {
   const old = fakeD1(fs.readFileSync(path.join(DIR, 'schema.sql'), 'utf8'));
   for (const [t, col] of [['services', 'post_channel'], ['services', 'post_message'], ['verify_codes', 'claimant_id'], ['verify_codes', 'account']]) old.raw.exec(`ALTER TABLE ${t} DROP COLUMN ${col}`);
@@ -1418,6 +1895,22 @@ await test('antes do migrate-005: /apagar, /banir, /liberar e /conferir seguem f
     const t2 = await login(u);
     await call('POST', '/v1/links', { token: t2, body: { character: 'Ivo_Solto', account: 'Ivo#0001', league: 'Standard' } });
     assert.match((await interact(slash(users.staff, 'liberar', [o('personagem', 'Ivo_Solto')], STAFF))).data.data.content, /liberado/);
+    // The player's own ways out, and the daily cleanup.
+    const link3 = (await call('POST', '/v1/links', { token: t2, body: { character: 'Ivo_Fim', account: 'Ivo#0001', league: 'Standard' } })).data.link;
+    const adNow = async () => {
+      old.raw.prepare('UPDATE links SET verified_at = ? WHERE id = ?').run(clock, link3.id);
+      const r3 = await call('POST', '/v1/services', { token: t2, body: ad(link3.id, { title: 'Mais um' }) });
+      assert.equal(r3.status, 200, r3.text);
+      return r3.data.service.id;
+    };
+    assert.equal((await call('DELETE', `/v1/services/${await adNow()}`, { token: t2 })).status, 200);
+    old.raw.prepare('UPDATE services SET expires_at = ? WHERE id = ?').run(clock - 1, await adNow());
+    await worker.scheduled({ cron: '0 6 * * *', scheduledTime: clock }, env, { waitUntil() {} });
+    assert.equal(old.raw.prepare('SELECT COUNT(*) n FROM services').get().n, 0);
+    await adNow();
+    assert.equal((await call('DELETE', `/v1/links/${link3.id}`, { token: t2 })).status, 200);
+    assert.equal((await call('POST', '/v1/logout', { token: t2 })).status, 200);
+    assert.match((await interact(slash(u, 'desligar'))).data.data.content, /apagados/);
   } finally {
     env.DB = realDb;
   }
@@ -1427,6 +1920,152 @@ await test('discord: /conferir recusa personagem já conferido de outra pessoa',
   const held = DB.raw.prepare("SELECT character FROM links WHERE character_key = 'nome_bom'").get().character;
   const r = await interact(slash(users.staff, 'conferir', [o('usuario', '100000000000000081', 6), o('personagem', held), o('conta', 'Eva#0001')], STAFF));
   assert.match(r.data.data.content, /já está ligado a outra pessoa/);
+});
+
+await test('discord: /rep avisa quando o personagem ainda não foi conferido', async () => {
+  const u = { id: '100000000000000095', username: 'pia', global_name: 'Pia' };
+  const t = await login(u);
+  const { link } = (await call('POST', '/v1/links', { token: t, body: { character: 'Pia_Famosa', account: 'Pia#0001', league: 'Standard' } })).data;
+  const footer = async (locale, sub = 'personagem') => {
+    const options = sub === 'personagem' ? [o('nome', 'Pia_Famosa')] : [o('usuario', u.id, 6)];
+    const r = await interact(slash(users.duda, 'rep', [{ name: sub, type: 1, options }], { locale }));
+    return r.data.data.embeds[0].footer?.text ?? '';
+  };
+  assert.match(await footer('pt-BR'), /não conferido/);
+  assert.match(await footer('en-US'), /not verified/);
+  assert.equal(await footer('pt-BR', 'usuario'), '');
+  verifyLink('id = ?', link.id);
+  assert.equal(await footer('pt-BR'), '');
+});
+
+await test('oauth: erro no meio do login mostra a página, não um código', async () => {
+  const real = globalThis.fetch;
+  const { verifier, challenge } = await pkce();
+  globalThis.fetch = async () => {
+    throw new Error('network');
+  };
+  try {
+    const { cb } = await startAndCallback({ id: '100000000000000096', username: 'x' }, challenge, verifier);
+    assert.equal(cb.status, 500);
+    assert.match(cb.headers.get('content-type'), /text\/html/);
+    assert.match(cb.text, /Algo deu errado/);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+await test('app: um texto de letras que viram várias não segura o servidor na busca de links', () => {
+  const code = fs.readFileSync(path.join(DIR, 'worker.js'), 'utf8');
+  const LINK_RE = new RegExp(.../const LINK_RE =\s*\/(.+)\/([a-z]*);/.exec(code).slice(1));
+  const text = '\u3316'.repeat(4000).normalize('NFKC');
+  const start = performance.now();
+  assert.equal(LINK_RE.test(text), false);
+  const ms = performance.now() - start;
+  // It took 9 seconds when the search started again at each letter.
+  assert.ok(ms < 500, `${ms.toFixed(0)} ms`);
+});
+
+// Runs `act` right before the batch that matches: what staff does while a request is half way.
+const during = async (re, act, run) => {
+  const { batch } = env.DB;
+  let hit = false;
+  env.DB.batch = async function (list) {
+    if (!hit && list.some((q) => re.test(q.sql))) {
+      hit = true;
+      await act();
+    }
+    return batch.call(this, list);
+  };
+  try {
+    return await run();
+  } finally {
+    env.DB.batch = batch;
+    assert.equal(hit, true);
+  }
+};
+const approve = (code) => interact({ type: 3, id: '3', token: 't', locale: 'pt-BR', member: { user: { id: users.staff.id }, roles: [STAFF_ROLE] }, data: { custom_id: `approve:${code}` } });
+
+await test('app: personagem entregue ao dono no meio do pedido do antigo não volta', async () => {
+  const old = { id: '100000000000000201', username: 'velha' };
+  const owner = { id: '100000000000000202', username: 'dono' };
+  const t = await login(old);
+  await login(owner);
+  const body = { character: 'Disputado', account: 'Velha#1111', league: 'Standard' };
+  await call('POST', '/v1/links', { token: t, body });
+  const ask = await interact(slash(users.staff, 'conferir', [o('usuario', owner.id, 6), o('personagem', 'Disputado'), o('conta', 'Dono#2222')], { roles: [STAFF_ROLE] }));
+  const code = /approve:([A-Z]{8})/.exec(ask.text)[1];
+  const r = await during(/^UPDATE links SET character/, () => approve(code), () => call('POST', '/v1/links', { token: t, body: { ...body, account: 'Velha#9999', league: 'Hardcore' } }));
+  assert.deepEqual([r.status, r.data], [409, { error: 'taken' }]);
+  const row = DB.raw.prepare("SELECT discord_id, account, league, verified_at IS NOT NULL AS ok FROM links WHERE character_key = 'disputado'").get();
+  assert.deepEqual({ ...row }, { discord_id: owner.id, account: 'Dono#2222', league: 'Standard', ok: 1 });
+});
+
+await test('discord: bloqueio no meio do /desligar continua valendo', async () => {
+  const u = { id: '100000000000000203', username: 'fujao' };
+  await login(u);
+  await during(/^DELETE FROM users/, () => interact(slash(users.staff, 'banir', [o('usuario', u.id, 6), o('motivo', 'golpe')], { roles: [STAFF_ROLE] })), () => interact(slash(u, 'desligar')));
+  assert.equal(DB.raw.prepare('SELECT status FROM users WHERE discord_id = ?').get(u.id)?.status, 'banned');
+});
+
+await test('discord: Aprovar não dá o cargo a quem foi bloqueado', async () => {
+  const u = { id: '100000000000000204', username: 'golpista' };
+  const t = await login(u);
+  await call('POST', '/v1/links', { token: t, body: { character: 'Golpista', account: 'Golpe#1111', league: 'Standard' } });
+  const STAFF = { roles: [STAFF_ROLE] };
+  const ask = await interact(slash(users.staff, 'conferir', [o('usuario', u.id, 6), o('personagem', 'Golpista')], STAFF));
+  await interact(slash(users.staff, 'banir', [o('usuario', u.id, 6), o('motivo', 'golpe')], STAFF));
+  const r = await approve(/approve:([A-Z]{8})/.exec(ask.text)[1]);
+  assert.match(r.data.data.content, /bloqueada/);
+  assert.equal(discordCalls(new RegExp(`members/${u.id}/roles/${env.ROLE_VERIFIED}$`), 'PUT').length, 0);
+  assert.equal(DB.raw.prepare("SELECT verified_at FROM links WHERE character_key = 'golpista'").get().verified_at, null);
+});
+
+await test('discord: tirar avaliação falsa de quem foi bloqueado não devolve uma medalha', async () => {
+  const u = { id: '100000000000000207', username: 'farsante' };
+  await login(u);
+  const ask = DB.raw.prepare("INSERT INTO requests (service_id, provider_id, requester_id, character, title, created_at, vouched) VALUES (999997, ?, ?, 'Farsante', 'Teste', ?, 1) RETURNING id");
+  const rated = DB.raw.prepare("INSERT INTO vouches (request_id, provider_id, voter_id, stars, text, source, created_at) VALUES (?, ?, ?, 5, '', 'app', ?)");
+  const ids = Array.from({ length: 15 }, (_, i) => ask.get(u.id, String(320000000000000000n + BigInt(i)), clock).id);
+  ids.forEach((id, i) => rated.run(id, u.id, String(320000000000000000n + BigInt(i)), clock));
+  DB.raw.prepare('UPDATE users SET rep_total = 15, rep_good = 15, rep_sum = 75 WHERE discord_id = ?').run(u.id);
+  const staff = (name, options) => interact(slash(users.staff, name, options, { roles: [STAFF_ROLE] }));
+  const given = () => discordCalls(new RegExp(`members/${u.id}/roles/${env.ROLE_BRONZE}$`), 'PUT').length;
+  await staff('banir', [o('usuario', u.id, 6), o('motivo', 'notas falsas')]);
+  assert.match((await staff('remover-avaliacao', [o('avaliacao_id', ids[0], 4)])).data.data.content, /: 14\./);
+  assert.equal(given(), 0, 'bloqueado: Prata caiu para Bronze, mas ele não tem cargo');
+  await staff('desbanir', [o('usuario', u.id, 6)]);
+  assert.equal(given(), 1, 'desbloqueado: a medalha certa volta');
+});
+
+await test('limite: pedido recusado pelo limite do dia não escreve no banco', async () => {
+  const u = { id: '100000000000000205', username: 'insistente' };
+  const t = await login(u);
+  const add = () => call('POST', '/v1/links', { token: t, body: { character: 'Insistente', account: 'Insis#1111', league: 'Standard' } });
+  for (let i = 0; i < 5; i++) assert.equal((await add()).status, 200);
+  const writes = () => DB.raw.prepare('SELECT total_changes() AS n').get().n;
+  const before = writes();
+  for (let i = 0; i < 3; i++) assert.equal((await add()).status, 429);
+  assert.equal(writes(), before);
+});
+
+await test('app: nome de personagem e de conta não aceitam letra invisível', async () => {
+  const u = { id: '100000000000000206', username: 'sombra' };
+  const t = await login(u);
+  for (const c of ['\u3164', '\u115f', '\u1160', '\uffa0', '\u200d']) {
+    for (const names of [{ character: `Sombra${c}`, account: 'Sombra#1111' }, { character: 'Sombra', account: `Sombra${c}#1111` }]) {
+      const r = await call('POST', '/v1/links', { token: t, body: { ...names, league: 'Standard' } });
+      assert.deepEqual([r.status, r.data], [400, { error: 'bad_input' }], c.codePointAt(0).toString(16));
+    }
+  }
+  assert.equal((await call('POST', '/v1/links', { token: t, body: { character: 'Ação_Ñandú', account: 'Sómbra_ñ#1111', league: 'Standard' } })).status, 200);
+});
+
+await test('wrangler.toml: um deploy mantém as variáveis que só existem no painel, e o arquivo diz quais são', () => {
+  const toml = fs.readFileSync(path.join(DIR, 'wrangler.toml'), 'utf8');
+  assert.match(toml.slice(0, toml.indexOf('\n[')), /^keep_vars = true$/m);
+  const code = fs.readFileSync(path.join(DIR, 'worker.js'), 'utf8');
+  const used = [...code.matchAll(/env\.([A-Z][A-Z_]+)|'(ROLE_[A-Z]+)'|\[`(CHANNEL_)/g)].map((x) => x[1] ?? x[2] ?? x[3]);
+  assert.deepEqual([...new Set(used)].filter((name) => !toml.includes(name)), []);
 });
 
 await test('erros não vazam detalhes', async () => {

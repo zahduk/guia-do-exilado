@@ -6,7 +6,7 @@ const shared = require('../app/shared.cjs');
 const { escHandledByGuide } = require('../shortcuts/guide-keys.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
-const { regexWidth, applyZoom } = require('./zoom.cjs');
+const { menuWidth, menuZoom, applyZoom } = require('./zoom.cjs');
 const chat = require('../shortcuts/chat.cjs');
 const itemWindow = require('./item-window.cjs');
 const macroMenu = require('./macro-menu.cjs');
@@ -14,6 +14,9 @@ const { watchClickOutside } = require('./click-outside.cjs');
 const overlays = require('./overlays.cjs');
 
 const regexState = { visible: false, shownAt: 0, height: 400 };
+
+// The game cuts a longer search in the middle, and it would light up the wrong items.
+const GAME_SEARCH_LIMIT = 250;
 
 const REGEX_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Up', 'Down', 'Return'];
 // Arrows only move the selection, so they keep the keyboard repeat.
@@ -40,7 +43,7 @@ function regexItems() {
 
 function createRegexWindow() {
   shared.regexWin = new BrowserWindow({
-    width: regexWidth(),
+    width: menuWidth(),
     height: regexState.height,
     show: false,
     frame: false,
@@ -57,13 +60,17 @@ function createRegexWindow() {
   shared.regexWin.setAlwaysOnTop(true, 'screen-saver');
   shared.regexWin.loadURL(overlays.overlayUrl('regex-quick', 'regex'));
   shared.regexWin.webContents.on('did-finish-load', () => applyZoom(shared.regexWin));
-  shared.regexWin.on('closed', () => (shared.regexWin = null));
+  shared.regexWin.on('closed', () => {
+    shared.regexWin = null;
+    // A crashed page: the number keys go back to the game.
+    closeRegexMenu();
+  });
 }
 
 function placeRegexWindow() {
   const c = screen.getCursorScreenPoint();
   const { bounds } = screen.getDisplayNearestPoint(c);
-  const w = regexWidth();
+  const w = menuWidth();
   const h = Math.min(regexState.height, bounds.height - 20);
   let x = c.x + 24;
   if (x + w > bounds.x + bounds.width - 10) x = c.x - w - 24;
@@ -169,6 +176,7 @@ async function pickRegex(id, variantIndex) {
 
 async function pasteChoice(item, variantIndex) {
   const text = item.variants[Math.max(0, Math.min(item.variants.length - 1, Number(variantIndex) || 0))];
+  if (text.length > GAME_SEARCH_LIMIT) return dlog('regex rapida: busca grande demais', { letras: text.length });
   const q = shared.config?.regex?.quick || {};
   shared.suppressClipUntil = Date.now() + 2000;
   // A chat message sent just before must not put the old clipboard back over the search.
@@ -203,7 +211,7 @@ function registerRegexIpc() {
   });
   ipcMain.on('regex:close', () => closeRegexMenu());
   ipcMain.on('regex:size', (_e, height) => {
-    regexState.height = Math.max(80, Math.min(900, Math.ceil(Number(height) || 400)));
+    regexState.height = Math.max(60, Math.min(1200, Math.ceil((Number(height) || 400) * menuZoom())));
     if (shared.regexWin && regexState.visible) placeRegexWindow();
   });
 }

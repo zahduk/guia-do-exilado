@@ -211,11 +211,11 @@
       "blocks": [
         {
           "t": "p",
-          "text": "Na aba **Regex**, a **Biblioteca** já tem buscas prontas de **Resistências elementais**, **Resistência a caos**, **Vida máxima** e **Botas com velocidade de movimento**. Clique em uma e copie. Se quiser mudar algo, use **Personalizar**."
+          "text": "Na aba **Regex**, abra **Minhas buscas**: em **Buscas prontas** você já encontra **Resistências elementais**, **Resistência a caos**, **Vida máxima** e **Botas com velocidade de movimento**. Clique em uma para copiar. Se quiser mudar algo, abra o menu ⋯ dela e clique em **Editar**."
         },
         {
           "t": "p",
-          "text": "Marque a **estrela** das que você mais usa: elas aparecem no **menu rápido (F6)** dentro do jogo. É só apertar o F6 perto do vendedor e escolher: o Guia abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora."
+          "text": "Nas que você mais usa, clique em **Salvar nas minhas** no mesmo menu e marque a **estrela**: elas aparecem no **menu rápido (F6)** dentro do jogo. É só apertar o F6 perto do vendedor e escolher: o Guia abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora."
         },
         {
           "t": "p",

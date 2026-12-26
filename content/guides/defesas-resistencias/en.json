@@ -208,11 +208,11 @@
       "blocks": [
         {
           "t": "p",
-          "text": "In the **Regex** tab, the **Library** already has ready searches for **Elemental resistances**, **Chaos resistance**, **Maximum life** and **Boots with movement speed**. Click one and copy it. If you want to change something, use **Customize**."
+          "text": "In the **Regex** tab, open **My searches**: under **Ready-made searches** you already have **Elemental resistances**, **Chaos resistance**, **Maximum life** and **Boots with movement speed**. Click one to copy it. If you want to change something, open its ⋯ menu and click **Edit**."
         },
         {
           "t": "p",
-          "text": "Mark the **star** on the ones you use most: they show up in the **quick menu (F6)** inside the game. Just press F6 near the vendor and choose: the Guide opens the search bar and pastes for you, and the vendor filters right away."
+          "text": "On the ones you use most, click **Save to mine** in the same menu and mark the **star**: they show up in the **quick menu (F6)** inside the game. Just press F6 near the vendor and choose: the Guide opens the search bar and pastes for you, and the vendor filters right away."
         },
         {
           "t": "p",

@@ -1,38 +1,61 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { capital, clock, dayLabel, hourLabel, perHourDelta, runChart, waystoneIcon } from './history-view';
+import { RunChartComponent } from './run-chart.component';
+import { MapSession, SessionMap, TimeKind, formatDuration, timeShares } from './session-core';
 import { SessionTrackerService } from './session-tracker.service';
-import { MapSession, SessionMap, TIME_KINDS, TimeKind, formatDuration, timeShares } from './session-core';
 
-const MAPS_SHOWN = 8;
+const TIME_PICS: readonly { kind: TimeKind; img: string }[] = [
+  { kind: 'map', img: 'icons/misc/Waystone_Tier_15.png' },
+  { kind: 'hideout', img: 'icons/game/hideout.png' },
+  { kind: 'town', img: 'icons/game/town2.png' },
+  { kind: 'loading', img: 'icons/game/portal.png' },
+];
 
 @Component({
   selector: 'app-sessions',
-  imports: [TPipe, IconComponent],
+  imports: [TPipe, IconComponent, RunChartComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sessions.component.html',
-  styleUrl: './sessions.component.scss',
+  styleUrls: ['../patrimony/patrimony.component.scss', './history.scss'],
 })
 export class SessionsComponent {
   protected readonly svc = inject(SessionTrackerService);
   private i18n = inject(I18n);
 
-  protected readonly picked = signal<string | null>(null);
-  protected readonly allMaps = signal(false);
+  private readonly picked = signal<string | null>(null);
+  protected readonly query = signal('');
   protected readonly csvDone = signal(false);
-  protected readonly kinds = TIME_KINDS;
+  private readonly scroller = viewChild<ElementRef<HTMLElement>>('list');
+
+  protected readonly timePics = TIME_PICS;
   protected readonly dur = formatDuration;
+  protected readonly clock = clock;
+  protected readonly icon = waystoneIcon;
 
   protected readonly list = computed<MapSession[]>(() => {
     const cur = this.svc.current();
     return cur ? [cur, ...this.svc.sessions()] : this.svc.sessions();
   });
 
-  protected readonly selected = computed<MapSession | null>(() => {
-    const id = this.picked();
-    const l = this.list();
-    return l.find((s) => s.id === id) ?? l[0] ?? null;
-  });
+  protected readonly rows = computed(() =>
+    this.list().map((s) => {
+      const maps = this.svc.mapsOf(s);
+      return { s, maps: maps.length, topLevel: Math.max(0, ...maps.map((m) => m.level)), perHour: this.svc.summaryOf(s).perHour };
+    }),
+  );
+
+  private readonly index = computed(() =>
+    Math.max(
+      0,
+      this.list().findIndex((s) => s.id === this.picked()),
+    ),
+  );
+  protected readonly selected = computed<MapSession | null>(() => this.list()[this.index()] ?? null);
+  protected readonly row = computed(() => this.rows()[this.index()]);
+  protected readonly delta = computed(() => perHourDelta(this.rows(), this.index()));
 
   protected readonly sum = computed(() => {
     const s = this.selected();
@@ -44,16 +67,19 @@ export class SessionsComponent {
     return s ? timeShares(s.time) : null;
   });
 
-  // Newest first, numbered in play order.
-  protected readonly rows = computed(() => {
+  private readonly maps = computed(() => {
     const s = this.selected();
-    if (!s) return [];
-    const maps = this.svc.mapsOf(s);
-    return maps.map((m, i) => ({ n: i + 1, m })).reverse();
+    return s ? this.svc.mapsOf(s) : [];
   });
+  protected readonly chart = computed(() => runChart(this.maps()));
 
-  protected readonly shownRows = computed(() => (this.allMaps() ? this.rows() : this.rows().slice(0, MAPS_SHOWN)));
-  protected readonly hiddenRows = computed(() => Math.max(0, this.rows().length - this.shownRows().length));
+  // Newest first.
+  protected readonly table = computed(() => {
+    const q = plainText(this.query().trim());
+    return this.maps()
+      .filter((m) => !q || plainText(this.name(m)).includes(q))
+      .reverse();
+  });
 
   constructor() {
     // "See details" on the end-of-session card.
@@ -61,8 +87,7 @@ export class SessionsComponent {
       const id = this.svc.openRequest();
       if (!id) return;
       untracked(() => {
-        this.picked.set(id);
-        this.allMaps.set(false);
+        this.pick(id);
         this.svc.openRequest.set(null);
       });
     });
@@ -70,34 +95,44 @@ export class SessionsComponent {
 
   protected pick(id: string): void {
     this.picked.set(id);
-    this.allMaps.set(false);
+    this.query.set('');
+    this.scroller()?.nativeElement.scrollTo({ top: 0 });
   }
 
-  protected label(s: MapSession): string {
-    const locale = this.i18n.locale();
-    const time = (ms: number): string => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-    const end = this.svc.isOpen(s) ? this.i18n.t('sess.now') : time(s.end);
-    return `${this.day(s.start)}, ${time(s.start)} – ${end}`;
+  protected day(s: MapSession): string {
+    return capital(dayLabel(this.i18n, s.start));
   }
 
-  protected mapCount(s: MapSession): number {
-    return this.svc.mapsOf(s).length;
+  protected hours(s: MapSession): string {
+    return `${this.hour(s.start)} – ${this.svc.isOpen(s) ? this.i18n.t('sess.now') : this.hour(s.end)}`;
+  }
+
+  protected hour(ms: number): string {
+    return hourLabel(this.i18n, ms);
+  }
+
+  protected mapCount(n: number): string {
+    return n === 1 ? this.i18n.t('sess.mapsN.one') : this.i18n.t('sess.mapsN', { n });
+  }
+
+  protected pace(n: number): string {
+    return n === 1 ? this.i18n.t('sess.perHourN.one') : this.i18n.t('sess.perHourN', { n: this.num(n) });
+  }
+
+  protected levelsUp(n: number): string {
+    return n === 1 ? this.i18n.t('sess.up.one') : this.i18n.t('sess.up', { n });
   }
 
   protected name(m: SessionMap): string {
     return this.svc.mapName(m.mapId);
   }
 
-  protected hour(ms: number): string {
-    return new Date(ms).toLocaleTimeString(this.i18n.locale(), { hour: '2-digit', minute: '2-digit' });
-  }
-
-  protected perHour(n: number): string {
+  protected num(n: number): string {
     return n.toLocaleString(this.i18n.locale(), { maximumFractionDigits: 1 });
   }
 
-  protected timeOf(s: MapSession, k: TimeKind): number {
-    return s.time[k];
+  protected deltaText(d: number): string {
+    return d ? this.i18n.t('sess.delta', { n: `${d > 0 ? '+' : '−'}${this.num(Math.abs(d))}` }) : this.i18n.t('sess.delta.same');
   }
 
   protected async exportCsv(): Promise<void> {
@@ -111,15 +146,5 @@ export class SessionsComponent {
 
   protected clear(): void {
     if (confirm(this.i18n.t('sess.clearConfirm'))) this.svc.clear();
-  }
-
-  private day(ms: number): string {
-    const d = new Date(ms);
-    const today = new Date();
-    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-    const same = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-    if (same(d, today)) return this.i18n.t('sess.today');
-    if (same(d, yesterday)) return this.i18n.t('sess.yesterday');
-    return d.toLocaleDateString(this.i18n.locale(), { day: '2-digit', month: '2-digit' });
   }
 }

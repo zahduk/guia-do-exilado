@@ -3,18 +3,19 @@ import { DataService } from '../../background/data.service';
 import type { PobBuildProfile } from '../../background/models';
 import { PobService } from '../../background/pob.service';
 import { I18n, TPipe } from '../../i18n/i18n';
+import { BusyDirective } from '../../ui/busy.directive';
 import { IconComponent } from '../../ui/icon.component';
 import { FollowService } from './follow.service';
 
 // PoB builds kept by the app: follow, rename or delete one, or open another file.
 @Component({
   selector: 'app-saved-builds',
-  imports: [TPipe, IconComponent],
+  imports: [BusyDirective, TPipe, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header>
       <h3>{{ 'follow.saved' | t }}</h3>
-      <button type="button" class="btn small" [disabled]="busy()" (click)="openFile()"><app-icon name="folder" [size]="14" /> {{ 'follow.saved.file' | t }}</button>
+      <button type="button" class="btn small" [disabled]="busy()" [appBusy]="busy()" (click)="openFile()"><app-icon name="folder" [size]="14" /> {{ 'follow.saved.file' | t }}</button>
     </header>
     @if (failed()) {
       <p class="err" role="alert">{{ 'follow.saved.failed' | t }}</p>
@@ -27,7 +28,7 @@ import { FollowService } from './follow.service';
               <input #name [value]="p.name" maxlength="50" [attr.aria-label]="'follow.saved.rename' | t" (keydown.enter)="rename(p.id, name.value)" (keydown.escape)="$event.preventDefault(); stopEditing(p.id)" />
               <button type="button" class="icon-btn" [attr.aria-label]="'character.save' | t" (click)="rename(p.id, name.value)"><app-icon name="check" [size]="14" /></button>
             } @else {
-              <button type="button" class="main" [disabled]="busy() || pob.followedProfile()?.id === p.id" (click)="use(p.id)">
+              <button type="button" class="main" [disabled]="busy() || pob.followedProfile()?.id === p.id" [appBusy]="busy()" (click)="use(p.id)">
                 <b>{{ p.name }}</b>
                 <small>{{ info(p) }}</small>
               </button>
@@ -82,11 +83,16 @@ export class SavedBuildsComponent {
 
   protected async openFile(): Promise<void> {
     const before = new Set(this.pob.profiles().map((p) => p.id));
-    const prof = await this.pob.addProfileFromXml();
-    if (!prof) return;
-    await this.use(prof.id);
-    // Not a PoB2 build: it does not stay in the list.
-    if (this.failed() && !before.has(prof.id)) await this.follow.removeProfile(prof.id);
+    this.busy.set(true);
+    try {
+      const prof = await this.pob.addProfileFromXml();
+      if (!prof) return;
+      await this.use(prof.id);
+      // Not a PoB2 build: it does not stay in the list.
+      if (this.failed() && !before.has(prof.id)) await this.follow.removeProfile(prof.id);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   // The clicked button is replaced: focus goes to what took its place.

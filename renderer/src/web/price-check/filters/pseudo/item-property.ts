@@ -111,8 +111,8 @@ function spreadOf(item: ParsedItem, kind: RolledProp, total: number, quality: nu
   const newQ = isQualityProp(kind) ? quality : 0;
   const inc = increasedFor(item, kind);
   const flat = flatFor(item, kind);
-  const base = (total * 100) / (100 + oldQ + inc.v) - flat.v;
-  const at = (f: number, i: number) => ((base + f) * (100 + newQ + i)) / 100;
+  const base = total / (1 + oldQ / 100) / (1 + inc.v / 100) - flat.v;
+  const at = (f: number, i: number) => (base + f) * (1 + i / 100) * (1 + newQ / 100);
   return { v: at(flat.v, inc.v), lo: at(flat.lo, inc.lo), hi: at(flat.hi, inc.hi) };
 }
 
@@ -146,14 +146,13 @@ export function uniqueProperties(item: ParsedItem, range: number): StatFilter[] 
 export const qualityCounts = (stats: readonly StatFilter[], item: ParsedItem): boolean =>
   stats.some((s) => s.kind === 'prop' && !!s.propKey && (isQualityProp(s.propKey) || (s.propKey === 'dps' && item.properties.some((p) => p.label === 'Physical Damage'))));
 
-// base = total / (1 + (quality + % increased)); new = base * (1 + (new + % increased)).
+// Like EE2: quality multiplies the total, it is not added to the "% increased".
 export function applyQuality(plan: PricePlan, item: ParsedItem, quality: number | null, range: number): PricePlan {
   const oldQ = item.quality ?? 0;
   const newQ = quality ?? oldQ;
   const stats = plan.stats.map((s) => {
     if (s.kind !== 'prop' || !s.propKey || s.orig === undefined || !['ar', 'ev', 'es', 'pdps'].includes(s.propKey)) return s;
-    const inc = increasedFor(item, s.propKey as QualityProp).v;
-    const v = s.orig * ((100 + newQ + inc) / (100 + oldQ + inc));
+    const v = (s.orig * (100 + newQ)) / (100 + oldQ);
     const b = s.lo !== undefined ? propSpread(item, s.propKey, newQ) : null;
     const r = b ? spreadRange(v, range, b) : withRange(v, range);
     const label = s.text.split(':')[0];

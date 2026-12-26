@@ -62,13 +62,13 @@ export function applyPreset(item: ParsedItem, plan: PricePlan, stats: StatFilter
   else if (/Flasks$/.test(item.itemClass)) plan.filters.quality.enabled = q > 20;
   else if (AUG_CLASSES.has(item.itemClass) && q > 20 && rarity !== 'Rare') plan.filters.quality.enabled = true;
   // Uniques: variable-value mods and variants set the price; fixed ones, runes and the granted skill do not.
-  // Like EE2, with more than 3 lines only the totals, defences and DPS stay on; without any, up to 3 fixed ones count.
+  // Like EE2, with more than 3 lines only the totals, defences, DPS and variants stay on; without any, up to 3 fixed ones count.
   if (isUnique) {
     const totals = plan.stats.filter((s) => s.kind === 'prop' || (s.tag === 'pseudo' && s.ranged));
     const mods = plan.stats.filter((s) => !totals.includes(s) && !s.hidden && s.kind === 'stat' && s.tag !== 'rune' && s.tag !== 'skill');
     const variable = mods.filter((s) => s.ranged || s.variant);
     const pick = variable.length || totals.length ? variable : mods;
-    for (const s of mods) s.enabled = (pick.length + totals.length <= 3 && pick.includes(s)) || s.tradeId === UNREVEALED || s.tradeId === USES;
+    for (const s of mods) s.enabled = (pick.length + totals.length <= 3 && pick.includes(s)) || !!s.variant || s.tradeId === UNREVEALED || s.tradeId === USES;
   }
   if (rarity === 'Rare' && !baseMode && !item.unidentified) plan.stats = checkBest(plan.stats);
   plan.stats = applyAnointRules(item, plan.stats, (text) => data.oilsOf(text));

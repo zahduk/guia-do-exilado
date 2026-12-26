@@ -10,6 +10,9 @@ const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
 const clipRestore = require('../shortcuts/clip-restore.cjs');
 const itemWindow = require('./item-window.cjs');
 const overlays = require('./overlays.cjs');
+const { createPressWatch } = require('./click-outside.cjs');
+const { createResize } = require('./overlay-resize.cjs');
+const { besidePanel } = require('./game-place.cjs');
 const { isPtItem } = require('../app/item-text.cjs');
 const { characterProfile } = require('../character/character-profile.cjs');
 
@@ -25,7 +28,8 @@ const compareState = {
   shownAt: 0,
   // Later size changes come from the player (full comparison) and keep the card in place.
   readyAt: 0,
-  height: 360,
+  height: 0,
+  keepOpen: false,
   pending: null,
   lastKey: 0,
   seq: 0,
@@ -36,13 +40,32 @@ const compareState = {
 
 let compareWatch = null;
 let comparePoll = null;
-let compareClickWasDown = false;
+const presses = createPressWatch();
 let compareDragTimer = null;
+
+// The page reports it in its own px, so a new size needs no new report.
+const DEFAULT_HEIGHT = 340;
+const compareHeight = () => Math.max(80, Math.round((compareState.height || DEFAULT_HEIGHT) * compareZoom()));
+
+const resize = createResize('compare', {
+  getWin: () => shared.compareWin,
+  size: () => ({ width: compareWidth() }),
+  begin(bounds) {
+    endCompareDrag();
+    compareState.moved = { x: bounds.x, y: bounds.y };
+    // The mouse can end outside the card: it only closes by itself once the mouse came back.
+    compareState.keepOpen = true;
+  },
+  place(at) {
+    compareState.moved = at;
+    placeCompareWindow();
+  },
+});
 
 function createCompareWindow() {
   shared.compareWin = new BrowserWindow({
     width: compareWidth(),
-    height: compareState.height,
+    height: compareHeight(),
     show: false,
     frame: false,
     transparent: true,
@@ -63,6 +86,7 @@ function createCompareWindow() {
   shared.compareWin.webContents.on('render-process-gone', (_e, details) => {
     dlog('comparar: janela travou, será recriada', { motivo: String(details?.reason || '') });
     compareState.visible = false;
+    compareState.pinned = false;
     stopCompareWatch();
     if (shared.compareWin && !shared.compareWin.isDestroyed()) shared.compareWin.destroy();
   });
@@ -72,15 +96,15 @@ function createCompareWindow() {
 function placeCompareWindow(keepTop = false) {
   if (!shared.compareWin || shared.compareWin.isDestroyed()) return;
   const c = compareState.anchor;
-  const { bounds } = screen.getDisplayNearestPoint(c);
+  const { bounds } = screen.getDisplayNearestPoint(compareState.moved || c);
   const w = compareWidth();
-  const h = Math.min(compareState.height, bounds.height - 16);
+  const h = Math.min(compareHeight(), bounds.height - 16);
   let x;
   let y;
   if (shared.config?.pob?.overlayPosition === 'side') {
-    const panel = Math.round(bounds.height * (986 / 1600));
-    x = c.x - bounds.x > bounds.width / 2 ? bounds.x + bounds.width - panel - w : bounds.x + panel;
-    y = bounds.y + 12;
+    const side = besidePanel(c, bounds, w);
+    x = side.x;
+    y = side.y + 12;
   } else {
     x = c.x + 28;
     if (x + w > bounds.x + bounds.width - 8) x = c.x - w - 28;
@@ -98,6 +122,9 @@ function placeCompareWindow(keepTop = false) {
   y = Math.max(bounds.y + 8, Math.min(y, bounds.y + bounds.height - h - 8));
   shared.compareWin.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: h });
 }
+
+// After a screen change: a card left on a monitor that is gone comes back.
+const refitCompareWindow = () => void (compareState.visible && placeCompareWindow(true));
 
 // Never the followed build: comparing with someone else's gear would mislead.
 function resolveActivePobProfile() {
@@ -123,11 +150,12 @@ async function openCompareCard() {
   compareState.visible = true;
   compareState.engaged = false;
   compareState.moved = null;
-  compareClickWasDown = false;
+  compareState.keepOpen = false;
+  presses.sync(false);
   return true;
 }
 
-function evaluateWithProfile(text, prof) {
+function evaluateWithProfile(text, prof, wanted) {
   if (!shared.pobWorker) {
     return { ok: false, error: tr('O Path of Building ainda não abriu.', 'Path of Building has not started yet.'), code: 'WORKER_UNHEALTHY' };
   }
@@ -139,6 +167,8 @@ function evaluateWithProfile(text, prof) {
     itemSet: prof.itemSetId || '',
     treeSet: prof.treeSetId || '',
     loadout: prof.loadoutId || '',
+    skill: prof.skillId || '',
+    wanted,
   });
 }
 
@@ -163,9 +193,11 @@ async function showCompare(text) {
   const prof = resolveActivePobProfile();
   const base = { raw: text, profileName: prof?.name || '', context: prof?.context || 'MAP', seq: mySeq };
   const emit = (extra) => emitCompareState({ ...base, pinned: compareState.pinned, ...extra });
+  const onScreen = () => compareState.seq === mySeq && compareState.visible;
 
   emit({ status: 'loading' });
   placeCompareWindow();
+  resize.sendSide();
   shared.compareWin.showInactive();
   startCompareWatch();
 
@@ -173,14 +205,14 @@ async function showCompare(text) {
   let evalText = text;
   if (isPtItem(text)) {
     const translated = await askTranslation(mySeq, emit);
-    if (compareState.seq !== mySeq || !compareState.visible) return;
+    if (!onScreen()) return;
     if (!translated) {
       return emit({ status: 'error', code: 'TRANSLATION_FAILED', error: tr('Não deu para traduzir o item.', 'Could not translate the item.') });
     }
     evalText = translated;
   }
-  const res = await evaluateWithProfile(evalText, prof);
-  if (compareState.seq !== mySeq || !compareState.visible) return;
+  const res = await evaluateWithProfile(evalText, prof, onScreen);
+  if (!onScreen()) return;
   compareState.readyAt = Date.now();
   if (res.ok) emit({ status: 'ready', data: res.data });
   else emit({ status: 'error', error: res.error, code: res.code, details: res.details ?? null });
@@ -190,6 +222,7 @@ function endCompareDrag() {
   if (!compareDragTimer) return;
   clearInterval(compareDragTimer);
   compareDragTimer = null;
+  resize.sendSide();
 }
 
 // A plain click (no movement) does not move the card.
@@ -242,23 +275,22 @@ function stopCompareWatch() {
 function compareTick() {
   if (!compareState.visible || !shared.compareWin || shared.compareWin.isDestroyed()) return stopCompareWatch();
   if (compareState.pinned) return;
+  if (resize.usingMouse()) return presses.sync(isKeyDown(0x01));
   const p = screen.getCursorScreenPoint();
   const b = shared.compareWin.getBounds();
   const inside = p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
   const age = Date.now() - compareState.shownAt;
-  const click = isKeyDown(0x01);
-  if (click && !compareClickWasDown && !inside && age > 450) {
-    compareClickWasDown = true;
-    return hideCompare();
-  }
-  compareClickWasDown = click;
+  const click = presses.check(isKeyDown(0x01), inside);
+  if (click === 'outside' && age > 450) return hideCompare();
+  if (click === 'wait') return;
   if (inside) {
     compareState.engaged = true;
+    compareState.keepOpen = false;
     return;
   }
   const lostFocus = shared.lastFg.available && !shared.lastFg.poeFocused && !process.env.GDE_SNAPSHOT_DIR;
   if (lostFocus && age > 450) return hideCompare();
-  if (age < 700) return;
+  if (age < 700 || compareState.keepOpen) return;
   if (compareState.engaged) {
     const margin = Math.round(56 * compareZoom());
     const dx = Math.max(b.x - p.x, 0, p.x - (b.x + b.width));
@@ -316,7 +348,7 @@ function startCompareCheck() {
 
 function registerCompareIpc() {
   ipcMain.on('compare:size', (_e, height) => {
-    compareState.height = Math.max(80, Math.min(1600, Math.round((Number(height) || 340) * compareZoom())));
+    compareState.height = Number(height) || 0;
     if (compareState.visible) placeCompareWindow(compareState.readyAt > 0 && Date.now() - compareState.readyAt > 400);
   });
   ipcMain.on('compare:close', () => hideCompare());
@@ -338,6 +370,10 @@ function isCompareVisible() {
   return compareState.visible;
 }
 
+function isComparePinned() {
+  return compareState.pinned;
+}
+
 function hasPendingCompare() {
   return !!compareState.pending;
 }
@@ -357,7 +393,10 @@ function takePendingCompare() {
 }
 
 Object.assign(exports, {
+  hideCompare,
+  refitCompareWindow,
   isCompareVisible,
+  isComparePinned,
   hasPendingCompare,
   compareRequestAge,
   takePendingCompare,

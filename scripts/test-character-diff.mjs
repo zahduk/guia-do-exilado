@@ -54,6 +54,13 @@ same(behind.missingSupports.find((r) => r.skill === firstSkill)?.supports.includ
 same(behind.missingNotables, ['Keystone A', 'Notable B'], 'notáveis e keystones que faltam, em ordem');
 same([behind.missingSmall, behind.extraNotables, behind.extraSmall], [1, ['Elsewhere'], 1], 'pontos pequenos e pontos fora da build');
 
+// --- a PoB writes the class and ascendancy starts among the points, a site's planner does not ---
+const [startA, startB, ...points] = stage.tree.nodes;
+const starts = { [startA]: { name: 'SORCERESS', classesStart: ['Sorceress'] }, [startB]: { name: 'Stormweaver', ascendancyStart: true } };
+const siteStage = { ...stage, tree: { ...stage.tree, nodes: points } };
+const sameTree = diff.characterDiff(mine, siteStage, 'mobalytics', (id) => starts[id] ?? null);
+same([sameTree.extraNotables, sameTree.extraSmall, sameTree.missingSmall], [[], 0, 0], 'mesma árvore da etapa do site: nada fora da build');
+
 // --- turned-off groups of the build are alternatives ---
 const offStage = structuredClone(stage);
 offStage.groups = [{ label: '', enabled: false, gems: [{ name: 'Not Taken', support: false, level: 1, gameId: '' }] }, ...offStage.groups];

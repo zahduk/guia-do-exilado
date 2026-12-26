@@ -9,6 +9,7 @@ const shared = require('../app/shared.cjs');
 const { DRAG_MS, RENDERER_DIR, DEV_URL } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const overlays = require('../windowing/overlays.cjs');
+const { gameBounds } = require('../windowing/game-place.cjs');
 const widgets = require('../windowing/widgets.cjs');
 
 const TICK_MS = 200;
@@ -112,7 +113,7 @@ function focusAllows(win) {
     gameInFront: !!fg.poeFocused,
     mainFocused: !!main && main.isFocused(),
     overlayFocused: !!focused && focused !== main && !focused.isDestroyed() && isAppPage(focused),
-    dragging: !!shared.dragTimer,
+    dragging: !!shared.dragTimer || shared.resizing,
   });
 }
 
@@ -134,7 +135,7 @@ function obsPushWindow(win) {
   const now = Date.now();
   if (now - st.pushAt < DRAG_MS) return;
   st.pushAt = now;
-  sendLayer(st, place, st.z, screen.getPrimaryDisplay().bounds);
+  sendLayer(st, place, st.z, originOf(place));
 }
 
 function hook(win) {
@@ -247,10 +248,26 @@ function layerOrder(wins) {
   });
 }
 
+// The monitor the game was last seen on: its size is the one of the picture.
+let gameScreen = null;
+
+function obsScreen() {
+  const game = gameBounds();
+  if (game) gameScreen = screen.getDisplayMatching(game).bounds;
+  return gameScreen || screen.getPrimaryDisplay().bounds;
+}
+
+// A window left on the main monitor while the game is on another one is still drawn where it is on its own.
+function originOf(place) {
+  const main = screen.getPrimaryDisplay().bounds;
+  const own = screen.getDisplayMatching(place.bounds).bounds;
+  return own.x === main.x && own.y === main.y ? main : gameScreen || main;
+}
+
 function obsMirrorTick() {
   if (!shared.obs?.running) return;
   try {
-    const d = screen.getPrimaryDisplay().bounds;
+    const d = obsScreen();
     const connected = shared.obs.hasClients;
     if (connected) shared.obs.setScreen(d.width, d.height);
     const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && isAppPage(w));
@@ -268,7 +285,7 @@ function obsMirrorTick() {
         st.sent = '';
         return;
       }
-      if (connected) sendLayer(st, place, order[i], d);
+      if (connected) sendLayer(st, place, order[i], originOf(place));
     });
     for (const [id, st] of recs) {
       if (seen.has(id)) continue;

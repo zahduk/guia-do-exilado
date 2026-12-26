@@ -20,12 +20,6 @@ input[type='number']:focus {
   border-color: var(--copper-dim);
 }
 
-// Kept beside its keyframes: Angular renames them per style file.
-.refresh.spin app-icon {
-  animation: spin 1s linear infinite;
-  animation-play-state: var(--loop-play, running);
-}
-
 .star-btn {
   border: none;
   background: transparent;
@@ -42,10 +36,4 @@ input[type='number']:focus {
 
 .star-btn.on {
   color: #f0c25c;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }

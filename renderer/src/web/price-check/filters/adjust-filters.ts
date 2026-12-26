@@ -2,8 +2,8 @@ import type { PricePlan, StatFilter } from './interfaces';
 import { DECIMAL_PROPS } from './item-classes';
 import { propRange, spreadRange, uniqueRange, withRange } from './util';
 
-// Counts (uses remaining, empty affixes, charm slots) are always searched at the exact value.
-const isCount = (s: StatFilter): boolean => s.tradeId.startsWith('pseudo.pseudo_number_of_') || /charm slot/i.test(s.key);
+// Counts (uses remaining, empty affixes, charm slots, repeated legacies) are always searched at the exact value.
+const isCount = (s: StatFilter): boolean => !!s.variant || s.tradeId.startsWith('pseudo.pseudo_number_of_') || /charm slot/i.test(s.key);
 // The number of a timeless jewel only picks its tree: a higher one is not better, so only the name in the line is searched.
 const isSeed = (s: StatFilter): boolean => /passives in radius are conquered by/i.test(s.key);
 

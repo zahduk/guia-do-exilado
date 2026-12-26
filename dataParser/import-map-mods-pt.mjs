@@ -32,6 +32,29 @@ const OVERRIDE = {
   'less effect of Curses on Monsters': '-#% de efeito de maldições em monstros',
 };
 
+// Abyss mods and 317: the waystone and the trade site word them differently ("Área"/"Mapa", singular, "3 out of every 10"). From both, and PoE2DB.
+const BY_ID = {
+  302: [['Área contém # Abismos adicionais'], ['Mapa contém # Abismos adicionais']],
+  303: [['Abismos têm a geração de monstros aumentada em #%'], ['Abismos no mapa têm a geração de monstros aumentada em #%']],
+  304: [
+    ['Mais # monstros raros adicionais são gerados dos Abismos', 'Área está infestada pelos Abissais', 'Área contém # Abismos adicionais'],
+    ['Mais # monstros raros adicionais são gerados dos Abismos no mapa', 'Mapa está infestado pelos abissais', 'Mapa contém # Abismos adicionais'],
+  ],
+  306: [['Área contém # Rainha Incubadora adicional'], ['Área contém # Rainhas Incubadoras adicionais']],
+  309: [
+    ['Monstros abissais têm a dificuldade e a recompensa aumentadas para cada fosso fechado'],
+    ['Monstros abissais no mapa têm a dificuldade e a recompensa aumentadas para cada fosso fechado'],
+  ],
+  310: [['Fossos Abissais na área sempre têm recompensas']],
+  311: [['Monstros raros naturais na área têm # modificador abissal adicional'], ['Monstros raros naturais na área têm # modificadores abissais adicionais']],
+  312: [['Monstros raros naturais na área devoram a alma dos monstros mortos na presença deles', 'Jogadores roubam as almas devoradas de monstros raros mortos na área']],
+  313: [['Jogadores e seus lacaios não causam dano por # segundos a cada # segundos']],
+  314: [['Jogadores têm -#% de velocidade de habilidade e de movimento a cada vez que usaram uma habilidade recentemente']],
+  315: [['Monstros infligem # Vinha Constringente ao atingir'], ['Monstros infligem # Vinhas Constringentes ao atingir']],
+  316: [['Jogadores recebem Sentença de Morte por # segundos', 'após matarem um monstro raro ou único']],
+  317: [['Área tem trechos de chão de sifão de mana']],
+};
+
 const [ptStats, enStats] = await Promise.all([get('br.pathofexile.com'), get('www.pathofexile.com')]);
 const pt = flat(ptStats);
 const en = flat(enStats);
@@ -51,7 +74,7 @@ const data = JSON.parse(fs.readFileSync(file, 'utf8'));
 let ok = 0;
 let miss = 0;
 for (const m of data.mods) {
-  const out = m.patterns.map((variation) =>
+  const out = BY_ID[m.id] ?? m.patterns.map((variation) =>
     variation.map((line) => {
       if (OVERRIDE[line]) return OVERRIDE[line];
       const ids = index.get(norm(line)) ?? [];

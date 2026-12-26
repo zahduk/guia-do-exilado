@@ -1,7 +1,7 @@
 :host {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -9,7 +9,7 @@ h3 {
   margin: 0;
   color: var(--copper-2);
   font-family: var(--font-title);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
@@ -31,8 +31,7 @@ dd {
 
   dd {
     color: var(--title);
-    font-family: var(--font-title);
-    font-size: var(--fs-xl);
+    font-size: var(--fs-lg);
     font-weight: 700;
   }
 

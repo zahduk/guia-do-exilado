@@ -3,7 +3,7 @@ import type { Castle, CastleFaction } from '../../../../ipc/types';
 import { I18n, TPipe } from '../i18n/i18n';
 import { CastlesShieldComponent, PIP_FILL, PIP_STROKE, SHIELD_VIEW_H, SHIELD_VIEW_W, pipXs, shieldParts } from './castles-shield';
 import { DAY_MS, FACTIONS, type CastleTier, castleTier, factionInfo, findCastles, isFollowed, sameAccount, takenWithin } from './castles-data';
-import { bakeLayer, factionSvg, paintGeo, paperSvg } from './castles-paint';
+import { type PaintedMap, paintGeo, paintMap } from './castles-paint';
 import { CastlesService } from './castles.service';
 import { parseTime, span } from './castles-time';
 
@@ -16,10 +16,6 @@ const TIP_W = 250;
 const TIP_H = 190;
 // A press that moved more than this is a drag, not a click on a castle.
 const CLICK_SLOP = 4;
-// Bitmap resolution of the painted layers (map units to pixels).
-const BAKE_SCALE = 2;
-// Pixel budget of one baked layer; a huge map gets a lower scale instead of a giant canvas.
-const MAX_BAKE_PX = 12_000_000;
 const WEAK_STRENGTH = 0.4;
 // Faction names on the map are sized in em of the --fs-sm token (about 15 px).
 const LABEL_EM_BASE = 15.2;
@@ -68,11 +64,6 @@ interface RoadLine {
   dim: boolean;
 }
 
-interface Baked {
-  paper: string;
-  layers: string[];
-}
-
 @Component({
   selector: 'app-castles-map',
   imports: [TPipe, CastlesShieldComponent],
@@ -112,8 +103,9 @@ export class CastlesMapComponent {
     this.geoKey();
     return paintGeo(untracked(() => this.svc.castles()));
   });
-  protected readonly baked = signal<Baked | null>(null);
+  protected readonly baked = signal<PaintedMap | null>(null);
   private bakeRun = 0;
+  private bakedFor = '';
 
   protected readonly labels = computed(() =>
     this.geo().labels.map((l) => ({ ...l, name: l.faction.toUpperCase(), em: l.size / LABEL_EM_BASE, faction: l.faction })),
@@ -269,15 +261,13 @@ export class CastlesMapComponent {
 
   private async bake(g: ReturnType<typeof paintGeo>): Promise<void> {
     const run = ++this.bakeRun;
-    const scale = Math.min(BAKE_SCALE, Math.sqrt(MAX_BAKE_PX / Math.max(1, g.w * g.h)));
-    const paper = await bakeLayer(paperSvg(g.w, g.h), g.w, g.h, scale);
-    const layers: string[] = [];
-    for (let i = 0; i < FACTIONS.length; i++) {
-      // A newer reading started its own bake: stop painting layers nobody will see.
-      if (run !== this.bakeRun) return;
-      layers.push(await bakeLayer(factionSvg(g.w, g.h, g.dots[i], FACTIONS[i].paint), g.w, g.h, scale));
-    }
-    if (run === this.bakeRun) this.baked.set({ paper, layers });
+    // Painted for another league or another size of the map: it does not fit under the castles there are now.
+    const forMap = `${this.svc.state()?.league} ${g.w}x${g.h}`;
+    if (forMap !== this.bakedFor) this.baked.set(null);
+    this.bakedFor = forMap;
+    // A newer reading started its own bake, or the player left: stop painting layers nobody will see.
+    const map = await paintMap(g, () => run === this.bakeRun);
+    if (map) this.baked.set(map);
   }
 
   // --- view: zoom and drag ---

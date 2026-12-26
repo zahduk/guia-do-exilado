@@ -1,11 +1,13 @@
 'use strict';
 // Faction war wiring: the watcher, today's history, the tab (/castelos), the card over the game and the Windows notification.
 // Only reads GGG's public castle file: nothing from the game or the player is sent. The trade login is only read locally for the account name.
-const { app, ipcMain, net, Notification } = require('electron');
+const { app, ipcMain, net } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
+const { notify } = require('../app/notify.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
+const { leagueEnded } = require('../trade/league.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const castlesWindow = require('../windowing/castles-window.cjs');
@@ -29,7 +31,9 @@ function account() {
 }
 
 function currentLeague() {
-  return String(cfg().league || '').trim() || String(shared.config?.price?.league || '').trim() || DEFAULT_LEAGUE;
+  const chosen = String(shared.config?.price?.league || '').trim();
+  const price = leagueEnded(chosen, shared.trade?.leagueList?.value) ? '' : chosen;
+  return String(cfg().league || '').trim() || price || DEFAULT_LEAGUE;
 }
 
 // Checks run only while something needs them: the tab, the card or a notification with the account set.
@@ -56,14 +60,14 @@ function errorText(code) {
 function state() {
   const v = watcher.view();
   const h = history.view(v.league);
-  const s = { status: v.status, league: v.league, leagues: v.leagues, updatedAt: v.updatedAt, fetchedAt: v.fetchedAt, nextAt: v.nextAt, castles: v.castles, events: h.events, dayStart: h.dayStart, account: account(), known: history.has(v.league || cleanLeague(currentLeague())) };
+  const s = { status: v.status, league: v.league, leagues: v.leagues, updatedAt: v.updatedAt, fetchedAt: v.fetchedAt, nextAt: v.nextAt, readyAt: v.readyAt, castles: v.castles, events: h.events, dayStart: h.dayStart, account: account(), known: history.has(v.league || cleanLeague(currentLeague())) };
   return v.status === 'error' ? { ...s, error: errorText(v.error) } : s;
 }
 
 function cardState() {
   const v = watcher.view();
   const me = account();
-  const mine = me ? v.castles.filter((c) => isMine(c.account, me)).map((c) => ({ index: c.index, faction: c.faction, underAttack: c.underAttack })) : [];
+  const mine = me ? v.castles.filter((c) => isMine(c.account, me)).map((c) => ({ index: c.index, faction: c.faction, underAttack: c.underAttack, safe: !c.flags.length })) : [];
   return { status: v.status, counts: countFactions(v.castles), account: me, mine };
 }
 
@@ -83,12 +87,7 @@ function onUpdate({ league, castles, events, near = [], friends = [] }) {
   for (const a of pickAlerts(friends, 'friend', cfg(), notified)) notifyFriend(a);
 }
 
-function show(title, body) {
-  if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body });
-  n.on('click', openTab);
-  n.show();
-}
+const show = (title, body) => notify({ title, body }, openTab);
 
 function notifyNear(a) {
   show(tr('A guerra chegou perto', 'The war is getting close'), tr(`O Castelo ${a.index}, vizinho do seu, agora é dos ${a.faction}.`, `Castle ${a.index}, next to yours, now belongs to the ${a.faction}.`));
@@ -99,13 +98,8 @@ function notifyFriend(a) {
 }
 
 function notifyEvent(ev) {
-  if (!Notification.isSupported()) return;
-  const n =
-    ev.kind === 'lost'
-      ? new Notification({ title: tr('Você perdeu um castelo', 'You lost a castle'), body: tr(`O Castelo ${ev.index} agora é dos ${ev.faction}.`, `Castle ${ev.index} now belongs to the ${ev.faction}.`) })
-      : new Notification({ title: tr('Seu castelo está sob ataque', 'Your castle is under attack'), body: tr(`Castelo ${ev.index} (${ev.faction}).`, `Castle ${ev.index} (${ev.faction}).`) });
-  n.on('click', openTab);
-  n.show();
+  if (ev.kind === 'lost') show(tr('Você perdeu um castelo', 'You lost a castle'), tr(`O Castelo ${ev.index} agora é dos ${ev.faction}.`, `Castle ${ev.index} now belongs to the ${ev.faction}.`));
+  else show(tr('Seu castelo está sob ataque', 'Your castle is under attack'), tr(`Castelo ${ev.index} (${ev.faction}).`, `Castle ${ev.index} (${ev.faction}).`));
 }
 
 function openTab() {
@@ -193,6 +187,8 @@ function registerCastlesIpc() {
 }
 
 function startCastles() {
+  // The chosen league may have ended: with the price check off, nobody else asks for the list.
+  if (watcher && String(shared.config?.price?.league || '').trim()) void candidateLeagues();
   watcher?.start();
 }
 

@@ -299,7 +299,7 @@ function registerWhiteboardIpc() {
   });
   ipcMain.on('whiteboard:reset-position', (e) => {
     if (!fromMain(e)) return;
-    shared.config.whiteboard = cleanPrefs({ bar: null, collapsed: false }, shared.config.whiteboard);
+    shared.config.whiteboard = cleanPrefs({ medalAt: null, collapsed: false }, shared.config.whiteboard);
     if (wbState.saveTimer) clearTimeout(wbState.saveTimer);
     wbState.saveTimer = null;
     shared.configStore.write(shared.config);

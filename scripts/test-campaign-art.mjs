@@ -24,4 +24,8 @@ const acts = guide.acts.filter((a) => a.steps?.length).map((a) => a.act);
 assert.equal(acts.length, CAMPAIGN_ACTS, 'atos com etapas = CAMPAIGN_ACTS');
 for (const act of acts) assertWebp(`act-${act}.webp`);
 assertWebp('endgame.webp');
+// Quest items show their picture only when listed here, so every listed one needs its file.
+const { itemIconPath } = await import(pathToFileURL(path.join(root, 'renderer/src/web/background/item-icons.ts')).href);
+const { items } = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/item-icons.json'), 'utf8'));
+for (const name of items) assert.ok(fs.existsSync(path.join(root, 'renderer/public', itemIconPath(name))), `${name}: imagem existe`);
 console.log(`imagens da campanha: ${acts.length} atos + endgame OK`);

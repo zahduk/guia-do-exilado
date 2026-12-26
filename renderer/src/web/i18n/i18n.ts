@@ -24,6 +24,8 @@ export class I18n {
 
   t(key: string, params?: Record<string, string | number>): string {
     const dict = DICTS[this.lang()] ?? PT_BR;
+    // "1 item" where the text also has a version for one.
+    if (String(params?.['n']) === '1' && dict[key + '.one']) key += '.one';
     // Game terms ({g:...}, {n:...}) follow the game language; resolved before the parameters.
     let text = resolveGameMarkers(dict[key] ?? PT_BR[key] ?? key, this.data.namesMode(), this.lang(), (en) => this.data.gameName(en));
     if (params) for (const [k, v] of Object.entries(params)) text = text.replaceAll(`{${k}}`, String(v));

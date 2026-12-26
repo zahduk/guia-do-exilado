@@ -1,4 +1,4 @@
-import type { ServiceItem, ServiceKind, ServiceRequest, ServiceSchedule, ServicesMe } from '../background/bridge';
+import type { ServiceItem, ServiceKind, ServiceRequest, ServiceSchedule, ServicesMe, VouchReminder } from '../background/bridge';
 
 // Sample data for the browser test (#/servicos?demo=1); never used in the app.
 export const DEMO_LEAGUE = 'Conquerors of Wraeclast';
@@ -98,11 +98,20 @@ export function demoMe(): ServicesMe {
   };
 }
 
+export function demoReminders(): VouchReminder[] {
+  const now = Date.now();
+  return [
+    { id: 1, character: 'BrasaViva', title: '4ª Ascensão', type: 'ascendancy', askedAt: now - HOUR, until: now + DAY },
+    { id: 4, character: 'MarteloDeCobre', title: 'Arbiter of Ash', type: 'boss', askedAt: now - 3 * HOUR, until: now + DAY },
+    { id: 5, character: 'GuiaNoturno', title: 'Mapa T16 com chefe', type: '', askedAt: now - DAY, until: now + DAY },
+  ];
+}
+
 export function demoRequests(): ServiceRequest[] {
   const now = Date.now();
   return [
-    { id: 1, serviceId: 1, character: 'BrasaViva', title: '4ª Ascensão (Trial of the Sekhemas)', qty: null, kind: 'service', createdAt: now - 3 * HOUR, canVouch: true, vouched: false },
-    { id: 2, serviceId: 101, character: 'BrasaViva', title: "Greater Jeweller's Orb", qty: 20, kind: 'sale', createdAt: now - 20 * MIN, canVouch: false, vouched: false },
-    { id: 3, serviceId: 2, character: 'MarteloDeCobre', title: 'Arbiter of Ash', qty: null, kind: 'service', createdAt: now - 2 * DAY, canVouch: false, vouched: true },
+    { id: 1, serviceId: 1, character: 'BrasaViva', title: '4ª Ascensão (Trial of the Sekhemas)', qty: null, kind: 'service', createdAt: now - 3 * HOUR, canVouch: true, vouched: false, ratedSeller: false },
+    { id: 2, serviceId: 101, character: 'BrasaViva', title: "Greater Jeweller's Orb", qty: 20, kind: 'sale', createdAt: now - 20 * MIN, canVouch: false, vouched: false, ratedSeller: false },
+    { id: 3, serviceId: 2, character: 'MarteloDeCobre', title: 'Arbiter of Ash', qty: null, kind: 'service', createdAt: now - 2 * DAY, canVouch: false, vouched: true, ratedSeller: true },
   ];
 }

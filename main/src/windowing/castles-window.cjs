@@ -10,6 +10,7 @@ const { applyZoom, kindZoom } = require('./zoom.cjs');
 const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { createCardResize } = require('./overlay-resize.cjs');
 
 const KIND = 'castles';
 // Root element of the #/castles-card page: the window shows once it is on the page.
@@ -17,10 +18,10 @@ const READY_SELECTOR = '.castles-card';
 // Right side of the game, below where the live search card sits.
 const PLACE_FX = 0.985;
 const PLACE_FY = 0.58;
-const MIN_SIZE = 80;
+const MIN_SIZE = 40;
 const MAX_SIZE = 1000;
 // dismissed = closed by the player: stays hidden until the card is turned on again or one of their castles needs attention.
-const cardState = { visible: false, booting: false, dismissed: false, failedAt: 0, width: 260, height: 170, payload: null };
+const cardState = { visible: false, booting: false, dismissed: false, failedAt: 0, width: 300, height: 58, payload: null };
 // After a failed start the focus poll would retry (and log) every tick.
 const RETRY_MS = 30_000;
 
@@ -48,6 +49,8 @@ function createCastlesWindow() {
     applyZoom(shared.castlesWin);
     sendCard();
   });
+  // The focus poll would open it again right away, and a page that always crashes would never stop.
+  shared.castlesWin.webContents.on('render-process-gone', () => (cardState.failedAt = Date.now()));
   shared.castlesWin.on('closed', () => {
     shared.castlesWin = null;
     cardState.visible = false;
@@ -74,7 +77,15 @@ function placeCastlesWindow() {
   placeOnGame(shared.castlesWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-right', ...size });
 }
 
-const drag = overlayDrag.createWindowDrag({ getWin: () => shared.castlesWin, onMoved: (b) => overlayDrag.savePos(KIND, b) });
+const savePlace = (b) => overlayDrag.savePos(KIND, b);
+const resize = createCardResize(KIND, { getWin: () => shared.castlesWin, size: windowSize, onResized: savePlace });
+const drag = overlayDrag.createWindowDrag({
+  getWin: () => shared.castlesWin,
+  onMoved: (b) => {
+    savePlace(b);
+    resize.sendSide();
+  },
+});
 
 async function showCard() {
   if (cardState.booting || Date.now() - cardState.failedAt < RETRY_MS) return;
@@ -96,6 +107,7 @@ async function showCard() {
   sendCard();
   if (cardState.visible) return;
   placeCastlesWindow();
+  resize.sendSide();
   shared.castlesWin.showInactive();
   cardState.visible = true;
 }
@@ -153,7 +165,7 @@ function registerCastlesWindowIpc() {
   ipcMain.on('castles:card-size', (_e, width, height) => {
     cardState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || cardState.width)));
     cardState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || cardState.height)));
-    if (!shared.castlesWin || shared.castlesWin.isDestroyed() || drag.isDragging()) return;
+    if (!shared.castlesWin || shared.castlesWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
     if (cardState.visible) placeCastlesWindow();
     else {
       const b = shared.castlesWin.getBounds();

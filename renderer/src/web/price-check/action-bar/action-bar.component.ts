@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { bridge, type LiveCurrency } from '../../background/bridge';
 import { ConfigService } from '../../background/config.service';
 import { I18n, TPipe } from '../../i18n/i18n';
+import { IconComponent } from '../../ui/icon.component';
 import { applyRange } from '../filters/adjust-filters';
 import { NumFieldComponent } from '../filters/num-field.component';
 import { applyQuality, qualityCounts } from '../filters/pseudo/item-property';
@@ -14,7 +15,7 @@ const LIVE_CURRENCIES: LiveCurrency[] = ['exalted', 'divine', 'chaos'];
 
 @Component({
   selector: 'app-action-bar',
-  imports: [TPipe, NumFieldComponent],
+  imports: [TPipe, IconComponent, NumFieldComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './action-bar.component.html',
   styleUrl: './action-bar.component.scss',

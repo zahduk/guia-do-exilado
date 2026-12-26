@@ -28,9 +28,9 @@ export interface MapInfo {
   // Every mod found, hidden ones included (the search still sees them).
   ids: string[];
   unknown: string[];
+  unidentified: boolean;
   corrupted: boolean;
   sanctified: boolean;
-  danger: number;
 }
 
 const SUMMARY = new Set([
@@ -88,9 +88,9 @@ export function parseMap(
     mods: [],
     ids: [],
     unknown: [],
+    unidentified: item.unidentified,
     corrupted: item.corrupted,
     sanctified: item.sanctified,
-    danger: 0,
   };
 
   const found = new Map<string, MapModHit>();
@@ -101,18 +101,19 @@ export function parseMap(
     const flipped = lines.map(flippedNorm);
     const at = (part: string) => norms.findIndex((n, i) => lineMatches(n, part) || (!!flipped[i] && lineMatches(flipped[i], part)));
     // The definition that explains the most lines wins: "Area contains # additional Abysses" alone is 302, but it is also the last line of 304.
-    let best: { def: MapModDef; idx: number[] } | null = null;
+    let best: { def: MapModDef; pat: string[]; idx: number[] } | null = null;
     for (const def of defs) {
-      for (const pat of def.patterns) {
+      // A Portuguese line the trade site does not know arrives untranslated.
+      for (const pat of [...def.patterns, ...(def.ptPatterns ?? [])]) {
         if (best && pat.length <= best.idx.length) continue;
         const idx = pat.map(at);
         if (idx.some((i) => i < 0)) continue;
-        best = { def, idx };
+        best = { def, pat, idx };
       }
     }
     if (best) {
-      const { def, idx } = best;
-      const value = idx.map((i) => numbers(lines[i])[0] ?? '').filter(Boolean).join('/');
+      const { def, pat, idx } = best;
+      const value = idx.flatMap((i, k) => numbers(lines[i]).slice(0, Math.max(1, pat[k].split('#').length - 1))).join('/');
       if (!info.ids.includes(def.id)) info.ids.push(def.id);
       if (!hidden(def.id)) {
         const prev = found.get(def.id);
@@ -128,7 +129,5 @@ export function parseMap(
   }
 
   info.mods = [...found.values()].sort((a, b) => b.rank - a.rank || a.label.localeCompare(b.label));
-  if (info.unknown.length && !hidden('000')) info.danger = Math.max(info.danger, ranks('000'));
-  for (const m of info.mods) info.danger = Math.max(info.danger, m.rank);
   return info;
 }

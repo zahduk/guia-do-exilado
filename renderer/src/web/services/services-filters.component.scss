@@ -1,0 +1,124 @@
+:host {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+.menu {
+  position: relative;
+}
+
+.pop {
+  right: 0;
+  min-width: 12.5rem;
+}
+
+// Same look as the order menu next to it.
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  &:hover {
+    border-color: var(--copper-dim);
+  }
+  &.set {
+    border-color: var(--copper);
+    background: rgba(201, 138, 82, 0.18);
+    color: var(--title);
+  }
+  &:focus-visible,
+  &.open {
+    outline: none;
+    border-color: var(--copper);
+  }
+  img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+  }
+  app-icon {
+    color: var(--copper-2);
+    transition: transform 0.15s;
+  }
+  &.open app-icon {
+    transform: rotate(180deg);
+  }
+}
+
+.tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.3);
+  color: #1a1310;
+  font: 700 var(--fs-xs) / 1 var(--font-body);
+  .on > & {
+    border-color: var(--copper);
+    background: var(--copper);
+  }
+}
+
+.price {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  input {
+    box-sizing: border-box;
+    width: 5.2rem;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--line-2);
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--text);
+    font: inherit;
+    &:focus {
+      outline: none;
+      border-color: var(--copper);
+    }
+  }
+}
+
+.coin {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
+  opacity: 0.55;
+  cursor: pointer;
+  img {
+    width: 25px;
+    height: 25px;
+    object-fit: contain;
+  }
+  &:hover {
+    opacity: 0.85;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--copper);
+  }
+  &.on {
+    border-color: var(--copper);
+    background: rgba(201, 138, 82, 0.18);
+    opacity: 1;
+  }
+}

@@ -43,6 +43,13 @@ function mainDps(off: Group): unknown {
   return off['primary_dps'] ?? off['full_dps'] ?? off['total_dps'];
 }
 
+// Same limit as the sheet, which shows it as 0. Full DPS counts too: PoB2 measures the build by it.
+export function dealsNoDamage(build: PobLoadBuildData | null): boolean {
+  if (!build?.build?.normalized) return false;
+  const { off } = buildGroups(build);
+  return ![mainDps(off), off['full_dps']].some((v) => Math.round(Number(v ?? 0)) > 0);
+}
+
 // Like the comparison's "largest hit taken".
 function worstMaxHit(def: Group): number | null {
   const vals = MAX_HIT_KEYS.map((k) => Number(def[k])).filter((n) => Number.isFinite(n) && n > 0);
@@ -93,10 +100,4 @@ export function sheetResists(build: PobLoadBuildData | null, i18n: I18n): SheetR
 
 export function sheetNumber(n: number, locale: string): string {
   return fmtNum(n, locale);
-}
-
-export function mainNumbers(build: PobLoadBuildData | null): { dps: number | null; ehp: number | null } {
-  const { off, def } = buildGroups(build);
-  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  return { dps: num(mainDps(off)), ehp: num(def['ehp']) };
 }

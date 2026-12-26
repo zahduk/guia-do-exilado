@@ -1,20 +1,23 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { ServiceRequest } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
+import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
 import { ServicesState } from './services.state';
-import { STARS, VOUCH_WAIT_MS, span } from './services-view';
+import { VouchRemindersService } from './vouch-reminders.service';
+import { STARS, VOUCH_WAIT_MS, ratable, span, tooSoon } from './services-view';
 
 @Component({
   selector: 'app-services-requests',
-  imports: [FormsModule, TPipe, IconComponent],
+  imports: [BusyDirective, FormsModule, TPipe, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './services-requests.component.html',
   styleUrls: ['./services-shared.scss', './services-requests.component.scss'],
 })
 export class ServicesRequestsComponent {
   protected readonly state = inject(ServicesState);
+  protected readonly reminders = inject(VouchRemindersService);
   private i18n = inject(I18n);
   protected readonly stars = STARS;
   // Stars and text picked per request before sending.
@@ -22,8 +25,11 @@ export class ServicesRequestsComponent {
   protected readonly texts = signal<Record<number, string>>({});
 
   constructor() {
-    // Fresh on every visit: "can rate" changes with time.
-    if (this.state.loggedIn()) void this.state.loadRequests();
+    // Fresh on every visit (a request may have been rated on Discord) and after a rating sent from a reminder card.
+    effect(() => {
+      this.reminders.rated();
+      untracked(() => this.state.loggedIn() && void this.state.loadRequests());
+    });
   }
 
   protected ago(r: ServiceRequest): string {
@@ -36,7 +42,11 @@ export class ServicesRequestsComponent {
   }
 
   protected tooSoon(r: ServiceRequest): boolean {
-    return this.state.now() - r.createdAt < VOUCH_WAIT_MS;
+    return tooSoon(r, this.state.now());
+  }
+
+  protected ratable(r: ServiceRequest): boolean {
+    return ratable(r, this.state.now());
   }
 
   protected pick(id: number, n: number): void {

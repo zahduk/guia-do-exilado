@@ -1,13 +1,17 @@
-interface CraftBase {
+export interface CraftBase {
   name: string;
   pt: string;
   img: string;
   props: string[];
   ptProps: string[];
   req: string;
+  // Not on jewels.
+  ptReq?: string;
   lvl: number;
   implicit: string[];
   ptImplicit: string[];
+  /** Game tags that keep some modifiers out of this base (CraftRow.no). */
+  no?: string[];
 }
 
 export interface CraftRow {
@@ -31,6 +35,9 @@ export interface CraftRow {
   items?: string[];
   /** PoE2DB has no weight for this modifier yet (placeholder 1). */
   unk?: boolean;
+  no?: string[];
+  /** Tags it gives the item while it is there: they keep the modifiers of the other damage types out. */
+  adds?: string[];
 }
 
 export interface CraftClassData {
@@ -47,6 +54,8 @@ export interface CraftClassData {
   alloys: CraftRow[];
   sockets: CraftSocket[];
   sources: CraftSource[];
+  /** The same class for its bases that "Can roll Ring Modifiers". */
+  ring?: CraftClassData;
 }
 
 export interface CraftSocket {
@@ -54,6 +63,10 @@ export interface CraftSocket {
   fam: string;
   en: string;
   pt: string;
+  /** "Limited to: 1": an item holds one augment with the same value. */
+  limit?: string;
+  /** Socket-bound: it cannot be taken out. */
+  bound?: boolean;
 }
 
 interface CraftSource {
@@ -107,6 +120,8 @@ export interface Material {
   minLvl: number;
   tier: 'lesser' | 'normal' | 'greater' | 'perfect' | 'corrupted' | 'alloy';
   row?: CraftRow;
+  // Essence of the Infinite: one of these at random (Strength, Dexterity or Intelligence).
+  rows?: CraftRow[];
   maxIlvl?: number;
   altered?: boolean;
   flux?: { from: string[]; to: string };

@@ -9,6 +9,7 @@ const { PRELOAD, RENDERER_DIR } = require('../app/constants.cjs');
 const { appZoom } = require('./zoom.cjs');
 const gameFocus = require('../shortcuts/game-focus.cjs');
 const overlays = require('./overlays.cjs');
+const { reloadOnCrash } = require('./crash-reload.cjs');
 const splashWindow = require('./splash-window.cjs');
 
 function showMainOverGame() {
@@ -78,6 +79,7 @@ function createMainWindow() {
       backgroundThrottling: false, // the timer runs in this window
     },
   });
+  splashWindow.endOnClick(shared.mainWin.webContents);
   shared.mainWin.loadURL(overlays.rendererUrl('campanha'));
   // Old zoom stored in the profile: the main window stays at 100%.
   shared.mainWin.webContents.on('did-finish-load', () => {
@@ -97,6 +99,7 @@ function createMainWindow() {
     if (e.isMainFrame && !e.isSameDocument) dropKeyCapture();
   });
   shared.mainWin.webContents.on('render-process-gone', dropKeyCapture);
+  reloadOnCrash(shared.mainWin, 'principal', () => overlays.rendererUrl('campanha'));
   shared.mainWin.webContents.on('before-input-event', (ev, input) => {
     if (input.key !== 'Escape' || input.type !== 'keyDown' || !shared.overGame) return;
     if (shared.escHeld || shared.keyCapture || input.isAutoRepeat || Date.now() - overGameAt < 400) return;

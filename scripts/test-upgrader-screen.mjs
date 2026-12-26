@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire, registerHooks } from 'node:module';
+import { useAngularSignals } from './fixtures/angular-signals.mjs';
+import { installTsHarness, provide } from './fixtures/test-harness.mjs';
 
 // The app imports TypeScript files without extension.
 registerHooks({
@@ -10,20 +12,22 @@ registerHooks({
 });
 const web = '../renderer/src/web/upgrader/';
 const { pobInstallState } = await import('../renderer/src/web/background/pob-install.ts');
-const { classArt } = await import(web + 'class-art.ts');
-const { beforeAfter, gearSlots, keepsPickedSlot, pobSlotName, screenSlot, slotKey } = await import(web + 'gear-slots.ts');
+const { classArt } = await import(web + '../ui/class-art.ts');
+const { gearSlots, keepsPickedSlot, pobSlotName, screenSlot, slotKey } = await import(web + 'gear-slots.ts');
 const { cardOfEquipped, cardOfListing } = await import(web + 'item-card.ts');
 const { SORT_MODES, sortListings } = await import(web + 'listings.ts');
+const { PT_BR } = await import('../renderer/src/web/i18n/pt-BR.ts');
+const { EN } = await import('../renderer/src/web/i18n/en.ts');
 const { activeStageFromPobXml } = createRequire(import.meta.url)('../main/src/follow/pob-follow.cjs');
 
 const root = path.join(import.meta.dirname, '..');
 const xml = fs.readFileSync(path.join(root, 'scripts/fixtures/follow/pob-zahduk.xml'), 'utf8');
 let checked = 0;
 let errors = 0;
-const test = (name, fn) => {
+const test = async (name, fn) => {
   checked++;
   try {
-    fn();
+    await fn();
   } catch (err) {
     errors++;
     console.log(`ERRO: ${name}\n  ${err.message}`);
@@ -31,7 +35,7 @@ const test = (name, fn) => {
 };
 
 test('every art in the table has its file', () => {
-  const src = fs.readFileSync(path.join(root, 'renderer/src/web/upgrader/class-art.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'renderer/src/web/ui/class-art.ts'), 'utf8');
   const names = [...src.matchAll(/^ {2}'?([a-z-]+)'?: \d+,/gm)].map((m) => m[1]);
   assert.equal(names.length, 37);
   for (const n of names) assert.ok(fs.existsSync(path.join(root, 'renderer/public/builds', `${n}.webp`)), n);
@@ -105,16 +109,6 @@ test('no character: no slots; an empty character still shows every slot', () => 
   assert.ok(!bare.some((s) => s.slot === 'ring3' || s.kind === 'charm'));
 });
 
-test('before and after come from the change and its percent', () => {
-  const v = beforeAfter(20, 10, null);
-  assert.equal(Math.round(v.before), 200);
-  assert.equal(Math.round(v.after), 220);
-  assert.deepEqual(beforeAfter(0, 0, 50), { before: 50, after: 50 });
-  assert.equal(beforeAfter(0, 0, null), null);
-  assert.equal(beforeAfter(5, -10, 100), null);
-  assert.equal(Math.round(beforeAfter(-30, -30, null).after), 70);
-});
-
 test('equipped item: implicits first', () => {
   const c = cardOfEquipped({ slot: 'belt', name: 'a', base: 'b', rarity: 'RARE', implicitCount: 1, mods: ['x', 'y'] });
   assert.equal(c.rarity, 'rare');
@@ -148,6 +142,25 @@ test('listing order in each mode, without changing the original', () => {
   assert.deepEqual(list.map((x) => x.id), ['a', 'b', 'c', 'd']);
 });
 
+test('a listing the character cannot wear goes last, except in the order of the site', () => {
+  const blocked = list.map((x) => (x.id === 'b' ? { ...x, wear_warnings: [{ code: 'EQUIP_REQUIREMENT_NOT_MET', metric: 'strength' }] } : x));
+  const ids = (mode) => sortListings(blocked, mode).map((x) => x.id).join('');
+  assert.equal(ids('statValue'), 'cdab');
+  assert.equal(ids('price'), 'adcb');
+  assert.equal(ids('weight'), 'abcd');
+});
+
+test('a slot where no mod helps gets a plain message, in both languages', () => {
+  assert.ok(PT_BR['pob.up.err.NO_MODS'] && EN['pob.up.err.NO_MODS']);
+});
+
+test('mods that could not be read get their own message, not "no mod helps"', () => {
+  for (const texts of [PT_BR, EN]) {
+    assert.ok(texts['pob.up.err.TYPE_MODS_FAILED']);
+    assert.notEqual(texts['pob.up.err.TYPE_MODS_FAILED'], texts['pob.up.err.NO_MODS']);
+  }
+});
+
 test('Comparar: anel novo procura o melhor espaço, e só a escolha do jogador fica', () => {
   const rings = [{ pob_slot: 'Ring 1' }, { pob_slot: 'Ring 2' }];
   assert.equal(keepsPickedSlot('Ring 1', 'Ring 1', rings), false);
@@ -160,6 +173,94 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
   assert.match(store, /maxPriceType = signal\(''\)/);
   assert.doesNotMatch(store, /coreCurrency/);
 });
+
+// ---------- The picked listing and its buttons ----------
+{
+  const names = (...list) => Object.fromEntries(list.map((n) => [n, class {}]));
+  const clipboard = { works: true, text: '' };
+  const site = { asked: [], answer: { ok: true, data: { success: true } } };
+  const bridge = {
+    clipboard: { write: async (text) => (clipboard.works ? ((clipboard.text = text), true) : Promise.reject(new Error('clipboard busy'))) },
+    price: { travel: (...sent) => (site.asked.push(sent[0]), (site.sent = sent), Promise.resolve(site.answer)) },
+  };
+  const services = names('DataService', 'I18n', 'TPipe', 'PobUpgradeStore', 'UpgradeSearchService', 'WaystoneTradeService', 'UpgraderGearService');
+  const parts = ['../compare/change-rows.component', '../ui/busy.directive', '../ui/icon.component', '../ui/select.component', './item-card.component', './gear-strip.component', './search-filters.component', './search-options.component', './search-status.component'];
+  const drawn = names('ChangeRowsComponent', 'BusyDirective', 'IconComponent', 'SelectComponent', 'ItemCardComponent', 'GearStripComponent', 'SearchFiltersComponent', 'SearchOptionsComponent', 'SearchStatusComponent');
+  installTsHarness({
+    virtual: {
+      '../background/bridge': { bridge },
+      '../background/data.service': services,
+      '../i18n/i18n': services,
+      '../map-check/waystone-trade.service': services,
+      './pob-upgrade.store': services,
+      './upgrade-search.service': services,
+      './upgrader-gear.service': services,
+      ...Object.fromEntries(parts.map((spec) => [spec, drawn])),
+    },
+  });
+  const { signal } = useAngularSignals();
+  provide(services.DataService, {});
+  provide(services.I18n, { t: (k, p) => (EN[k] ?? k).replace(/\{(\w+)\}/g, (_, name) => p[name]), locale: () => 'en-US' });
+  provide(services.PobUpgradeStore, { sold: signal(new Set()), sortMode: signal('dps'), selectedId: signal('') });
+  const result = signal(null);
+  provide(services.UpgradeSearchService, { result, itemName: (n) => n });
+  provide(services.WaystoneTradeService, {});
+  provide(services.UpgraderGearService, {});
+  const { ListingPanelComponent } = await import(web + 'listing-panel.component.ts');
+  const { SearchTabComponent } = await import(web + 'search-tab.component.ts');
+  const panel = new ListingPanelComponent();
+  const pick = (id) => panel.item.set({ id, hideout_token: `token-${id}`, card: {}, compare_lines: [] });
+
+  // Regression: "copied" showed even when Windows refused the copy, and the player pasted something else in the chat.
+  await test('copiar o sussurro ou o link com a área de transferência ocupada não diz que copiou', async () => {
+    const tab = new SearchTabComponent();
+    pick('a');
+    await panel.copy('@Seller hi', 'whisper');
+    await tab.copyLink('https://site');
+    assert.deepEqual([clipboard.text, panel.notice(), tab.copied()], ['https://site', { text: EN['pob.up.copied.whisper'], bad: false }, true]);
+    pick('b');
+    result.set({ items: [] });
+    assert.deepEqual([panel.notice().text, tab.copied()], ['', false]);
+    clipboard.works = false;
+    await panel.copy('@Seller hi', 'whisper');
+    await tab.copyLink('https://other');
+    assert.deepEqual([clipboard.text, panel.notice(), tab.copied()], ['https://site', { text: EN['regex.copyFail'], bad: true }, false]);
+    clipboard.works = true;
+    const late = panel.copy('@Seller hi', 'item');
+    pick('a');
+    await late;
+    assert.equal(panel.notice().text, '');
+  });
+
+  await test('viajar ao refúgio: um pedido por clique, a resposta fica no anúncio dela e o botão continua até o item ser vendido', async () => {
+    pick('a');
+    const first = panel.travel();
+    panel.travel();
+    pick('b');
+    await first;
+    assert.deepEqual([site.asked, panel.notice().text, panel.travelling()], [['token-a'], '', false]);
+    pick('a');
+    await panel.travel();
+    assert.deepEqual([panel.canTravel(), site.asked], [true, ['token-a', 'token-a']]);
+    site.answer = { ok: false, error: 'too many requests', status: 429 };
+    pick('b');
+    await panel.travel();
+    assert.deepEqual([panel.canTravel(), panel.notice().bad], [true, true]);
+    assert.match(panel.notice().text, /too many requests/);
+    site.answer = { ok: true, data: { success: false } };
+    await panel.travel();
+    assert.deepEqual([panel.canTravel(), panel.notice().bad], [true, true]);
+    site.answer = { ok: false, error: 'sold already', code: 'sold' };
+    await panel.travel();
+    assert.deepEqual([panel.canTravel(), panel.notice().bad], [false, true]);
+    assert.match(panel.notice().text, /sold already/);
+    pick('a');
+    assert.equal(panel.canTravel(), true);
+    result.set({ items: [], queryId: 'q1' });
+    await panel.travel();
+    assert.deepEqual(site.sent, ['token-a', 'a', 'q1']);
+  });
+}
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `Tela do Upgrader: ${checked} testes ok.`);
 process.exit(errors ? 1 : 0);

@@ -63,18 +63,17 @@ export function bounds(parts: ModPart[], values?: number[]): { lo: number; hi: n
 const MAX_DECIMALS = 2;
 
 // Lowers the value the game shows by the percentage, rounding down to its precision (1.5 → 1.3 at 10%).
-// The tier range is ignored, otherwise broad search barely moved the minimum (62 → 61).
-// Like EE2, a stat where lower is better gets a maximum instead, raised by the percentage.
+// Like EE2, it stops at the tier's worst roll (a fixed +5 stays 5), and a stat where lower is better gets a maximum instead, raised by the percentage.
 export function withRange(
   v: number,
   percent: number,
-  _b?: { lo: number; hi: number } | null,
+  b?: { lo: number; hi: number } | null,
   lowerBetter = false,
 ): { min: number | null; max: number | null } {
   const f = percent / 100;
-  if (lowerBetter) return { min: null, max: roundLike(v, v + Math.abs(v) * f, Math.ceil) };
+  if (lowerBetter) return { min: null, max: Math.min(roundLike(v, v + Math.abs(v) * f, Math.ceil), b?.hi ?? Infinity) };
   const reduced = v >= 0 ? v * (1 - f) : v * (1 + f);
-  return { min: roundLike(v, reduced, Math.floor), max: null };
+  return { min: Math.max(roundLike(v, reduced, Math.floor), b?.lo ?? -Infinity), max: null };
 }
 
 // Rounds `x` to the precision the game shows for `v`.

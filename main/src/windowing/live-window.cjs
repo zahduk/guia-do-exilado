@@ -11,6 +11,7 @@ const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { createCardResize } = require('./overlay-resize.cjs');
 
 const KIND = 'live';
 // Right side of the game, below the minimap.
@@ -19,7 +20,9 @@ const PLACE_FY = 0.32;
 const MIN_SIZE = 120;
 const MAX_SIZE = 1400;
 // Content size in page pixels; the window is this times the zoom. awayHidden = hidden only because the game lost focus.
-const liveState = { visible: false, booting: false, awayHidden: false, width: 380, height: 220, panel: false, payload: null, pendingDing: false };
+const liveState = { visible: false, booting: false, awayHidden: false, width: 458, height: 240, panel: false, payload: null, pendingDing: false };
+
+let readPayload = () => null;
 
 function createLiveWindow() {
   overlayDrag.unpin(KIND); // a pin from a previous session does not carry over
@@ -75,7 +78,15 @@ function placeLiveWindow() {
   placeOnGame(shared.liveWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-right', ...size });
 }
 
-const drag = overlayDrag.createWindowDrag({ getWin: () => shared.liveWin, onMoved: (b) => overlayDrag.savePos(KIND, b) });
+const savePlace = (b) => overlayDrag.savePos(KIND, b);
+const resize = createCardResize(KIND, { getWin: () => shared.liveWin, size: windowSize, onResized: savePlace });
+const drag = overlayDrag.createWindowDrag({
+  getWin: () => shared.liveWin,
+  onMoved: (b) => {
+    savePlace(b);
+    resize.sendSide();
+  },
+});
 
 function isLivePinned() {
   return overlayDrag.isPinnedCfg(KIND);
@@ -103,6 +114,8 @@ async function openLive({ auto, ding }) {
     }
     if (!ok || !shared.liveWin || shared.liveWin.isDestroyed() || !foregroundInfo().poeFocused) {
       liveState.pendingDing = false;
+      // Ready, but the player left the game meanwhile: the listing shows on the way back.
+      liveState.awayHidden = ok && hasContent();
       return dlog('busca ao vivo: card não abriu', { pronto: ok });
     }
   }
@@ -111,6 +124,7 @@ async function openLive({ auto, ding }) {
   liveState.pendingDing = false;
   if (!liveState.visible) {
     placeLiveWindow();
+    resize.sendSide();
     shared.liveWin.showInactive();
     liveState.visible = true;
     liveState.shownAt = Date.now();
@@ -142,6 +156,8 @@ function updateLive(payload, { show = false, ding = false } = {}) {
 // F8: the list of searches; pressed again (or Esc) closes it.
 function toggleLivePanel() {
   if (liveState.visible && liveState.panel) return closeLive();
+  // Nothing was sent yet when no search was used since the app opened.
+  liveState.payload = readPayload() ?? liveState.payload;
   liveState.panel = true;
   openLive({ auto: false, ding: false }).catch((err) => dlog('busca ao vivo: lista falhou', { msg: err.message }));
 }
@@ -165,7 +181,8 @@ function resizeLiveWindow() {
   if (liveState.visible) placeLiveWindow();
 }
 
-function registerLiveWindowIpc({ onClose }) {
+function registerLiveWindowIpc({ onClose, payload }) {
+  readPayload = payload;
   ipcMain.on('live:card-close', () => {
     closeLive();
     onClose();
@@ -176,7 +193,7 @@ function registerLiveWindowIpc({ onClose }) {
   ipcMain.on('live:card-size', (_e, width, height) => {
     liveState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || liveState.width)));
     liveState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || liveState.height)));
-    if (!shared.liveWin || shared.liveWin.isDestroyed() || drag.isDragging()) return;
+    if (!shared.liveWin || shared.liveWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
     if (liveState.visible) placeLiveWindow();
     else {
       const b = shared.liveWin.getBounds();

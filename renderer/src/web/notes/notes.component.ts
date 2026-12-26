@@ -1,21 +1,20 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
-import { NoteTemplate, Note, ToolsService, noteTemplates } from '../tools/tools.service';
+import { type NoteTemplate, type Note, ToolsService, noteTemplates } from '../tools/tools.service';
 import { IconComponent } from '../ui/icon.component';
-import { PageHeadComponent } from '../ui/page-head.component';
 import { ClickOutsideDirective } from '../ui/click-outside.directive';
-import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
 
 const REMOVE_CONFIRM_MS = 4000;
 const NOTE_ICONS = ['target', 'shield', 'map', 'hammer', 'edit', 'gem', 'skull', 'swords', 'flame', 'star', 'book', 'bag'];
 
 @Component({
   selector: 'app-notes',
-  imports: [TPipe, FormsModule, IconComponent, PageHeadComponent, ClickOutsideDirective, SlideIndicatorDirective],
+  imports: [TPipe, FormsModule, IconComponent, ClickOutsideDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './notes.component.html',
-  styleUrl: './notes.component.scss',
+  styleUrls: ['../tools/tool-panels.scss', './notes.component.scss'],
 })
 export class NotesComponent {
   protected tools = inject(ToolsService);
@@ -27,7 +26,8 @@ export class NotesComponent {
   protected readonly selected = signal<string | null>(null);
   protected readonly menu = signal(false);
   protected readonly iconMenu = signal(false);
-  protected readonly newTask = signal('');
+  // Task being typed, by note: opening another note does not carry it along.
+  private readonly taskDrafts = signal<Record<string, string>>({});
   // First click on the trash asks; a second click within a few seconds deletes.
   protected readonly sureId = signal<string | null>(null);
   private sureTimer = 0;
@@ -36,14 +36,20 @@ export class NotesComponent {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.sureTimer));
   }
 
-  private readonly filtered = computed(() => {
-    const q = this.search().trim().toLowerCase();
-    return this.tools.notes().filter((n) => !q || this.titleOf(n).toLowerCase().includes(q) || n.text.toLowerCase().includes(q));
+  // The pinned ones come first.
+  protected readonly shown = computed(() => {
+    const q = plainText(this.search().trim());
+    const list = this.tools.notes().filter((n) => !q || plainText(this.titleOf(n)).includes(q) || plainText(n.text).includes(q) || (n.tasks ?? []).some((t) => plainText(t.text).includes(q)));
+    return [...list.filter((n) => n.pinned), ...list.filter((n) => !n.pinned)];
   });
-  protected readonly pinned = computed(() => this.filtered().filter((n) => n.pinned));
-  protected readonly others = computed(() => this.filtered().filter((n) => !n.pinned));
 
-  protected readonly note = computed(() => this.tools.notes().find((n) => n.id === this.selected()) ?? this.tools.notes()[0] ?? null);
+  protected readonly note = computed(() => this.tools.notes().find((n) => n.id === this.selected()) ?? this.tools.notes().find((n) => n.pinned) ?? this.tools.notes()[0] ?? null);
+
+  protected togglePin(n: Note): void {
+    // Keeps this note open: the default one is the pinned one.
+    this.selected.set(n.id);
+    this.tools.togglePin(n.id);
+  }
 
   protected titleOf(n: Note): string {
     return n.title.trim() || n.text.trim().split('\n')[0].slice(0, 40);
@@ -79,9 +85,17 @@ export class NotesComponent {
     if (this.selected() === n.id) this.selected.set(null);
   }
 
+  protected taskDraft(n: Note): string {
+    return this.taskDrafts()[n.id] ?? '';
+  }
+
+  protected setTaskDraft(n: Note, text: string): void {
+    this.taskDrafts.update((d) => ({ ...d, [n.id]: text }));
+  }
+
   protected addTask(n: Note): void {
-    this.tools.addTask(n.id, this.newTask());
-    this.newTask.set('');
+    this.tools.addTask(n.id, this.taskDraft(n));
+    this.setTaskDraft(n, '');
   }
 
   protected pickIcon(n: Note, icon: string): void {

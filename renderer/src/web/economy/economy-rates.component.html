@@ -1,11 +1,8 @@
-<div class="filters">
-  @for (c of cats(); track c) {
-    <button class="chip-btn" [class.on]="cat() === c" (click)="setCat(c)">{{ kind(c) }}</button>
-  }
-  <input class="srch grow" type="search" [placeholder]="'eco.search' | t" [value]="text()" (input)="text.set($any($event.target).value)" />
+<div class="bar">
+  <app-eco-search-box [(value)]="h.rateText" />
   <span class="seg">
-    <button [class.on]="span() === 7" (click)="span.set(7)">7d</button>
-    <button [class.on]="span() === 30" (click)="span.set(30)">30d</button>
+    <button [class.on]="span() === 7" [attr.aria-pressed]="span() === 7" (click)="span.set(7)">7d</button>
+    <button [class.on]="span() === 30" [attr.aria-pressed]="span() === 30" (click)="span.set(30)">30d</button>
   </span>
 </div>
 
@@ -15,39 +12,29 @@
       <thead>
         <tr>
           <th>{{ 'eco.item' | t }}</th>
-          <th class="num sort" [class.on]="sortKey() === 'p'" (click)="setSort('p')">{{ 'eco2.price' | t }}</th>
-          <th class="num sort" [class.on]="sortKey() === 'c24'" (click)="setSort('c24')">24h</th>
-          <th class="num sort" [class.on]="sortKey() === 'c7'" (click)="setSort('c7')">7d</th>
-          <th class="num sort" [class.on]="sortKey() === 'c30'" (click)="setSort('c30')">30d</th>
-          <th class="num sort" [class.on]="sortKey() === 'vx'" (click)="setSort('vx')">{{ 'eco2.volume' | t }}</th>
-          <th>{{ 'eco2.trend' | t: { d: span() } }}</th>
+          <th class="num sort" tabindex="0" [attr.aria-sort]="sortKey() === 'p' ? (sortDesc() ? 'descending' : 'ascending') : null" [class.on]="sortKey() === 'p'" (click)="setSort('p')" (keydown.enter)="setSort('p')" (keydown.space)="$event.preventDefault(); setSort('p')">{{ 'eco2.price' | t }}</th>
+          <th class="num sort" tabindex="0" [attr.aria-sort]="sortKey() === 'c24' ? (sortDesc() ? 'descending' : 'ascending') : null" [class.on]="sortKey() === 'c24'" (click)="setSort('c24')" (keydown.enter)="setSort('c24')" (keydown.space)="$event.preventDefault(); setSort('c24')">24h</th>
+          <th class="num sort" tabindex="0" [attr.aria-sort]="sortKey() === 'c7' ? (sortDesc() ? 'descending' : 'ascending') : null" [class.on]="sortKey() === 'c7'" (click)="setSort('c7')" (keydown.enter)="setSort('c7')" (keydown.space)="$event.preventDefault(); setSort('c7')">7d</th>
+          <th class="num sort" tabindex="0" [attr.aria-sort]="sortKey() === 'c30' ? (sortDesc() ? 'descending' : 'ascending') : null" [class.on]="sortKey() === 'c30'" (click)="setSort('c30')" (keydown.enter)="setSort('c30')" (keydown.space)="$event.preventDefault(); setSort('c30')">30d</th>
+          <th class="num sort" tabindex="0" [attr.aria-sort]="sortKey() === 'vx' ? (sortDesc() ? 'descending' : 'ascending') : null" [class.on]="sortKey() === 'vx'" (click)="setSort('vx')" (keydown.enter)="setSort('vx')" (keydown.space)="$event.preventDefault(); setSort('vx')">{{ 'eco2.volume' | t }}</th>
+          <th>{{ 'eco.chart' | t }}</th>
         </tr>
       </thead>
       <tbody>
         @for (r of visible(); track r.id) {
           @let pr = h.price(r.p, r.id);
-          <tr class="click" [class.sel]="detail()?.id === r.id" (click)="picked.set(r.id)">
-            <td>
-              <span class="nm">
-                @if (h.icon(r.n, r.img); as src) {
-                  <img [src]="src" alt="" loading="lazy" />
-                }
-                {{ eco.nm(r.n) }}
-              </span>
-            </td>
+          <tr class="click" tabindex="0" [class.sel]="detail()?.id === r.id" [attr.aria-current]="detail()?.id === r.id || null" (click)="picked.set(r.id)" (keydown.enter)="picked.set(r.id)" (keydown.space)="$event.preventDefault(); picked.set(r.id)">
+            <td class="grow"><app-eco-item [src]="h.icon(r.n, r.img)" [name]="eco.nm(r.n)" /></td>
             <td class="num">
-              <b>{{ pr.text }}</b>
-              @if (pr.icon) {
-                <img class="cur" [src]="pr.icon" [alt]="pr.alt" [title]="pr.alt" />
-              }
+              <b><app-eco-amount [text]="pr.text" [src]="pr.icon" [name]="pr.alt" /></b>
             </td>
             <td class="num" [class.up]="(r.c24 ?? 0) > 0" [class.down]="(r.c24 ?? 0) < 0">{{ h.pct(r.c24) }}</td>
             <td class="num" [class.up]="(r.c7 ?? 0) > 0" [class.down]="(r.c7 ?? 0) < 0">{{ h.pct(r.c7) }}</td>
             <td class="num" [class.up]="(r.c30 ?? 0) > 0" [class.down]="(r.c30 ?? 0) < 0">{{ h.pct(r.c30) }}</td>
             <td class="num">{{ h.num(r.vh) }}</td>
             <td>
-              <svg class="spark" width="110" height="34" aria-hidden="true">
-                <polyline [attr.points]="spark(r)" fill="none" [attr.stroke]="sparkUp(r) ? '#7fd18b' : '#ec6a5a'" stroke-width="1.6" />
+              <svg class="spark" width="80" height="28" viewBox="0 0 110 34" preserveAspectRatio="none" aria-hidden="true">
+                <polyline [attr.points]="spark(r)" fill="none" [attr.stroke]="sparkUp(r) ? 'var(--ok)' : 'var(--danger)'" stroke-width="1.6" />
               </svg>
             </td>
           </tr>
@@ -59,7 +46,7 @@
       </tbody>
     </table>
     @if (rows().length > visible().length) {
-      <p class="center"><button class="btn small ghost" (click)="more()">{{ 'eco2.more' | t: { n: rows().length - visible().length } }}</button></p>
+      <p class="center"><button class="btn small" (click)="more()">{{ 'eco2.more' | t: { n: rows().length - visible().length } }}</button></p>
     }
   </div>
 
@@ -72,48 +59,31 @@
         }
         <b>{{ eco.nm(d.n) }}</b>
         <span class="seg push">
-          <button [class.on]="chartSpan() === 7" (click)="chartSpan.set(7)">7d</button>
-          <button [class.on]="chartSpan() === 30" (click)="chartSpan.set(30)">30d</button>
+          <button [class.on]="chartSpan() === 7" [attr.aria-pressed]="chartSpan() === 7" (click)="chartSpan.set(7)">7d</button>
+          <button [class.on]="chartSpan() === 30" [attr.aria-pressed]="chartSpan() === 30" (click)="chartSpan.set(30)">30d</button>
         </span>
       </div>
       <div class="now">
         <span class="muted small">{{ 'eco2.now' | t }}</span>
-        <b>{{ pr.text }}</b>
-        @if (pr.icon) {
-          <img class="cur" [src]="pr.icon" [alt]="pr.alt" [title]="pr.alt" />
-        }
+        <b><app-eco-amount [text]="pr.text" [src]="pr.icon" [name]="pr.alt" /></b>
       </div>
       @if (chart(); as c) {
-        <svg class="chart" [attr.viewBox]="'0 0 ' + c.W + ' ' + c.H" aria-hidden="true">
-          @for (b of c.bars; track $index) {
-            <rect [attr.x]="b.x" [attr.y]="c.H - b.h" [attr.width]="b.w" [attr.height]="b.h" fill="#40372d" />
-          }
-          @for (g of c.grid; track g) {
-            <line x1="0" [attr.x2]="c.W" [attr.y1]="g" [attr.y2]="g" stroke="#2e2924" />
-          }
-          <polyline [attr.points]="c.line" fill="none" stroke="#d0a36c" stroke-width="2" stroke-linejoin="round" />
-        </svg>
-        @let lo = h.price(c.lo, d.id);
-        @let hi = h.price(c.hi, d.id);
+        <app-eco-chart class="chart" [series]="c.series" [volumes]="c.volumes" [change]="c.change" [hoursPerPoint]="12" [format]="c.format" />
+        @let lo = h.past(c.lo, d);
+        @let hi = h.past(c.hi, d);
         <div class="stats small">
           <div>
-            {{ 'eco2.low' | t: { d: chartSpan() } }}: <b>{{ lo.text }}</b>
-            @if (lo.icon) {
-              <img class="cur" [src]="lo.icon" [alt]="lo.alt" />
-            }
+            {{ 'eco2.low' | t: { d: chartSpan() } }}: <b><app-eco-amount [text]="lo.text" [src]="lo.icon" [name]="lo.alt" /></b>
           </div>
           <div>
-            {{ 'eco2.high' | t: { d: chartSpan() } }}: <b>{{ hi.text }}</b>
-            @if (hi.icon) {
-              <img class="cur" [src]="hi.icon" [alt]="hi.alt" />
-            }
+            {{ 'eco2.high' | t: { d: chartSpan() } }}: <b><app-eco-amount [text]="hi.text" [src]="hi.icon" [name]="hi.alt" /></b>
           </div>
           <div>{{ 'eco2.avgVolume' | t }}: <b>{{ h.num(c.avgVol) }}</b></div>
         </div>
       } @else {
         <p class="muted">{{ 'eco2.noChart' | t }}</p>
       }
-      <p class="muted small">{{ 'eco2.volumeNote' | t }}</p>
+      <p class="muted small vol">{{ 'eco2.volumeNote' | t }}</p>
     </aside>
   }
 </div>

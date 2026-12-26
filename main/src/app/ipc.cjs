@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const { app, ipcMain, clipboard, shell } = require('electron');
 const fs = require('node:fs');
 const shared = require('./shared.cjs');
@@ -7,7 +8,8 @@ const { dlog } = require('./debug-log.cjs');
 const { sanitizeConfig, openExternalHttps } = require('./security.cjs');
 const { tr } = require('./lang.cjs');
 const { itemLogFile } = require('./item-log.cjs');
-const { applyZoom, hudSize, appZoom } = require('../windowing/zoom.cjs');
+const { revealDebugLog } = require('./support-log.cjs');
+const { hudSize, appZoom } = require('../windowing/zoom.cjs');
 const logSession = require('../host-files/log-session.cjs');
 const obsMirror = require('../server/obs-mirror.cjs');
 const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
@@ -17,39 +19,16 @@ const hudWindow = require('../windowing/hud-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const trayMenu = require('../windowing/tray.cjs');
-const widgets = require('../windowing/widgets.cjs');
-const layoutWindow = require('../windowing/layout-window.cjs');
-// --- slot: gems ---
-const gemsWindow = require('../windowing/gems-window.cjs');
-
-// --- slot: tree ---
-const treeWindow = require('../windowing/tree-window.cjs');
-
-// --- slot: stash ---
-const stashWindow = require('../windowing/stash-window.cjs');
-
-// --- slot: runes ---
-const runesWindow = require('../windowing/runes-window.cjs');
-
-// --- slot: follow ---
-const followWindow = require('../windowing/follow-window.cjs');
-
-// --- slot: live ---
-const liveWindow = require('../windowing/live-window.cjs');
+const { refitOverlays } = require('../windowing/refit.cjs');
 
 // --- slot: castles ---
-const castlesWindow = require('../windowing/castles-window.cjs');
 const castlesIpc = require('../castles/castles-ipc.cjs');
 
 // --- slot: treq ---
-const requestsWindow = require('../windowing/requests-window.cjs');
 const tradeRequestsIpc = require('../trade/trade-requests-ipc.cjs');
 
 // --- slot: whiteboard ---
 const { keepToolbarFields } = require('../whiteboard/whiteboard-data.cjs');
-
-// --- slot: anoints ---
-const anointsIpc = require('../anoints/anoints-ipc.cjs');
 
 // The page waits for its first save: a part that fails must not refuse it and leave the window blank.
 function guarded(part, run) {
@@ -60,20 +39,30 @@ function guarded(part, run) {
   }
 }
 
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
 function exportsDir() {
   return path.join(app.getPath('documents'), 'Guia do Exilado');
 }
 
+// Sections this window did not change keep what another window saved meanwhile.
+function keepOthersChanges(raw, base, current) {
+  if (!isObj(raw) || !isObj(base) || !isObj(current)) return raw;
+  const kept = Object.entries(current).filter(([k, v]) => isDeepStrictEqual(raw[k], base[k]) && !isDeepStrictEqual(raw[k], v));
+  return kept.length ? { ...raw, ...Object.fromEntries(kept) } : raw;
+}
+
 function registerAppIpc() {
   ipcMain.handle('config:get', () => shared.config);
-  ipcMain.handle('config:set', (e, raw) => {
+  ipcMain.handle('config:set', (e, raw, base) => {
     const prev = shared.config;
+    const merged = keepOthersChanges(raw, base, prev);
     // Fields the main process acts on (log file, OBS key, PoB folder) are checked before saving.
-    const next = sanitizeConfig(raw, prev);
+    const next = sanitizeConfig(merged, prev);
     if (!next) return false;
     // The HUD position is saved by the main process on drag end; the UI's copy must not restore the old one.
-    if (prev?.hud?.pos && next.hud && typeof next.hud === 'object') {
-      next.hud = { ...next.hud, pos: prev.hud.pos, posH: prev.hud.posH, posW: prev.hud.posW, posV: prev.hud.posV };
+    if (next.hud && typeof next.hud === 'object') {
+      next.hud = { ...next.hud, pos: prev?.hud?.pos ?? null, posH: prev?.hud?.posH, posW: prev?.hud?.posW, posV: prev?.hud?.posV };
     }
     if (next.layouts && typeof next.layouts === 'object') next.layouts = { ...next.layouts, pos: prev?.layouts?.pos ?? null, pinned: prev?.layouts?.pinned === true };
     // --- slot: gems ---
@@ -102,54 +91,26 @@ function registerAppIpc() {
     // --- slot: whiteboard ---
     if (next.whiteboard && typeof next.whiteboard === 'object') next.whiteboard = keepToolbarFields(next.whiteboard, prev?.whiteboard);
 
-    // --- slot: anoints ---
-    // A save built just before the omnikey count arrived keeps the new count.
-    if (next.anoints && typeof next.anoints === 'object' && anointsIpc.staleStock(next.anoints.stock)) {
-      next.anoints = { ...next.anoints, stock: prev?.anoints?.stock ?? {} };
-    }
-
+    const oldHud = hudSize();
     shared.config = next;
     shared.configStore.write(shared.config);
     if (prev?.ui?.lang !== shared.config?.ui?.lang) trayMenu.applyLang();
     if (prev?.log?.file !== shared.config?.log?.file || prev?.log?.character !== shared.config?.log?.character) void logSession.startWatcher();
-    const switched = ['price', 'pob', 'layouts', 'gems', 'tree', 'stash', 'runes', 'follow', 'whiteboard'].some((k) => prev?.[k]?.enabled !== shared.config?.[k]?.enabled);
+    const switched = ['price', 'pob', 'layouts', 'gems', 'tree', 'stash', 'runes', 'follow', 'whiteboard', 'rewardsScan'].some((k) => prev?.[k]?.enabled !== shared.config?.[k]?.enabled);
     if (switched || JSON.stringify(prev?.hotkeys) !== JSON.stringify(shared.config?.hotkeys) || prev?.itemInfo?.omnikey !== shared.config?.itemInfo?.omnikey) guarded('atalhos', () => hotkeys.registerHotkeys());
     guarded('área de transferência', () => clipboardWatch.startClipboardWatch());
     const layoutChanged = (prev?.hud?.layout || 'panel') !== (shared.config?.hud?.layout || 'panel');
     if (layoutChanged || prev?.hud?.scale !== shared.config?.hud?.scale || JSON.stringify(prev?.hud?.sizes) !== JSON.stringify(shared.config?.hud?.sizes)) {
-      for (const w of overlays.overlayWindows()) applyZoom(w);
-      widgets.resizeWidgets();
-      layoutWindow.resizeLayoutWindow();
-      // --- slot: gems ---
-      gemsWindow.resizeGemsWindow();
-
-      // --- slot: tree ---
-      treeWindow.resizeTreeWindow();
-
-      // --- slot: stash ---
-      stashWindow.resizeStashWindow();
-
-      // --- slot: runes ---
-      runesWindow.resizeRunesWindow();
-
-      // --- slot: follow ---
-      followWindow.resizeFollowWindow();
-
-      // --- slot: live ---
-      liveWindow.resizeLiveWindow();
-
-      // --- slot: castles ---
-      castlesWindow.resizeCastlesWindow();
-
-      // --- slot: treq ---
-      requestsWindow.resizeRequestsWindow();
-
-      if (shared.hudWin) {
+      refitOverlays();
+      const size = hudSize();
+      const resized = !!shared.hudWin && (layoutChanged || size.width !== oldHud.width || size.height !== oldHud.height);
+      // Never moved: it goes to the default place of the new size, and none is saved.
+      if (resized && !hudWindow.hudPlaced()) hudWindow.refitHud();
+      else if (resized) {
         const b = shared.hudWin.getBounds();
-        const size = hudSize();
-        // Keep the HUD centered on a layout change and inside the screen.
-        const x = hudWindow.clampHudX(layoutChanged ? b.x + Math.round((b.width - size.width) / 2) : b.x, size.width, b);
-        shared.hudWin.setBounds({ x, y: b.y + b.height - size.height, ...size });
+        // Keep the HUD centered on a layout change and inside the screen. The size asked before, since scaled screens give 1 px more.
+        const x = hudWindow.clampHudX(layoutChanged ? b.x + Math.round((oldHud.width - size.width) / 2) : b.x, size.width, b);
+        shared.hudWin.setBounds({ x, y: b.y + oldHud.height - size.height, ...size });
         hudWindow.saveHudPosition();
       }
     }
@@ -165,14 +126,15 @@ function registerAppIpc() {
     hudWindow.applyHudLock();
     shared.lastEnvKey = '';
     gameFocus.pollEnv();
-    overlays.broadcastConfig(e.sender);
+    overlays.broadcastConfig(merged === raw ? e.sender : undefined);
     return true;
   });
   ipcMain.handle('state:get', () => shared.stateStore.read());
   ipcMain.handle('state:set', (_e, data) => {
     // Same cap as config:set, so a page bug cannot grow state.json without limit.
     if (!data || typeof data !== 'object' || JSON.stringify(data).length > 2 * 1024 * 1024) return false;
-    return shared.stateStore.write(data);
+    // The page's last save comes while the app closes: nothing may be left for later then.
+    return shared.quitting ? shared.stateStore.write(data) : shared.stateStore.save(data);
   });
   ipcMain.on('env:key-capture', (e, on) => {
     if (e.sender === shared.mainWin?.webContents) shared.keyCapture = on === true;
@@ -207,6 +169,7 @@ function registerAppIpc() {
     else void shell.openPath(path.dirname(file));
     return true;
   });
+  ipcMain.handle('shell:openDebugLog', () => revealDebugLog(shared, logSession.hasLogFile()));
   ipcMain.handle('shell:openExternal', (_e, url) => {
     openExternalHttps(url);
     return true;

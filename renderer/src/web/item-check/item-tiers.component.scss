@@ -1,85 +1,55 @@
-// Overlay card: px sizes and the window's own zoom (REGRAS 4b).
+@use '../ui/mod-row' as mod;
+
 :host {
   display: block;
 }
 
 .tiers {
-  margin: 0 0 8px;
-  padding: 4px 0 6px;
-  border-bottom: 1px solid #3a2f25;
+  margin-top: 10px;
 }
 
 .ln {
+  @include mod.kinds;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 12px;
-  color: #8fa6ff;
-  font-size: 18px;
-  line-height: 1.25;
+  gap: 6px;
+  min-height: 29px;
+  padding: 3px 4px 3px 9px;
+  border-left: 3px solid var(--c);
+  border-bottom: 1px solid rgba(255, 235, 210, 0.055);
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.rx {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 19px;
 }
 
 .tx {
-  flex: 1;
   min-width: 0;
   white-space: pre-line;
-}
-
-.tv {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
+  b {
+    color: #fff3dc;
+    font-weight: 700;
+  }
 }
 
 .tier {
-  min-width: 34px;
-  padding: 1px 7px;
-  border: 1px solid var(--copper-dim);
-  border-radius: 5px;
-  color: var(--copper-2);
-  font-family: var(--font-title);
-  font-size: 15px;
-  text-align: center;
-  &.best {
-    border-color: var(--ok);
-    color: var(--ok);
-  }
-  &.low {
-    border-color: #5a5249;
-    color: var(--muted);
-  }
+  @include mod.tier;
 }
 
 .roll {
-  position: relative;
-  width: 84px;
-  height: 6px;
-  border-radius: 3px;
-  background: #2b2621;
-  i {
-    position: relative;
-    display: block;
-    height: 100%;
-    border-radius: 3px;
-    background: linear-gradient(90deg, var(--copper-dim), var(--copper-2));
-    &::after {
-      content: '';
-      position: absolute;
-      right: -1px;
-      top: -3px;
-      width: 2px;
-      height: 12px;
-      border-radius: 1px;
-      background: var(--title);
-    }
-  }
+  @include mod.roll;
 }
 
-.room {
-  padding: 6px 12px 0;
-  border-top: 1px solid #2a2520;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 15px;
+.ki {
+  @include mod.kind-icon;
 }

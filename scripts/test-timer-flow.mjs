@@ -283,6 +283,27 @@ await test('guide not loaded: no act is the last, so the endgame town cannot end
   assert.equal(t.currentAct(), 5);
 });
 
+await test('last acts played with the app closed: the run ends when its character levels up in a map', () => {
+  const { app, t, play, go } = running();
+  play(10);
+  app.level('Zed', 60);
+  go('g2_1', 'g3_1', 'g_endgame_town', 'mapaugury');
+  app.level('Friend', 70);
+  assert.equal(t.run().finished, false, 'someone else');
+  app.level('Zed', 66);
+  assert.equal(t.status(), 'finished');
+  assert.equal(t.history()[0].id, t.run().id);
+  play(60);
+  assert.ok(near(t.totalSeconds(), 10), 'maps are not campaign time');
+});
+
+await test('a low level character taken to a map by a friend is still in the campaign', () => {
+  const { app, t, go } = running();
+  go('g2_1', 'mapaugury');
+  app.level('Zed', 40);
+  assert.equal(t.run().finished, false);
+});
+
 await test('a finished run plus the Riverbank starts a fresh run', () => {
   const { t, go } = running();
   go('g2_1', 'g3_1', 'g4_town', 'g5_1', 'g6_town', 'g_endgame_town');
@@ -334,6 +355,7 @@ await test('a new character starting over after a long run: old run saved, new o
   play(30);
   const oldId = t.run().id;
   clock.now += 30 * 60_000;
+  app.login();
   go('g1_1');
   clock.now += 90_000;
   app.level('Novo', 2);
@@ -349,6 +371,7 @@ await test('the Riverbank entered from a hideout is not a fresh start (no seed t
   play(30);
   go('g2_1');
   clock.now += 30 * 60_000;
+  app.login();
   go('hideoutfelled', 'g1_1');
   clock.now += 90_000;
   app.level('Novo', 2);
@@ -360,6 +383,7 @@ await test('a new level-2 character right after the run began only takes the run
   const { app, t, play } = running();
   play(20);
   const id = t.run().id;
+  app.login();
   app.level('Novo', 2);
   assert.equal(t.run().id, id);
   assert.equal(t.run().character, 'Novo');
@@ -465,6 +489,22 @@ await test('CSV: file open in Excel marks the failure and passes the error on; t
 await test('formatSeconds: minutes, hours, rounding down, negatives', () => {
   const cases = [[0, '00:00'], [0.99, '00:00'], [59.99, '00:59'], [60, '01:00'], [3599, '59:59'], [3600, '1:00:00'], [36_061, '10:01:01'], [-5, '00:00']];
   for (const [s, want] of cases) assert.equal(formatSeconds(s), want, String(s));
+});
+
+await test('progresso gravado em formato errado: a campanha abre sem a parte estragada', async () => {
+  const good = { id: 'a', startedAt: '2026-12-20T10:00:00.000Z', acts: [1, 2, 3, 4, 5, 6], finished: true };
+  const { PersistedStateService } = await import('../renderer/src/web/leveling/persisted-state.service.ts');
+  const load = async (raw) => {
+    globalThis.__gdeBridge.state.get = async () => raw;
+    const { timer, history } = await new PersistedStateService().load();
+    return [timer.run?.id ?? null, history.map((r) => r.id)];
+  };
+  try {
+    assert.deepEqual(await load({ timer: { run: good }, history: [good, { id: 'b' }, null, 'x'] }), ['a', ['a']]);
+    assert.deepEqual(await load({ timer: { run: { id: 'c' } }, history: { 0: good } }), [null, []]);
+  } finally {
+    globalThis.__gdeBridge.state.get = async () => null;
+  }
 });
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `cronômetro da campanha: ${checked} testes OK`);

@@ -40,7 +40,7 @@ interface SkillRow {
     </div>
     <div class="gems">
       @for (r of rows(); track r.key) {
-        <div class="gr" [class.off]="!r.enabled" [title]="r.enabled ? null : ('follow.gems.off' | t)">
+        <div class="gr" [class.off]="!r.enabled" [attr.title]="r.enabled ? null : ('follow.gems.off' | t)">
           <span class="pic" [class]="'pic c-' + (r.head?.color ?? 'white')" aria-hidden="true">
             @if (r.head?.icon) {
               <img [src]="r.head!.icon" alt="" loading="lazy" />

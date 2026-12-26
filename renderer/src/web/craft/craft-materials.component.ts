@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { plainText } from '../background/plain-text';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { TrimmedIconDirective } from './trimmed-icon.directive';
 import { CURRENCIES, FLUXES, OMENS, essenceType, maxSockets } from './craft-engine';
+import { CraftPriceComponent } from './craft-price.component';
 import type { Material, Omen } from './craft-types';
 import { CraftState, Group } from './craft.state';
 
@@ -11,7 +13,7 @@ type MatTab = 'currencies' | 'essences' | 'desecrate' | 'alloys' | 'fluxes' | 's
 @Component({
   selector: 'app-craft-materials',
   host: { style: 'display: contents' },
-  imports: [TPipe, IconComponent, TrimmedIconDirective],
+  imports: [TPipe, IconComponent, TrimmedIconDirective, CraftPriceComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './craft-materials.component.html',
   styleUrls: ['./shared.scss', './craft-materials.component.scss'],
@@ -53,11 +55,11 @@ export class CraftMaterialsComponent {
 
   // A search looks in every tab; otherwise only the chosen one ('all' shows them all).
   protected readonly sections = computed(() => {
-    const q = this.state.matQuery().trim().toLowerCase();
+    const q = plainText(this.state.matQuery().trim());
     const tab = this.state.matTab();
     const usable = this.state.onlyUsable();
     const blocked = this.state.blocked();
-    const hit = (n: string): boolean => !q || n.toLowerCase().includes(q) || this.state.shown(n).toLowerCase().includes(q);
+    const hit = (n: string): boolean => !q || plainText(n).includes(q) || plainText(this.state.shown(n)).includes(q);
     const out: { id: MatTab; label: string; icon: string[]; groups: Group[]; omens: Omen[] }[] = [];
     for (const t of this.tabs()) {
       if (!q && tab !== 'all' && t.id !== tab) continue;

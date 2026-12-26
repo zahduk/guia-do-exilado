@@ -1,16 +1,26 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { I18n, TPipe } from '../i18n/i18n';
-import { EcoLoop, EcoPair } from './economy-history';
+import { TPipe } from '../i18n/i18n';
+import { EconomyAmountComponent } from './economy-amount.component';
+import { EconomyBarsComponent } from './economy-bars.component';
+import { EconomyFlipItemComponent } from './economy-flip-item.component';
+import { EconomyFlipLoopComponent } from './economy-flip-loop.component';
+import { EcoLoop, EcoPair, filterItems, filterLoops, filterPairs, loopItem } from './economy-history';
 import { EconomyHistoryState } from './economy-history.state';
+import { EconomyItemComponent } from './economy-item.component';
+import { EconomyRouteComponent } from './economy-route.component';
+import { EconomySearchBoxComponent } from './economy-search-box.component';
 import { EconomyState } from './economy.state';
 
 const MIN_VOLUMES = [0, 10, 50, 200] as const;
-const TREND_ROWS = 30;
+const MAX_ROWS = 40;
+const MIN_TREND_CONF = 2;
 
-// "Flip": where there was a margin in the last hour, loops back to the same currency and the trend note.
+type FlipView = 'margin' | 'loops' | 'trend';
+
+// "Flip": where there was a margin in the last hour, loops back to the same currency and what is rising.
 @Component({
   selector: 'app-economy-flip',
-  imports: [TPipe],
+  imports: [TPipe, EconomyAmountComponent, EconomyBarsComponent, EconomyFlipItemComponent, EconomyFlipLoopComponent, EconomyItemComponent, EconomyRouteComponent, EconomySearchBoxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy-flip.component.html',
   styleUrl: './eco2.scss',
@@ -18,38 +28,57 @@ const TREND_ROWS = 30;
 export class EconomyFlipComponent {
   protected readonly h = inject(EconomyHistoryState);
   protected readonly eco = inject(EconomyState);
-  private i18n = inject(I18n);
 
+  protected readonly views: readonly { id: FlipView; label: string }[] = [
+    { id: 'margin', label: 'eco2.flip.margin' },
+    { id: 'loops', label: 'eco2.flip.loops' },
+    { id: 'trend', label: 'eco2.flip.trend' },
+  ];
+  protected readonly view = signal<FlipView>('margin');
   protected readonly volumes = MIN_VOLUMES;
   protected readonly minVol = signal<number>(50);
-  protected readonly bars = [1, 2, 3, 4];
+  protected readonly text = signal('');
 
-  protected readonly pairs = computed(() => (this.h.summary()?.pairs ?? []).filter((p) => p.vh >= this.minVol()).slice(0, 40));
-  protected readonly loops = computed(() => (this.h.summary()?.loops ?? []).slice(0, 10));
+  private readonly pickedPair = signal('');
+  private readonly pickedLoop = signal('');
+  private readonly pickedItem = signal('');
+
+  protected readonly pairs = computed(() => filterPairs(this.h.summary()?.pairs ?? [], { text: this.text(), minVol: this.minVol() }, this.names).slice(0, MAX_ROWS));
+  protected readonly loops = computed(() => filterLoops(this.h.summary()?.loops ?? [], this.text(), this.names).slice(0, MAX_ROWS));
   protected readonly trend = computed(() =>
-    [...(this.h.summary()?.items ?? [])]
-      .filter((i) => i.vh >= this.minVol() && i.conf >= 2)
+    filterItems(this.h.items(), { cat: '', text: this.text() }, (n) => this.eco.nm(n))
+      .filter((i) => i.vh >= this.minVol() && i.conf >= MIN_TREND_CONF)
       .sort((a, b) => b.score - a.score)
-      .slice(0, TREND_ROWS),
+      .slice(0, MAX_ROWS),
   );
 
-  protected curIcon(p: EcoPair): string {
-    return this.h.itemIcon(p.cur);
+  // The first row is open until one is clicked, and again when the clicked one leaves the list.
+  protected readonly pair = computed(() => this.pairs().find((p) => this.pairKey(p) === this.pickedPair()) ?? this.pairs()[0] ?? null);
+  protected readonly loop = computed(() => this.loops().find((l) => this.loopKey(l) === this.pickedLoop()) ?? this.loops()[0] ?? null);
+  protected readonly item = computed(() => this.trend().find((i) => i.id === this.pickedItem()) ?? this.trend()[0] ?? null);
+  protected readonly itemPair = computed(() => (this.h.summary()?.pairs ?? []).find((p) => p.item === this.item()?.id && p.vh >= this.minVol()) ?? null);
+
+  protected readonly loopItem = loopItem;
+
+  private readonly names = (id: string): string[] => [this.h.byId().get(id)?.n ?? '', this.h.name(id)];
+
+  protected pairKey(p: EcoPair): string {
+    return `${p.item}|${p.cur}`;
   }
 
-  protected amount(n: number): string {
-    return this.eco.fmt(n);
+  protected loopKey(l: EcoLoop): string {
+    return l.steps.join('|');
   }
 
-  protected loopIcon(l: EcoLoop, i: number): string {
-    return this.h.itemIcon(l.steps[i]);
+  protected pickPair(p: EcoPair): void {
+    this.pickedPair.set(this.pairKey(p));
   }
 
-  protected confTitle(p: EcoPair): string {
-    return this.i18n.t('eco2.flip.hits', { n: p.hits, of: Math.max(p.seen, p.hits) });
+  protected pickLoop(l: EcoLoop): void {
+    this.pickedLoop.set(this.loopKey(l));
   }
 
-  protected verdict(v: string): string {
-    return this.i18n.t('eco2.verdict.' + v);
+  protected pickItem(id: string): void {
+    this.pickedItem.set(id);
   }
 }

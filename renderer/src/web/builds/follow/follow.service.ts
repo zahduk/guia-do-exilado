@@ -5,7 +5,7 @@ import { DataService } from '../../background/data.service';
 import { PobService } from '../../background/pob.service';
 import { LogWatcherService } from '../../background/log-watcher.service';
 import type { FollowBuild } from '../../background/models';
-import { actStarts, areaAct, currentStageIndex, diffStages, enteredStage, nextStageStart, noticeGroups, previousStage, stageStart, type StageProgress } from './follow-stage';
+import { actStarts, areaAct, currentStageIndex, diffStages, enteredStage, nextStageStart, noticeGroups, previousStageIndex, progressionOrder, stageStart, type StageProgress } from './follow-stage';
 
 // The followed build lives in the main window (the level only reaches it); the Alt+B card and the notice get what it publishes.
 // Its PoB, when it has one, joins the saved builds and is marked there as the followed one.
@@ -38,7 +38,12 @@ export class FollowService {
   // The followed build could not be read: the mark on the saved build stays until one is followed.
   private keepMark = false;
 
-  readonly build = signal<FollowBuild | null>(null);
+  // As the creator listed it (and as it is saved); every screen reads `build`, in the order it is played.
+  private readonly saved = signal<FollowBuild | null>(null);
+  readonly build = computed<FollowBuild | null>(() => {
+    const b = this.saved();
+    return b && { ...b, stages: progressionOrder(b.stages) };
+  });
   readonly loaded = signal(false);
 
   readonly acts = computed(() => actStarts(this.data.areas()));
@@ -48,7 +53,7 @@ export class FollowService {
   readonly progress = computed<StageProgress>(() => ({ level: this.level(), act: this.act() }));
   readonly current = computed(() => {
     const b = this.build();
-    return b ? currentStageIndex(b.stages, this.progress(), this.acts()) : -1;
+    return b ? currentStageIndex(b.stages, this.progress(), this.acts(), this.saved()?.stages) : -1;
   });
   // Stage on screen in Minha build, Alt+B and Alt+T alike: a pick (tab or Q/E) holds until the level moves to another stage.
   readonly viewed = linkedSignal({
@@ -56,10 +61,8 @@ export class FollowService {
     computation: () => this.current(),
   });
   readonly starts = computed(() => (this.build()?.stages ?? []).map((s) => stageStart(s, this.acts())));
-  readonly nextLevel = computed(() => {
-    const b = this.build();
-    return b ? nextStageStart(b.stages, this.level(), this.acts()) : null;
-  });
+  // The stage each one is compared with (-1 = none).
+  readonly bases = computed(() => (this.build()?.stages ?? []).map((_, i, list) => previousStageIndex(list, i, this.acts())));
 
   constructor() {
     effect(() => {
@@ -86,16 +89,18 @@ export class FollowService {
   private cardState(): FollowCardState {
     const b = this.build();
     const level = this.level();
-    if (!b) return { build: null, current: -1, level, starts: [] };
+    if (!b) return { build: null, current: -1, level, starts: [], bases: [] };
     const all = this.starts();
     const kept = b.stages.map((s, i) => ({ s, i })).filter(({ s }) => !s.skipped);
+    const stages = kept.map(({ s }) => s);
     const viewed = kept.findIndex(({ i }) => i === this.viewed());
     const here = kept.findIndex(({ i }) => i === this.current());
     return {
-      build: { ...b, stages: kept.map(({ s }) => s) },
+      build: { ...b, stages },
       current: viewed >= 0 ? viewed : here,
       level,
       starts: kept.map(({ i }) => all[i] ?? null),
+      bases: stages.map((_, i) => previousStageIndex(stages, i, this.acts())),
       here,
     };
   }
@@ -108,7 +113,7 @@ export class FollowService {
     bridge.follow.onChanged((b) => {
       const kept = this.keepMark;
       this.keepMark = false;
-      this.build.set(b);
+      this.saved.set(b);
       if (!b && kept) this.syncSaved(null);
     });
     this.log.levelUp$.subscribe((ev) => this.onLevelUp(ev.level, ev.character));
@@ -131,7 +136,7 @@ export class FollowService {
       const m = await bridge.follow.fromProfile(upgrader);
       if (m.ok) build = m.data;
     }
-    this.build.set(build);
+    this.saved.set(build);
     this.loaded.set(true);
   }
 
@@ -147,7 +152,7 @@ export class FollowService {
   async followProfile(profileId: string): Promise<FollowReply<FollowBuild>> {
     const r = await bridge.follow.fromProfile(profileId);
     if (r.ok) {
-      this.build.set(r.data);
+      this.saved.set(r.data);
       this.pob.fillClass(profileId, r.data.className, r.data.ascendancy);
     }
     return r;
@@ -164,31 +169,31 @@ export class FollowService {
     const text = input.trim();
     if (!text) return { ok: false, code: 'empty', error: '' };
     const r = await bridge.follow.import(text);
-    if (r.ok) this.build.set(r.data);
+    if (r.ok) this.saved.set(r.data);
     return r;
   }
 
   // Update button: the poe.ninja character read again.
   async refresh(): Promise<FollowReply<{ build: FollowBuild; changed: boolean }>> {
     const r = await bridge.follow.refresh();
-    if (r.ok) this.build.set(r.data.build);
+    if (r.ok) this.saved.set(r.data.build);
     return r;
   }
 
   async setStageSkip(stageId: string, skipped: boolean): Promise<void> {
     const r = await bridge.follow.setStageSkip(stageId, skipped);
-    if (r.ok) this.build.set(r.data);
+    if (r.ok) this.saved.set(r.data);
   }
 
   async setStageLevel(stageId: string, level: number | null): Promise<void> {
     const r = await bridge.follow.setStageLevel(stageId, level);
-    if (r.ok) this.build.set(r.data);
+    if (r.ok) this.saved.set(r.data);
   }
 
   async stop(): Promise<void> {
     this.keepMark = false;
     await bridge.follow.stop();
-    this.build.set(null);
+    this.saved.set(null);
   }
 
   // Settings › "Testar aviso": the notice of the current stage (the next one when the current is the first), a few seconds later.
@@ -197,7 +202,7 @@ export class FollowService {
     const cur = this.current();
     if (!b || cur < 0) return false;
     const later = b.stages.findIndex((s, i) => i > cur && !s.skipped);
-    const idx = (previousStage(b.stages, cur) || later < 0) ? cur : later;
+    const idx = (this.bases()[cur] >= 0 || later < 0) ? cur : later;
     const level = this.starts()[idx] ?? this.level() ?? 1;
     setTimeout(() => bridge.follow.notify(this.noticeFor(b, idx, level)), TEST_DELAY_MS);
     return true;
@@ -241,14 +246,14 @@ export class FollowService {
     const b = this.build();
     const cfg = this.cfg.config().follow;
     if (!b || cfg?.enabled === false || cfg?.notify === false) return;
-    const idx = enteredStage(b.stages, from, to, this.acts());
+    const idx = enteredStage(b.stages, from, to, this.acts(), this.saved()?.stages);
     if (idx == null) return;
     bridge.follow.notify(this.noticeFor(b, idx, to.level ?? 0));
   }
 
   private noticeFor(b: FollowBuild, idx: number, level: number): FollowNotice {
     const cur = b.stages[idx];
-    const prev = previousStage(b.stages, idx);
+    const prev = b.stages[this.bases()[idx]] ?? null;
     const diff = diffStages(prev, cur);
     const gems = cur.groups.flatMap((g) => g.gems);
     const newSkill = gems.find((g) => !g.support && diff.addedGems.includes(g.name));

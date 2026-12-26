@@ -4,7 +4,7 @@ import { PobService } from '../background/pob.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { CharacterService } from '../my-character/character.service';
 import { IconComponent } from '../ui/icon.component';
-import { classArt } from './class-art';
+import { classArt } from '../ui/class-art';
 import { barStats } from './pob-sheet';
 
 @Component({
@@ -37,7 +37,7 @@ import { barStats } from './pob-sheet';
         }
       </dl>
     }
-    <button type="button" class="btn upd" [class.old]="character.stale()" (click)="update.emit()">
+    <button type="button" class="btn renew" [class.old]="character.stale()" (click)="update.emit()">
       <app-icon name="reset" [size]="15" /> {{ 'upg.update' | t }}
     </button>
   `,

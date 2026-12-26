@@ -3,6 +3,7 @@ import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import type { AppConfig } from '../background/models';
+import { MOVED_NOTE_MS, movedTexts } from './hotkey-moved';
 import { isLayoutKey, keyLabel, singleKeyName } from './key-label';
 import { assignHotkey, swappedActions } from './hotkey-swap';
 import { isOverlayKey } from './overlay-keys';
@@ -10,8 +11,7 @@ import { isOverlayKey } from './overlay-keys';
 export type HotkeyName = keyof AppConfig['hotkeys'];
 
 // `single`: a key read inside an open overlay (one key, no modifiers, saved as Windows names it; see singleKeyName).
-const RESERVED = new Set(['Ctrl+Alt+C', 'Ctrl+C', 'Ctrl+V', 'Ctrl+F', 'Ctrl+A']);
-const MOVED_NOTE_MS = 8000;
+const RESERVED = new Set(['Ctrl+Alt+C', 'Ctrl+C', 'Ctrl+V', 'Ctrl+F', 'Ctrl+A', 'Alt+F4']);
 // Key names Electron's globalShortcut understands; dead keys, Ç, AltGraph and symbols (see isLayoutKey) would never fire.
 // Keys whose held state main can read (win32 vkOf): the Guide's hold key must be one of them.
 const HOLD_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|Capslock|Escape|=|-)$/;
@@ -28,7 +28,7 @@ const ELECTRON_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Capslock|NumLock|
     [class.big]="big()"
     [class.empty]="!value()"
     readonly
-    [value]="waiting() ? ((refused() ? 'settings.hk.symbol' : 'help.hk.press') | t) : value() || ('settings.hk.none' | t)"
+    [value]="compact() ? (waiting() ? '…' : short()) : waiting() ? ((reason() || 'help.hk.press') | t) : value() || ('settings.hk.none' | t)"
     (focus)="setWaiting(true)"
     (blur)="setWaiting(false, $event)"
     (keydown)="capture($event)"
@@ -60,7 +60,7 @@ const ELECTRON_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Capslock|NumLock|
       color: var(--copper-2);
     }
     .hk {
-      width: 150px;
+      width: var(--hk-w, 150px);
       text-align: center;
       cursor: pointer;
       padding: 7px 10px;
@@ -101,9 +101,11 @@ export class HotkeyFieldComponent implements OnDestroy {
   readonly single = input(false);
   readonly big = input(false);
   readonly label = input('');
+  // Narrow field: arrows and symbols instead of key names. The width comes from --hk-w.
+  readonly compact = input(false);
   protected readonly waiting = signal(false);
-  // The last key pressed was a symbol: the field asks for a letter or number instead.
-  protected readonly refused = signal(false);
+  // Why the last key pressed was not taken, as an i18n key ('' = nothing refused).
+  protected readonly reason = signal('');
   // Which other actions lost or swapped their key on the last change.
   protected readonly moved = signal<string[]>([]);
   private movedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -118,10 +120,11 @@ export class HotkeyFieldComponent implements OnDestroy {
     // The window lost focus (Guide hidden, alt-tab): drop the field so it does not refocus itself on return.
     if (!on && ev && !document.hasFocus()) (ev.target as HTMLElement | null)?.blur?.();
     this.waiting.set(on);
-    this.refused.set(false);
+    this.reason.set('');
     bridge.env.keyCapture(on);
   }
   protected readonly value = computed(() => this.cfg.config().hotkeys[this.name()]);
+  protected readonly short = computed(() => keyLabel(this.value()));
   // Keys inside an open overlay are read by that window, so the graphics card overlay cannot take them.
   protected readonly overlayClash = computed(() => !this.single() && !this.waiting() && isOverlayKey(this.value()));
 
@@ -145,7 +148,7 @@ export class HotkeyFieldComponent implements OnDestroy {
       return;
     }
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) {
-      this.refused.set(false);
+      this.reason.set('');
       return;
     }
     if (this.single()) {
@@ -163,15 +166,18 @@ export class HotkeyFieldComponent implements OnDestroy {
     if (key.length === 1 && isLayoutKey(key)) key = keyOfCode(ev.code) || key;
     if (/^Arrow/.test(key)) key = key.replace('Arrow', '');
     if (key === ' ') key = 'Space';
-    this.refused.set(key.length === 1 && isLayoutKey(key));
-    if (this.refused()) return;
+    this.reason.set(key.length === 1 && isLayoutKey(key) ? 'settings.hk.symbol' : '');
+    // The keypad's 5 and - are other keys for Windows: saved as the main ones, they would never fire.
+    if (!this.reason() && key.length === 1 && /^Numpad/.test(ev.code)) this.reason.set('settings.hk.numpad');
+    if (this.reason()) return;
     if (!ELECTRON_KEY.test(key)) return;
     const mods = [ev.ctrlKey && 'Ctrl', ev.altKey && 'Alt', ev.shiftKey && 'Shift'].filter(Boolean);
     const isF = /^F\d{1,2}$/.test(key);
-    if (!mods.length && !isF && !/^(PageUp|PageDown|Home|End|Insert)$/.test(key)) return; // requires a modifier for common keys
+    if (!mods.length && !isF && !/^(PageUp|PageDown|Home|End|Insert)$/.test(key)) return this.reason.set('settings.hk.needMod'); // requires a modifier for common keys
     const combo = [...mods, key].join('+');
     // Shift+letter would eat capitals in chat; the others are the keys the app itself sends to the game.
-    if ((mods.length === 1 && mods[0] === 'Shift' && key.length === 1) || RESERVED.has(combo)) return;
+    if (mods.length === 1 && mods[0] === 'Shift' && key.length === 1) return this.reason.set('settings.hk.needMod');
+    if (RESERVED.has(combo)) return this.reason.set('settings.hk.reserved');
     if (name === 'guideHold' && !HOLD_KEY.test(key)) return;
     this.assign(combo, ev);
   }
@@ -186,11 +192,7 @@ export class HotkeyFieldComponent implements OnDestroy {
 
   private showMoved(list: { id: string; key: string }[]): void {
     clearTimeout(this.movedTimer);
-    this.moved.set(
-      list.map((m) =>
-        this.i18n.t(m.key ? 'help.hk.movedTo' : 'help.hk.movedNone', { what: this.i18n.t('help.hk.' + m.id), key: keyLabel(m.key) }),
-      ),
-    );
+    this.moved.set(movedTexts(this.i18n, list));
     if (list.length) this.movedTimer = setTimeout(() => this.moved.set([]), MOVED_NOTE_MS);
   }
 }

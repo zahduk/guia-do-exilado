@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('exilado', {
   isElectron: true,
   config: {
     get: () => ipcRenderer.invoke('config:get'),
-    set: (cfg) => ipcRenderer.invoke('config:set', cfg),
+    set: (cfg, base) => ipcRenderer.invoke('config:set', cfg, base),
     onChanged: on('config:changed'),
   },
   state: {
@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('exilado', {
     saveExport: (fileName, content) => ipcRenderer.invoke('export:save', { fileName, content }),
     openExports: () => ipcRenderer.invoke('shell:openExports'),
     openItemLog: () => ipcRenderer.invoke('shell:openItemLog'),
+    openDebugLog: () => ipcRenderer.invoke('shell:openDebugLog'),
     openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   },
   channel: {
@@ -59,6 +60,13 @@ contextBridge.exposeInMainWorld('exilado', {
     close: () => ipcRenderer.send('macros:close'),
     size: (h) => ipcRenderer.send('macros:size', h),
   },
+  overlay: {
+    resizeStart: (x, y) => ipcRenderer.send('overlay:resize-start', x, y),
+    resizeReset: () => ipcRenderer.send('overlay:resize-reset'),
+    onResizing: on('overlay:resizing'),
+    onSide: on('overlay:side'),
+    askSide: () => ipcRenderer.send('overlay:side-ask'),
+  },
   layouts: {
     onShow: on('layouts:show'),
     onArea: on('layouts:area'),
@@ -78,7 +86,7 @@ contextBridge.exposeInMainWorld('exilado', {
   },
   item: {
     onShow: on('item:show'),
-    size: (h, map) => ipcRenderer.send('item:size', h, !!map),
+    size: (h) => ipcRenderer.send('item:size', h),
     hide: () => ipcRenderer.send('item:hide'),
     interactive: (on) => ipcRenderer.send('item:interactive', !!on),
     craftOfExile: (text) => ipcRenderer.send('item:craft', String(text ?? '')),
@@ -105,6 +113,7 @@ contextBridge.exposeInMainWorld('exilado', {
     loadBuild: (opts) => ipcRenderer.invoke('pob:load-build', opts),
     setPreset: (opts) => ipcRenderer.invoke('pob:set-preset', opts),
     evaluate: (opts) => ipcRenderer.invoke('pob:evaluate', opts),
+    damageSkills: (opts) => ipcRenderer.invoke('pob:damage-skills', opts),
     deleteXml: (filePath) => ipcRenderer.invoke('pob:delete-xml', filePath),
     buildData: (profileId) => ipcRenderer.invoke('pob:build-data', profileId),
   },
@@ -179,7 +188,6 @@ contextBridge.exposeInMainWorld('exilado', {
 
   // --- slot: rewards ---
   rewardsScan: {
-    available: () => ipcRenderer.invoke('rscan:available'),
     onShow: on('rscan:show'),
     painted: () => ipcRenderer.send('rscan:painted'),
     close: () => ipcRenderer.send('rscan:close'),
@@ -224,6 +232,7 @@ contextBridge.exposeInMainWorld('exilado', {
     renew: (id) => ipcRenderer.invoke('live:renew', String(id ?? '')),
     start: (id) => ipcRenderer.invoke('live:start', String(id ?? '')),
     startAll: () => ipcRenderer.invoke('live:start-all'),
+    stop: (id) => ipcRenderer.invoke('live:stop', String(id ?? '')),
     remove: (id) => ipcRenderer.invoke('live:remove', String(id ?? '')),
     clearFound: () => ipcRenderer.invoke('live:clear-found'),
     travel: (key) => ipcRenderer.invoke('live:travel', String(key ?? '')),
@@ -274,7 +283,7 @@ contextBridge.exposeInMainWorld('exilado', {
     list: (league, kind, force) => ipcRenderer.invoke('services:list', String(league ?? ''), String(kind ?? ''), force === true),
     me: () => ipcRenderer.invoke('services:me'),
     login: () => ipcRenderer.invoke('services:login'),
-    logout: () => ipcRenderer.invoke('services:logout'),
+    logout: (anyway) => ipcRenderer.invoke('services:logout', anyway === true),
     addLink: (character, account, league) => ipcRenderer.invoke('services:add-link', String(character ?? ''), String(account ?? ''), String(league ?? '')),
     removeLink: (id) => ipcRenderer.invoke('services:remove-link', Number(id)),
     create: (draft) => ipcRenderer.invoke('services:create', draft),
@@ -283,6 +292,10 @@ contextBridge.exposeInMainWorld('exilado', {
     request: (serviceId, mode, qty) => ipcRenderer.invoke('services:request', Number(serviceId), mode === 'copy' ? 'copy' : 'whisper', qty == null ? null : Number(qty)),
     requests: () => ipcRenderer.invoke('services:requests'),
     vouch: (requestId, stars, text) => ipcRenderer.invoke('services:vouch', Number(requestId), Number(stars), String(text ?? '')),
+    reminders: () => ipcRenderer.invoke('services:reminders'),
+    onReminders: on('services:reminders-changed'),
+    dismissReminder: (id) => ipcRenderer.invoke('services:reminder-dismiss', Number(id)),
+    rateReminder: (id, stars, text) => ipcRenderer.invoke('services:reminder-rate', Number(id), Number(stars), String(text ?? '')),
   },
 
   // --- slot: patrimony ---
@@ -327,6 +340,7 @@ contextBridge.exposeInMainWorld('exilado', {
     size: (h) => ipcRenderer.send('price:size', h),
     ready: (token) => ipcRenderer.send('price:ready', token),
     close: () => ipcRenderer.send('price:close'),
+    onMaxHeight: on('price:max-height'),
     dragStart: () => ipcRenderer.send('price:drag-start'),
     dragEnd: () => ipcRenderer.send('price:drag-end'),
     pin: (on) => ipcRenderer.send('price:pin', on),
@@ -339,6 +353,7 @@ contextBridge.exposeInMainWorld('exilado', {
     data: () => ipcRenderer.invoke('price:data'),
     statsPt: () => ipcRenderer.invoke('price:stats-pt'),
     openCheck: () => ipcRenderer.send('price:open-check'),
+    forgetFailures: () => ipcRenderer.send('price:forget-failures'),
     search: (league, query) => ipcRenderer.invoke('price:search', league, query),
     fetch: (ids, queryId) => ipcRenderer.invoke('price:fetch', ids, queryId),
     exchange: (league, query) => ipcRenderer.invoke('price:exchange', league, query),
@@ -347,8 +362,8 @@ contextBridge.exposeInMainWorld('exilado', {
     authStatus: (force) => ipcRenderer.invoke('trade:auth-status', force),
     login: () => ipcRenderer.invoke('trade:auth-login'),
     logout: () => ipcRenderer.invoke('trade:auth-logout'),
-    whisper: (text) => ipcRenderer.send('price:whisper', text),
-    travel: (token) => ipcRenderer.invoke('price:travel', token),
+    whisper: (text) => ipcRenderer.invoke('price:whisper', text),
+    travel: (token, id, queryId) => ipcRenderer.invoke('price:travel', token, id, queryId),
     logUnmatched: (list) => ipcRenderer.send('price:log-unmatched', list),
   },
   widgets: {
@@ -358,7 +373,7 @@ contextBridge.exposeInMainWorld('exilado', {
     onRequestState: on('widgets:request-state'),
     command: (cmd) => ipcRenderer.send('widgets:command', cmd),
     onCommand: on('widgets:command'),
-    size: (kind, h) => ipcRenderer.send('widget:size', kind, h),
+    size: (kind, w, h) => ipcRenderer.send('widget:size', kind, w, h),
     dragStart: (kind) => ipcRenderer.send('widget:drag-start', kind),
     dragEnd: (kind) => ipcRenderer.send('widget:drag-end', kind),
     resetPosition: (kind) => ipcRenderer.send('widget:reset-position', kind),

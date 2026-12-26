@@ -49,12 +49,11 @@ CREATE TABLE IF NOT EXISTS services (
   league        TEXT NOT NULL,
   created_at    INTEGER NOT NULL,
   expires_at    INTEGER NOT NULL,
-  post_channel  TEXT,                           -- Discord card of the ad, deleted with it by staff
+  post_channel  TEXT,                           -- Discord card of the ad, deleted with it
   post_message  TEXT
 );
+-- The list sorts by expiry (last posted or renewed first): this index lets it stop after LIST_MAX rows instead of reading every ad.
 CREATE INDEX IF NOT EXISTS services_list ON services(league, kind, expires_at);
--- The list sorts by newest: lets it stop after LIST_MAX rows instead of reading every ad.
-CREATE INDEX IF NOT EXISTS services_recent ON services(league, kind, created_at DESC);
 CREATE INDEX IF NOT EXISTS services_user ON services(discord_id);
 
 CREATE TABLE IF NOT EXISTS requests (
@@ -111,6 +110,7 @@ CREATE TABLE IF NOT EXISTS verify_codes (
   account       TEXT
 );
 
+-- Daily caps per person (or hashed IP), and the Discord cards still to delete: 'card:<channel>/messages/<id>', count = tries.
 CREATE TABLE IF NOT EXISTS limits (
   discord_id    TEXT NOT NULL,
   day           TEXT NOT NULL,                  -- YYYY-MM-DD (UTC)

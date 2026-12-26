@@ -1,12 +1,6 @@
 <section class="card top">
   <app-gear-strip />
   <div class="bar">
-    @if (gear.selected(); as s) {
-      <div class="cur">
-        <small>{{ gear.label(s) }}</small>
-        <b>{{ gear.name(s) }}</b>
-      </div>
-    }
     <app-search-filters />
     <button type="button" class="btn" [attr.aria-expanded]="options()" (click)="toggleOptions()"><app-icon name="sliders" [size]="15" /> {{ 'upg.more' | t }}</button>
     <button type="button" class="btn primary" [disabled]="!search.canSearch()" (click)="search.runSearch()"><app-icon name="search" [size]="15" /> {{ (search.searching() ? 'pob.up.searching' : 'upg.search') | t }}</button>
@@ -31,7 +25,7 @@
       }
       @if (r.fullTradeUrl) {
         <button type="button" class="link-btn" (click)="copyLink(r.fullTradeUrl)">{{ (copied() ? 'pob.up.copied.link' : 'pob.up.r.copyLink') | t }}</button>
-        <button type="button" class="link-btn" (click)="openSite(r.fullTradeUrl)">{{ 'pob.up.r.openSite' | t }}</button>
+        <button type="button" class="link-btn buy" (click)="openSite(r.fullTradeUrl)"><app-icon name="cart" [size]="14" /> {{ 'pob.up.r.openSite' | t }}</button>
       }
       <app-select class="sort" [options]="sortOptions()" [value]="sortMode()" [sort]="false" [label]="'upg.sort' | t" (valueChange)="sortMode.set($any($event))" />
     </div>
@@ -64,6 +58,9 @@
               <span class="pills">
                 <span [class.pos]="it.dps_pct > 0.05" [class.neg]="it.dps_pct < -0.05">{{ 'pob.up.dps' | t }} {{ search.fmtPct(it.dps_pct) }}</span>
                 <span [class.pos]="it.ehp_pct > 0.05" [class.neg]="it.ehp_pct < -0.05">{{ 'pob.up.ehp' | t }} {{ search.fmtPct(it.ehp_pct) }}</span>
+                @if (cannotWear(it)) {
+                  <span class="neg">{{ 'compare.verdict.NOT_VIABLE' | t }}</span>
+                }
                 @if (it.spirit_short; as s) {
                   <span [class]="s.unverified ? 'maybe' : 'neg'">{{ (s.unverified ? 'upg.spirit.maybe' : 'upg.spirit.short') | t: { n: s.missing } }}</span>
                 }

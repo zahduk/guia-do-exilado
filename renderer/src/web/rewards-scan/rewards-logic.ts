@@ -1,12 +1,10 @@
-// Ritual prices, where the Well summary goes and the steps of one screen reading. Pure: no Angular.
+// Ritual prices, where the labels go and the steps of one screen reading. Pure: no Angular.
 import type { RewardsScanItem, RewardsScanLine, RewardsScanPayload, RewardsScanStep } from '../../../../ipc/types';
-
-export type RollSpot = 'top' | 'mid' | 'low';
-
-export const rollSpot = (roll: number): RollSpot => (roll >= 0.75 ? 'top' : roll < 0.34 ? 'low' : 'mid');
 
 export interface PriceLine {
   name: string;
+  // Uniques: the base it was listed on.
+  base?: string;
   // In Divine Orbs (poe.ninja's unit).
   div: number;
   image: string;
@@ -24,9 +22,22 @@ export interface RitualRow {
 // poe.ninja page names, keyed by the lower-case icon file prefix.
 const NINJA_PAGES = ['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium'];
 
+const UNIQUE_PAGES = ['UniqueArmours', 'UniqueWeapons', 'UniqueAccessories', 'UniqueJewels', 'UniqueCharms', 'UniqueFlasks'];
+
 export function pagesFor(items: readonly RewardsScanItem[]): string[] {
   const wanted = new Set(items.map((i) => i.cat));
-  return NINJA_PAGES.filter((p) => wanted.has(p.toLowerCase()));
+  return [...NINJA_PAGES.filter((p) => wanted.has(p.toLowerCase())), ...(wanted.has('unique') ? UNIQUE_PAGES : [])];
+}
+
+// Bases a player improves with a rune: the Ritual only offers the plain one, worth far less.
+const IMPROVED = /^(?:Runemastered|Runeforged) /;
+
+// The same unique can be listed on several bases: the plain one counts, and the cheapest of those.
+export function addPrice(map: Map<string, PriceLine>, line: PriceLine): void {
+  if (IMPROVED.test(line.base ?? '')) return;
+  const key = line.name.toLowerCase();
+  const had = map.get(key);
+  if (!had || !line.base || line.div < had.div) map.set(key, line);
 }
 
 // Most valuable first; null prices last. exPerDiv = Exalted Orbs per Divine Orb.
@@ -50,44 +61,17 @@ export function frac(x: number, total: number): number {
   return total > 0 ? Math.max(0, Math.min(1, x / total)) : 0;
 }
 
-// Where the Well summary goes, in percent of the game: right above the Well options, as wide as them.
-export interface CardBox {
-  left: number;
-  width: number;
-  top: number | null;
-  bottom: number | null;
-}
-
-// Room the card needs, as a fraction of the game height (it grows upward from its bottom edge).
-const CARD_HEIGHT = 0.1;
-const CARD_MIN_WIDTH = 0.22;
-const EDGE = 0.01;
-
-// opts = the boxes of the options; header = the window title, when known.
-export function wellCardBox(opts: readonly Omit<RewardsScanLine, 't'>[], header: RewardsScanLine | undefined, imgW: number, imgH: number): CardBox | null {
-  if (!opts.length || imgW <= 0 || imgH <= 0) return null;
-  const lineH = header?.h ?? Math.min(...opts.map((l) => l.h));
-  const block = header ? [...opts, header] : opts;
-  const x1 = Math.min(...block.map((l) => l.x)) - lineH;
-  const x2 = Math.max(...block.map((l) => l.x + l.w)) + lineH;
-  const y1 = Math.min(...block.map((l) => l.y));
-  const y2 = Math.max(...opts.map((l) => l.y + l.h));
-  const edgeX = EDGE * imgW;
-  const edgeY = EDGE * imgH;
-  const width = Math.min(imgW - 2 * edgeX, Math.max(x2 - x1, CARD_MIN_WIDTH * imgW));
-  const left = Math.max(edgeX, Math.min(imgW - edgeX - width, (x1 + x2) / 2 - width / 2));
-  const need = CARD_HEIGHT * imgH + lineH;
-  const pctX = (v: number) => (v / imgW) * 100;
-  const pctY = (v: number) => (v / imgH) * 100;
-  const box = { left: pctX(left), width: pctX(width) };
-  if (y1 - need >= edgeY) return { ...box, top: null, bottom: pctY(imgH - (y1 - lineH)) };
-  if (y2 + need <= imgH - edgeY) return { ...box, top: pctY(y2 + lineH), bottom: null };
-  return { ...box, top: EDGE * 100, bottom: null };
+// Middle of the Well window: its title and options are centred in it. The median ignores a line read cut short.
+export function wellCenter(options: readonly Omit<RewardsScanLine, 't'>[], header: RewardsScanLine | undefined): number {
+  const middles = [...options, ...(header ? [header] : [])].map((l) => l.x + l.w / 2).sort((p, q) => p - q);
+  if (!middles.length) return 0;
+  const half = Math.floor(middles.length / 2);
+  return middles.length % 2 ? middles[half] : (middles[half - 1] + middles[half]) / 2;
 }
 
 // Ritual list: beside the window, from the top of its reward grid. Sizes are fractions of the game height.
-const RITUAL_FRAME = 0.035;
-const RITUAL_WIDTH = 0.25;
+const RITUAL_FRAME = 0.045;
+const RITUAL_WIDTH = 0.245;
 
 export function ritualCardBox(grid: RewardsScanPayload['grid'], imgW: number, imgH: number): { left: number; top: number; width: number } | null {
   if (!grid || imgW <= 0 || imgH <= 0) return null;

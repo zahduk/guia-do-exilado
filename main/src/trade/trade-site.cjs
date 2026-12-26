@@ -26,4 +26,9 @@ function siteDataLang(data, lang) {
   return /maximum life/i.test(probe.text) === (lang === 'en');
 }
 
-Object.assign(exports, { siteDataLang, SITE, SITE_HOST, API, LIVE_ORIGIN, LIVE_PATH, LEGACY_SITE, LEGACY_HOST, EN_HEADERS, PT_HEADERS, SITE_HOST_RE, SEARCH_LINK_PREFIX, SEARCH_LINK_RE });
+// An outage can answer 200 with empty lists.
+function siteDataFull(data) {
+  return [data?.stats, data?.items, data?.static].every((list) => Array.isArray(list) && list.length > 0);
+}
+
+Object.assign(exports, { siteDataFull, siteDataLang, SITE, SITE_HOST, API, LIVE_ORIGIN, LIVE_PATH, LEGACY_SITE, LEGACY_HOST, EN_HEADERS, PT_HEADERS, SITE_HOST_RE, SEARCH_LINK_PREFIX, SEARCH_LINK_RE });

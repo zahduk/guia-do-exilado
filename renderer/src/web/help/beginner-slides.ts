@@ -22,7 +22,7 @@ export const BEGINNER_SLIDES: readonly BeginnerSlide[] = [
   {
     id: 'classes',
     topic: 'classes',
-    art: ['art/act-1.webp'],
+    art: ['art/medal/act-1.webp'],
     points: [{ id: 'style' }, { id: 'points' }, { id: 'respec' }],
   },
   {

@@ -73,11 +73,12 @@ export const UNIQUE_KINDS: readonly string[] = KINDS.filter((k) => k.section ===
 // Same age the main process uses before asking poe.ninja again.
 const PRICE_AGE_MS = 30 * 60 * 1000;
 // Refresh right after a download has nothing new to bring.
-const JUST_LOADED_MS = 60 * 1000;
+export const JUST_LOADED_MS = 60 * 1000;
 
 export const ECONOMY_MODES: readonly EconomyMode[] = ['currency', 'rates', 'league', 'flip', 'byname', 'gamble', 'converter'];
 
-@Injectable()
+// Lives while the app is open: leaving the screen keeps an update running and what was on it.
+@Injectable({ providedIn: 'root' })
 export class EconomyState {
   private cfg = inject(ConfigService);
   private game = inject(DataService);
@@ -105,6 +106,8 @@ export class EconomyState {
   readonly data = signal<Record<string, Row[]>>({});
 
   private rates: Record<string, number> = {};
+  // League the screen opens with; the one picked here stays until this changes.
+  private defaultLeague = '';
 
   readonly times = signal<Record<string, number>>({});
   readonly unpriced = signal<Record<string, Record<string, { name: string; image: string }>>>({});
@@ -115,13 +118,14 @@ export class EconomyState {
     const cur = this.currencyRows();
     const find = (id: string) => cur.find((r) => r.id === id);
     const exRate = this.rates['exalted'] ?? 0;
-    const out: { name: string; icon: string; text: string }[] = [];
+    const EX = 'Exalted Orb';
+    const out: { name: string; icon: string; text: string; cur: string }[] = [];
     const div = find('divine');
-    if (div && exRate) out.push({ name: this.game.gameName(div.name), icon: div.icon, text: `${this.fmt(exRate)} ex` });
+    if (div && exRate) out.push({ name: this.game.gameName(div.name), icon: div.icon, text: this.fmt(exRate), cur: EX });
     const chaos = find('chaos');
-    if (chaos && exRate) out.push({ name: this.game.gameName(chaos.name), icon: chaos.icon, text: `${this.fmt(chaos.div * exRate)} ex` });
+    if (chaos && exRate) out.push({ name: this.game.gameName(chaos.name), icon: chaos.icon, text: this.fmt(chaos.div * exRate), cur: EX });
     const mirror = cur.find((r) => /^mirror/i.test(r.id));
-    if (mirror) out.push({ name: this.game.gameName(mirror.name), icon: mirror.icon, text: `${this.fmt(mirror.div)} div` });
+    if (mirror) out.push({ name: this.game.gameName(mirror.name), icon: mirror.icon, text: this.fmt(mirror.div), cur: 'Divine Orb' });
     return out;
   });
 
@@ -145,8 +149,13 @@ export class EconomyState {
       if (!l.ok) throw new Error(l.error);
       this.leagues.set(l.data.list);
       const wanted = this.cfg.config().price.league;
-      this.league.set(wanted && l.data.list.some((x) => x.id === wanted) ? wanted : l.data.suggested);
+      const has = (id: string) => l.data.list.some((x) => x.id === id);
+      const fallback = wanted && has(wanted) ? wanted : l.data.suggested;
+      const keep = fallback === this.defaultLeague && has(this.league());
+      this.defaultLeague = fallback;
+      if (!keep && fallback !== this.league()) this.useLeague(fallback);
       await this.loadView();
+      if (this.mode() === 'currency') await this.loadAllForSearch();
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : String(e));
       this.refreshed.set('fail');
@@ -255,7 +264,11 @@ export class EconomyState {
   async refresh(): Promise<void> {
     this.refreshed.set('');
     this.error.set('');
-    if (!this.leagues().length) return this.start();
+    if (!this.leagues().length) {
+      // The app repeats a failed answer for 3 minutes; a click asks the site again.
+      bridge.price.forgetFailures();
+      return this.start();
+    }
     const league = this.league();
     const mode = this.mode();
     const shown = this.shownKinds();
@@ -282,13 +295,17 @@ export class EconomyState {
     }
   }
 
-  async setLeague(id: string): Promise<void> {
+  private useLeague(id: string): void {
     this.league.set(id);
     this.data.set({});
     this.times.set({});
     this.selected.set(null);
     this.refreshed.set('');
     this.loadingAll = '';
+  }
+
+  async setLeague(id: string): Promise<void> {
+    this.useLeague(id);
     await this.loadView();
     await this.loadAllForSearch();
   }

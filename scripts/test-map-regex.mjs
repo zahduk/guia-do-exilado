@@ -10,7 +10,7 @@ registerHooks({
 });
 const { buildMapTokens, buildMapSearch, atLeastNum, MAP_PROPS, SEARCH_LIMIT } = await import('../renderer/src/web/map-check/map-regex.ts');
 const { CURRENT_WAYSTONE_MODS, MAP_MOD_DEFAULT_RANKS, MAP_PROP_MODS } = await import('../renderer/src/web/map-check/map-mods-pt.ts');
-const { DEFAULT_SEARCH_PREFS, mapVerdict, rankOfSkulls, rateMap, searchFor, statTiles } = await import('../renderer/src/web/map-check/map-verdict.ts');
+const { DEFAULT_SEARCH_PREFS, mapVerdict, markOf, rateMap, searchFor, statTiles } = await import('../renderer/src/web/map-check/map-verdict.ts');
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 const { NAME_FIRST, NAME_SECOND, NAME_PT, AFFIX_PREFIX_EN, AFFIX_SUFFIX_EN, AFFIX_PT } = await import('../renderer/src/web/map-check/waystone-names.ts');
 
@@ -30,6 +30,10 @@ const copied = ['waystones-en.txt', 'waystones-log-en.txt'].flatMap((f) =>
     .map((b) => b.trim())
     .filter((b) => b.includes('Item Class: Waystones')),
 );
+
+// Each half of a profile on its own, to compare it with what the card says.
+const wantPart = (p) => ({ ...p, rank: () => 0, interest: (id) => (markOf(p, id) === 'want' ? p.interest(id) : 0) });
+const avoidPart = (p) => ({ ...p, interest: () => 0 });
 
 let errors = 0;
 let checked = 0;
@@ -71,6 +75,8 @@ const fill = (p, n) => p.replace(/#%?/g, (m) => (m.endsWith('%') ? '23%' : Strin
 
 const PROPS_EN = { rarity: 'Item Rarity', pack: 'Pack Size', monsterRarity: 'Monster Rarity', waystones: 'Waystone Drop Chance', effectiveness: 'Monster Effectiveness' };
 const PROPS_PT = { rarity: 'Raridade de Itens', pack: 'Tamanho de Grupos de Monstros', monsterRarity: 'Raridade de Monstros', waystones: 'Chance de Obtenção de Pedra-guia', effectiveness: 'Efetividade do Monstro' };
+// The price note of a waystone for sale is one more line the search sees.
+const NOTE_CURRENCIES = ['divine', 'exalted', 'chaos', 'vaal', 'transmute', 'artificers', 'whetstone', 'scrap', 'greater-exalted-orb', 'lesser-jewellers-orb'];
 const DESC_EN = 'Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.';
 const DESC_PT = 'Pode ser usada em um Dispositivo de Mapas para entrar em um Mapa. Pedras-guia só podem ser usadas uma vez.';
 
@@ -113,6 +119,7 @@ for (const lang of ['en', 'pt']) {
           ...v.map((p) => fill(p, n)),
           lang === 'pt' ? 'Corrompido' : 'Corrupted',
           lang === 'pt' ? DESC_PT : DESC_EN,
+          `${lang === 'pt' ? 'Nota' : 'Note'}: ${n % 2 ? '~b/o' : '~price'} ${1 + (n % 9)} ${NOTE_CURRENCIES[n % NOTE_CURRENCIES.length]}`,
         ],
       });
     }
@@ -161,6 +168,30 @@ for (const lang of ['en', 'pt']) {
     const rx = new RegExp(tok, 'i');
     const hit = names.find((n) => rx.test(n));
     check(!hit, `${lang}: "${tok}" (mod ${id}) acha o nome "${hit}"`);
+  }
+
+  // The ready-made search of the regex guide hides exactly the waystones with the mods its note promises.
+  const guide = JSON.parse(fs.readFileSync(path.join(root, 'content/guides/regex-no-poe2/pt.json'), 'utf8'));
+  const ready = guide.chapters.flatMap((c) => c.blocks).find((b) => b.t === 'code' && b.label.startsWith('Waystones'))[lang === 'pt' ? 'patternPt' : 'pattern'];
+  const promised = ['048', '053', '054', '056'];
+  check(ready.length > 0 && ready.length <= SEARCH_LIMIT, `${lang}: busca pronta do guia vazia ou grande demais (${ready})`);
+  for (const it of items) {
+    const bad = promised.some((id) => hasMod(it, id));
+    check(gameShows(ready, it.lines) === !bad, `${lang}: busca pronta do guia (${ready}) erra em "${it.name}" (${bad ? 'tem mod perigoso' : 'não tem'})`);
+  }
+  const hiddenName = names.find((n) => !gameShows(ready, [n]));
+  check(!hiddenName, `${lang}: busca pronta do guia (${ready}) esconde o nome "${hiddenName}"`);
+
+  // The price of a waystone for sale never decides, not even for the mods of older leagues ("vaal" and "transmute" are currencies too).
+  // The mod is tried without the price: a search that hit the price would hide the waystone for the wrong reason.
+  const notes = ['~b/o', '~price'].flatMap((kind) => NOTE_CURRENCIES.map((c) => `${lang === 'pt' ? 'Nota' : 'Note'}: ${kind} 1 ${c}`));
+  for (const d of defs) {
+    if (!tokens.get(d.id)) continue;
+    const avoid = search({ avoid: [d.id], useFind: false });
+    const hidden = notes.find((note) => !gameShows(avoid, [note]));
+    check(!hidden, `${lang}: evitar ${d.id} (${avoid}) apaga uma pedra só pelo preço "${hidden}"`);
+    const kept = pat(d).find((v) => gameShows(avoid, v.map((p) => fill(p, 0))));
+    check(!kept, `${lang}: evitar ${d.id} (${avoid}) deixa acesa a pedra que tem "${kept}"`);
   }
 
   // 4. Property minimums, rounded or not, alone and together ("any" merges the ones with the same number).
@@ -257,23 +288,71 @@ for (const round of [false, true])
     [author, D],
     [author, { ...D, all: true }],
     [profile({ interest: { 'p-rarity': 3, 'p-monsterRarity': 2, 'p-pack': 2 } }), { ...D, all: true }],
-    [profile({ interest: { 'p-rarity': 3, 'p-monsterRarity': 2, 'p-pack': 2 } }), { ...D, minStars: 2 }],
+    [profile({ interest: { 'p-rarity': 3, 'p-monsterRarity': 2, 'p-pack': 1 } }), D],
     [profile({ interest: { 'p-rarity': 1 }, mins: { rarity: 37 } }), D],
     [profile({ interest: { 'p-rarity': 1 }, mins: { rarity: 37 } }), { ...D, round: true }],
     [profile({ interest: { '051': 3, 'p-pack': 3, '044': 2 }, mins: { pack: 8 } }), D],
     [profile({ interest: { '051': 3, 'p-pack': 3, '044': 2 }, mins: { pack: 8 } }), { ...D, all: true }],
-    [profile({ ranks: { '044': 4, '032': 3, '029': 2 }, interest: { '058': 2 } }), { ...D, avoidSkulls: 2 }],
+    [profile({ ranks: { '044': 4, '032': 3, '029': 2 }, interest: { '058': 2 } }), D],
+    // The same mod wanted in one profile and avoided in the other.
+    [profile({ ranks: { '044': 2, '032': 4 }, interest: { '044': 3, '032': 1, '058': 1 } }), { ...D, all: true }],
   ];
   for (const [p, o] of profiles) {
-    const findOnly = searchFor(appDefs, p, { ...o, avoid: false }, tokens, 'en').text;
-    const avoidOnly = searchFor(appDefs, p, { ...o, find: false }, tokens, 'en').text;
+    const findOnly = searchFor(appDefs, wantPart(p), o, tokens, 'en').text;
+    const avoidOnly = searchFor(appDefs, avoidPart(p), o, tokens, 'en').text;
     for (const raw of copied) {
       const { v } = card(raw, p, o);
       const lines = shown(raw);
       check(gameShows(findOnly, lines) === !v.missing.length, `card × busca (procurar ${findOnly}): "${lines[0]}" falta [${v.missing.map((m) => m.id)}]`);
-      const avoided = v.key.some((m) => m.rank >= rankOfSkulls(o.avoidSkulls));
+      const avoided = v.key.some((m) => m.id !== '000');
       check(gameShows(avoidOnly, lines) === !avoided, `card × busca (evitar ${avoidOnly}): "${lines[0]}"`);
     }
+  }
+
+  // Every mark counts, whatever the level it was saved with, and avoiding wins over wanting.
+  const marks = profile({ ranks: { '048': 2, '047': 3, '057': 4, '049': 1 }, interest: { '057': 3, '058': 1, 'p-pack': 2 } });
+  const used = searchFor(appDefs, marks, D, tokens, 'en');
+  check([...used.avoidUsed].sort().join() === '047,048,057', `marcas: evitar devia ter 047, 048 e 057 (${used.avoidUsed})`);
+  check([...used.wantUsed].sort().join() === '058,p-pack', `marcas: querer devia ter 058 e p-pack (${used.wantUsed})`);
+  const markIs = { '048': 'avoid', '057': 'avoid', '049': '', '058': 'want', '026': '' };
+  for (const [id, mark] of Object.entries(markIs)) check(markOf(marks, id) === mark, `marca de ${id}: devia ser "${mark}" e é "${markOf(marks, id)}"`);
+  check(!searchFor(appDefs, profile({ ranks: { '000': 4, '048': 0 } }), D, tokens, 'en').text, 'modificador desconhecido não entra na busca');
+
+  // Never "Good" when the danger cannot be seen: unidentified, or an avoided mod behind the closed eye.
+  {
+    const chains = copied.find((b) => /Temporal Chains/.test(b));
+    check(!!chains, 'falta pedra com Temporal Chains nas cópias');
+    const see = (p, raw = chains) => {
+      const { v } = card(raw, p, D);
+      return `${v.kind} ${v.key.length} ${v.hiddenAvoid}`;
+    };
+    const only = { '000': 0, ...Object.fromEntries(current.map((d) => [d.id, 0])) };
+    const is = (got, want, what) => check(got === want, `${what}: devia ser "${want}" e é "${got}"`);
+    is(see(profile({ ranks: { ...only, '048': 4 } })), 'low 1 0', 'mod evitado à vista');
+    is(see(profile({ ranks: { ...only, '048': 4 }, hidden: { '048': true } })), 'hid 0 1', 'mod evitado e escondido');
+    is(see(profile({ ranks: only, hidden: { '048': true } })), 'good 0 0', 'mod escondido que não é evitado');
+    is(see(profile({ ranks: { ...only, '048': 1 }, hidden: { '048': true } })), 'good 0 0', 'mod fácil e escondido');
+    is(see(profile({ ranks: { ...only, '048': 4 }, hidden: { '048': true }, interest: { '058': 3 } })), 'hid 0 1', 'escondido vence "falta o que você procura"');
+    const other = card(chains, none, D).mp.ids.find((id) => id !== '048');
+    check(!!other, 'a pedra devia ter um segundo mod');
+    is(see(profile({ ranks: { ...only, '048': 4, [other]: 2 }, hidden: { '048': true } })), 'low 1 1', 'outro perigo à vista mantém o risco e conta o escondido');
+    // The risk is how many mods to avoid it has, whatever rating an older version stored: 1 low, 2 medium, 3 or more high.
+    const many = copied.find((b) => new Set(card(b, none, D).mp.ids).size >= 4);
+    check(!!many, 'falta pedra com quatro mods nas cópias');
+    const ids = [...new Set(card(many, none, D).mp.ids)];
+    ['good', 'low', 'mid', 'high', 'high'].forEach((kind, n) => {
+      for (const rank of [2, 3, 4]) {
+        const ranks = { ...only, ...Object.fromEntries(ids.slice(0, n).map((id) => [id, rank])) };
+        is(see(profile({ ranks }), many), `${kind} ${n} 0`, `${n} mods evitados com nota ${rank}`);
+      }
+    });
+    const odd = chains.replace(/Players are periodically Cursed with Temporal Chains/, 'Players juggle while running');
+    is(see(profile({ ranks: { ...only, '000': 3 } }), odd), 'low 1 0', 'modificador desconhecido conta como um');
+    is(see(profile({ ranks: { ...only, '000': 3 }, hidden: { '000': true } }), odd), 'hid 0 1', 'modificador desconhecido e escondido');
+    const unid = ['Item Class: Waystones', 'Rarity: Rare', 'Waystone (Tier 15)', '--------', 'Item Level: 81', '--------', 'Unidentified'].join('\n');
+    is(see(none, unid), 'unid 0 0', 'não identificada');
+    is(see(profile({ interest: { '058': 3, 'p-pack': 2 } }), unid), 'unid 0 0', 'não identificada não diz que falta algo');
+    is(see(none, unid.replace('Rarity: Rare', 'Rarity: Normal').replace('\n--------\nUnidentified', '')), 'good 0 0', 'pedra normal continua boa');
   }
 
   // Starred properties always get a tile, first, even when the waystone has all five.
@@ -311,10 +390,19 @@ for (const round of [false, true])
   reads(['Area contains 2 additional Abysses'], '302');
   reads(['Area contains an additional Incubator Queen'], '306');
   reads(['Natural Rare Monsters in Area have 1 extra Abyssal Modifier'], '311');
+  reads(['Monsters inflict 1 Grasping Vine on Hit'], '315');
+  reads(['Área contém 3 Abismos adicionais'], '302');
+  reads(['Área contém 1 Rainhas Incubadoras adicionais'], '306');
+  reads(['Fossos Abissais na área sempre têm recompensas'], '310');
+  reads(['Monstros infligem 1 Vinhas Constringentes ao atingir'], '315');
+  const cycling = card(stone(['Players and their Minions deal no damage for 3 out of every 10 seconds']), none, D).mp.mods[0];
+  check(cycling.id === '313' && cycling.value === '3/10', `card: 313 com os dois números (lido: ${cycling.value})`);
   reads(['Players have -20% more Cooldown Recovery Rate'], '057');
   reads(['Abysses in Map spawn 30% increased Monsters'], '303');
   reads(['Abyssal Monsters in Map have increased Difficulty and Reward for each closed Pit'], '309');
 }
+
+for (const id of ['302', '303', '304', '306', '309', '310', '311', '312', '313', '314', '315', '316', '317']) check(current.some((d) => d.id === id && d.ptPatterns?.length), `${id} sem texto em português`);
 
 // 10. Portuguese client: the card translates to the trade site's English (only with the app's trade cache on this PC).
 const tradeDir = process.env.APPDATA && path.join(process.env.APPDATA, 'guia-do-exilado', 'price-data');
@@ -388,17 +476,17 @@ if (tradeDir && fs.existsSync(path.join(tradeDir, 'trade-data-pt.json'))) {
     [authorPt, { ...DEFAULT_SEARCH_PREFS, all: true }],
     [profilePt({ interest: { 'p-rarity': 3, 'p-monsterRarity': 2, 'p-effectiveness': 2 }, mins: { rarity: 30, effectiveness: 13 } }), { ...DEFAULT_SEARCH_PREFS, all: true }],
     [profilePt({ interest: { '037': 2, 'p-waystones': 1 }, mins: { waystones: 100 } }), DEFAULT_SEARCH_PREFS],
-    [profilePt({ ranks: { '037': 4, '058': 3 } }), { ...DEFAULT_SEARCH_PREFS, avoidSkulls: 3 }],
+    [profilePt({ ranks: { '037': 4, '058': 3 } }), DEFAULT_SEARCH_PREFS],
   ];
   for (const [p, o] of profilesPt) {
-    const findOnly = searchFor(appDefs, p, { ...o, avoid: false }, tokensPt, 'pt').text;
-    const avoidOnly = searchFor(appDefs, p, { ...o, find: false }, tokensPt, 'pt').text;
+    const findOnly = searchFor(appDefs, wantPart(p), o, tokensPt, 'pt').text;
+    const avoidOnly = searchFor(appDefs, avoidPart(p), o, tokensPt, 'pt').text;
     for (const raw of realPt) {
       const lines = shownPt(raw);
       const mp = rateMap(parseItem(LANG.translateItemText(raw, dicts)), appDefs, p, o.round);
       const v = mapVerdict(mp, p, o, searchFor(appDefs, p, o, tokensPt, 'pt'));
       check(gameShows(findOnly, lines) === !v.missing.length, `PT real card × busca (procurar ${findOnly}): "${lines[0]}" falta [${v.missing.map((m) => m.id)}]`);
-      const avoided = v.key.some((m) => m.rank >= rankOfSkulls(o.avoidSkulls));
+      const avoided = v.key.some((m) => m.id !== '000');
       check(gameShows(avoidOnly, lines) === !avoided, `PT real card × busca (evitar ${avoidOnly}): "${lines[0]}"`);
       // The author's case: no Pack Size on these, so the card says it is missing.
       if (p === authorPt && !o.all && !v.key.length && !/^Tamanho de Grupos de Monstros:/m.test(raw)) check(v.kind === 'miss' && v.missing.map((m) => m.id).join() === 'p-pack', `PT real caso do autor: "${lines[0]}" (${v.kind}, ${v.missing.map((m) => m.id)})`);

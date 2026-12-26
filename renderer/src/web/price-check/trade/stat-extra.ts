@@ -1,7 +1,8 @@
 // Kept by hand from EE2's stats.ndjson: data dataParser/import-ee2-fixed-stats.mjs does not generate yet.
 import type { StatWording } from './stat-wordings';
 
-// Stats where a lower number on the trade site is better: EE2 "better": -1 (or 1 with "inverted"), searched with a maximum.
+// Stats where a lower number on the trade site is better: EE2 "better": -1, searched with a maximum. Freedom of Faith's Tribute cost is ours.
+// The ones the site writes as "#% reduced ..." or "#% less ..." stay out (there the higher number is the better one), except the Flesh Crucible drawbacks.
 const LOWER_IS_BETTER = new Set([
   'stat_3423694372', // #% chance to be inflicted with Bleeding when Hit
   'stat_3639275092', // #% increased Attribute Requirements
@@ -13,17 +14,28 @@ const LOWER_IS_BETTER = new Set([
   'stat_2590797182', // #% increased Movement Speed Penalty from using Skills while moving
   'stat_924253255', // #% increased Slowing Potency of Debuffs on You
   'stat_978111083', // #% increased Slowing Potency of Debuffs on You
-  'stat_67637087', // #% more Damage taken if you have not been Hit Recently
-  'stat_1570770415', // #% increased Charm Charges used
-  'stat_1478653032', // #% increased Effect of Chill on you
-  'stat_644456512', // #% increased Flask Charges used
-  'stat_1269971728', // #% increased Magnitude of Ignite on you
-  'stat_3801067695', // #% increased effect of Shock on you
   'stat_1345835998', // Deferring Favours at Ritual Altars in Map costs #% increased Tribute
   'stat_2267564181', // Require # additional enemies to be Surrounded
+  'stat_1228222525', // Favours at Ritual Altars in Area costs #% increased Tribute
   'stat_2282052746', // Rerolling Favours at Ritual Altars in Map costs #% increased Tribute
   'stat_396200591', // Skills have # seconds to Cooldown
   'stat_2905515354', // You take #% of damage from Blocked Hits
+  'stat_3694078435', // You take #% of damage from Blocked Hits while Blocking
+  // Ours too.
+  'stat_3301100256', // #% increased Poison Duration on you
+  'stat_548070846', // #% increased duration of Ailments on you
+  'stat_4270096386', // Hits have #% increased Critical Hit Chance against you
+  'stat_3923947492', // Hits against you have #% increased Critical Hit Chance while you are Chilled
+  'stat_752930724', // Equipment and Skill Gems have #% increased Attribute Requirements
+  'stat_2580617872', // Notable Passive Skills in Radius also grant #% increased Slowing Potency of Debuffs on You
+  'stat_2135541924', // Notable Passive Skills in Radius also grant Hits have #% increased Critical Hit Chance against you
+  // Flesh Crucible drawbacks.
+  'stat_1633735772', // #% less maximum Life
+  'stat_3045154261', // #% less maximum Mana
+  'stat_1803659985', // #% less Armour, Evasion and Energy Shield
+  'stat_537850431', // #% less Spirit
+  'stat_2146799605', // #% less Movement Speed
+  'stat_1274947822', // #% less Damage
 ]);
 
 export const lowerIsBetter = (tradeId: string): boolean => LOWER_IS_BETTER.has(/stat_\d+/.exec(tradeId)?.[0] ?? '');
@@ -35,6 +47,8 @@ export const MULTILINE_WORDINGS = new Map<string, StatWording>([
   ['ambushing hits with this weapon inflict corrupted blood on hit equal to #% of damage dealt', { opts: [{ ids: { implicit: ['implicit.stat_435806025'] } }] }],
   // Siegebreaker: the site keeps the minus sign out of the number.
   ['# seconds to minion revival timer when you cast bunkerbuster', { opts: [{ ids: { explicit: ['explicit.stat_153446468'] }, negate: 1 }] }],
+  // Double Vision: two plurals the site writes in the singular, beside a verb that ends in s.
+  ['when you reload, triggers gemini surge to alternately gain # cold surges or # fire surges', { opts: [{ ids: { explicit: ['explicit.stat_331648983'] } }] }],
   // Igniferis: the site still has the old number (0.5).
   ['every 4 seconds, recover 4 life for every 0.2 life recovery per second from regeneration', { opts: [{ ids: { explicit: ['explicit.stat_2262081212'] } }] }],
   // Berek's Respite: every ground is the one site stat (EE2 "wind_skills_count_as_empowered_by_chilled_ground").

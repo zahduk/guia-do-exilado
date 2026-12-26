@@ -3,17 +3,18 @@ import { RouterLink } from '@angular/router';
 import { pobInstallState, pobInstallText } from '../background/pob-install';
 import { PobService } from '../background/pob.service';
 import { I18n, TPipe } from '../i18n/i18n';
+import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
 
 // A dot while PoB2 is fine; red, with the ways to fix it open, when its folder is missing or wrong.
 @Component({
   selector: 'app-pob-status',
-  imports: [TPipe, RouterLink, IconComponent],
+  imports: [BusyDirective, TPipe, RouterLink, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (open() || broken()) {
-      <button type="button" class="link-btn" [disabled]="pob.busy()" (click)="detect()"><app-icon name="search" [size]="14" /> {{ 'pob.install.detect' | t }}</button>
-      <button type="button" class="link-btn" [disabled]="pob.busy()" (click)="pob.pickPobFolder()"><app-icon name="folder" [size]="14" /> {{ 'pob.install.pick' | t }}</button>
+      <button type="button" class="link-btn" [disabled]="pob.busy()" [appBusy]="pob.busy()" (click)="detect()"><app-icon name="search" [size]="14" /> {{ 'pob.install.detect' | t }}</button>
+      <button type="button" class="link-btn" [disabled]="pob.busy() || pob.picking()" [appBusy]="pob.picking()" (click)="pob.pickPobFolder()"><app-icon name="folder" [size]="14" /> {{ 'pob.install.pick' | t }}</button>
       <a class="link-btn" routerLink="/configuracoes" [queryParams]="{ s: 'game' }"><app-icon name="gear" [size]="14" /> {{ 'nav.settings' | t }}</a>
     }
     <button type="button" class="st" [class.bad]="broken()" [class.wait]="state() === 'searching'" [title]="text()" [attr.aria-expanded]="open() || broken()" (click)="open.set(!open())">

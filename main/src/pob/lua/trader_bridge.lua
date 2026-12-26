@@ -53,6 +53,29 @@ local IGNORED_PSEUDO = {
 }
 
 local _queryModsCache = nil
+local _completedTypes = {}
+local _failedTypes = {}
+
+-- Stats only a Bloodmarked mod gives (Mageblood's "Legacy of Granite"). The trade site keeps them under "fractured." ids,
+-- so an "explicit." filter finds nothing and only pushes the real belt mods out of the search.
+local function drop_bloodmarked(mods)
+	local sources = type(data) == "table" and data.itemMods or {}
+	local only = {}
+	local function mark(list, value)
+		for _, mod in pairs(type(list) == "table" and list or {}) do
+			for hash in pairs(type(mod.tradeHashes) == "table" and mod.tradeHashes or {}) do only[tostring(hash)] = value end
+		end
+	end
+	mark(sources.Bloodmarked, true)
+	mark(sources.Item, nil)
+	mark(sources.Desecrated, nil)
+	mark(sources.Jewel, nil)
+	for key, entry in pairs(mods or {}) do
+		local id = type(entry) == "table" and entry.tradeMod and tostring(entry.tradeMod.id)
+		local hash = id and id:match("stat_(%d+)")
+		if hash and only[hash] then mods[key] = nil end
+	end
+end
 
 local function get_query_mods()
 	if _queryModsCache then
@@ -65,8 +88,122 @@ local function get_query_mods()
 			message = "Data/QueryMods.lua could not be loaded from PoB2 installation: " .. tostring(mod_data),
 		})
 	end
+	drop_bloodmarked(mod_data.Explicit)
 	_queryModsCache = mod_data
+	_completedTypes = {}
+	_failedTypes = {}
 	return _queryModsCache
+end
+
+-- PoB2 0.28 split "Shield" and "Staff" into these types, and its QueryMods.lua has almost none of their mods.
+local NEW_TYPES = {
+	["Targe"] = "Targe", ["Tower Shield"] = "TowerShield", ["Crest Shield"] = "CrestShield", ["Buckler"] = "Buckler",
+	["Quarterstaff"] = "Quarterstaff",
+}
+local NEW_SHIELDS = { "Targe", "TowerShield", "CrestShield", "Buckler" }
+
+-- A failure is remembered this long: each try goes through PoB's whole mod list.
+local RETRY_SECONDS = 60
+
+-- The tags most bases of the type have: an odd one (Golden Shield) must not decide the mods of the others.
+local function type_tags(item_type)
+	local count, total = {}, 0
+	for _, base in pairs(data.itemBases) do
+		if base.type == item_type and not base.hidden then
+			total = total + 1
+			for tag in pairs(base.tags or {}) do count[tag] = (count[tag] or 0) + 1 end
+		end
+	end
+	local tags = {}
+	for tag, n in pairs(count) do tags[tag] = n > total / 2 or nil end
+	return tags
+end
+
+-- PoB's own rule: the first weight whose tag the base has decides.
+local function mod_can_spawn(mod, tags)
+	for i, key in ipairs(mod.weightKey or {}) do
+		if key ~= "default" and tags[key] then return (mod.weightVal[i] or 0) > 0 end
+	end
+	return false
+end
+
+local function query_generator(mod_data)
+	if not common.classes.TradeQueryGenerator then
+		-- Its file asks for PoB's network library, used only to download what already ships with PoB.
+		local curl = package.loaded["lcurl.safe"]
+		package.loaded["lcurl.safe"] = curl or {}
+		local ok, err = pcall(LoadModule, "Classes/TradeQueryGenerator")
+		package.loaded["lcurl.safe"] = curl
+		if not ok then error(err, 0) end
+	end
+	return setmetatable({ modData = mod_data }, { __index = common.classes.TradeQueryGenerator })
+end
+
+-- PoB keeps the stats of an implicit in its Exclusive list, found by the text of the line.
+local function implicit_mods(item_type)
+	local lines, mods = {}, {}
+	for _, base in pairs(data.itemBases) do
+		if base.type == item_type and not base.hidden then
+			for line in tostring(base.implicit or ""):gmatch("[^\n]+") do lines[line] = true end
+		end
+	end
+	for _, mod in pairs(data.itemMods.Exclusive or {}) do
+		if lines[mod[1]] and type(mod.tradeHashes) == "table" then
+			t_insert(mods, { type = "Implicit", tradeHashes = mod.tradeHashes })
+		end
+	end
+	return mods
+end
+
+-- PoB still files the runes of any armour under "Shield" only; the ones of a single kind of shield are already under it.
+local function copy_armour_runes(mod_data)
+	for _, entry in pairs(mod_data.Rune or {}) do
+		local own = false
+		for _, shield in ipairs(NEW_SHIELDS) do own = own or entry[shield] ~= nil end
+		if entry.Shield and not own then
+			for _, shield in ipairs(NEW_SHIELDS) do entry[shield] = entry.Shield end
+		end
+	end
+end
+
+local function add_type_mods(mod_data, item_type, category)
+	local gen = query_generator(mod_data)
+	local tags = type_tags(item_type)
+	local only = { [category] = true }
+	local tried, failed, last_error = 0, 0, nil
+	local function add(mod)
+		local ok, err = pcall(gen.ProcessMod, gen, mod, only, only)
+		tried = tried + 1
+		if not ok then failed, last_error = failed + 1, err end
+	end
+	for _, source in ipairs({ "Item", "Desecrated", "Corruption" }) do
+		for _, mod in pairs(data.itemMods[source] or {}) do
+			if type(mod.tradeHashes) == "table" and mod_can_spawn(mod, tags) then add(mod) end
+		end
+	end
+	if tried == 0 then error("PoB2 lists no mods for this type", 0) end
+	for _, mod in ipairs(implicit_mods(item_type)) do add(mod) end
+	if failed == tried then error(last_error, 0) end
+	copy_armour_runes(mod_data)
+end
+
+-- Adds the missing mods from PoB's own list, with PoB's own ProcessMod: nothing changes once its QueryMods.lua is complete.
+-- Returns why it could not, or nil.
+local function complete_new_type(mod_data, item, category)
+	local item_type = item and item.base and (item.type or item.base.type)
+	if not item_type or NEW_TYPES[item_type] ~= category or _completedTypes[category] then return nil end
+	local last = _failedTypes[category]
+	if last and os.time() - last.at < RETRY_SECONDS then return last.reason end
+	local ok, err = pcall(add_type_mods, mod_data, item_type, category)
+	if ok then
+		_completedTypes[category] = true
+		_failedTypes[category] = nil
+		return nil
+	end
+	local reason = tostring(err):gsub("%s+", " ")
+	_failedTypes[category] = { at = os.time(), reason = reason }
+	ConPrintf("[upgrader] mods of " .. category .. ": " .. reason)
+	return reason
 end
 
 local function num(v, fallback)
@@ -299,6 +436,9 @@ local function resolve_category(slot_name, existing_item, jewel_type)
 		cat = "LifeFlask"
 	elseif cat == "Mana Flask" then
 		cat = "ManaFlask"
+	elseif cat == "Targe" then
+		-- PoB2 0.28 answers "armour.focus" here.
+		q_str = "armour.targe"
 	end
 	return q_str, cat
 end
@@ -358,6 +498,15 @@ end
 
 local function strip_pob_colors(line)
 	return tostring(line or ""):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+end
+
+-- What decides if the character can wear an item; "current" and "candidate" of the comparison's own checks.
+local WEAR_FIELDS = { "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt", "SpiritUnreserved" }
+
+local function wear_metrics(output)
+	local out = { CharacterLevel = build.characterLevel, QuestSpiritMissing = gde_quest_spirit_missing() }
+	for _, field in ipairs(WEAR_FIELDS) do out[field] = output[field] end
+	return out
 end
 
 local function build_item_summary(item)
@@ -447,11 +596,7 @@ local function recalc_build_output()
 	for _ = 1, 4 do
 		local level = build.characterLevel
 		build.buildFlag = true
-		if type(runCallback) == "function" then
-			runCallback("OnFrame")
-		elseif build.BuildOutput then
-			build:BuildOutput()
-		end
+		gde_frame()
 		if build.characterLevel == level and not build.buildFlag then
 			return
 		end
@@ -832,6 +977,7 @@ function M.list_slot_mods(params)
 		if not item_category then
 			return { mods = {} }
 		end
+		complete_new_type(mod_data, active_item, item_category)
 
 		local mods = {}
 		local included = {}
@@ -891,6 +1037,7 @@ function M.generate_query(params)
 		if not item_category or not item_category_q then
 			error({ code = "SLOT_UNSUPPORTED", message = "Slot is not supported for trade upgrade search: " .. tostring(phys_slot) })
 		end
+		local incomplete = complete_new_type(mod_data, active_item, item_category)
 
 		local stat_weights = resolve_stat_weights(params.stat_weights)
 		local test_item_type = active_item and active_item.baseName or "Diamond"
@@ -1112,6 +1259,10 @@ function M.generate_query(params)
 			})
 		end
 
+		-- What is left without the type's own mods (runes, the few PoB2 0.28 has) would pass for a complete answer.
+		if incomplete and #and_filters == 0 then
+			error({ code = "TYPE_MODS_FAILED", message = "Could not read the mods of " .. item_category .. " from PoB2: " .. incomplete })
+		end
 		if #weight_filters == 0 and #and_filters == 0 then
 			error({ code = "NO_MODS", message = "Could not generate search, found no positive-weight modifiers for this build/slot." })
 		end
@@ -1369,7 +1520,7 @@ local function trade_entry_to_raw(trade_entry)
 		append_mod_entries(raw_lines, item.craftedMods, "{crafted}")
 	end
 
-	if item.mirrored then t_insert(raw_lines, "Mirrored") end
+	if item.duplicated or item.mirrored then t_insert(raw_lines, "Mirrored") end
 	if item.doubleCorrupted then
 		t_insert(raw_lines, "Twice Corrupted")
 	elseif item.corrupted then
@@ -1757,11 +1908,14 @@ function M.evaluate_results(params)
 						trade_weight = raw_entry.weight,
 						stat_value = stat_value,
 						score_percent = score_percent,
+						base_dps = base_dps,
 						dps_delta = dps_delta,
 						dps_pct = dps_pct,
+						base_ehp = base_ehp,
 						ehp_delta = ehp_delta,
 						ehp_pct = ehp_pct,
-						spirit_free = new_output.SpiritUnreserved,
+						requirements = gde_item_requirements(item),
+						metrics = wear_metrics(new_output),
 						stat_details = stat_details,
 						compare_lines = compare_lines,
 						card = build_item_card(item, raw_entry.api_item),
@@ -1781,8 +1935,8 @@ function M.evaluate_results(params)
 			equipped_label = active_item and ((active_item.title or active_item.name or "") .. (active_item.baseName and active_item.baseName ~= "" and (", " .. active_item.baseName) or "")) or "",
 			evaluated_count = #evaluated,
 			filtered_out_count = filtered_out,
-			spirit_free = base_output.SpiritUnreserved,
-			quest_spirit_missing = gde_quest_spirit_missing(),
+			equipped_requirements = gde_item_requirements(active_item),
+			metrics = wear_metrics(base_output),
 			items = evaluated,
 		}
 	end)

@@ -35,6 +35,8 @@ test('parses the shipped classes.json', () => {
     assert.ok(c.en && c.pt, `names of ${c.en}`);
     assert.ok(c.ascendancies.length >= 1, `${c.en} has ascendancies`);
   }
+  // PoE2DB gives the ascendancy in the feminine; the title of its page is the passive's name.
+  assert.equal(classes.flatMap((c) => c.ascendancies).find((a) => a.en === 'Spirit Walker').pt, 'Andarilha Espiritual');
 });
 
 test('drops malformed entries', () => {
@@ -109,12 +111,17 @@ test('reduced motion: fewer turns still land on the chosen slice', () => {
   assert.equal(wheel.sliceAt(next, 12), landing.index);
 });
 
-test('slice paths: one per entry, a full circle for a single entry', () => {
-  assert.equal(wheel.slicePaths(8, 100, 60).length, 8);
-  assert.match(wheel.slicePaths(1, 100, 60)[0].d, /A100 100 0 1 1 100 0A/);
-  const [first] = wheel.slicePaths(4, 100, 60);
-  // Slice 0 goes from the top to the right: its label sits up and to the right.
-  assert.ok(first.labelX > 0 && first.labelY < 0);
+test('slice shape: points up, as wide as its share, a full circle for a single entry', () => {
+  assert.match(wheel.sliceShape(1, 100, 84).d, /A100 100 0 1 1 100 0A/);
+  assert.equal(wheel.sliceShape(4, 100, 84).d, 'M0 0L-70.71 -70.71A100 100 0 0 1 70.71 -70.71Z');
+  assert.match(wheel.sliceShape(2, 100, 84).d, /^M0 0L-100\.00 -0\.00A/);
+  assert.match(wheel.sliceShape(4, 100, 84).band, /^M-59\.40 -59\.40A84 84/);
+});
+
+test('label font shrinks only for long names', () => {
+  assert.equal(wheel.fitFont('Monk', 50, 6.4), 6.4);
+  const long = wheel.fitFont('Disciple of Varashta', 44, 6.4);
+  assert.ok(long < 6.4 && long * 0.6 * 20 <= 45);
 });
 
 console.log(`${n} testes ok`);

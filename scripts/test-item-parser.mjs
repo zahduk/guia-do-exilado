@@ -112,6 +112,11 @@ test('Arco: propriedades sem "(augmented)", runas, fraturado, profanado e criado
   assert.equal(it.mods[8].tier, undefined);
 });
 
+test('mod criado e depois fraturado ("Fractured Crafted"): vale a fratura, como no site', () => {
+  const it = parseItem(['Item Class: Boots', 'Rarity: Rare', 'Test Boots', 'Mail Sabatons', '--------', 'Item Level: 82', '--------', '{ Fractured Crafted Suffix Modifier "of the Polar Bear" (Tier: 3) — Elemental, Cold, Resistance }', '+31(31-35)% to Cold Resistance (fractured)'].join('\n'));
+  assert.deepEqual([it.mods[0].kind, it.mods[0].origin, it.mods[0].tier], ['suffix', 'fractured', 3]);
+});
+
 test('Pillar: corrompido, melhoria de corrupção, "Requires: 9 Dexterity" e nota ignorada', () => {
   const it = parseItem(byName('items/pillar-of-the-caged-god.txt'));
   assert.deepEqual([it.corrupted, it.twiceCorrupted, it.levelReq], [true, false, undefined]);
@@ -318,15 +323,6 @@ test('parseMap: item sem mods de mapa não quebra (anel)', () => {
   assert.equal(info.tier, undefined);
   assert.deepEqual(info.summary, []);
   assert.ok(info.unknown.length > 0);
-  assert.equal(info.danger, 0);
-});
-
-test('parseMap: mods escondidos não aparecem; "000" escondido não conta perigo', () => {
-  const ring = parseItem(byName('items/breach-ring.txt'));
-  const info = parseMap(ring, defs, (id) => (id === '000' ? 4 : 0), (id) => id === '000');
-  assert.equal(info.danger, 0);
-  const shown = parseMap(ring, defs, (id) => (id === '000' ? 4 : 0), () => false);
-  assert.equal(shown.danger, 4);
 });
 
 // ---------- Portuguese client ----------
@@ -365,7 +361,6 @@ if (!translate) {
     assert.deepEqual(info.unknown, []);
     assert.deepEqual(info.mods.map((m) => m.id).sort(), ['031', '034', '039', '041', '042', '058']);
     assert.equal(info.mods.find((m) => m.id === '031').value, '221%/+25%');
-    assert.equal(info.danger, 1);
   });
 
   test('pedra-guia: mod escondido some da lista e a ordem segue o perigo', () => {
@@ -373,7 +368,6 @@ if (!translate) {
     const info = parseMap(it, defs, (id) => (id === '042' ? 3 : 1), (id) => id === '031');
     assert.ok(!info.mods.some((m) => m.id === '031'));
     assert.equal(info.mods[0].id, '042');
-    assert.equal(info.danger, 3);
   });
 
   // itens-pt-21-12: two bows, a waystone and a unique mace copied on the Portuguese client (21/12/2026).
@@ -446,7 +440,12 @@ if (!translate) {
       const it = parseItem(translate(f));
       assert.equal(modTexts(it)[0][0], 'Adds Ritual Altars to a Map', n);
     }
-    assert.ok(modTexts(parseItem(translate(byName('itens-pt-21-12#6')))).flat().includes('32% increased Gold found in Map (Gold Piles)'));
+    assert.ok(modTexts(parseItem(translate(byName('itens-pt-21-12#6')))).flat().includes('32% increased Gold found in Map'));
+  });
+
+  test('tábua rara cheia: 2 prefixos e 2 sufixos no máximo', () => {
+    const it = parseItem(translate(byName('itens-pt-21-12#6')));
+    assert.deepEqual([it.itemClass, it.rarity, it.maxAffixes], ['Tablet', 'Rare', 2]);
   });
 
   test('único PT com "Você não pode usar este item": nome e base traduzidos', () => {
@@ -457,7 +456,7 @@ if (!translate) {
   test('Pragmatismo PT: "+3 espaços de patuá" traduzido', () => {
     const f = byName('itens-pt-21-12#10');
     assert.equal(untranslatedMods(f, translate(f)), 0);
-    assert.ok(modTexts(parseItem(translate(f))).flat().includes('+3 Charm Slot (Global)'));
+    assert.ok(modTexts(parseItem(translate(f))).flat().includes('+3 Charm Slots'));
   });
 
   test('mágicos PT: base da lista do trade ("Espada Longa Ornada") e moeda de Prospero ("Moeda" → Coin)', () => {
@@ -477,6 +476,105 @@ if (!translate) {
       assert.deepEqual([a.itemClass, a.rarity, a.base, a.itemLevel, a.levelReq], [b.itemClass, b.rarity, b.base, b.itemLevel, b.levelReq], p);
       assert.deepEqual(a.mods.map((m) => m.kind + '/' + (m.origin ?? '')), b.mods.map((m) => m.kind + '/' + (m.origin ?? '')), p);
     }
+  });
+}
+
+// Without the trade lists: the names the app ships and its own wordings are enough.
+{
+  const lang = await import('../renderer/src/parser/item-lang.ts');
+  const { PT_WORDINGS } = await import('../renderer/src/parser/stat-wordings-pt.ts');
+  const names = { bases: { 'Divine Crown': 'Coroa Divina' }, uniques: { 'Cornathaums Reach': 'Alcance de Cornathaum' }, classes: { Helmets: 'Elmos' } };
+  const own = lang.buildDicts(names, lang.buildStatMap([], []));
+  const helmet = (rarity, name, ...rest) => parseItem(lang.translateItemText(['Classe do Item: Elmos', `Raridade: ${rarity}`, name, '--------', 'Nível do Item: 80', '--------', ...rest].join('\n'), own));
+
+  test('PT: "Coroa Divina Superior" e "Excepcional" viram a base que o site conhece', () => {
+    for (const name of ['Coroa Divina', 'Coroa Divina Superior', 'Coroa Divina Excepcional']) {
+      assert.equal(helmet('Normal', name).base, 'Divine Crown', name);
+      assert.equal(helmet('Raro', name, 'Não identificado').base, 'Divine Crown', name + ' não identificado');
+    }
+    assert.equal(helmet('Mágico', 'Coroa Divina Superior', 'Não identificado').base, 'Divine Crown');
+    const mail = lang.buildDicts({ bases: { 'Runefathers Mail': 'Malha do Pai das Runas' }, classes: names.classes }, lang.buildStatMap([], []), new Map([["Runefather's Mail", "Runefather's Mail"]]));
+    assert.match(lang.translateItemText(['Classe do Item: Elmos', 'Raridade: Normal', 'Malha do Pai das Runas Superior'].join('\n'), mail), /\nSuperior Runefather's Mail$/, 'com o apóstrofo do site');
+    assert.equal(helmet('Normal', 'Coroa Desconhecida Superior').base, 'Coroa Desconhecida Superior', 'nome que o app não conhece fica como veio');
+  });
+
+  test('PT: duas bases com o mesmo nome em português são separadas pelo que o item pede', () => {
+    const data = (...p) => JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', ...p), 'utf8'));
+    const shipped = data('names-pt.json');
+    const dicts = lang.buildDicts(shipped, lang.buildStatMap([], []));
+    const classPt = 'Classe do Item: Luvas';
+    const byPt = new Map();
+    for (const file of fs.readdirSync(path.join(root, 'renderer', 'public', 'data', 'craft'))) {
+      for (const b of data('craft', file).bases ?? []) byPt.set(shipped.bases[b.name], new Map(byPt.get(shipped.bases[b.name])).set(b.name, b));
+    }
+    const twins = [...byPt.values()].filter((m) => m.size > 1).flatMap((m) => [...m.values()]);
+    assert.ok(twins.length >= 20, `${twins.length}`);
+    for (const b of twins) {
+      const pt = shipped.bases[b.name];
+      const rest = [...(b.ptReq ? ['--------', b.ptReq] : []), '--------', 'Nível do Item: 80', ...(b.ptImplicit?.length ? ['--------', ...b.ptImplicit.map((l) => `${l} (implicit)`)] : [])];
+      const base = (...head) => lang.translateItemText([classPt, ...head, ...rest].join('\n'), dicts).split('\n')[head.length];
+      assert.equal(base('Raridade: Normal', pt), b.name);
+      assert.equal(base('Raridade: Normal', `${pt} Superior`), `Superior ${b.name}`);
+      assert.equal(base('Raridade: Raro', 'Punho da Ruína', pt), b.name);
+      assert.equal(base('Raridade: Mágico', `${pt} da Raposa`), b.name);
+      // With the modifier that lowers it, a good base asks as little as its twin.
+      for (const less of b.ptReq ? [15, 20, 25, 30, 35, 50] : []) {
+        const asks = b.ptReq.replace(/(\d+) (?=For|Des|Int)/g, (_, n) => `${Math.floor(n * (1 - less / 100))} `);
+        const text = [classPt, 'Raridade: Raro', 'Punho da Ruína', pt, '--------', asks, '--------', 'Nível do Item: 80', '--------', `Requisitos de atributo reduzidos em ${less}%`].join('\n');
+        assert.equal(lang.translateItemText(text, dicts).split('\n')[3], b.name, `${less}% menos`);
+      }
+    }
+    // A pair of the shipped names with no way to tell them apart would pick one of the two in silence.
+    const asked = new Set(twins.map((b) => b.name));
+    const left = Object.entries(shipped.bases).filter(([en, pt]) => !asked.has(en) && Object.entries(shipped.bases).some(([other, same]) => other !== en && same === pt)).map(([en]) => en);
+    // Not two items that can be mixed up: a gem and two spellings of the same name.
+    assert.deepEqual(left, ['Kelaris Judgment', 'Jagged Edge', 'Saw Blade', 'Kelaris Judgement']);
+    const older = (...lines) => lang.translateItemText([classPt, 'Raridade: Normal', ...lines].join('\n'), dicts).split('\n')[2];
+    assert.equal(older('Luvas Vaal', '--------', 'Requisitos:', 'Nível: 75', 'For: 94'), 'Vaal Mitts');
+    assert.equal(older('Coroa Druídica Runiforjada', '--------', 'Requer: Nível 45, 64 Int'), 'Runeforged Druidic Crown', 'só existe uma');
+    // A soul core that moves 40% of what the item asks to one attribute.
+    assert.equal(older('Sabre', '--------', 'Requer: Nível 71, 102 For, 52 Des'), 'Sabre');
+    assert.equal(older('Vestimentas de Malha', '--------', 'Requer: Nível 51, 27 For, 36 Des, 27 Int'), 'Chain Vestments');
+    assert.equal(older('Coroa Druídica', '--------', 'Requer: Nível 65, 30 For, 70 Int'), 'Druidic Crown');
+    assert.equal(older('Coroa Druídica', '--------', 'Requer: Nível 45, 25 For, 38 Int'), 'Druidic Circlet');
+    assert.equal(older('Luvas Vaal', '--------', 'Requer: Nível 75 (não atendido), 94 (não atendido) For'), 'Vaal Mitts');
+    // Pasted text can be anything: a long run of digits must not freeze the app.
+    const began = performance.now();
+    older('Luvas Vaal', '--------', `Requer: ${'1'.repeat(3000)}`);
+    assert.ok(performance.now() - began < 1000, `${Math.round(performance.now() - began)} ms`);
+  });
+
+  test('PT: gemas com o mesmo nome em português de um reforço ou de uma arma são separadas pela classe', () => {
+    const shipped = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'names-pt.json'), 'utf8'));
+    const pairs = [['Tempestade de Fogo', 'Firestorm', 'Stormfire'], ['Desespero', 'Despair', 'Desperation'], ['Confluência Elemental', 'Elemental Conflux', 'Elemental Confluence'], ['Quebrar Armadura', 'Armour Breaker', 'Armour Break']];
+    for (const last of [1, 2]) {
+      const dicts = lang.buildDicts(shipped, lang.buildStatMap([], []), new Map(pairs.map((p) => [p[0], p[last]])));
+      const name = (cls, pt) => lang.translateItemText([`Classe do Item: ${cls}`, 'Raridade: Gema', pt].join('\r\n'), dicts).split('\n')[2];
+      for (const [pt, skill, support] of pairs) assert.deepEqual([name('Gemas de Habilidade', pt), name('Gemas de Reforço', pt)], [skill, support]);
+      assert.equal(name('Gemas de Habilidade', 'Martelo de Forja'), 'Forge Hammer');
+      assert.equal(name('Gemas de Habilidade', 'Lâmina Serrilhada'), 'Jagged Edge');
+      assert.equal(name('Maças de Uma Mão', 'Martelo de Forja'), 'Smithing Hammer');
+      assert.equal(name('Espadas de Uma Mão', 'Lâmina Serrilhada'), 'Saw Blade');
+    }
+  });
+
+  test('PT: nome com acento no site (Mjölner) e base mágica com apóstrofo', () => {
+    const own = lang.buildDicts({ bases: { 'Runefathers Mail': 'Malha do Pai das Runas' }, uniques: { Mjolner: 'Mjölner' }, classes: names.classes }, lang.buildStatMap([], []), new Map([["Runefather's Mail", "Runefather's Mail"], ['Mjölner', 'Mjölner']]));
+    const second = (...lines) => lang.translateItemText(['Classe do Item: Elmos', ...lines].join('\n'), own).split('\n')[2];
+    assert.equal(second('Raridade: Único', 'Mjölner', 'Torment Club'), 'Mjölner');
+    assert.equal(second('Raridade: Mágico', 'Malha do Pai das Runas da Raposa'), "Runefather's Mail");
+  });
+
+  test('PT: único metalizado e cabeçalho com ranque', () => {
+    assert.equal(helmet('Único', 'Alcance de Cornathaum\nCoroa Divina', 'Único Metalizado').foil, true);
+    const mod = helmet('Raro', 'Nome Raro\nCoroa Divina', '{ Prefixo Modificador "Teste" (Ranque: 2) — Vida }', '+50 à vida máxima').mods[0];
+    assert.deepEqual([mod.kind, mod.name, mod.tier], ['prefix', 'Teste', 2]);
+  });
+
+  test('PT: os textos trocados pelo jogo falam das mesmas joias e do mesmo dano nos dois idiomas', () => {
+    const same = [[/joias? rubi/, /Ruby/], [/joias? esmeralda/, /Emerald/], [/joias? safira/, /Sapphire/], [/joias (rubi|esmeralda|safira)/, /Jewels/], [/dano físico/, /physical/i], [/dano de fogo/, /fire/i]];
+    const wrong = PT_WORDINGS.filter(([p, e]) => same.some(([a, b]) => a.test(p) && !b.test(e)));
+    assert.deepEqual(wrong, []);
   });
 }
 

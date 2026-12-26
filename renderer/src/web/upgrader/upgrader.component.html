@@ -1,13 +1,19 @@
-<div class="tools">
-  <app-pob-status />
-  <button type="button" class="link-btn" (click)="popup.set('help')"><app-icon name="help" [size]="15" /> {{ 'pob.nav.help' | t }}</button>
-</div>
+<ng-template #tools>
+  <div class="tools">
+    <app-pob-status />
+    <button type="button" class="link-btn" (click)="popup.set('help')"><app-icon name="help" [size]="15" /> {{ 'pob.nav.help' | t }}</button>
+  </div>
+</ng-template>
+
+@if (!pob.activeProfile()) {
+  <ng-container [ngTemplateOutlet]="tools" />
+}
 
 @if (pob.error()) {
   <p class="error" role="alert">
     <span [title]="pob.errorDetail()">{{ pob.error() }}</span>
     @if (pob.activeProfile() && !pob.loadedBuild()) {
-      <button type="button" class="link-btn" [disabled]="pob.busy()" (click)="pob.loadActiveProfile()">{{ 'upg.retry' | t }}</button>
+      <button type="button" class="link-btn" [disabled]="pob.busy()" [appBusy]="pob.busy()" (click)="pob.loadActiveProfile()">{{ 'upg.retry' | t }}</button>
     }
     <button type="button" class="link-btn" (click)="pob.clearError()">{{ 'widget.close' | t }}</button>
   </p>
@@ -22,11 +28,16 @@
         <button type="button" [class.on]="tab() === v" [attr.aria-current]="tab() === v ? 'page' : null" (click)="show(v)">{{ 'upg.tab.' + v | t }}</button>
       }
     </nav>
+    <ng-container [ngTemplateOutlet]="tools" />
     <div class="seg" role="group" [attr.aria-label]="'pob.presets.context' | t">
-      <button type="button" [class.on]="context() === 'MAP'" [attr.aria-pressed]="context() === 'MAP'" [disabled]="pob.busy()" (click)="pob.updatePreset({ context: 'MAP' })">{{ 'pob.presets.map' | t }}</button>
-      <button type="button" [class.on]="context() === 'BOSS'" [attr.aria-pressed]="context() === 'BOSS'" [disabled]="pob.busy()" (click)="pob.updatePreset({ context: 'BOSS' })">{{ 'pob.presets.boss' | t }}</button>
+      <button type="button" [class.on]="context() === 'MAP'" [attr.aria-pressed]="context() === 'MAP'" [disabled]="pob.busy()" [appBusy]="pob.busy()" (click)="pob.updatePreset({ context: 'MAP' })">{{ 'pob.presets.map' | t }}</button>
+      <button type="button" [class.on]="context() === 'BOSS'" [attr.aria-pressed]="context() === 'BOSS'" [disabled]="pob.busy()" [appBusy]="pob.busy()" (click)="pob.updatePreset({ context: 'BOSS' })">{{ 'pob.presets.boss' | t }}</button>
     </div>
   </div>
+
+  @if (skill.mute()) {
+    <app-skill-choice />
+  }
 
   @if (tab() === 'gear') {
     <div class="tri">

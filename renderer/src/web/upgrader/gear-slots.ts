@@ -37,8 +37,6 @@ const POB_SLOT: Readonly<Record<string, string>> = {
 // Only shown when the character has it.
 const EXTRA_SLOT = 'ring3';
 
-const MIN_PCT = 0.1;
-
 export function slotKey(slotName: string, nodeId: number | null | undefined): string {
   return nodeId === null || nodeId === undefined ? slotName : `node:${nodeId}`;
 }
@@ -80,12 +78,6 @@ export function gearSlots(stage: CharacterStage | null, sockets: readonly JewelS
     .filter((s) => s.is_jewel && !known.has(slotKey(s.slot_name, s.node_id)))
     .map((s): GearSlot => ({ key: slotKey(s.slot_name, s.node_id), slot: '', slotName: s.slot_name, nodeId: s.node_id ?? null, kind: 'jewel', item: null }));
   return [...worn, ...jewels, ...free];
-}
-
-// The listing brings the change and its percent; the number before it comes from both. Too small a percent: the sheet's own number.
-export function beforeAfter(delta: number, pct: number, current: number | null): { before: number; after: number } | null {
-  const before = Math.abs(pct) >= MIN_PCT ? delta / (pct / 100) : current;
-  return before === null || !Number.isFinite(before) || before < 0 ? null : { before, after: before + delta };
 }
 
 // A new item keeps the slot the player picked, never the one picked by itself for the item before.

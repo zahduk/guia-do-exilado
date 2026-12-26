@@ -10,8 +10,8 @@
     }
   </div>
   <div class="set-ctrl">
-    <button class="btn small" [disabled]="pob.busy()" (click)="pob.discover(true)"><app-icon name="search" [size]="16" /> {{ 'pob.install.detect' | t }}</button>
-    <button class="btn small" [disabled]="pob.busy()" (click)="pob.pickPobFolder()"><app-icon name="folder" [size]="16" /> {{ 'pob.install.pick' | t }}</button>
+    <button class="btn small" [disabled]="pob.busy()" [appBusy]="pob.busy()" (click)="pob.discover(true)"><app-icon name="search" [size]="16" /> {{ 'pob.install.detect' | t }}</button>
+    <button class="btn small" [disabled]="pob.busy() || pob.picking()" [appBusy]="pob.picking()" (click)="pob.pickPobFolder()"><app-icon name="folder" [size]="16" /> {{ 'pob.install.pick' | t }}</button>
   </div>
 </div>
 

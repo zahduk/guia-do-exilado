@@ -5,6 +5,7 @@ import {
   type Pob2GemInfo,
   type Pob2Tree,
   type PobBuildData,
+  type PobDamageSkill,
   type PobDiscoveryData,
   type PobEvaluateData,
   type PobLoadBuildData,
@@ -41,6 +42,8 @@ export class PobService implements OnDestroy {
   readonly loadedBuild = signal<PobLoadBuildData | null>(null);
   readonly presets = signal<PobPresetsData | null>(null);
   readonly busy = signal(false);
+  // The folder dialog is open: only its button waits.
+  readonly picking = signal(false);
   readonly error = signal('');
   readonly errorCode = signal('');
   readonly errorDetail = signal('');
@@ -160,9 +163,13 @@ export class PobService implements OnDestroy {
 
   async pickPobFolder(): Promise<boolean> {
     if (!bridge.isElectron) return false;
-    const picked = await bridge.pob.pickFolder();
-    if (!picked) return false;
-    return this.setPobPath(picked);
+    this.picking.set(true);
+    try {
+      const picked = await bridge.pob.pickFolder();
+      return !!picked && (await this.setPobPath(picked));
+    } finally {
+      this.picking.set(false);
+    }
   }
 
   async setPobPath(pobPath: string): Promise<boolean> {
@@ -233,6 +240,7 @@ export class PobService implements OnDestroy {
         sourceKind: 'code',
         xmlPath: res.xmlPath,
         context: this.characterProfile()?.context ?? 'MAP',
+        skillId: this.characterProfile()?.skillId,
         meta: { className, ascendClassName: ascendancy, level: level ? String(level) : '' },
         updatedAt: Date.now(),
       };
@@ -326,6 +334,16 @@ export class PobService implements OnDestroy {
     this.cfg.patch('pob', { activeProfileId: nextActive, profiles: remaining });
   }
 
+  private patchProfile(id: string, patch: Partial<PobBuildProfile>): void {
+    this.cfg.update((c) => ({
+      ...c,
+      pob: {
+        ...c.pob,
+        profiles: (c.pob.profiles ?? []).map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)),
+      },
+    }));
+  }
+
   private loadSeq = 0;
 
   async loadActiveProfile(): Promise<boolean> {
@@ -347,9 +365,17 @@ export class PobService implements OnDestroy {
         itemSet: prof.itemSetId || '',
         treeSet: prof.treeSetId || '',
         loadout: prof.loadoutId || '',
+        skill: prof.skillId || '',
       });
       // A build chosen meanwhile has its own load: this older answer is dropped.
       if (seq !== this.loadSeq) return false;
+      // The build was updated without the chosen loadout: it opens as it was saved, and the message says so.
+      if (!res.ok && res.code === 'LOADOUT_NOT_FOUND' && prof.loadoutId) {
+        this.patchProfile(prof.id, { loadoutId: '' });
+        const loaded = await this.loadActiveProfile();
+        if (loaded) this.setErr(res);
+        return loaded;
+      }
       if (!res.ok) {
         this.setErr(res);
         return false;
@@ -367,21 +393,14 @@ export class PobService implements OnDestroy {
     itemSetId?: string;
     treeSetId?: string;
     loadoutId?: string;
+    skillId?: string;
   }): Promise<boolean> {
     const prof = this.activeProfile();
     if (!prof) return false;
     // PoB2 applies the sets after the loadout: older choices would undo it.
     const patch = change.loadoutId ? { ...change, itemSetId: '', treeSetId: '' } : change;
-    this.cfg.update((c) => ({
-      ...c,
-      pob: {
-        ...c.pob,
-        profiles: (c.pob.profiles ?? []).map((p) =>
-          p.id === prof.id ? { ...p, ...patch, updatedAt: Date.now() } : p,
-        ),
-      },
-    }));
-    if (!bridge.isElectron) return true;
+    this.patchProfile(prof.id, patch);
+    if (!bridge.isElectron) return this.loadActiveProfile();
     this.busy.set(true);
     this.clearError();
     try {
@@ -395,11 +414,14 @@ export class PobService implements OnDestroy {
         itemSet: now.itemSetId || '',
         treeSet: now.treeSetId || '',
         loadout: now.loadoutId || '',
+        skill: now.skillId || '',
       });
       if (!res.ok) {
         if (res.code === 'NO_BUILD_LOADED') {
           return await this.loadActiveProfile();
         }
+        // Loading takes the missing loadout out of the saved choices.
+        if (res.code === 'LOADOUT_NOT_FOUND') return await this.loadActiveProfile();
         this.setErr(res);
         return false;
       }
@@ -434,7 +456,13 @@ export class PobService implements OnDestroy {
         itemSet: prof.itemSetId || '',
         treeSet: prof.treeSetId || '',
         loadout: prof.loadoutId || '',
+        skill: prof.skillId || '',
       });
+      if (!res.ok && res.code === 'LOADOUT_NOT_FOUND' && prof.loadoutId && (await this.loadActiveProfile())) {
+        const again = await this.evaluateText(itemRaw);
+        if (again.ok) this.setErr(res);
+        return again;
+      }
       if (!res.ok) this.setErr(res, 'item');
       return res;
     } finally {
@@ -443,6 +471,19 @@ export class PobService implements OnDestroy {
   }
 
   // These calls do not touch the Upgrader's busy/error signals: each feature shows its own message.
+
+  damageSkills(): Promise<PobReply<PobDamageSkill[]>> {
+    const prof = this.activeProfile();
+    return bridge.pob.damageSkills({
+      pobPath: this.pobConfig().pobPath || undefined,
+      buildPath: prof?.xmlPath || '',
+      context: prof?.context || 'MAP',
+      itemSet: prof?.itemSetId || '',
+      treeSet: prof?.treeSetId || '',
+      loadout: prof?.loadoutId || '',
+      skill: prof?.skillId || '',
+    });
+  }
 
   // Missing id = active build.
   buildData(profileId?: string): Promise<PobReply<PobBuildData>> {
@@ -483,4 +524,5 @@ const ERROR_KEYS: Record<string, string> = {
   BUILD_NOT_FOUND: 'pob.err.build',
   BUILD_PARSE_FAILED: 'pob.err.build',
   NO_BUILD_LOADED: 'pob.err.noBuild',
+  LOADOUT_NOT_FOUND: 'pob.err.loadout',
 };

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { EMPTY_DATA, fixtureText, loadFixtures, loadTradeData, makePriceData, ptTranslator, runner } from './item-fixtures.mjs';
+import { EMPTY_DATA, checkQuery, fixtureText, loadFixtures, loadTradeData, makePriceData, ptTranslator, runner } from './item-fixtures.mjs';
 
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 const { buildPlan } = await import('../renderer/src/web/price-check/filters/create-plan.ts');
@@ -17,6 +17,12 @@ const { emptyModifierFilter } = await import('../renderer/src/web/price-check/fi
 const { propertyFilters, applyQuality } = await import('../renderer/src/web/price-check/filters/pseudo/item-property.ts');
 const { mapFilters } = await import('../renderer/src/web/price-check/filters/pseudo/map-property.ts');
 const { canonicalClass } = await import('../renderer/src/web/price-check/filters/item-classes.ts');
+const { CATALYSTS, TAG_TERMS } = await import('../renderer/src/web/price-check/item-editor/price-catalyst.ts');
+const { GAME_TERMS } = await import('../renderer/src/web/background/game-terms.ts');
+const { lowerIsBetter } = await import('../renderer/src/web/price-check/trade/stat-extra.ts');
+const { emptySockets } = await import('../renderer/src/web/price-check/item-editor/empty-sockets.ts');
+const { augCategoryOf, AUG_CLASSES } = await import('../renderer/src/web/price-check/filters/item-classes.ts');
+const { numChipsOf } = await import('../renderer/src/web/price-check/filters/num-chips.ts');
 const { buildSearchQuery } = await import('../renderer/src/web/price-check/trade/pathofexile-trade.ts');
 
 const { test, note, done } = runner('filtros do price check');
@@ -174,6 +180,7 @@ test('emptyModifierFilter: anel raro com 2 prefixos = 1 prefixo vazio; cheio, co
   const e = emptyModifierFilter(ring, [], false, false);
   assert.deepEqual({ id: e.tradeId, text: e.text, v: e.value, on: e.enabled, hidden: e.hidden }, { id: 'pseudo.pseudo_number_of_empty_prefix_mods', text: '1 Empty Prefix Modifiers', v: 1, on: false, hidden: true });
   assert.equal(emptyModifierFilter(ring, [], false, true).enabled, true);
+  assert.equal(emptyModifierFilter({ ...ring, itemClass: 'Tablet', prefixes: 2, suffixes: 2 }, [], false, true), null, 'tábua cheia');
   assert.equal(emptyModifierFilter(bow, [], false, false), null);
   assert.equal(emptyModifierFilter({ ...ring, corrupted: true }, [], false, false), null);
   assert.equal(emptyModifierFilter(ring, [], true, false), null);
@@ -204,6 +211,14 @@ test('emptyModifierFilter: runa "+1 Suffix Modifier allowed" abre um sufixo a ma
   assert.deepEqual([e.tradeId, e.value], ['pseudo.pseudo_number_of_empty_suffix_mods', 1]);
 });
 
+test('amplo não passa do mínimo do tier (EE2): faixa do mod, valor fixo e lados trocados', () => {
+  assert.deepEqual(withRange(62, BROAD, { lo: 60, hi: 70 }), { min: 60, max: null });
+  assert.deepEqual(withRange(62, BROAD, { lo: 40, hi: 70 }), { min: 55, max: null });
+  assert.deepEqual(withRange(5, BROAD, { lo: 5, hi: 5 }), { min: 5, max: null });
+  assert.deepEqual(withRange(62, EXACT, { lo: 60, hi: 70 }), { min: 62, max: null });
+  assert.deepEqual(withRange(-30, BROAD, { lo: -30, hi: -28 }, true), { min: null, max: -28 });
+});
+
 test('propertyFilters (arco): DPS físico, elemental e total pelas propriedades', () => {
   const props = Object.fromEntries(propertyFilters(bow, EXACT).map((s) => [s.propKey, s]));
   assert.ok(Math.abs(props.pdps.value - 296.5 * 1.1) < 1e-9);
@@ -223,8 +238,8 @@ test('applyQuality: simular qualidade igual à atual não muda nada; 0% sobe par
   const zero = { ...bow, quality: 0 };
   const up = applyQuality({ stats: propertyFilters(zero, EXACT), simQuality: null }, zero, 20, EXACT);
   const pd = up.stats.find((s) => s.propKey === 'pdps');
-  // 179% increased Physical Damage: base / (100 + 0 + 179) * (100 + 20 + 179)
-  assert.ok(Math.abs(pd.value - 326.15 * (299 / 279)) < 1e-6, String(pd.value));
+  // Quality multiplies the whole number, "increased" included.
+  assert.ok(Math.abs(pd.value - 326.15 * 1.2) < 1e-6, String(pd.value));
   assert.equal(up.simQuality, 20);
 });
 
@@ -232,9 +247,48 @@ test('createBasePlan: raridade, ilvl, qualidade e encaixes do anel e do arco', (
   const r = createBasePlan(ring);
   assert.deepEqual([r.mode, r.category, r.baseType, r.title, r.subtitle, r.filters.ilvl.min, r.filters.rarity.value], ['search', 'accessory.ring', 'Breach Ring', 'Golem Finger', 'Breach Ring', 79, 'rare']);
   const b = createBasePlan(bow);
-  assert.deepEqual([b.sockets.total, b.sockets.empty, b.filters.sockets.enabled, b.filters.quality.min], [2, 0, false, 20]);
+  assert.deepEqual([b.sockets.total, b.filters.sockets.enabled, b.filters.quality.min], [2, false, 20]);
+  const jewelled = createBasePlan(parseItem(['Item Class: Two Hand Swords', 'Rarity: Rare', 'Test Edge', 'Ornate Longsword', '--------', 'Sockets: J ', '--------', 'Item Level: 80', '--------', 'Corrupted'].join('\n')));
+  assert.deepEqual([jewelled.sockets.total, jewelled.filters.sockets], [0, { enabled: false, min: null, max: null }], 'encaixe de joia não conta como encaixe de runa');
   const normal = createBasePlan(parseItem(byName('EXEMPLOS_ITENS#1')));
   assert.deepEqual([normal.rarity, normal.subtitle, normal.filters.rarity.value], ['Normal', '', 'normal']);
+});
+
+test('números do cabeçalho: ficam na tela com 0 ou vazios, e o máximo escrito não some', () => {
+  const plan = createBasePlan(parseItem(fs.readFileSync(new URL('./fixtures/items/obliterator-bow.txt', import.meta.url), 'utf8')));
+  const start = plan.filters;
+  const keys = (filters) => numChipsOf({ ...plan, filters }, start).map((c) => c.key);
+  const all = keys(start);
+  assert.deepEqual(all, ['ilvl', 'quality', 'sockets']);
+  const cleared = Object.fromEntries(Object.entries(start).map(([k, v]) => [k, typeof v === 'object' && v && 'min' in v ? { ...v, min: 0, max: null } : v]));
+  assert.deepEqual(keys(cleared), all);
+  assert.deepEqual(numChipsOf({ ...plan, unique: { name: 'x', type: 'y' } }, start).map((c) => c.key), ['quality', 'sockets'], 'único escolhido');
+});
+
+test('encaixes vazios: runas iguais ou somadas numa linha contam uma a uma, e uma runa de vários efeitos conta uma vez', () => {
+  const augments = JSON.parse(fs.readFileSync(new URL('../renderer/public/data/augments.json', import.meta.url), 'utf8'));
+  const cats = new Set(augments.flatMap((a) => a.effects.flatMap((e) => e.cats)));
+  assert.deepEqual([...AUG_CLASSES].filter((c) => c !== 'Shields' && !cats.has(augCategoryOf(c))), [], 'classe sem runa nenhuma');
+  const empty = (cls, sockets, ...runes) => emptySockets(parseItem([`Item Class: ${cls}`, 'Rarity: Rare', 'Test Item', 'Test Base', '--------', `Sockets: ${sockets} `, '--------', 'Item Level: 80', ...(runes.length ? ['--------', ...runes.map((r) => `${r} (rune)`)] : [])].join('\n')), augments);
+  assert.equal(empty('Helmets', 'S S'), 2);
+  assert.equal(empty('Helmets', 'S S', '40% increased Armour, Evasion and Energy Shield'), 0, 'duas Perfect Iron');
+  assert.equal(empty('Helmets', 'S S', '20% increased Armour, Evasion and Energy Shield'), 1);
+  assert.equal(empty('Boots', 'S S', '+36% to Fire Resistance'), 0);
+  assert.equal(empty('Body Armours', 'S S S', '+32% to Fire Resistance'), 1, 'Greater com Desert');
+  assert.equal(empty('Bows', 'S S S', 'Adds 2 to 60 Lightning Damage'), 1, 'duas Greater Storm');
+  assert.equal(empty('Helmets', 'S S', 'Unknown rune line'), 1);
+  const two = augments.find((a) => a.kind === 'rune' && a.effects.length === 2 && a.effects.every((e) => e.cats.includes('Gloves')));
+  const lines = two.effects.map((e) => { let i = 0; return e.text.replace(/#/g, () => e.values[i++]); });
+  assert.equal(empty('Gloves', 'S S', ...lines), 1, two.name);
+  assert.equal(empty('Two Hand Swords', 'J'), 0, 'encaixe de joia');
+});
+
+test('catalisador: toda etiqueta tem nome nos dois idiomas, igual ao que o jogo escreve', () => {
+  const tags = CATALYSTS.flatMap((c) => c.tags);
+  assert.deepEqual(tags.map((x) => GAME_TERMS[TAG_TERMS[x]]?.en), tags);
+  // Taken from real Portuguese items.
+  const pt = ['Vida', 'Mana', 'Armadura', 'Evasão', 'Escudo de Energia', 'Físico', 'Fogo', 'Frio', 'Eletricidade', 'Caos', 'Ataque', 'Conjurador', 'Velocidade', 'Atributo', 'Lacaio'];
+  assert.deepEqual(tags.map((x) => GAME_TERMS[TAG_TERMS[x]].pt), pt);
 });
 
 test('sem as listas do site: nenhuma linha reconhecida, todas em "não reconhecidas", sem erro', () => {
@@ -264,7 +318,7 @@ test('único não identificado (texto sintético): raridade única e "não ident
 
 test('gemas: nível 21 e qualidade 20 ligados; 2 encaixes não', () => {
   const plan = buildPlan(parseItem(byName('gemas-emocoes-reliquias#1')), EMPTY_DATA, BROAD);
-  assert.deepEqual([plan.gem, plan.baseType, plan.subtitleLevel], ['Ball Lightning', null, 21]);
+  assert.deepEqual([plan.gem, plan.baseType], ['Ball Lightning', null]);
   assert.deepEqual([plan.filters.gemLevel, plan.filters.quality.enabled, plan.filters.gemSockets.enabled], [{ enabled: true, min: 21, max: null }, true, false]);
   const sup = buildPlan(parseItem(byName('gemas-emocoes-reliquias#2')), EMPTY_DATA, BROAD);
   assert.deepEqual([sup.gem, sup.filters.gemLevel.enabled, sup.filters.quality.enabled], ['Shock Conduction', false, false]);
@@ -298,7 +352,7 @@ test('gemas de adaga com níveis do equipamento: busca o nível da própria gema
     ['items/gem-ethereal-knives-dagger.txt', 'Ethereal Knives', true],
   ]) {
     const plan = buildPlan(parseItem(byName(file)), EMPTY_DATA, BROAD);
-    assert.deepEqual([plan.mode, plan.gem, plan.subtitleLevel, plan.filters.gemLevel, plan.filters.quality.enabled], ['search', gem, 18, { enabled: false, min: 18, max: null }, quality], file);
+    assert.deepEqual([plan.mode, plan.gem, plan.filters.gemLevel, plan.filters.quality.enabled], ['search', gem, { enabled: false, min: 18, max: null }, quality], file);
   }
 });
 
@@ -391,6 +445,19 @@ if (!trade) {
     assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => s.propKey), ['dps', 'edps']);
   });
 
+  test('amplo em item raro: +5 de nível continua 5, e a soma para na soma dos mínimos', () => {
+    const text = ['Item Class: Boots', 'Rarity: Rare', 'Test Boots', 'Mail Sabatons', '--------', 'Item Level: 82', '--------', '{ Prefix Modifier "Cheetah\'s" (Tier: 2) — Speed }', '30% increased Movement Speed', '{ Suffix Modifier "of the Polar Bear" (Tier: 3) — Elemental, Cold, Resistance }', '+31(31-35)% to Cold Resistance', '{ Suffix Modifier "of the Drake" (Tier: 4) — Elemental, Fire, Resistance }', '+30(26-30)% to Fire Resistance', '{ Suffix Modifier "of Test" (Tier: 1) — Gem }', '+5 to Level of all Projectile Skills'].join('\n');
+    const mins = (p) => Object.fromEntries(p.stats.filter((s) => s.kind === 'stat').map((s) => [s.text, s.min]));
+    const broad = buildPlan(parseItem(text), data, BROAD);
+    const m = mins(broad);
+    assert.equal(m['+5 to Level of all Projectile Skills'], 5);
+    assert.equal(m['30% increased Movement Speed'], 30);
+    assert.equal(m['+31% to Cold Resistance'], 31);
+    assert.equal(m['+30% to Fire Resistance'], 27);
+    assert.equal(m['+61% total Elemental Resistance'], 57);
+    assert.deepEqual(mins(applyRange(buildPlan(parseItem(text), data, EXACT), BROAD)), m, 'trocar exato/amplo usa a mesma regra');
+  });
+
   test('Headhunter: vida total ligada, pela faixa das rolagens; os mods (mais de 3) ficam desligados como no EE2', () => {
     const p = plan('items/headhunter.txt');
     assert.deepEqual(p.unique, { name: 'Headhunter', type: 'Heavy Belt' });
@@ -412,6 +479,54 @@ if (!trade) {
     assert.equal(effect?.value, 39);
   });
 
+  test('Trarthan Cannon busca pela base; besta comum tira os canhões do resultado (EE2)', () => {
+    const cannon = plan('items/trarthan-cannon.txt');
+    assert.deepEqual([cannon.filters.byBase, cannon.baseType], [true, 'Trarthan Cannon']);
+    const text = byName('items/trarthan-cannon.txt').replace('Trarthan Cannon', 'Engraved Crossbow').replace(/\{ Implicit Modifier \}\n[^\n]+\n/g, '');
+    const crossbow = buildPlan(parseItem(text), data, BROAD);
+    const search = (p, simple) => {
+      const q = buildSearchQuery(p, 'online', undefined, simple);
+      checkQuery('besta', q, simple, p);
+      return [q.query.type, q.query.stats.filter((g) => g.type === 'not').flatMap((g) => g.filters.map((x) => x.id))];
+    };
+    for (const simple of [false, true]) {
+      assert.deepEqual(search(cannon, simple), ['Trarthan Cannon', []]);
+      assert.deepEqual(search(crossbow, simple), [undefined, ['implicit.stat_3663551379']]);
+    }
+    assert.deepEqual(search({ ...crossbow, filters: { ...crossbow.filters, byBase: true } }, false), ['Engraved Crossbow', []], 'a base já deixa os canhões de fora');
+  });
+
+  test('gema Lineage fora da lista de troca: busca comum com vendedores online (inglês e português)', () => {
+    const text = byName('items/gem-lineage-romiras-requital.txt');
+    const ptText = text.replace('Item Class: Support Gems', 'Classe do Item: Gemas de Reforço').replace('Rarity: Gem', 'Raridade: Gema').replace("Romira's Requital", 'Retribuição de Romira').replace('Support, Lineage, Minion', 'Reforço, Origem, Lacaio');
+    for (const raw of [text, translate(ptText)]) {
+      const p = buildPlan(parseItem(raw), data, BROAD);
+      assert.deepEqual([p.mode, p.gem, p.listing], ['search', "Romira's Requital", 'online']);
+    }
+    const inList = Object.assign(Object.create(data), { currency: () => ({ id: 'romiras-requital', text: "Romira's Requital", image: '', group: 'LineageSupportGems' }) });
+    assert.equal(buildPlan(parseItem(text), inList, BROAD).mode, 'bulk', 'se voltar para a lista do site, vai para a troca');
+    assert.equal(buildPlan(parseItem(byName('items/gem-shroud-dagger.txt')), data, BROAD).listing, undefined);
+  });
+
+  test('custo de Tribute (Freedom of Faith) e dano de golpe bloqueado: quanto menor, melhor', () => {
+    const cost = plan('items/freedom-of-faith-tribute-cost.txt').stats.find((s) => /increased Tribute/.test(s.text));
+    assert.deepEqual([cost.tradeId, cost.value, cost.min, cost.max], ['explicit.stat_1228222525', 13, null, 13]);
+    assert.equal(lowerIsBetter('explicit.stat_3694078435'), true);
+  });
+
+  test('Mageblood: os legados entram ligados, e o repetido pede as duas cópias (exato e amplo)', () => {
+    const text = byName('items/mageblood.txt').replace('Legacy of Jade', 'Legacy of Silver');
+    const p = buildPlan(parseItem(text), data, BROAD);
+    const on = (x) => x.stats.filter((s) => s.enabled).map((s) => [s.text, s.min]);
+    const want = [['Legacy of Gold', null], ['Legacy of Silver', 2], ['Legacy of Quicksilver', null]];
+    assert.deepEqual(on(p), want);
+    assert.deepEqual(on(applyRange(p, EXACT)), want);
+    assert.deepEqual(on(applyRange(applyRange(p, EXACT), BROAD)), want);
+    const sent = buildSearchQuery(p, 'online').query.stats[0].filters.filter((x) => !x.disabled);
+    assert.deepEqual(sent.map((x) => x.value), [{}, { min: 2 }, {}]);
+    assert.equal(on(plan('items/mageblood.txt')).length, 4);
+  });
+
   test('faixa dos únicos como no EE2: % da faixa do roll, nunca abaixo do mínimo; exato = valor; cargas exatas', () => {
     const by = (p, t) => p.stats.find((s) => s.text === t).min;
     const broad = plan('items/headhunter.txt');
@@ -431,13 +546,13 @@ if (!trade) {
     assert.deepEqual(on('items/brain-rattler-fixed-part.txt'), [['dps', 124], ['edps', 70]]);
     // 35 physical at quality 20 = 42, x 1.27, plus the elemental part.
     assert.equal(plan('items/brain-rattler-fixed-part.txt').stats.find((s) => s.propKey === 'dps').value.toFixed(1), '125.1');
-    assert.deepEqual(on('items/knight-errant.txt'), [['ar', 41], ['ev', 31], ['# to stun and ailment threshold', 31]]);
+    assert.deepEqual(on('items/knight-errant.txt'), [['ar', 43], ['ev', 33], ['# to stun and ailment threshold', 31]]);
     const boots = plan('items/knight-errant.txt');
     assert.ok(boots.stats.find((s) => /^71% increased Armour/.test(s.text)).hidden, 'já está na armadura');
     assert.equal(boots.simQuality, 20);
     const q = buildSearchQuery(boots, 'online').query;
     assert.equal(q.name, 'The Knight-errant');
-    assert.deepEqual(q.filters.equipment_filters.filters, { ar: { min: 41 }, ev: { min: 31 } });
+    assert.deepEqual(q.filters.equipment_filters.filters, { ar: { min: 43 }, ev: { min: 33 } });
     assert.equal(plan('items/morior-invictus-legacy-roll.txt').simQuality, null, 'corrompido não muda mais');
   });
 
@@ -770,10 +885,15 @@ if (!trade) {
     assert.deepEqual([defer.tradeId, defer.min, defer.max, defer.enabled], ['explicit.stat_1345835998', null, -30, true]);
     assert.deepEqual([reroll.min, reroll.max], [null, -27]);
     const attr = statOf('warmonger-bow-reduced-attr.txt', /Attribute Requirements/);
-    assert.deepEqual([attr.tradeId, attr.value, attr.min, attr.max], ['explicit.stat_3639275092', -35, null, -31]);
+    assert.deepEqual([attr.tradeId, attr.value, attr.min, attr.max], ['explicit.stat_3639275092', -35, null, -35]);
     assert.deepEqual([applyRange(plan('items/warmonger-bow-reduced-attr.txt'), EXACT).stats.find((s) => s === attr || s.key === attr.key).max], [-35]);
     const q = buildSearchQuery(plan('items/ritual-tablet-reduced-tribute.txt'), 'online').query;
     assert.deepEqual(q.stats[0].filters.find((f) => f.id === 'explicit.stat_1345835998').value, { max: -30 });
+    // The site writes "#% reduced Flask Charges used": more is better there.
+    const belt = (line) => buildPlan(parseItem(['Item Class: Belts', 'Rarity: Rare', 'Test Knot', 'Ornate Belt', '--------', 'Item Level: 80', '--------', '{ Suffix Modifier "Test" (Tier: 1) }', line].join('\n')), data, EXACT).stats[0];
+    const charges = belt('17(16-18)% reduced Flask Charges used');
+    assert.deepEqual([charges.tradeId, charges.value, charges.min, charges.max], ['explicit.stat_644456512', 17, 17, null]);
+    assert.equal(lowerIsBetter('explicit.stat_1570770415'), false);
     // "+# to maximum Life" stays a minimum.
     assert.equal(statOf('behemoth-suit-rune-res.txt', /maximum Life/).lowerBetter, undefined);
   });
@@ -826,14 +946,24 @@ if (!trade) {
   test('item que não muda mais (corrompido, espelhado, santificado) busca pelo dano que tem, sem simular qualidade', () => {
     const bow = ['Item Class: Bows', 'Rarity: Rare', 'Test Bow', 'Obliterator Bow', '--------', 'Physical Damage: 100-200 (augmented)', 'Attacks per Second: 1.20', '--------', 'Item Level: 80', '--------', '{ Prefix Modifier "Cruel" (Tier: 2) — Damage, Physical, Attack }', '154(135-154)% increased Physical Damage'].join('\n');
     const pdps = (text) => buildPlan(parseItem(text), data, BROAD).stats.find((s) => s.propKey === 'pdps').min;
-    assert.equal(pdps(bow), 174.75);
+    assert.equal(pdps(bow), 194);
     for (const state of ['Corrupted', 'Mirrored', 'Sanctified']) assert.equal(pdps(`${bow}\n--------\n${state}`), 162, state);
-    assert.equal(pdps(bow.replace('Item Class: Bows', 'Item Class: Traps')), 174.75);
+    assert.equal(pdps(bow.replace('Item Class: Bows', 'Item Class: Traps')), 194);
   });
 
-  test('armadura com "Armour, Evasion and Energy Shield": o aumento conta na qualidade simulada', () => {
+  test('armadura com "Armour, Evasion and Energy Shield": a qualidade simulada multiplica o total, e o aumento dá a faixa do único', () => {
     const text = ['Item Class: Body Armours', 'Rarity: Rare', 'Test Coat', 'Grand Regalia', '--------', 'Armour: 300 (augmented)', '--------', 'Item Level: 80', '--------', '{ Prefix Modifier "Test" (Tier: 1) — Armour }', '100(90-100)% increased Armour, Evasion and Energy Shield'].join('\n');
-    assert.equal(buildPlan(parseItem(text), data, EXACT).stats.find((s) => s.propKey === 'ar').value, 330);
+    assert.equal(buildPlan(parseItem(text), data, EXACT).stats.find((s) => s.propKey === 'ar').value, 360);
+    const unique = buildPlan(parseItem(text.replace('Rarity: Rare', 'Rarity: Unique')), data, EXACT).stats.find((s) => s.propKey === 'ar');
+    assert.deepEqual([unique.value, Math.round(unique.lo), Math.round(unique.hi)], [360, 342, 360]);
+  });
+
+  test('corrupção que só existe no site como (Local): velocidade de ataque da arma e bloqueio do escudo', () => {
+    const plan = (cls, base, line) => buildPlan(parseItem([`Item Class: ${cls}`, 'Rarity: Rare', 'Test Name', base, '--------', 'Item Level: 80', '--------', line + ' (enchant)', '--------', 'Corrupted'].join('\n')), data, EXACT);
+    const mace = plan('Two Hand Maces', 'Ironwood Greathammer', '7% increased Attack Speed');
+    assert.deepEqual([mace.stats.find((s) => s.tag === 'enchant')?.tradeId, mace.unmatched], ['enchant.stat_210067635', []]);
+    const shield = plan('Shields', 'Splintered Tower Shield', '12% increased Block chance');
+    assert.deepEqual([shield.stats.find((s) => s.tag === 'enchant')?.tradeId, shield.unmatched], ['enchant.stat_2481353198', []]);
   });
 
   test('joia mágica corrompida só compara com corrompidas; Waystone normal só com normais', () => {

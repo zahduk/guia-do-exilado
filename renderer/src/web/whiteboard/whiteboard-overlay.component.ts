@@ -2,22 +2,23 @@ import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestro
 import { bridge, type WhiteboardKey, type WhiteboardPrefs } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { I18n, TPipe } from '../i18n/i18n';
+import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
 import { keyLabel } from '../ui/key-label';
 import {
   WB_COLORS,
   WB_TOOLS,
-  WB_WIDTH_DEFAULT,
-  WB_WIDTH_MAX,
-  WB_WIDTH_MIN,
+  WB_WIDTHS,
+  BAR_MARGIN,
+  barLeft,
   addShape,
   canRedo,
   canUndo,
-  clampWidth,
   clearBoard,
   emptyBoard,
   eraseShape,
   isWbColor,
+  nearestWidth,
   redo,
   undo,
   type WbShape,
@@ -32,8 +33,11 @@ const LOCAL_WINS_MS = 600;
 // A press with less movement than this (page px) leaves no arrow, rectangle or ellipse.
 const MIN_SHAPE_PX = 3;
 const STATUS_MS = 2600;
-const BAR_MARGIN = 8;
 const DEFAULT_TOP = 12;
+// Less movement than this on the medal is a click.
+const CLICK_PX = 5;
+// CSS zoom of the toolbar: the sample in the medal is as thick as the line on screen.
+const BAR_ZOOM = 1.3;
 
 // Tool icons (24 px box, stroke only).
 const TOOL_ICONS: Record<WbTool, string> = {
@@ -44,13 +48,22 @@ const TOOL_ICONS: Record<WbTool, string> = {
   erase: 'M8 20h12M5 15l8-8 5 5-6 6H8zM10 10l5 5',
 };
 
+// What the medal shows for each tool (60x38 box).
+const SAMPLES: Record<WbTool, string> = {
+  pen: 'M8 29C17 7 25 7 28 19S39 33 52 10',
+  arrow: 'M12 32L46 7M31 7h15v14',
+  rect: 'M13 7h34v24H13z',
+  ellipse: 'M30 32c10 0 18-5.8 18-13S40 6 30 6 12 11.8 12 19s8 13 18 13z',
+  erase: 'M22 34h20M16 26L31 7l11 9-13 18h-7zM24 16l11 9',
+};
+
 // Drawing over the game in SVG (the OBS copy replays the page DOM, not a canvas). Nothing is read from the screen.
 @Component({
   selector: 'app-whiteboard',
-  imports: [TPipe, IconComponent],
+  imports: [BusyDirective, TPipe, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './whiteboard-overlay.component.html',
-  styleUrls: ['../tools/widgets.scss', './whiteboard-overlay.component.scss'],
+  styleUrl: './whiteboard-overlay.component.scss',
 })
 export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   private cfg = inject(ConfigService);
@@ -59,17 +72,18 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   protected readonly tools = WB_TOOLS;
   protected readonly colors = WB_COLORS;
   protected readonly icons = TOOL_ICONS;
-  protected readonly widthMin = WB_WIDTH_MIN;
-  protected readonly widthMax = WB_WIDTH_MAX;
-  protected readonly dots = [[2, 2], [6, 2], [10, 2], [2, 6], [6, 6], [10, 6], [2, 10], [6, 10], [10, 10]];
+  protected readonly widths = WB_WIDTHS;
+  protected readonly samples = SAMPLES;
 
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
+  private readonly medal = viewChild.required<ElementRef<HTMLElement>>('medal');
+  private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
 
   protected readonly board = signal(emptyBoard());
   private readonly draft = signal<WbShape | null>(null);
   protected readonly tool = signal<WbTool>('pen');
   protected readonly color = signal<string>(WB_COLORS[0]);
-  protected readonly width = signal(WB_WIDTH_DEFAULT);
+  protected readonly width = signal<number>(WB_WIDTHS[1]);
   protected readonly play = signal(false);
   protected readonly collapsed = signal(false);
   protected readonly dragging = signal(false);
@@ -80,11 +94,14 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   private readonly status = signal<'' | 'saved' | 'failed'>('');
   private readonly savedName = signal('');
   protected readonly saving = signal(false);
+  // Main refuses another picture this soon after one: no new save while "saved" is on screen.
+  protected readonly justSaved = computed(() => this.status() === 'saved');
 
   private nextId = 1;
   private erasing = false;
   private eraseStarted = false;
   private drag: { px: number; py: number; left: number; top: number } | null = null;
+  private dragged = false;
   private localAt = 0;
   private statusTimer = 0;
   private rectsRaf = 0;
@@ -107,12 +124,10 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
 
   protected readonly barStyle = computed(() => {
     const pos = this.barPos();
-    if (!pos) return { left: '50%', top: DEFAULT_TOP + 'px', transform: 'translateX(-50%)' };
     const { w, h } = this.size();
     const b = this.barSize();
-    const left = BAR_MARGIN + pos.x * Math.max(0, w - b.w - BAR_MARGIN * 2);
-    const top = BAR_MARGIN + pos.y * Math.max(0, h - b.h - BAR_MARGIN * 2);
-    return { left: Math.round(left) + 'px', top: Math.round(top) + 'px', transform: 'none' };
+    const top = pos ? BAR_MARGIN + pos.y * Math.max(0, h - b.h - BAR_MARGIN * 2) : DEFAULT_TOP;
+    return { left: barLeft(pos ? pos.x : null, w, b.w) + 'px', top: Math.round(top) + 'px' };
   });
 
   protected readonly closeTitle = computed(() => {
@@ -120,11 +135,15 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
     return key ? this.i18n.t('wb.close', { key }) : this.i18n.t('wb.closeNoKey');
   });
 
-  protected readonly hint = computed(() => {
+  protected readonly medalTitle = computed(() => (this.play() ? 'wb.mode.draw' : this.collapsed() ? 'wb.expand' : 'wb.collapse'));
+  // The eraser has no thickness.
+  protected readonly sampleWidth = computed(() => (this.tool() === 'erase' ? 2.5 : this.width() / BAR_ZOOM));
+
+  protected readonly statusText = computed(() => {
     const st = this.status();
     if (st === 'saved') return this.i18n.t('wb.saved', { name: this.savedName() });
     if (st === 'failed') return this.i18n.t('wb.saveFailed');
-    return this.i18n.t(this.play() ? 'wb.hint.play' : 'wb.hint.draw');
+    return '';
   });
 
   constructor() {
@@ -178,11 +197,11 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
     return d;
   }
 
-  private adoptConfig(c: { color?: string; width?: number; bar?: Pos | null; collapsed?: boolean } | undefined): void {
+  private adoptConfig(c: { color?: string; width?: number; medalAt?: Pos | null; collapsed?: boolean } | undefined): void {
     if (!c || Date.now() - this.localAt < LOCAL_WINS_MS || this.drag) return;
     if (isWbColor(c.color)) this.color.set(c.color.toLowerCase());
-    if (c.width !== undefined) this.width.set(clampWidth(c.width));
-    this.barPos.set(c.bar && Number.isFinite(c.bar.x) && Number.isFinite(c.bar.y) ? { x: c.bar.x, y: c.bar.y } : null);
+    if (c.width !== undefined) this.width.set(nearestWidth(c.width));
+    this.barPos.set(c.medalAt && Number.isFinite(c.medalAt.x) && Number.isFinite(c.medalAt.y) ? { x: c.medalAt.x, y: c.medalAt.y } : null);
     this.collapsed.set(c.collapsed === true);
   }
 
@@ -215,9 +234,10 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
     this.savePrefs({ color: c });
   }
 
-  protected setWidth(v: string, save: boolean): void {
-    this.width.set(clampWidth(v));
-    if (save) this.savePrefs({ width: this.width() });
+  protected pickWidth(w: number): void {
+    this.width.set(w);
+    if (this.tool() === 'erase') this.tool.set('pen');
+    this.savePrefs({ width: w });
   }
 
   protected undo(): void {
@@ -238,7 +258,13 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
     bridge.whiteboard.setMode(next);
   }
 
-  protected toggleCollapsed(): void {
+  protected medalClick(): void {
+    if (this.dragged) return;
+    if (this.play()) this.toggleMode();
+    else this.toggleCollapsed();
+  }
+
+  private toggleCollapsed(): void {
     this.collapsed.update((v) => !v);
     this.savePrefs({ collapsed: this.collapsed() });
   }
@@ -248,7 +274,7 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   }
 
   protected async save(): Promise<void> {
-    if (this.saving() || this.empty()) return;
+    if (this.saving() || this.justSaved() || this.empty()) return;
     this.saving.set(true);
     try {
       const url = await this.renderPng();
@@ -287,23 +313,28 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   // --- toolbar drag ---
 
   protected dragStart(ev: PointerEvent): void {
-    if (ev.button !== 0) return;
+    this.dragged = false;
+    const button = (ev.target as Element).closest('button');
+    if (ev.button !== 0 || (button && button !== this.medal().nativeElement)) return;
     const r = this.bar().nativeElement.getBoundingClientRect();
     this.drag = { px: ev.clientX, py: ev.clientY, left: r.left, top: r.top };
-    this.dragging.set(true);
-    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
-    ev.preventDefault();
+    // On the pressed part, not the bar, so the medal still gets its click.
+    (button ? this.medal() : this.panel()).nativeElement.setPointerCapture(ev.pointerId);
   }
 
   protected dragMove(ev: PointerEvent): void {
     if (!this.drag) return;
+    // A release the page did not see also ends the drag.
+    if ((ev.buttons & 1) === 0) return this.dragEnd();
+    if (!this.dragged && Math.hypot(ev.clientX - this.drag.px, ev.clientY - this.drag.py) < CLICK_PX) return;
+    this.dragged = true;
+    this.dragging.set(true);
     const { w, h } = this.size();
     const b = this.barSize();
-    const roomX = Math.max(1, w - b.w - BAR_MARGIN * 2);
     const roomY = Math.max(1, h - b.h - BAR_MARGIN * 2);
-    const left = this.drag.left + ev.clientX - this.drag.px - BAR_MARGIN;
+    const left = Math.min(this.drag.left + ev.clientX - this.drag.px, w - b.w - BAR_MARGIN) - BAR_MARGIN;
     const top = this.drag.top + ev.clientY - this.drag.py - BAR_MARGIN;
-    this.barPos.set({ x: Math.max(0, Math.min(1, left / roomX)), y: Math.max(0, Math.min(1, top / roomY)) });
+    this.barPos.set({ x: Math.max(0, Math.min(1, left / Math.max(1, w - BAR_MARGIN * 2))), y: Math.max(0, Math.min(1, top / roomY)) });
   }
 
   protected dragEnd(): void {
@@ -311,7 +342,7 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
     this.drag = null;
     this.dragging.set(false);
     const pos = this.barPos();
-    if (pos) this.savePrefs({ bar: { x: Math.round(pos.x * 1000) / 1000, y: Math.round(pos.y * 1000) / 1000 } });
+    if (pos && this.dragged) this.savePrefs({ medalAt: { x: Math.round(pos.x * 1000) / 1000, y: Math.round(pos.y * 1000) / 1000 } });
   }
 
   // --- drawing ---
@@ -367,8 +398,8 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   private sendRects(): void {
     cancelAnimationFrame(this.rectsRaf);
     this.rectsRaf = requestAnimationFrame(() => {
-      const r = this.bar().nativeElement.getBoundingClientRect();
-      bridge.whiteboard.setRects([{ x: r.left, y: r.top, w: r.width, h: r.height }]);
+      const boxes = [this.medal(), this.panel()].map((el) => el.nativeElement.getBoundingClientRect());
+      bridge.whiteboard.setRects(boxes.map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height })));
     });
   }
 }

@@ -8,8 +8,8 @@ const FACTIONS = ['Ezomyte', 'Maraketh', 'Karui'];
 const EVENT_KINDS = ['captured', 'lost', 'attacked'];
 const LEAGUE_RE = /^[\w .'()-]{1,80}$/;
 const WAR_LEAGUE_RE = /Conquerors of Wraeclast/i;
-// Used when the trade site's league list is not available (the HC name is a guess).
-const FALLBACK_LEAGUES = ['Conquerors of Wraeclast', 'HC Conquerors of Wraeclast', 'SSF Conquerors of Wraeclast', 'HC SSF Conquerors of Wraeclast'];
+// The trade site never lists the SSF ones.
+const WAR_LEAGUES = ['Conquerors of Wraeclast', 'HC Conquerors of Wraeclast', 'SSF Conquerors of Wraeclast', 'HC SSF Conquerors of Wraeclast'];
 const AUTO_MIN_MS = 5 * 60 * 1000;
 const MANUAL_MIN_MS = 60 * 1000;
 const NO_WAR_MS = 30 * 60 * 1000;
@@ -103,6 +103,9 @@ function toCastle(r) {
   };
 }
 
+// GGG's API reference: "a destroyed castle is no longer in play". The file still lists it, with the faction it had.
+const isDestroyed = (c) => c.flags.some((f) => /^destroyed$/i.test(f));
+
 // Bad rows are dropped; a reply whose overall shape is wrong is refused whole (the last good data stays).
 function parseReply(json) {
   if (!isObj(json) || !Array.isArray(json.data) || json.data.length > MAX_CASTLES) throw new CastlesError('shape');
@@ -110,7 +113,7 @@ function parseReply(json) {
   const rows = json.data.map(toCastle).filter(Boolean);
   if (json.data.length && !rows.length) throw new CastlesError('shape');
   const byIndex = new Map();
-  for (const c of rows) if (!byIndex.has(c.index)) byIndex.set(c.index, c);
+  for (const c of rows) if (!byIndex.has(c.index) && !isDestroyed(c)) byIndex.set(c.index, c);
   // Neighbours are official indexes, not list positions; a neighbour the reply does not have is left out.
   const castles = [...byIndex.values()].map((c) => ({ ...c, adjacent: c.adjacent.filter((i) => i !== c.index && byIndex.has(i)) })).sort((a, b) => a.index - b.index);
   return { castles, updatedAt: isoOf(json.meta?.last_update) };
@@ -131,7 +134,9 @@ function diffCastles(prev, next, account, at) {
     if (old.faction !== c.faction || old.account !== c.account) {
       // One event per change: the player's own loss replaces the plain capture so lists do not show it twice.
       const lost = isMine(old.account, account) && !isMine(c.account, account);
-      events.push({ ...base, kind: lost ? 'lost' : 'captured', previousFaction: old.faction, mine: lost || isMine(c.account, account) });
+      // The last reading may be hours old: the reply says when the castle fell.
+      const fell = Date.parse(c.captured);
+      events.push({ ...base, at: fell > Date.parse(old.captured) ? fell : at, kind: lost ? 'lost' : 'captured', previousFaction: old.faction, mine: lost || isMine(c.account, account) });
     } else if (c.underAttack && !old.underAttack) {
       events.push({ ...base, kind: 'attacked', mine: isMine(c.account, account) });
     }
@@ -298,7 +303,7 @@ class CastlesWatcher {
   view() {
     const s = this.snap();
     const leagues = s.status === 'ok' && this.league && !this.leagues.includes(this.league) ? [...this.leagues, this.league] : this.leagues;
-    return { league: this.league, status: s.status, castles: s.castles, updatedAt: s.updatedAt, fetchedAt: s.fetchedAt, nextAt: this.nextAt, error: s.error, leagues };
+    return { league: this.league, status: s.status, castles: s.castles, updatedAt: s.updatedAt, fetchedAt: s.fetchedAt, nextAt: this.nextAt, readyAt: s.checkedAt ? s.checkedAt + MANUAL_MIN_MS : 0, error: s.error, leagues };
   }
 
   // One quiet check a little after start, so the tab button knows whether there is a war.
@@ -435,9 +440,9 @@ class CastlesWatcher {
   async checkLeagues(candidates) {
     if (this.leaguesChecked || this.stopped) return this.leagues;
     const found = (candidates || []).map(cleanLeague).filter((n) => n && WAR_LEAGUE_RE.test(n));
-    // With no list from the trade site the names are a guess: ask again on the next visit.
+    // With no list from the trade site a later league would be missing: ask again on the next visit.
     this.leaguesChecked = found.length > 0;
-    const names = [...new Set(found.length ? found : FALLBACK_LEAGUES)].slice(0, MAX_CANDIDATES);
+    const names = [...new Set([...found, ...WAR_LEAGUES])].slice(0, MAX_CANDIDATES);
     for (const name of names) {
       const s = this.snap(name);
       if (!s.checkedAt || this.now() - s.checkedAt >= AUTO_MIN_MS) await this.check(name);

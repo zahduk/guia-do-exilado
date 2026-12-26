@@ -18,6 +18,7 @@ const { mergeIntents, withoutLook } = require('./filter-changes.cjs');
 const { buildView } = require('./filter-view.cjs');
 const sounds = require('./alert-sounds.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
+const storeProblem = require('../host-files/store-problem.cjs');
 const tradeAuth = require('../trade/trade-auth.cjs');
 const authorFilters = require('./author-filters.cjs');
 const authorWindow = require('./author-window.cjs');
@@ -144,9 +145,11 @@ const errorCode = (err) => (err && (err.code || err.name)) || 'error';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const tooSoon = () => Date.now() - lastSendAt < SEND_GAP_MS;
+
 // One player click = one chat message; nothing is sent if the game does not get the focus.
 async function sendToGame(command) {
-  if (Date.now() - lastSendAt < SEND_GAP_MS) return false;
+  if (tooSoon()) return false;
   // Taken before the first wait, so a double click while the game gets the focus cannot send twice.
   const previous = lastSendAt;
   lastSendAt = Date.now();
@@ -170,7 +173,14 @@ async function focusAndSend(command) {
     }
   }
   if (!foregroundInfo().poeFocused) return false;
-  return (await chat.sendChatCommand(command)) === true;
+  // Another program can hold the clipboard: not sent, and the player gets the command to type.
+  return chat.sendChatCommand(command).then(
+    (sent) => sent === true,
+    (err) => {
+      dlog('lootfilter: comando não enviado', { code: errorCode(err) });
+      return false;
+    },
+  );
 }
 
 async function applyToGame() {
@@ -199,6 +209,7 @@ async function fetchUpdate() {
   // The name comes from the file header: no control characters reach the game chat.
   const command = `/itemfilter ${String(ctx.online.name).replace(/[\x00-\x1f\x7f]/g, '')}`;
   if (command.length > 256) return { error: 'invalid' };
+  if (tooSoon()) return { sent: false, wait: true, command };
   const sent = await sendToGame(command);
   dlog('lootfilter: buscar atualização', { sent });
   // The game downloads the new version in the next seconds; unref so these never keep the app open.
@@ -249,10 +260,13 @@ function authorState(loggedIn) {
   };
 }
 
-function keepAuthorList(html) {
+// Signed in to trade and still asked to sign in: the old site has its own sign-in, done in the site window like its check.
+const problemOf = (code, tradeLogin) => (code === 'login' && tradeLogin ? 'blocked' : code);
+
+function keepAuthorList(html, tradeLogin) {
   const parsed = authorFilters.parseProfile(html);
   if (parsed.error) {
-    authorProblem = parsed.error;
+    authorProblem = problemOf(parsed.error, tradeLogin);
     dlog('filtros do autor: página não lida', { problem: parsed.error });
     return;
   }
@@ -267,11 +281,11 @@ function keepAuthorList(html) {
   authorStore?.write(authorSaved);
 }
 
-async function readAuthorList() {
+async function readAuthorList(tradeLogin) {
   authorTriedAt = Date.now();
   const got = await authorWindow.fetchProfile();
-  if (got.error) authorProblem = got.error;
-  else keepAuthorList(got.html);
+  if (got.error) authorProblem = problemOf(got.error, tradeLogin);
+  else keepAuthorList(got.html, tradeLogin);
 }
 
 async function authorList(mode) {
@@ -280,7 +294,7 @@ async function authorList(mode) {
   const stale = !authorSaved.fetchedAt || Date.now() - authorSaved.fetchedAt > AUTHOR_FRESH_MS;
   // The site only shows the list to signed-in players: without the login, only a click on Refresh tries.
   if (mode === 'force' || (mode === 'auto' && login.loggedIn && stale && Date.now() - authorTriedAt > AUTHOR_RETRY_MS)) {
-    authorReading ||= readAuthorList().finally(() => (authorReading = null));
+    authorReading ||= readAuthorList(login.loggedIn).finally(() => (authorReading = null));
     await authorReading;
   }
   return authorState(login.loggedIn);
@@ -288,7 +302,8 @@ async function authorList(mode) {
 
 async function authorCheck() {
   const got = await authorWindow.checkProfile();
-  if (!got.error) keepAuthorList(got.html);
+  if (!got.error) keepAuthorList(got.html, true);
+  else if (got.error === 'network') authorProblem = 'network';
   return authorList('cache');
 }
 
@@ -297,12 +312,14 @@ async function authorOpen(id) {
   const filter = authorSaved.filters.find((f) => f.id === id);
   const url = filter ? authorFilters.filterUrl(filter.id) : '';
   if (!url) return { error: 'invalid' };
-  await authorWindow.openFilter(url);
+  const { failed } = await authorWindow.openFilter(url);
+  if (failed) authorProblem = 'network';
+  else if (authorProblem === 'network') authorProblem = null;
   return authorList('cache');
 }
 
 function registerLootfilterIpc() {
-  lfStore.initStore(app.getPath('userData'), (p) => dlog('lootfilter: problema no arquivo', { kind: p.kind, code: /^[A-Z_]+$/.test(p.error || '') ? p.error : 'error' }));
+  lfStore.initStore(app.getPath('userData'), storeProblem.report);
   authorStore = new JsonStore(app.getPath('userData'), 'author-filters', (p) => dlog('filtros do autor: problema no arquivo', { kind: p.kind }));
   authorSaved = authorFilters.cleanSaved(authorStore.read());
   shared.onGameFocused.push(() => checkForUpdate());

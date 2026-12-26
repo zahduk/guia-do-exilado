@@ -7,7 +7,13 @@ export function isMacroCommand(command: string): boolean {
   return /^\/\S/.test(command.trim());
 }
 
+// /hideout followed by a name goes to someone else's hideout.
+export function isVisitMacro(command: string): boolean {
+  return /^\/hideout\s+\S/i.test(command.trim());
+}
+
 export function macroIcon(m: Pick<ChatMacro, 'command' | 'icon'>): string {
+  if (isVisitMacro(m.command || '')) return 'house';
   if (m.icon) return m.icon;
   const c = (m.command || '').trim().toLowerCase();
   if (/^\/hideout/.test(c)) return 'house';

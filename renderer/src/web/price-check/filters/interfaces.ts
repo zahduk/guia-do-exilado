@@ -119,7 +119,6 @@ export interface PricePlan {
   mode: PriceMode;
   title: string;
   subtitle: string;
-  subtitleLevel?: number;
   rarity: string;
   category: string | null;
   categoryLabel: string;
@@ -129,13 +128,15 @@ export interface PricePlan {
   unique: { name: string; type: string } | null;
   foilItem?: boolean;
   gem: string | null;
+  // Sellers to search when the player's choice (instant buyout) has none for this item.
+  listing?: Listing;
   baseType: string | null;
   // `minStock`: only sellers with at least the player's stack (off by default).
   bulk: { id: string; text: string; image: string; group: string; stack: number; minStock: boolean } | null;
   filters: ItemFilterState;
   stats: StatFilter[];
   // `augCategory` is the equipment type for the rune editor.
-  sockets: { total: number; empty: number };
+  sockets: { total: number };
   augCategory: string | null;
   candidates: string[];
   // null = the item's own.

@@ -17,7 +17,10 @@ const ORDER: Record<Exclude<SortMode, 'weight'>, Order> = {
   ehp: (a, b) => b.ehp_pct - a.ehp_pct || best(a, b),
 };
 
-// 'weight' = the site's own order.
+export const cannotWear = (x: PobTraderResultItem): boolean => !!x.wear_warnings?.length;
+
+// 'weight' = the site's own order; in the others, what the character cannot wear goes last.
 export function sortListings(items: readonly PobTraderResultItem[], mode: SortMode): PobTraderResultItem[] {
-  return mode === 'weight' ? [...items] : [...items].sort(ORDER[mode]);
+  if (mode === 'weight') return [...items];
+  return [...items].sort((a, b) => Number(cannotWear(a)) - Number(cannotWear(b)) || ORDER[mode](a, b));
 }

@@ -121,9 +121,9 @@
         {
           "t": "code",
           "label": "Waystones without the dangerous modifiers",
-          "pattern": "\"!ele ref|no regen|less recov\"",
-          "patternPt": "",
-          "note": "Hides waystones with elemental reflect, no regeneration or less recovery."
+          "pattern": "\"!less recov|m player|penetrates|temporal\"",
+          "patternPt": "\"!recupera|m.ximas do|ignora|grilh.es\"",
+          "note": "Hides waystones with less life recovery, lower maximum resistances, elemental penetration or the Temporal Chains curse."
         },
         {
           "t": "callout",
@@ -139,7 +139,7 @@
       "blocks": [
         {
           "t": "p",
-          "text": "In the **Regex** tab, **Create** builds the search while you click on gear and modifiers, shows the finished Regex and has the **Copy Regex** button. The **Library** brings some ready-made searches for the campaign and **Saved** keeps yours."
+          "text": "In the **Regex** tab, **Create search** builds the Regex while you click on gear and modifiers, and the **Copy** button gets it ready to paste in the game. **My searches** keeps the ones you save and, right below them, brings some **Ready-made searches** for the campaign."
         },
         {
           "t": "p",
@@ -170,11 +170,11 @@
             ],
             [
               "Too much is highlighted",
-              "Use a more specific search from the Library or from Create"
+              "Use a more specific search: one of the Ready-made searches or your own, made in Create search"
             ],
             [
               "The search is cut off",
-              "It got too big for the game: the Guide splits it into parts and you use one at a time"
+              "It went over 250 characters, the game's limit: remove some modifiers and copy it again"
             ],
             [
               "It worked and stopped",

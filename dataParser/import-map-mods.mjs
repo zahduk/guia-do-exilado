@@ -42,6 +42,7 @@ const EXTRA = {
   '306': { add: [['Area contains an additional Incubator Queen'], ['Map contains an additional Incubator Queen']] },
   '309': { add: [['Abyssal Monsters in Map have increased Difficulty and Reward for each closed Pit']] },
   '311': { add: [['Natural Rare Monsters in Area have # extra Abyssal Modifier'], ['Natural Rare Monsters in Map have # extra Abyssal Modifier']] },
+  '315': { add: [['Monsters inflict # Grasping Vine on Hit']] },
   '316': { first: [['Players are Marked for Death for # seconds', 'after killing a Rare or Unique monster']] },
 };
 for (const [id, { add = [], first = [] }] of Object.entries(EXTRA)) {

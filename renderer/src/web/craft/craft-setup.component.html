@@ -10,17 +10,17 @@
     </label>
     <label class="pk">
       <span>{{ 'craft.base' | t }}</span>
-      <app-select [options]="baseOptions()" [sort]="false" [value]="state.baseName()" (valueChange)="pickBase($any($event))" />
+      <app-select [options]="baseOptions()" [sort]="false" [value]="baseValue()" (valueChange)="pickBase($any($event))" />
     </label>
     <div class="pk2">
       <label class="pk lvl">
         <span>{{ 'craft.ilvl' | t }}</span>
-        <input type="number" min="1" max="100" [value]="state.ilvl()" (change)="setIlvl($any($event.target).value)" />
+        <input type="number" min="1" max="100" [value]="state.ilvl()" #lvl (change)="setIlvl(lvl)" />
       </label>
       @if (socketMax() > 0 && state.item(); as itm) {
         <label class="pk lvl">
           <span>{{ state.gt('craft.sockets') }}</span>
-          <input type="number" min="0" [max]="socketMax()" [value]="itm.sockets" (change)="setSockets($any($event.target).value)" />
+          <input type="number" min="0" [max]="socketMax()" [value]="itm.sockets" #soc (change)="setSockets(soc)" />
         </label>
       }
     </div>

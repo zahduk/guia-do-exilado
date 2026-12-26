@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createRequire, registerHooks } from 'node:module';
+import { mock } from 'node:test';
+import { installTsHarness, provide } from './fixtures/test-harness.mjs';
+import { useAngularSignals } from './fixtures/angular-signals.mjs';
 
 // The app imports TypeScript files without extension.
 registerHooks({
@@ -14,9 +17,9 @@ const require = createRequire(import.meta.url);
 const D = require('../main/src/whiteboard/whiteboard-data.cjs');
 
 let failed = 0;
-const test = (name, fn) => {
+const test = async (name, fn) => {
   try {
-    fn();
+    await fn();
     console.log('ok   ' + name);
   } catch (err) {
     failed++;
@@ -97,6 +100,17 @@ test('cor só da paleta e espessura dentro do limite', () => {
   assert.equal(B.clampWidth('x'), B.WB_WIDTH_DEFAULT);
 });
 
+test('barra encolhida começa no mesmo lugar e nunca sai da tela', () => {
+  for (const x of [null, 0, 0.3]) assert.equal(B.barLeft(x, 2755, 250), B.barLeft(x, 2755, 1192));
+  assert.equal(B.barLeft(null, 2755, 1192), 782);
+  assert.equal(B.barLeft(1, 2755, 1192), 2755 - 1192 - 8);
+  assert.equal(B.barLeft(null, 900, 884), 8);
+});
+
+test('espessura salva na barra antiga vira a mais próxima das três', () => {
+  assert.deepEqual([2, 4, 5, 8, 10, 14, 'x'].map(B.nearestWidth), [3, 3, 6, 6, 12, 12, 6]);
+});
+
 test('marcador guarda ponto só depois de andar um pouco', () => {
   let pts = [[0.5, 0.5]];
   pts = S.appendPoint(pts, [0.5005, 0.5], size);
@@ -132,19 +146,21 @@ test('imagem salva só com cores da paleta', () => {
 });
 
 test('ajustes da barra: só campos conhecidos e valores no limite', () => {
-  const out = D.cleanPrefs({ color: '#7FD18B', width: 40, bar: { x: 2, y: -1 }, collapsed: 'yes', evil: 1 }, { enabled: true });
-  assert.deepEqual(out, { enabled: true, color: '#7fd18b', width: 14, bar: { x: 1, y: 0 }, collapsed: false });
+  const out = D.cleanPrefs({ color: '#7FD18B', width: 40, medalAt: { x: 2, y: -1 }, collapsed: 'yes', evil: 1 }, { enabled: true });
+  assert.deepEqual(out, { enabled: true, color: '#7fd18b', width: 14, medalAt: { x: 1, y: 0 }, collapsed: false });
   assert.equal(D.cleanPrefs({ color: 'blue' }, { enabled: true, color: '#ff9b4a' }).color, '#ff9b4a');
-  assert.equal(D.cleanPrefs({ bar: null }, { enabled: true, bar: { x: 1, y: 1 } }).bar, null);
+  // Up to 0.12.2 the place was measured another way: it goes back to the middle.
+  assert.deepEqual(D.cleanWhiteboard({ enabled: true, bar: { x: 0.5, y: 0.2 } }), { enabled: true, medalAt: null });
+  assert.equal(D.cleanPrefs({ medalAt: null }, { enabled: true, medalAt: { x: 1, y: 1 } }).medalAt, null);
   assert.deepEqual(D.cleanWhiteboard('x'), { enabled: true });
-  assert.deepEqual(D.cleanWhiteboard({ enabled: false, color: 'x', bar: { x: 'a', y: 0 } }), { enabled: false, bar: null });
+  assert.deepEqual(D.cleanWhiteboard({ enabled: false, color: 'x', medalAt: { x: 'a', y: 0 } }), { enabled: false, medalAt: null });
 });
 
 test('salvar pelas Configurações não desfaz o que a barra guardou', () => {
-  const prev = { enabled: true, color: '#ec6a5a', width: 9, bar: { x: 0.2, y: 0.3 }, collapsed: true };
-  const next = { enabled: false, color: '#ff9b4a', width: 5, bar: null, collapsed: false };
-  assert.deepEqual(D.keepToolbarFields(next, prev), { enabled: false, color: '#ec6a5a', width: 9, bar: { x: 0.2, y: 0.3 }, collapsed: true });
-  assert.deepEqual(D.keepToolbarFields({ enabled: true, color: '#ff9b4a' }, undefined), { enabled: true, bar: null, collapsed: false });
+  const prev = { enabled: true, color: '#ec6a5a', width: 9, medalAt: { x: 0.2, y: 0.3 }, collapsed: true };
+  const next = { enabled: false, color: '#ff9b4a', width: 5, medalAt: null, collapsed: false };
+  assert.deepEqual(D.keepToolbarFields(next, prev), { enabled: false, color: '#ec6a5a', width: 9, medalAt: { x: 0.2, y: 0.3 }, collapsed: true });
+  assert.deepEqual(D.keepToolbarFields({ enabled: true, color: '#ff9b4a' }, undefined), { enabled: true, medalAt: null, collapsed: false });
 });
 
 test('PNG: só imagem PNG de verdade é aceita', () => {
@@ -170,6 +186,78 @@ test('nome do arquivo com data e sem caminho', () => {
   assert.equal(D.pngFileName('whiteboard', d, 2), 'whiteboard_2026-12-20_09-05-07_2.png');
   assert.equal(D.pngFileName('../x', d), 'whiteboard_2026-12-20_09-05-07.png');
 });
+
+// The board's page: the picture, the canvas and the clock are fake, and main takes one picture every 2 s, as in whiteboard-window.cjs.
+{
+  class ConfigService {}
+  class I18n {}
+  let savedAt = -Infinity;
+  const pictures = [];
+  const listen = () => () => undefined;
+  const whiteboard = {
+    onShow: listen,
+    onMode: listen,
+    onKey: listen,
+    savePng: async (url) => {
+      if (Date.now() - savedAt < 2000) return { ok: false };
+      savedAt = Date.now();
+      return { ok: true, name: `lousa_${pictures.push(url)}.png` };
+    },
+  };
+  installTsHarness({
+    virtual: {
+      '../background/bridge': { bridge: { whiteboard } },
+      '../background/config.service': { ConfigService },
+      '../i18n/i18n': { I18n, TPipe: class {} },
+      '../ui/busy.directive': { BusyDirective: class {} },
+      '../ui/icon.component': { IconComponent: class {} },
+    },
+  });
+  useAngularSignals();
+  const viewChild = Object.assign(() => () => undefined, { required: () => () => undefined });
+  Object.assign(globalThis.__harnessModules['@angular/core'], { viewChild, AfterViewInit: null, OnDestroy: null });
+  provide(ConfigService, { config: () => ({ hotkeys: {} }) });
+  provide(I18n, { t: (key, p) => (p?.name ? `${key} ${p.name}` : key) });
+  const canvas = { getContext: () => ({ drawImage: () => undefined }), toDataURL: () => 'data:image/png;base64,' };
+  Object.assign(globalThis, {
+    window: globalThis,
+    innerWidth: 1000,
+    innerHeight: 500,
+    Image: class { decode = async () => undefined; },
+    document: { body: { classList: { add: () => undefined } }, createElement: () => canvas },
+    addEventListener: () => undefined,
+  });
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2026, 11, 25) });
+  const { WhiteboardOverlayComponent } = await import(web + 'whiteboard-overlay.component.ts');
+
+  await test('clicar duas vezes em salvar guarda uma imagem só e não diz que falhou', async () => {
+    const c = new WhiteboardOverlayComponent();
+    c.board.update((b) => B.addShape(b, shape(1)));
+    await c.save();
+    assert.equal(c.statusText(), 'wb.saved lousa_1.png');
+    for (const ms of [150, 850, 950]) {
+      mock.timers.tick(ms);
+      await c.save();
+      assert.equal(c.statusText(), 'wb.saved lousa_1.png');
+    }
+    mock.timers.tick(700);
+    assert.equal(c.statusText(), '');
+    c.board.update((b) => B.addShape(b, shape(2)));
+    await c.save();
+    assert.equal(c.statusText(), 'wb.saved lousa_2.png');
+  });
+
+  await test('imagem que não foi salva: avisa, e dá para tentar de novo', async () => {
+    const c = new WhiteboardOverlayComponent();
+    c.board.update((b) => B.addShape(b, shape(1)));
+    whiteboard.savePng = async () => ({ ok: false });
+    await c.save();
+    assert.equal(c.statusText(), 'wb.saveFailed');
+    whiteboard.savePng = async () => ({ ok: true, name: 'lousa.png' });
+    await c.save();
+    assert.equal(c.statusText(), 'wb.saved lousa.png');
+  });
+}
 
 if (failed) {
   console.log(`\n${failed} teste(s) da lousa falharam.`);

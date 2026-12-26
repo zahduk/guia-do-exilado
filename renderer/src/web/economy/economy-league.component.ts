@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
-import { LeagueStartOpts, priceIn, rankLeagueStart } from './economy-history';
+import { EconomyAmountComponent } from './economy-amount.component';
+import { LeagueStartOpts, filterItems, priceIn, rankLeagueStart } from './economy-history';
 import { EconomyHistoryState } from './economy-history.state';
+import { EconomyItemComponent } from './economy-item.component';
+import { EconomySearchBoxComponent } from './economy-search-box.component';
 import { EconomyState } from './economy.state';
 
 const TOP = 50;
@@ -9,7 +12,7 @@ const TOP = 50;
 // "Começo de liga": what rose (or fell) the most in the first week of the last leagues; a static file shipped with the app.
 @Component({
   selector: 'app-economy-league',
-  imports: [TPipe],
+  imports: [TPipe, EconomyAmountComponent, EconomyItemComponent, EconomySearchBoxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy-league.component.html',
   styleUrl: './eco2.scss',
@@ -19,12 +22,16 @@ export class EconomyLeagueComponent implements OnInit {
   protected readonly eco = inject(EconomyState);
 
   protected readonly opts = signal<LeagueStartOpts>({ mode: 'avg', dir: 'buy', minVol: 'mid' });
+  protected readonly text = signal('');
   protected readonly vols = ['low', 'mid', 'high'] as const;
 
   protected readonly data = this.h.leagueStart;
   protected readonly rows = computed(() => {
     const d = this.data();
-    return d ? rankLeagueStart(d, this.opts()).slice(0, TOP) : [];
+    if (!d) return [];
+    // Ranked before the search, so an item keeps its place in the full list.
+    const ranked = rankLeagueStart(d, this.opts()).map((r, i) => ({ ...r, rank: i + 1, n: r.item.name, c: r.item.cat }));
+    return filterItems(ranked, { cat: '', text: this.text() }, (n) => this.eco.nm(n)).slice(0, TOP);
   });
   protected readonly leagueNames = computed(() => (this.data()?.leagues ?? []).map((l) => l.name).join(' · '));
   protected readonly total = computed(() => this.data()?.leagues.length ?? 0);

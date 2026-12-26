@@ -3,14 +3,16 @@ import { PobService } from '../background/pob.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
 import { sheetResists, sheetStats } from './pob-sheet';
+import { SkillChoiceComponent } from './skill-choice.component';
 import { UpgraderGearService } from './upgrader-gear.service';
+import { UpgraderSkillService } from './upgrader-skill.service';
 
 const BIG = ['dps', 'ehp'];
 type PresetPatch = Parameters<PobService['updatePreset']>[0];
 
 @Component({
   selector: 'app-upgrader-sheet',
-  imports: [TPipe, SelectComponent],
+  imports: [TPipe, SelectComponent, SkillChoiceComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './upgrader-sheet.component.html',
   styleUrl: './upgrader-sheet.component.scss',
@@ -18,6 +20,7 @@ type PresetPatch = Parameters<PobService['updatePreset']>[0];
 export class UpgraderSheetComponent {
   protected readonly pob = inject(PobService);
   protected readonly gear = inject(UpgraderGearService);
+  protected readonly skill = inject(UpgraderSkillService);
   private readonly i18n = inject(I18n);
 
   private readonly stats = computed(() => {

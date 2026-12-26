@@ -4,9 +4,12 @@ const { isKeyDown } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { DRAG_MS, PRELOAD } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
-const { hudSize, savedHudWidth, applyZoom } = require('./zoom.cjs');
+const { hudSize, savedHudWidth, applyZoom, kindZoom } = require('./zoom.cjs');
 const layoutWindow = require('./layout-window.cjs');
 const overlays = require('./overlays.cjs');
+const { createResize } = require('./overlay-resize.cjs');
+const { reloadOnCrash } = require('./crash-reload.cjs');
+const { emptyAbove, drawnPart, fitDrawn } = require('./widget-place.cjs');
 
 function defaultHudPosition() {
   const { bounds } = screen.getPrimaryDisplay();
@@ -21,30 +24,108 @@ function clampHudX(x, width, near) {
   return Math.max(area.x, Math.min(x, area.x + area.width - width));
 }
 
-// The whole screen, taskbar included: the HUD may sit over it.
-function clampHudY(y, height, near) {
-  const { bounds } = screen.getDisplayMatching(near);
-  return Math.max(bounds.y, Math.min(y, bounds.y + bounds.height - height));
+// Design px of the shortest panel and bar.
+const HUD_DRAWN = { panel: 125, bar: 103 };
+
+function shortestEmpty(height) {
+  const drawn = shared.config?.hud?.layout === 'bar' ? HUD_DRAWN.bar : HUD_DRAWN.panel;
+  return Math.max(0, height - Math.round(drawn * kindZoom('hud')));
 }
+
+// The whole screen, taskbar included: the HUD may sit over it. The empty part above what is drawn may leave the screen.
+function clampHudY(y, height, near, empty) {
+  const { bounds } = screen.getDisplayMatching(near);
+  return Math.max(bounds.y - empty, Math.min(y, bounds.y + bounds.height - height));
+}
+
+// Css px, from the page; null until its first report.
+let hudEmpty = null;
+// Top where the player left it, and how far below it the window is now so that a tall step fits the screen.
+let hudHome = 0;
+let hudShift = 0;
+
+// It sticks to the bottom, so it grows upwards.
+const resize = createResize('hud', {
+  getWin: () => shared.hudWin,
+  sideways: true,
+  size: hudSize,
+  begin() {
+    shared.hudWin.setIgnoreMouseEvents(false);
+    hudHit = true;
+  },
+  place(at, _area, from) {
+    const size = hudSize();
+    const empty = Math.floor((hudEmpty ?? 0) * kindZoom('hud'));
+    const near = drawnPart(from, empty);
+    const y = fitDrawn(from.y + from.height - size.height, size.height, empty, screen.getDisplayMatching(near).bounds);
+    shared.hudWin.setBounds({ x: clampHudX(at.x, size.width, near), y, ...size });
+  },
+  end() {
+    hudShift = 0;
+    saveHudPosition();
+  },
+});
 
 function saveHudPosition() {
   if (!shared.hudWin) return;
   const [x, y] = shared.hudWin.getPosition();
-  shared.config.hud = { ...(shared.config.hud || {}), pos: { x, y }, posH: hudSize().height, posW: hudSize().width, posV: 3 };
+  hudHome = y - hudShift;
+  shared.config.hud = { ...(shared.config.hud || {}), pos: { x, y: hudHome }, posH: hudSize().height, posW: hudSize().width, posV: 3 };
   shared.configStore.write(shared.config);
+  fitHud();
 }
 
-function createHudWindow() {
-  let pos = shared.config?.hud?.posV === 3 && shared.config?.hud?.pos ? shared.config.hud.pos : defaultHudPosition();
-  if (shared.config?.hud?.posV === 3 && shared.config?.hud?.pos) {
+function fitHud() {
+  const win = shared.hudWin;
+  if (!win || win.isDestroyed() || shared.dragTimer || resize.isResizing() || hudEmpty === null) return;
+  const b = win.getBounds();
+  const size = hudSize();
+  // Right after a change of layout the page has not told the new one yet.
+  const empty = Math.min(Math.floor(hudEmpty * kindZoom('hud')), shortestEmpty(size.height));
+  const near = drawnPart(b, empty);
+  const y = fitDrawn(hudHome, size.height, empty, screen.getDisplayMatching(near).bounds);
+  const x = clampHudX(b.x, size.width, near);
+  // Scaled monitors read a position back 1 px off.
+  if (y - hudHome === hudShift && Math.abs(x - b.x) <= 1) return;
+  hudShift = y - hudHome;
+  win.setBounds({ x, y, ...size });
+}
+
+// False while the player never moved it: the default place then follows the screen and the size.
+const hudPlaced = () => shared.config?.hud?.posV === 3 && !!shared.config.hud.pos;
+
+// Where the HUD opens: the saved place, moved for a new size and kept inside the screens there are now.
+function hudStartPosition() {
+  let pos = hudPlaced() ? shared.config.hud.pos : defaultHudPosition();
+  if (hudPlaced()) {
     const savedH = shared.config.hud.posH || 134;
     if (savedH !== hudSize().height) pos = { x: pos.x, y: pos.y - (hudSize().height - savedH) };
     // Keeps the center when the width changed (new bar width).
     const savedW = savedHudWidth(shared.config.hud);
     if (savedW !== hudSize().width) pos = { x: pos.x + Math.round((savedW - hudSize().width) / 2), y: pos.y };
-    const near = { ...pos, ...hudSize() };
-    pos = { x: clampHudX(pos.x, near.width, near), y: clampHudY(pos.y, near.height, near) };
+    const size = hudSize();
+    const empty = shortestEmpty(size.height);
+    const near = drawnPart({ ...pos, ...size }, empty);
+    pos = { x: clampHudX(pos.x, size.width, near), y: clampHudY(pos.y, size.height, near, empty) };
   }
+  return pos;
+}
+
+// Another resolution or monitor: the saved place stays in the config, so going back to the old screen restores it.
+function refitHud() {
+  if (!shared.hudWin || shared.hudWin.isDestroyed() || shared.dragTimer) return;
+  const pos = hudStartPosition();
+  hudHome = pos.y;
+  hudShift = 0;
+  shared.hudWin.setBounds({ ...pos, ...hudSize() });
+  resize.sendSide();
+  fitHud();
+}
+
+function createHudWindow() {
+  const pos = hudStartPosition();
+  hudHome = pos.y;
+  hudShift = 0;
   shared.hudWin = new BrowserWindow({
     ...hudSize(),
     x: pos.x,
@@ -75,7 +156,11 @@ function createHudWindow() {
   shared.hudWin.loadURL(overlays.overlayUrl('hud'));
   shared.hudWin.webContents.on('did-finish-load', () => applyZoom(shared.hudWin));
   shared.hudWin.on('closed', () => (shared.hudWin = null));
+  reloadOnCrash(shared.hudWin, 'hud', () => overlays.overlayUrl('hud'));
+  // The buttons of a crashed page would keep holding clicks over the game.
+  shared.hudWin.webContents.on('render-process-gone', () => (hudRects = []));
   shared.hudWin.on('resize', () => {
+    if (resize.isResizing()) return;
     const b = shared.hudWin.getBounds();
     if (b.width !== hudSize().width || b.height !== hudSize().height) shared.hudWin.setBounds({ x: b.x, y: b.y, ...hudSize() });
   });
@@ -99,11 +184,14 @@ function startHudHitTest() {
   if (hudHitTimer) return;
   hudHitTimer = true;
   const loop = () => {
-    // 50 ms far away, 10 ms within 200 px: with 100/25 ms a quick flick and click (under ~100 ms) went through to the game.
-    const next = hudHitNear ? 10 : 50;
-    setTimeout(loop, next);
     hudHitNear = false;
-    hudHitTick();
+    try {
+      hudHitTick();
+    } finally {
+      // 50 ms far away, 10 ms within 200 px: with 100/25 ms a quick flick and click (under ~100 ms) went through to the game.
+      // Chosen after the look: the one that finds the mouse near is followed by a fast one.
+      setTimeout(loop, hudHitNear ? 10 : 50);
+    }
   };
   loop();
 }
@@ -111,11 +199,15 @@ function startHudHitTest() {
 let hudHitNear = false;
 
 function hudHitTick() {
-  if (!shared.hudWin || shared.hudWin.isDestroyed() || shared.dragTimer || !shared.hudWin.isVisible()) return;
+  if (!shared.hudWin || shared.hudWin.isDestroyed() || shared.dragTimer || resize.isResizing() || !shared.hudWin.isVisible()) return;
   const p = screen.getCursorScreenPoint();
   const b = shared.hudWin.getBounds();
+  // The zoom the page really has (button rectangles are in its CSS px).
+  const z = shared.hudWin.webContents.getZoomFactor();
   const NEAR = 200;
-  if (p.x >= b.x - NEAR && p.x <= b.x + b.width + NEAR && p.y >= b.y - NEAR && p.y <= b.y + b.height + NEAR) hudHitNear = true;
+  // From what is drawn: the empty top of the window reaches the middle of the screen, where the mouse is in most fights.
+  const top = b.y + Math.floor((hudEmpty ?? 0) * z);
+  if (p.x >= b.x - NEAR && p.x <= b.x + b.width + NEAR && p.y >= top - NEAR && p.y <= b.y + b.height + NEAR) hudHitNear = true;
   if (p.x < b.x - 20 || p.x > b.x + b.width + 20 || p.y < b.y - 20 || p.y > b.y + b.height + 20) {
     if (hudHit && !isKeyDown(0x01)) {
       hudHit = false;
@@ -123,8 +215,6 @@ function hudHitTick() {
     }
     return;
   }
-  // The zoom the page really has (button rectangles are in its CSS px).
-  const z = shared.hudWin.webContents.getZoomFactor();
   // Released a bit before reaching the button, so the first click is not lost.
   const m = 16;
   const inside = hudRects.some((r) => p.x >= b.x + r.x * z - m && p.x <= b.x + (r.x + r.w) * z + m && p.y >= b.y + r.y * z - m && p.y <= b.y + (r.y + r.h) * z + m);
@@ -142,6 +232,7 @@ function registerHudIpc() {
     overlays.send(shared.hudWin, 'hud:state', snapshot);
   });
   ipcMain.on('hud:ready', () => {
+    resize.sendSide();
     overlays.send(shared.mainWin, 'hud:request-state', null);
   });
   ipcMain.on('hud:command', (_e, cmd) => {
@@ -154,18 +245,25 @@ function registerHudIpc() {
     hudRects = (Array.isArray(rects) ? rects : [])
       .slice(0, 20)
       .map((r) => ({ x: Number(r?.x) || 0, y: Number(r?.y) || 0, w: Number(r?.w) || 0, h: Number(r?.h) || 0 }));
+    hudEmpty = emptyAbove(hudRects) ?? hudEmpty;
+    fitHud();
   });
   ipcMain.on('hud:reset-position', () => {
-    if (!shared.hudWin) return;
-    const p = defaultHudPosition();
-    shared.hudWin.setBounds({ ...p, ...hudSize() });
-    saveHudPosition();
+    shared.config.hud = { ...(shared.config.hud || {}), pos: null };
+    shared.configStore.write(shared.config);
+    refitHud();
   });
+  // px before a press counts as a drag, as in the other overlays.
+  const MOVE_THRESHOLD = 4;
+  let dragMoved = false;
   function endHudDrag() {
     if (!shared.dragTimer) return;
     clearInterval(shared.dragTimer);
     shared.dragTimer = null;
-    saveHudPosition();
+    // A press that moved nothing is not a place the player chose.
+    if (dragMoved) saveHudPosition();
+    else fitHud();
+    resize.sendSide();
   }
   ipcMain.on('hud:drag-start', () => {
     if (!shared.hudWin) return;
@@ -175,19 +273,23 @@ function registerHudIpc() {
     const off = { x: cur.x - wx, y: cur.y - wy };
     shared.hudWin.setIgnoreMouseEvents(false);
     hudHit = true;
-    let lx = null;
-    let ly = null;
+    let lx = wx;
+    let ly = wy;
+    dragMoved = false;
     const t0 = Date.now();
     shared.dragTimer = setInterval(() => {
       if (!shared.hudWin) return endHudDrag();
       // The pointerup event may get lost.
       if (Date.now() - t0 > 250 && !isKeyDown(0x01)) return endHudDrag();
       const p = screen.getCursorScreenPoint();
+      if (!dragMoved && Math.hypot(p.x - cur.x, p.y - cur.y) < MOVE_THRESHOLD) return;
+      dragMoved = true;
       const x = p.x - off.x;
       const y = p.y - off.y;
       if (x === lx && y === ly) return; // idle: nothing to move
       lx = x;
       ly = y;
+      hudShift = 0;
       // setBounds with a fixed size: setPosition on scaled monitors (125%, 150%) makes the window grow.
       shared.hudWin.setBounds({ x, y, ...hudSize() });
     }, DRAG_MS);
@@ -195,4 +297,4 @@ function registerHudIpc() {
   ipcMain.on('hud:drag-end', () => endHudDrag());
 }
 
-Object.assign(exports, { createHudWindow, saveHudPosition, applyHudLock, registerHudIpc, clampHudX });
+Object.assign(exports, { createHudWindow, saveHudPosition, applyHudLock, registerHudIpc, clampHudX, refitHud, hudPlaced });

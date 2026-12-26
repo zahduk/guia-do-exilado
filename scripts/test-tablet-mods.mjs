@@ -21,6 +21,12 @@ test('os oito tipos do jogo têm lista, sem mod repetido', () => {
   for (const [base, { strong, weak }] of Object.entries(TABLET_MODS)) assert.equal(new Set([...strong, ...weak]).size, strong.length + weak.length, base);
 });
 
+test('os oito tipos têm imagem no app', () => {
+  const pub = path.join(root, 'renderer/public');
+  const icons = JSON.parse(fs.readFileSync(path.join(pub, 'data/icons-extra.json'), 'utf8'));
+  for (const base of Object.keys(TABLET_MODS)) assert.ok(fs.existsSync(path.join(pub, icons[base.toLowerCase()] ?? 'sem-imagem')), base);
+});
+
 test('só os fortes; os fracos entram quando não há forte', () => {
   assert.deepEqual(on([stat(GOLD), stat(XP), stat(OMENS)]), [OMENS]);
   assert.deepEqual(on([stat(GOLD), stat(XP)]), [XP]);

@@ -1,6 +1,7 @@
 // Usage: node dataParser/import-poe2db-craft.mjs [slug ...] (no arguments = every class; pages cached in dataParser/.cache-poe2db/)
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { downloadImage } from './lib/safe-download.mjs';
 
@@ -102,13 +103,17 @@ const text = (html) =>
     .replace(/[ \t]+/g, ' ')
     .trim();
 
-// PoE2DB leaves internal stat lines and "[Shown|Link]" markup in augment effects.
-const cleanEffect = (t) =>
+// PoE2DB leaves internal stat lines in some effects.
+const noInternal = (t) =>
   t
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => !/^(local |display )/i.test(l))
-    .join('\n')
+    .join('\n');
+
+// ... and "[Shown|Link]" markup in the augments.
+const cleanEffect = (t) =>
+  noInternal(t)
     .replace(/\[([^\]|]+)\|[^\]]+\]/g, '$1')
     .trim();
 
@@ -142,6 +147,18 @@ const idOf = (hover) => decodeURIComponent(String(hover ?? '')).replace(/^[?]s=/
 const tagsOf = (row) => (row.mod_no ?? []).map((h) => (/data-tag="([^"]+)"/.exec(h) || [])[1]).filter(Boolean);
 const linkName = (html) => text(/>([^<]+)<\/a>/.exec(String(html))?.[1] ?? html);
 
+// PoE2DB leaves these without text in English: the line as PoB2 and the trade site write it.
+const EN_FIXES = {
+  'Habilidades passivas notáveis ao alcance também concedem Velocidade de recarregamento de besta aumentada em ': 'Notable Passive Skills in Radius also grant {n}% increased Crossbow Reload speed',
+};
+
+function fixedEn(pt) {
+  const m = /^(.*?)(\([\d.]+—[\d.]+\)|[\d.]+)%$/.exec(pt);
+  const en = m && EN_FIXES[m[1]];
+  if (!en) console.warn('modificador sem texto em inglês:', pt || '(nem em português)');
+  return en ? en.replace('{n}', m[2]) : '';
+}
+
 function modRow(r, pt, src) {
   const out = {
     id: r.hover ? idOf(r.hover) : r.Code ?? '',
@@ -150,9 +167,10 @@ function modRow(r, pt, src) {
     lvl: Number(r.Level),
     w: Number(r.DropChance),
     tags: tagsOf(r).filter((t) => !/_mod$/.test(t)),
-    en: text(r.str),
-    pt: pt ? text(pt.str) : '',
+    en: noInternal(text(r.str)),
+    pt: pt ? noInternal(text(pt.str)) : '',
   };
+  if (!out.en) out.en = fixedEn(out.pt);
   if (src === 'normal') out.name = { en: r.Name, pt: pt?.Name ?? r.Name };
   // PoE2DB writes a bare number 1 (real weights come as strings) when it has no weight for the modifier.
   if (src === 'normal' && r.DropChance === 1) out.unk = true;
@@ -185,8 +203,12 @@ function zip(en, pt, src, filter) {
   return rows;
 }
 
-function bases(html, slug) {
-  const m = new RegExp(`id="(${slug.replace(/_/g, '')}Item|[A-Za-z]+BaseItem)"`).exec(html);
+// PoE2DB gives the exact value of a split damage ("10.5-60.2"); the game shows it rounded down.
+const wholeDamage = (prop) => (/: [\d.]+-[\d.]+$/.test(prop) ? prop.replace(/(\d)\.\d+/g, '$1') : prop);
+
+export function bases(html) {
+  // The tab is named after the class in the language of the page ("BowsItem", "ArcosItem").
+  const m = /id="[^"]*Item" class="tab-pane/.exec(html);
   const start = m ? m.index : -1;
   if (start < 0) return [];
   const end = html.indexOf('id="ModifiersCalc"', start);
@@ -198,7 +220,7 @@ function bases(html, slug) {
       const name = /<a class="whiteitem[^"]*"[^>]*>([^<]+)<\/a>/.exec(card)?.[1];
       if (!name) return null;
       const img = /<img[^>]*src="([^"]+)"/.exec(card)?.[1] ?? '';
-      const props = [...card.matchAll(/<div class="property">(.*?)<\/div>/g)].map((m) => text(m[1]));
+      const props = [...card.matchAll(/<div class="property">(.*?)<\/div>/g)].map((m) => wholeDamage(text(m[1])));
       const req = text(/<div class="requirements">(.*?)<\/div>/.exec(card)?.[1] ?? '');
       const implicit = [...card.matchAll(/<div class="implicitMod">(.*?)<\/div>/g)].flatMap((m) => text(m[1]).split('\n')).filter(Boolean);
       const lvl = Number(/Level (\d+)/.exec(req)?.[1] ?? /Nível (\d+)/.exec(req)?.[1] ?? 0);
@@ -206,6 +228,103 @@ function bases(html, slug) {
     })
     .filter(Boolean);
 }
+
+// PoE2DB shows the drop level of some bases as the required one (Volant Quiver 58; the game and PoB2 say 60).
+let pob = null;
+function pobData() {
+  const found = process.env.POB2_PATH || createRequire(import.meta.url)('../main/src/pob/pob-discovery.cjs').detectCommonPobInstallation?.();
+  const dir = typeof found === 'string' ? found : found?.path;
+  if (!dir) throw new Error('Path of Building (PoE2) não encontrado: defina POB2_PATH');
+  return path.join(dir, 'Data');
+}
+function pobReqs() {
+  if (pob) return pob;
+  pob = new Map();
+  const files = path.join(pobData(), 'Bases');
+  for (const f of fs.readdirSync(files)) {
+    const lua = fs.readFileSync(path.join(files, f), 'utf8').replace(/\r/g, '');
+    for (const [, body] of lua.matchAll(/itemBases\["[^"]+"\] = \{\n([\s\S]*?)\n\}/g)) {
+      const name = JSON.parse(/^\tname = (".*"),$/m.exec(body)[1]);
+      const req = /^\treq = (.*),$/m.exec(body)?.[1] ?? '';
+      const n = (key) => Number(new RegExp(`\\b${key} = (\\d+)`).exec(req)?.[1] ?? 0);
+      const implicit = /^\timplicit = (".*"),$/m.exec(body)?.[1];
+      const tags = [...(/^\ttags = \{(.*)\},$/m.exec(body)?.[1] ?? '').matchAll(/(\w+) = true/g)].map((m) => m[1]);
+      pob.set(name, [...(pob.get(name) ?? []), { lvl: n('level'), attrs: [n('str'), n('dex'), n('int')].join(), implicit: implicit ? JSON.parse(implicit) : '', tags }]);
+    }
+  }
+  return pob;
+}
+
+const letters = (t) => t.replace(/[^A-Za-z0-9]/g, '');
+
+// Only when PoB2 has the same base (same attributes) and leaves no doubt about the level.
+export function withPobLevel(b, reqs = pobReqs()) {
+  const attr = (key) => Number(new RegExp(`(\\d+) ${key}`).exec(b.req)?.[1] ?? 0);
+  const attrs = [attr('Str'), attr('Dex'), attr('Int')].join();
+  const same = (reqs.get(b.name) ?? []).filter((p) => p.attrs === attrs);
+  if (!same.length || same.some((p) => p.lvl === b.lvl)) return b;
+  const byImplicit = same.filter((p) => letters(p.implicit) === letters(b.implicit.join('')));
+  const levels = new Set((byImplicit.length ? byImplicit : same).map((p) => p.lvl));
+  if (levels.size !== 1) return b;
+  const [lvl] = levels;
+  // "Requires: Level 4, 9 Str" with no level is "Requires: 9 Str"; with nothing left, no line.
+  const line = (req) => (lvl ? req.replace(/(Level|Nível) \d+/, `$1 ${lvl}`) : req.replace(/(Level|Nível) \d+(, )?/, '').replace(/^\S+:\s*$/, ''));
+  return { ...b, lvl, req: line(b.req), ptReq: line(b.ptReq) };
+}
+
+// A wand or staff that grants a skill of one damage type never rolls the spell modifiers of the others. PoE2DB lists one pool per class;
+// the tags that tell them apart are in PoB2: `no` on the base and on the modifiers those tags keep out. A modifier of one type also gives its
+// item the tags of the others (`adds`), so two types never come together.
+const SKILL_TAG = /^(?:no_\w+_spell_mods|\w+_implicit_skill)$/;
+function pobMods() {
+  const lua = fs.readFileSync(path.join(pobData(), 'ModItem.lua'), 'utf8');
+  const out = [];
+  for (const m of lua.matchAll(/type = "(Prefix|Suffix)", affix = "([^"]*)".*? level = (\d+),.*? weightKey = \{([^}]*)\}, weightVal = \{([^}]*)\}(?:, tags = \{([^}]*)\})?/g)) {
+    const words = (list = '') => [...list.matchAll(/"([^"]+)"/g)].map((k) => k[1]);
+    out.push({ gen: m[1] === 'Prefix' ? 1 : 2, name: m[2], lvl: Number(m[3]), keys: words(m[4]), weights: m[5].split(',').map(Number), tags: words(m[6]) });
+  }
+  return out;
+}
+export function addSkillTags(data, reqs = pobReqs(), mods = pobMods()) {
+  for (const b of data.bases) {
+    const no = [...new Set((reqs.get(b.name) ?? []).flatMap((p) => p.tags ?? []).filter((t) => SKILL_TAG.test(t)))].sort();
+    if (no.length) b.no = no;
+  }
+  // The first key an item has decides the weight: only the ones before the class count.
+  const at = (m) => m.keys.indexOf(data.kind);
+  const own = mods.filter((m) => at(m) >= 0 && m.weights[at(m)] > 0);
+  for (const r of data.mods) {
+    const same = own.filter((m) => m.gen === r.gen && m.lvl === r.lvl && m.name === r.name?.en);
+    if (same.length !== 1) throw new Error(`${data.slug}: ${r.name?.en} (nível ${r.lvl}) aparece ${same.length} vezes no PoB2`);
+    const no = same[0].keys.slice(0, at(same[0])).filter((k, i) => same[0].weights[i] === 0 && SKILL_TAG.test(k));
+    if (no.length) r.no = no;
+    const adds = (same[0].tags ?? []).filter((t) => SKILL_TAG.test(t));
+    if (adds.length) r.adds = adds;
+  }
+}
+
+// The Portuguese pages leave out the skill most shields, bucklers and traps grant.
+const GEMS_PT = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'gem-names-pt.json'), 'utf8')).gems;
+const SKILL = 'Grants Skill: ';
+export function implicitPt(en, pt) {
+  const missing = en.filter((l) => l.startsWith(SKILL)).length - pt.filter((l) => l.startsWith('Concede Habilidade: ')).length;
+  const names = en.filter((l) => l.startsWith(SKILL)).slice(0, Math.max(0, missing));
+  // "local grants skill parry dagger if offhand [1]" is the name of the stat, not a text of the game.
+  const lines = pt.map((l) => l.replace(/^\u3164/, '')).filter((l) => !/^local .*\[\d+\]$/.test(l));
+  return [...names.map((l) => (GEMS_PT[l.slice(SKILL.length)] ? `Concede Habilidade: ${GEMS_PT[l.slice(SKILL.length)]}` : l)), ...lines];
+}
+
+// PoE2DB sometimes repeats the trap properties on sceptres and crossbows.
+const notTrap = (props) => props.filter((p) => !/^(?:Throw Time|Detonation Type):/.test(p));
+
+export const craftBases = (us, pt, kind = '') => {
+  const br = bases(pt);
+  return bases(us)
+    .map((b, i) => ({ ...b, pt: br[i]?.name ?? b.name, ptProps: br[i]?.props ?? b.props, ptReq: br[i]?.req ?? b.req, ptImplicit: br[i] ? implicitPt(b.implicit, br[i].implicit) : b.implicit }))
+    .filter((b) => !/^\[DNT/.test(b.name))
+    .map((b) => withPobLevel(b))
+    .map((b) => (kind === 'trap' ? b : { ...b, props: notTrap(b.props), ptProps: notTrap(b.ptProps) }));
+};
 
 // Jewel pages describe a single base: name from the page title, picture from og:image.
 function jewelBase(html) {
@@ -302,6 +421,21 @@ async function missingAugments(kind, have) {
     });
   }
   return out;
+}
+
+// PoE2DB does not say which augments are "Limited to: 1" or socket-bound; PoB2 does. `limit` is what counts together: every "Legacy of ..."
+// is one, the others count by name.
+const augmentKey = (name) => name.normalize('NFD').replace(/[^A-Za-z]/g, '');
+export function addAugmentRules(data, lua = fs.readFileSync(path.join(pobData(), 'ModRunes.lua'), 'utf8')) {
+  const rules = new Map([...lua.replace(/\r/g, '').matchAll(/^\t\["([^"]+)"\] = \{\n([\s\S]*?)^\t\},/gm)].map(([, name, body]) => [augmentKey(name), { name, body }]));
+  for (const s of data.sockets) {
+    const rule = rules.get(augmentKey(s.name.en));
+    if (!rule) console.warn(`${data.slug}: ${s.name.en} não está no PoB2 (sem limite por item)`);
+    else {
+      if (/\blimit = 1,/.test(rule.body)) s.limit = /\blimitId = "([^"]+)"/.exec(rule.body)?.[1] ?? rule.name;
+      if (/\bisSocketBound = true,/.test(rule.body)) s.bound = true;
+    }
+  }
 }
 
 const SOURCES = [
@@ -417,14 +551,18 @@ async function coeWeights(cls, title) {
 export function checkCraftData(data) {
   if (!data?.mods?.length) throw new Error(`${data?.slug}: nenhum modificador lido, arquivo mantido como estava`);
   if (!data.bases?.length) throw new Error(`${data.slug}: nenhuma base lida, arquivo mantido como estava`);
+  // Right after a league the class page may lack whole groups of modifiers (the 1.0 shields came without attributes and armour).
+  const wearable = data.group === 'armour' || ['shield', 'buckler', 'focus'].includes(data.kind);
+  if (wearable && !data.mods.some((m) => /to (Strength|Dexterity|Intelligence|all Attributes)/.test(m.en))) throw new Error(`${data.slug}: página incompleta (sem atributos), arquivo mantido como estava`);
 }
 
 async function build(cls) {
   const [us, pt] = await Promise.all([page('us', cls.slug), page('pt', cls.slug)]);
   const en = modsView(us);
   const br = modsView(pt);
-  const enBases = cls.group === 'jewel' ? jewelBase(us) : bases(us, cls.slug);
-  const ptBases = cls.group === 'jewel' ? jewelBase(pt) : bases(pt, cls.slug);
+  const jewel = cls.group === 'jewel';
+  const enBases = jewel ? jewelBase(us) : [];
+  const ptBases = jewel ? jewelBase(pt) : [];
   const data = {
     slug: cls.slug,
     group: cls.group,
@@ -432,8 +570,8 @@ async function build(cls) {
     attr: cls.attr ?? '',
     code: en.opt?.ItemClassesCode ?? '',
     // Jewel pages are one base each (Ruby, Time-Lost Ruby...): the base name is the title.
-    title: cls.group === 'jewel' && enBases[0] ? { en: enBases[0].name, pt: ptBases[0]?.name ?? enBases[0].name } : classTitle(cls, pt),
-    bases: enBases.map((b, i) => ({ ...b, pt: ptBases[i]?.name ?? b.name, ptProps: ptBases[i]?.props ?? b.props, ptImplicit: ptBases[i]?.implicit ?? b.implicit })).filter((b) => !/^\[DNT/.test(b.name)),
+    title: enBases[0] ? { en: enBases[0].name, pt: ptBases[0]?.name ?? enBases[0].name } : classTitle(cls, pt),
+    bases: jewel ? enBases.map((b, i) => ({ ...b, pt: ptBases[i]?.name ?? b.name, ptProps: [], ptImplicit: [] })) : craftBases(us, pt, cls.kind),
     mods: zip(en.normal ?? [], br.normal ?? [], 'normal', (r) => Number(r.DropChance) > 0 && ['1', '2'].includes(String(r.ModGenerationTypeID))),
     essences: [],
     alloys: [],
@@ -459,6 +597,8 @@ async function build(cls) {
   data.essences = ess.filter((r) => !r.alloy);
   data.alloys = ess.filter((r) => r.alloy);
   data.sockets = [...data.sockets, ...(await missingAugments(cls.kind, data.sockets))];
+  addAugmentRules(data);
+  if (cls.kind === 'wand' || cls.kind === 'staff') addSkillTags(data);
   for (const b of data.bases) b.img = await localImage(b.img);
   checkCraftData(data);
   fs.mkdirSync(outDir, { recursive: true });

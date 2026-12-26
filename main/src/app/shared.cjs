@@ -57,6 +57,8 @@ module.exports = {
   // area = last { areaId, seed } from the log, for the zone layouts.
   game: { atLogin: false, hasArea: false, campaign: false, area: null },
   dragTimer: null,
+  // An overlay's corner is being pulled.
+  resizing: false,
   forceShowUntil: 0,
   lastHotkeyAt: 0,
   // Hotkeys are only registered while PoE2 is in the foreground (CapsLock goes back to normal outside the game).
@@ -67,6 +69,7 @@ module.exports = {
   // Called once when the game window disappears (closed), after the 8 s grace.
   onGameGone: [],
   gameMissing: false,
+  gameElevated: false,
   escHeld: false,
   // A hotkey field of the main window waits for a key: ESC clears it instead of hiding the Guide.
   keyCapture: false,

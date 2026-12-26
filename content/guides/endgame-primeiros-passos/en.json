@@ -10,7 +10,7 @@
   "about": [
     {
       "t": "p",
-      "text": "Before you start, finish the campaign and the **Interlude**."
+      "text": "Before you start, finish the campaign, from **Act 1** to **Act 6**."
     }
   ],
   "chapters": [
@@ -25,7 +25,7 @@
         },
         {
           "t": "p",
-          "text": "After the **Interlude**, talk to **The Hooded One** to go to the **Ziggurat Refuge**, your endgame base. There, **Doryani** gives you the first quests and unlocks the Atlas."
+          "text": "The campaign ends when you defeat **The Beast**, at the end of **Act 6**. After the fight, head to the **Ziggurat Refuge**, your endgame base. There, **Doryani** gives you the first quests and unlocks the Atlas."
         },
         {
           "t": "h",

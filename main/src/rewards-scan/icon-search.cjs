@@ -7,7 +7,8 @@ const { Worker } = require('node:worker_threads');
 const TIMEOUT_MS = 20_000;
 // Unpacked from the app archive (package.json asarUnpack) so the worker thread can load it.
 const WORKER_FILE = path.join(__dirname, 'icon-worker.cjs').replace(/app\.asar([\\/])/i, 'app.asar.unpacked$1');
-const ICON_PATH = /^icons\/ninja\/[a-z0-9-]+\.png$/;
+// Only what the Ritual sells besides uniques: orbs, runes and idols look like pieces of them.
+const ICON_PATH = /^icons\/ninja\/ritual-[a-z0-9-]+\.png$/;
 
 let worker = null;
 let iconsSent = false;
@@ -38,7 +39,7 @@ function ensureWorker(log) {
   return w;
 }
 
-// The app's poe.ninja icons (file name starts with the poe.ninja page), read without blocking; decoded in the worker.
+// The app's poe.ninja icons of the Ritual page (file name starts with the poe.ninja page), read without blocking; decoded in the worker.
 async function readIcons(rendererDir) {
   const map = JSON.parse(await fs.promises.readFile(path.join(rendererDir, 'data', 'icons.json'), 'utf8'));
   const entries = Object.entries(map.names || {}).filter(([, rel]) => typeof rel === 'string' && ICON_PATH.test(rel));

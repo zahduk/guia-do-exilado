@@ -42,8 +42,15 @@
 </ng-template>
 
 <ng-template #rowTpl let-r>
-  <li [class.on]="tip()?.slot === r.view.slot" [style.--rank]="r.rank" (mouseenter)="showTip(r.view, $event)" (mouseleave)="hideTip()">
+  <li [class.alt]="r.rank % 2" [style.--rank]="r.rank" [class.on]="tip()?.slot === r.view.slot" (mouseenter)="showTip(r.view, $event)" (mouseleave)="hideTip()">
     <span class="k">{{ r.view.label | t }}</span>
+    <span class="ic">
+      @if (r.view.icon) {
+        <img [src]="r.view.icon" alt="" loading="lazy" />
+      } @else {
+        <app-icon [name]="r.view.fallback" [size]="18" [stroke]="1.3" />
+      }
+    </span>
     <b [class]="'r-' + r.view.rarity" [title]="r.view.name">{{ r.view.name }}</b>
     @if (r.view.isNew) {
       <em>{{ 'follow.items.swap' | t }}</em>

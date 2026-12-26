@@ -12,6 +12,8 @@ local STATE = {
 	context = "MAP",
 	active_loadout = nil,
 	active_item_set_id = nil,
+	-- Skill the player picked for this loaded build: { wanted, id }, id nil when it is not in use.
+	choice = nil,
 	-- Transaction with a deferred restore; M.dispatch drains it before any other request.
 	pending = nil,
 }
@@ -68,18 +70,50 @@ local EFFECT_INVARIANT_FIELDS = {
 	"ActiveMineLimit", "TotemsSummoned", "GroupCount",
 }
 
+-- The preset enemy is the endgame one. A character below it meets enemies of its own level (PoB's default), or
+-- level-82 armour would eat nearly all the physical damage of a campaign build.
 local CONTEXTS = {
 	MAP = {
-		enemyIsBoss = "None",
-		enemyLevel = 82,
-		enemyFireResist = 40, enemyColdResist = 40, enemyLightningResist = 40, enemyChaosResist = 20,
+		boss = "None",
+		level = 82,
+		resists = { enemyFireResist = 40, enemyColdResist = 40, enemyLightningResist = 40, enemyChaosResist = 20 },
 	},
 	BOSS = {
-		enemyIsBoss = "Boss",
-		enemyLevel = 84,
-		enemyFireResist = 50, enemyColdResist = 50, enemyLightningResist = 50, enemyChaosResist = 30,
+		boss = "Boss",
+		level = 84,
+		resists = { enemyFireResist = 50, enemyColdResist = 50, enemyLightningResist = 50, enemyChaosResist = 30 },
 	},
 }
+
+local CONTEXT_INPUTS = {
+	"enemyIsBoss", "enemyLevel", "enemyFireResist", "enemyColdResist", "enemyLightningResist", "enemyChaosResist",
+	"resistancePenalty",
+}
+
+-- Area level of the first waystone tier.
+local ENDGAME_LEVEL = 65
+
+-- { last character level, penalty }: none in Act 1, -10% for each later act, with the acts at PoB's own levels
+-- (Build.lua "acts"). PoB always defaults to the endgame -60%.
+local RESIST_PENALTY = { { 15, 0 }, { 32, -10 }, { 45, -20 }, { 53, -30 }, { 60, -40 }, { 64, -50 } }
+local ENDGAME_RESIST_PENALTY = -60
+
+local function resist_penalty(level)
+	for _, step in ipairs(RESIST_PENALTY) do
+		if level > 0 and level <= step[1] then return step[2] end
+	end
+	return ENDGAME_RESIST_PENALTY
+end
+
+-- An absent key leaves the input unset, and PoB's own default applies.
+local function context_inputs(preset, level, own_penalty)
+	local out = { enemyIsBoss = preset.boss, resistancePenalty = own_penalty or resist_penalty(level) }
+	if level >= preset.level then out.enemyLevel = preset.level end
+	if level >= ENDGAME_LEVEL then
+		for key, value in pairs(preset.resists) do out[key] = value end
+	end
+	return out
+end
 
 local function num(v)
 	return type(v) == "number" and v or 0
@@ -95,14 +129,119 @@ local function read_file(path)
 	return s
 end
 
-local function apply_context(context_name)
-	local overrides = CONTEXTS[context_name or STATE.context] or CONTEXTS.MAP
-	for k, v in pairs(overrides) do
-		build.configTab.input[k] = v
+-- Penalty the player chose in PoB, per config set. PoB fills every input with its default, so only a different value counts.
+local function remember_penalties()
+	local tab = build.configTab
+	local default = (tab.defaultState or {}).resistancePenalty or ENDGAME_RESIST_PENALTY
+	STATE.own_penalty = {}
+	local function keep(id, input)
+		local value = input and input.resistancePenalty
+		if value ~= nil and value ~= default then STATE.own_penalty[id] = value end
 	end
-	build.configTab:BuildModList()
+	for id, set in pairs(tab.configSets or {}) do keep(id, set.input) end
+	keep(tab.activeConfigSetId or 1, tab.input)
+end
+
+local function set_context_inputs()
+	local tab = build.configTab
+	local level = tonumber(build.characterLevel) or 0
+	local own = (STATE.own_penalty or {})[tab.activeConfigSetId or 1]
+	local inputs = context_inputs(CONTEXTS[STATE.context] or CONTEXTS.MAP, level, own)
+	for _, key in ipairs(CONTEXT_INPUTS) do
+		tab.input[key] = inputs[key]
+	end
+	STATE.context_level = build.characterLevel
+	tab:BuildModList()
+end
+
+-- A PoB frame draws the window, fills the Calcs tab and calculates every other skill for warnings the app never reads:
+-- most of its time. A lean frame leaves those out and gives the same numbers for the skill in use.
+local LEAN = { on = false, trusted = false }
+
+-- PoB makes these functions again with every build.
+function LEAN.install()
+	local tab = build.calcsTab
+	local calcs = tab and tab.calcs
+	if not (calcs and calcs.buildOutput and calcs.buildActiveSkill and calcs.calcFullDPS and calcs.getMiscCalculator and calcs.initEnv) then return false end
+	-- Functions kept from another build (a PoB that no longer makes them again) still answer for that one.
+	if calcs.buildOutput == LEAN.build_output then return LEAN.tab == tab end
+	LEAN.tab = tab
+	local build_output, build_skill, full_dps, misc = calcs.buildOutput, calcs.buildActiveSkill, calcs.calcFullDPS, calcs.getMiscCalculator
+	local get_misc = tab.GetMiscCalculator
+	local main_env, other_skills, skipped, other_set, last_group
+
+	LEAN.build_output = function(target, mode)
+		if not LEAN.on or target ~= build then return build_output(target, mode) end
+		-- Only what the Calcs tab shows comes from this pass.
+		if mode == "CALCS" and main_env then return main_env end
+		other_skills, skipped, other_set, last_group = false, false, false, nil
+		main_env = build_output(target, mode)
+		other_skills = false
+		-- The passes left out also make the skill groups again for the weapon set in use, after a pass for the other set
+		-- took out the ones only this set has (thorns), and the list of skills as it was before the calculation.
+		if skipped or other_set then
+			calcs.initEnv(target, skipped and mode or "CALCULATOR", { mainSocketGroup = target.mainSocketGroup, weaponSet = main_env.weaponSet })
+		end
+		-- With the main skill switched off in PoB, the pass of any other skill leaves it without a name.
+		local main_group = target.skillsTab.socketGroupList[target.mainSocketGroup]
+		if last_group and main_group and not main_group.enabled and last_group ~= main_group then main_group.displaySkillList = {} end
+		return main_env
+	end
+	calcs.buildOutput = LEAN.build_output
+
+	-- In buildOutput, what comes after Full DPS is one pass for each skill of the build.
+	calcs.calcFullDPS = function(...)
+		local result = full_dps(...)
+		other_skills = LEAN.on
+		return result
+	end
+	calcs.buildActiveSkill = function(env, mode, skill, ...)
+		if not (LEAN.on and other_skills) then return build_skill(env, mode, skill, ...) end
+		local group = skill and skill.socketGroup
+		last_group = group or last_group
+		-- The groups of the other weapon set stay: their list of skills only comes from their own pass.
+		if group and group.usingSkillSet == env.weaponSet and group ~= build.skillsTab.socketGroupList[build.mainSocketGroup] then
+			skipped = true
+			return
+		end
+		other_set = true
+		-- What triggers this skill is calculated too, whatever its group.
+		other_skills = false
+		build_skill(env, mode, skill, ...)
+		other_skills = true
+	end
+
+	-- The calculator of the trade screens and of the lines of an item: made when one of them asks.
+	calcs.getMiscCalculator = function(target)
+		if target == build then tab.gde_misc_late = LEAN.on end
+		if not tab.gde_misc_late or target ~= build then return misc(target) end
+		return misc, main_env.player.output
+	end
+	tab.GetMiscCalculator = function(self, ...)
+		if self.gde_misc_late and not LEAN.on then
+			self.gde_misc_late = false
+			self.miscCalculator = { misc(build) }
+		end
+		return get_misc(self, ...)
+	end
+	return true
+end
+
+local function frame()
+	LEAN.on = LEAN.trusted
+	local view = build.viewMode
+	if LEAN.on then build.viewMode = "NOTES" end
+	local ok, err = pcall(runCallback, "OnFrame")
+	if LEAN.on then build.viewMode = view end
+	LEAN.on = false
+	if not ok then error(err, 0) end
+end
+gde_frame = frame
+
+local function apply_context()
+	set_context_inputs()
 	build.buildFlag = true
-	runCallback("OnFrame")
+	frame()
 end
 
 -- A PoB frame may change the auto character level without setting buildFlag; recalc until stable.
@@ -138,10 +277,12 @@ end
 local function settle_frames()
 	for _ = 1, SETTLE_MAX_FRAMES do
 		local level = build.characterLevel
+		-- PoB's automatic level can cross a step of the context.
+		if STATE.context_level ~= nil and level ~= STATE.context_level then set_context_inputs() end
 		build.buildFlag = true
 		local t_frame = PERF.on and perf_now() or 0
 		if PERF.on then PERF.frames = PERF.frames + 1 end
-		runCallback("OnFrame")
+		frame()
 		if PERF.on then
 			PERF.frame_ms = PERF.frame_ms or {}
 			PERF.frame_ms[#PERF.frame_ms + 1] = perf_now() - t_frame
@@ -159,6 +300,13 @@ local function recalc()
 	take_pob_error()
 	settle_frames()
 	local message = take_pob_error()
+	if message and LEAN.trusted then
+		LEAN.trusted = false
+		settle_frames()
+		message = take_pob_error()
+		-- PoB's own frame fails too: the build is at fault, not the lean frame.
+		LEAN.trusted = message ~= nil
+	end
 	if message then
 		STATE.healthy = false
 		error({ code = "CALC_FAILED", message = "PoB2 could not calculate this build: " .. tostring(message) })
@@ -325,12 +473,15 @@ local EVALUABLE_SLOTS = {
 	["Amulet"] = true,
 	["Ring 1"] = true,
 	["Ring 2"] = true,
+	["Ring 3"] = true,
 	["Weapon 1"] = true,
 	["Weapon 2"] = true,
 }
 
 local function is_evaluable_slot(slot_name)
-	return EVALUABLE_SLOTS[slot_name] == true
+	if not EVALUABLE_SLOTS[slot_name] then return false end
+	-- PoB accepts a third ring in every build, but only counts it for a character that has the slot.
+	return slot_name ~= "Ring 3" or build.itemsTab.slots[slot_name].shown() == true
 end
 
 -- Jewel sockets are dynamic per-build slots named "Jewel <nodeId>" or "<slot> Jewel Socket <n>".
@@ -393,6 +544,12 @@ local function resolve_compatible_jewel_sockets_for_item(item)
 	}
 end
 
+local function item_requirements(item)
+	local req = item and item.requirements or {}
+	return { level_req = req.level, req_str = req.strMod, req_dex = req.dexMod, req_int = req.intMod }
+end
+gde_item_requirements = item_requirements
+
 local function item_summary(item)
 	if not item or not item.base then
 		return nil
@@ -406,6 +563,7 @@ local function item_summary(item)
 		end
 		table.sort(tags)
 	end
+	local req = item_requirements(item)
 	return {
 		name = item.name,
 		base_name = item.baseName,
@@ -416,10 +574,10 @@ local function item_summary(item)
 		corrupted = item.corrupted or false,
 		quality = item.quality,
 		ilvl = item.itemLevel,
-		level_req = item.requirements and item.requirements.level or nil,
-		req_str = item.requirements and item.requirements.strMod or nil,
-		req_dex = item.requirements and item.requirements.dexMod or nil,
-		req_int = item.requirements and item.requirements.intMod or nil,
+		level_req = req.level_req,
+		req_str = req.req_str,
+		req_dex = req.req_dex,
+		req_int = req.req_int,
 		primary_slot = item:GetPrimarySlot(),
 		tags = tags,
 		weapon = item.base.weapon and true or false,
@@ -483,7 +641,7 @@ local function resolve_compatible_slots_for_item(item)
 	elseif item.base.tags and item.base.tags.twohand and #weapon_slots == 0 then
 		layout = "UNSUPPORTED_EQUIPMENT_LAYOUT"
 		layout_reason = "two-hand weapon is not compatible with the current weapon layout"
-	elseif (item.type == "Shield" or item.type == "Focus" or item.type == "Quiver") and #weapon_slots == 0 then
+	elseif (item.type == "Focus" or item.type == "Quiver" or (item.base.tags and item.base.tags.shield)) and #weapon_slots == 0 then
 		layout = "UNSUPPORTED_EQUIPMENT_LAYOUT"
 		layout_reason = "off-hand item is not compatible with the current weapon layout"
 	end
@@ -502,10 +660,15 @@ local function slot_item_summary(slot_name)
 	if not item then
 		return { slot = slot_name, physical_slot = physical_slot, equipped = false }
 	end
+	local req = item_requirements(item)
 	return {
 		slot = slot_name,
 		physical_slot = physical_slot,
 		equipped = true,
+		level_req = req.level_req,
+		req_str = req.req_str,
+		req_dex = req.req_dex,
+		req_int = req.req_int,
 		item_id = item.id,
 		base_name = item.baseName,
 		name = item.name,
@@ -832,10 +995,27 @@ local function active_loadout_name()
 	return spec and (spec.title or "Default") or nil
 end
 
+-- A tree by its own title: PoB writes "[0.5] " before the name of a tree of an older game version and then
+-- doesn't find it by the name of the loadout.
+local function tree_id_by_title(tree_tab, name)
+	for id, spec in ipairs((tree_tab and tree_tab.specList) or {}) do
+		if (spec.title or "Default") == name then return id end
+	end
+	return nil
+end
+
 -- Fallback for PoB2 builds without GetLoadoutByName/SetActiveLoadout; a loadout needs all its sets to resolve.
-function M.resolve_loadout_compat(build_mode, name)
-	if type(build_mode.GetLoadoutByName) == "function" and type(build_mode.SetActiveLoadout) == "function" then
-		return build_mode:GetLoadoutByName(name), "native"
+local function resolve_by_name(build_mode, name)
+	local native = type(build_mode.GetLoadoutByName) == "function" and type(build_mode.SetActiveLoadout) == "function"
+	if native then
+		-- PoB breaks on a "{2}" that none of its sets has any more.
+		local ok, loadout = pcall(build_mode.GetLoadoutByName, build_mode, name)
+		if ok then
+			if loadout then loadout.specId = loadout.specId or tree_id_by_title(build_mode.treeTab, name) end
+			-- With a set missing PoB opens the first one in its place: the numbers would be of a mix.
+			if not (loadout and loadout.specId and loadout.itemSetId and loadout.skillSetId and loadout.configSetId) then return nil, "not_found" end
+			return loadout, "native"
+		end
 	end
 
 	local tree_tab = build_mode.treeTab
@@ -848,7 +1028,7 @@ function M.resolve_loadout_compat(build_mode, name)
 		and type(items_tab.SetActiveItemSet) == "function"
 		and type(skills_tab.SetActiveSkillSet) == "function"
 		and type(config_tab.SetActiveConfigSet) == "function") then
-		return nil, "unsupported"
+		return nil, native and "not_found" or "unsupported"
 	end
 
 	local function linked_set_id(special_links, value)
@@ -873,7 +1053,7 @@ function M.resolve_loadout_compat(build_mode, name)
 				return id
 			end
 		end
-		return linked_set_id(special_links, value)
+		return tree_id_by_title(tree_tab, value) or linked_set_id(special_links, value)
 	end
 
 	local one_skill = #skills_tab.skillSetOrderList == 1
@@ -895,7 +1075,18 @@ function M.resolve_loadout_compat(build_mode, name)
 		itemSetId = item_id,
 		skillSetId = skill_id,
 		configSetId = config_id,
-	}, "legacy"
+	}, native and "native" or "legacy"
+end
+
+function M.resolve_loadout_compat(build_mode, name)
+	local loadout, api = resolve_by_name(build_mode, name)
+	if loadout or api ~= "not_found" then return loadout, api end
+	-- The sets may carry the whole name PoB gives to a tree of an older game version ("[0_5] Mapa").
+	local tree_tab = build_mode.treeTab
+	local id = tree_id_by_title(tree_tab, name)
+	local full = id and type(tree_tab.GetSpecList) == "function" and tree_tab:GetSpecList()[id]
+	if not full or full == name then return nil, api end
+	return resolve_by_name(build_mode, full)
 end
 
 function M.activate_loadout_compat(build_mode, loadout, api)
@@ -922,16 +1113,28 @@ function M.activate_loadout_compat(build_mode, loadout, api)
 	end
 end
 
-local function legacy_loadouts()
-	local loadouts = {}
+local function is_complete_loadout(name)
+	local ok, loadout = pcall(M.resolve_loadout_compat, build, name)
+	return ok and loadout and loadout.specId and loadout.itemSetId and loadout.skillSetId and loadout.configSetId
+end
+
+-- The ones PoB leaves out of loadoutsList: linked by "{1}" (only in its dropdown) and with a tree of an older game version.
+local function other_loadouts(loadouts)
 	local seen = {}
-	local controls = build.controls and build.controls.buildLoadouts
-	for _, name in ipairs((controls and controls.list) or {}) do
-		local loadout, api = M.resolve_loadout_compat(build, name)
-		if loadout and api == "legacy" and not seen[name] then
+	for _, entry in ipairs(loadouts) do seen[entry.name] = true end
+	local function add(name)
+		if not seen[name] and is_complete_loadout(name) then
 			loadouts[#loadouts + 1] = { name = name, index = #loadouts + 1 }
 			seen[name] = true
 		end
+	end
+	local controls = build.controls and build.controls.buildLoadouts
+	for _, name in ipairs((controls and controls.list) or {}) do
+		if type(name) == "string" and name:match("%{%w+%}$") then add(name) end
+	end
+	for _, spec in ipairs((build.treeTab and build.treeTab.specList) or {}) do
+		local name = spec.title or "Default"
+		if not name:match("%{[%w,]+%}") then add(name) end
 	end
 	return loadouts
 end
@@ -969,6 +1172,30 @@ local function set_active_tree_set(tree_set_id)
 	return list_tree_sets()
 end
 
+local function sets_in_use(loadout)
+	local tree, items, skills, config = build.treeTab, build.itemsTab, build.skillsTab, build.configTab
+	if not (tree and items and skills and config) then
+		return false
+	end
+	return loadout.specId ~= nil and loadout.specId == tree.activeSpec
+		and loadout.itemSetId ~= nil and loadout.itemSetId == items.activeItemSetId
+		and loadout.skillSetId ~= nil and loadout.skillSetId == skills.activeSkillSetId
+		and loadout.configSetId ~= nil and loadout.configSetId == config.activeConfigSetId
+end
+
+-- The tree "Mapa {1,2}" is used by "Mapa {1}" and by "Mapa {2}": the active one is the one with all its sets in use.
+local function active_among(loadouts)
+	local name = active_loadout_name()
+	for _, entry in ipairs(loadouts) do
+		if entry.name == name then return name end
+	end
+	for _, entry in ipairs(loadouts) do
+		local ok, loadout = pcall(M.resolve_loadout_compat, build, entry.name)
+		if ok and loadout and sets_in_use(loadout) then return entry.name end
+	end
+	return name
+end
+
 local function list_loadouts()
 	sync_loadouts()
 	local loadouts = {}
@@ -978,10 +1205,8 @@ local function list_loadouts()
 			index = index,
 		}
 	end
-	if #loadouts == 0 then
-		loadouts = legacy_loadouts()
-	end
-	local active = active_loadout_name()
+	other_loadouts(loadouts)
+	local active = active_among(loadouts)
 	STATE.active_loadout = active
 	return {
 		loadouts = loadouts,
@@ -1032,17 +1257,7 @@ local settle_main_effect
 
 -- Re-activating the active loadout with no recalc pending is a no-op; skip the costly full recalc.
 local function loadout_is_active(loadout)
-	if build.buildFlag then
-		return false
-	end
-	local tree, items, skills, config = build.treeTab, build.itemsTab, build.skillsTab, build.configTab
-	if not (tree and items and skills and config) then
-		return false
-	end
-	return loadout.specId ~= nil and loadout.specId == tree.activeSpec
-		and loadout.itemSetId ~= nil and loadout.itemSetId == items.activeItemSetId
-		and loadout.skillSetId ~= nil and loadout.skillSetId == skills.activeSkillSetId
-		and loadout.configSetId ~= nil and loadout.configSetId == config.activeConfigSetId
+	return not build.buildFlag and sets_in_use(loadout)
 end
 
 local function set_active_loadout(name, force)
@@ -1062,6 +1277,8 @@ local function set_active_loadout(name, force)
 	end
 	if force or not loadout_is_active(loadout) then
 		M.activate_loadout_compat(build, loadout, api)
+		-- The loadout may bring its own config set, still without the context.
+		set_context_inputs()
 		recalc()
 	end
 	settle_main_effect()
@@ -2040,7 +2257,7 @@ end
 function M.fingerprint_components()
 	local equipment = equipment_snapshot()
 	local config = {}
-	for k, v in pairs(CONTEXTS[STATE.context] or CONTEXTS.MAP) do
+	for _, k in ipairs(CONTEXT_INPUTS) do
 		config[k] = build.configTab.input[k]
 	end
 	local main_group = build.skillsTab.socketGroupList[build.mainSocketGroup]
@@ -2153,7 +2370,8 @@ local function floats_close(a, b, tol)
 	if (a == nil) ~= (b == nil) then return false end
 	a = num(a)
 	b = num(b)
-	if a == b then return true end
+	-- NaN is not equal to itself: the same broken stat before and after is still a correct restore.
+	if a == b or (a ~= a and b ~= b) then return true end
 	return math.abs(a - b) <= tol
 end
 
@@ -2180,6 +2398,19 @@ local function metrics_equal(a, b, tol)
 		end
 	end
 	return true
+end
+
+-- Lean frames are used only after one gave the numbers of PoB's own frame for this build: a PoB update cannot change them unnoticed.
+function LEAN.check()
+	if not LEAN.install() then return recalc() end
+	local full, main_group = collect_metrics(), build.mainSocketGroup
+	LEAN.trusted = true
+	recalc()
+	if metrics_equal(collect_metrics(), full, 1e-6) then return end
+	-- Never a second try: a bad frame may have changed the skill in use, and would then be compared with itself.
+	LEAN.trusted = false
+	build.mainSocketGroup = main_group
+	recalc()
 end
 
 local function equipment_equal(a, b)
@@ -2369,6 +2600,141 @@ end
 
 gde_snapshot_charm_state = snapshot_charm_state
 gde_restore_charm_state = restore_charm_state
+
+-- Unlike skill_key, it has to survive a pasted character and a PoB update: no list position, level or stat set.
+local function choice_id(identity)
+	return table.concat({
+		identity.skill_id or "", identity.source ~= "" and "item" or "gem", identity.slot or "", table.concat(identity.gems or {}, ","),
+	}, "|")
+end
+
+-- Every skill of the enabled groups. PoB2 0.27 leaves the list of a group empty until its weapon set is the one in use.
+-- Calculating with the other weapon set can take the thorns out of the list and put them back at its end: the others move.
+function M.each_skill(visit)
+	local tab, done, thorns = build.skillsTab, {}, false
+	local function place(group)
+		for i, other in ipairs(tab.socketGroupList) do
+			if other == group then return i end
+		end
+	end
+	local function use(group)
+		build.mainSocketGroup = place(group)
+		if not pcall(recalc) then STATE.healthy = true end
+	end
+	local function visit_group(group)
+		if done[group] or not place(group) or not group.enabled or group.slotEnabled == false then return end
+		done[group] = true
+		thorns = thorns or group.source == "Thorns"
+		if #(group.displaySkillList or {}) == 0 and #(group.gemList or {}) > 0 then use(group) end
+		for selector, skill in ipairs(group.displaySkillList or {}) do
+			local index = place(group)
+			if not index then return end
+			local identity = group_identity(index, group, nil, skill, selector)
+			if identity.skill_id ~= "" and visit(index, group, selector, identity) then return true end
+		end
+	end
+	local function visit_all()
+		local groups = {}
+		for i, group in ipairs(tab.socketGroupList) do groups[i] = group end
+		for _, group in ipairs(groups) do
+			if visit_group(group) then return true end
+		end
+	end
+	if visit_all() or visit_all() or thorns or not tab.GetSocketGroupWeaponSet then return end
+	-- No thorns so far: they can be of the active weapon set, with the skill in use of the other one.
+	local active = tab:GetSocketGroupWeaponSet()
+	if not active or tab:GetSocketGroupWeaponSet(tab.socketGroupList[build.mainSocketGroup]) == active then return end
+	for _, group in ipairs(tab.socketGroupList) do
+		if group.enabled and tab:GetSocketGroupWeaponSet(group) == active then
+			use(group)
+			visit_all()
+			return
+		end
+	end
+end
+
+-- The skill with this id or, when its gems changed, the same skill with the most supports in common.
+function M.find_choice(wanted)
+	local wanted_skill, wanted_gems = wanted:match("^([^|]*)|.*|([^|]*)$")
+	local gems = {}
+	for gem in (wanted_gems or ""):gmatch("[^,]+") do gems[gem] = true end
+	local best, best_score
+	M.each_skill(function(_, group, selector, identity)
+		local exact = choice_id(identity) == wanted
+		local score = 0
+		for _, gem in ipairs(identity.gems) do
+			if gems[gem] then score = score + 1 end
+		end
+		if exact or (identity.skill_id == wanted_skill and score > (best_score or -1)) then
+			best, best_score = { group = group, selector = selector }, score
+		end
+		return exact
+	end)
+	return best
+end
+
+local function select_skill(index, selector)
+	local group = build.skillsTab.socketGroupList[index]
+	build.mainSocketGroup = index
+	group.mainActiveSkill = selector
+	group.mainActiveSkillCalcs = selector
+	recalc()
+end
+
+-- Going back to the build's own skill, or changing the sets, needs a fresh load (pob-host-process.cjs).
+function M.set_main_skill(wanted)
+	-- PoB2 can create an item's group again in another position, and the main skill becomes another one.
+	local kept = STATE.choice
+	if kept and kept.wanted == wanted and kept.id == choice_id(main_skill_identity()) then return { id = kept.id } end
+	STATE.choice = nil
+	local snap = snapshot_skill_state()
+	local found = M.find_choice(wanted)
+	restore_skill_state(snap)
+	if not found then
+		recalc()
+		return {}
+	end
+	-- The list put back can have the group in another place, the one that PoB made it from, or none (thorns).
+	local list, group, at = build.skillsTab.socketGroupList, found.group, nil
+	local function first_skill(g) return g.gemList[1] and g.gemList[1].skillId end
+	for i, other in ipairs(list) do
+		local same = other.source and other.source == group.source
+			and (group.source == "Thorns" or (other.slot == group.slot and first_skill(other) == first_skill(group)))
+		if other == group or (same and not at) then at = i end
+	end
+	if not at then
+		at = #list + 1
+		list[at] = group
+	end
+	select_skill(at, found.selector)
+	STATE.weapon_set = nil
+	STATE.choice = { wanted = wanted, id = choice_id(main_skill_identity()) }
+	return { id = STATE.choice.id }
+end
+
+-- Makes every skill of the build the main one in turn, as picking it would, and puts the build back.
+function M.measure_skills()
+	local snap = snapshot_skill_state()
+	local before = collect_metrics()
+	local rows, seen = {}, {}
+	local ok, err = pcall(M.each_skill, function(index, _, selector, identity)
+		local id = choice_id(identity)
+		if seen[id] or identity.damage_target == false then return end
+		seen[id] = true
+		if pcall(select_skill, index, selector) then
+			rows[#rows + 1] = { id = id, identity = main_skill_identity(), metrics = collect_metrics() }
+		else
+			-- One skill PoB cannot calculate does not take the others with it.
+			STATE.healthy = true
+		end
+	end)
+	restore_skill_state(snap)
+	recalc()
+	-- Not exactly as before: the next load reads the file again.
+	if not metrics_equal(collect_metrics(), before, 0.5) then STATE.revision = nil end
+	if not ok then error(err) end
+	return { skills = rows }
+end
 
 local function semantic_state()
 	local main = main_skill_identity()
@@ -3073,8 +3439,12 @@ local function tx_begin(params)
 	}
 	-- Raw node references: jewels that replace node data or masteries need the actual prior value restored.
 	ctx.true_alloc_snapshot = {}
+	ctx.true_granted_snapshot = {}
+	ctx.true_alloc_modes = {}
 	for id, node in pairs(build.spec.allocNodes or {}) do
 		ctx.true_alloc_snapshot[id] = node
+		ctx.true_alloc_modes[id] = node.allocMode
+		ctx.true_granted_snapshot[id] = node.isGrantedPassive
 	end
 	ctx.true_hash_overrides_snapshot = {}
 	for id, node in pairs(build.spec.hashOverrides or {}) do
@@ -3181,15 +3551,40 @@ local function repair_id_table(current, wanted_snapshot, on_add, on_remove)
 	return changed
 end
 
+-- PoB only takes back a passive given by an item when it carries both marks. Quest nodes are free without being granted.
+local function mark_granted(node, granted)
+	node.isGrantedPassive = granted
+	node.isFreeAllocate = granted
+end
+
 local function repair_tree_allocation(ctx)
 	local spec = build.spec
 	local changed = false
 	if repair_id_table(
 		spec.allocNodes or {},
 		ctx.true_alloc_snapshot or {},
-		function(id, node) if spec.nodes[id] then spec.nodes[id].alloc = true; spec.allocNodes[id] = spec.nodes[id] end end,
-		function(id) if spec.nodes[id] then spec.nodes[id].alloc = false end; spec.allocNodes[id] = nil end
+		function(id)
+			local node = spec.nodes[id]
+			if not node then return end
+			node.alloc = true
+			if ctx.true_granted_snapshot[id] then mark_granted(node, true) end
+			spec.allocNodes[id] = node
+		end,
+		function(id)
+			local node = spec.nodes[id]
+			if node then node.alloc = false end
+			if node and node.isGrantedPassive then mark_granted(node, nil) end
+			spec.allocNodes[id] = nil
+		end
 	) then changed = true end
+	-- PoB forgets the weapon set of a passive it takes out: back without it, the passive would count in both sets.
+	for id, mode in pairs(ctx.true_alloc_modes or {}) do
+		local node = spec.nodes[id]
+		if node and node.allocMode ~= mode then
+			node.allocMode = mode
+			changed = true
+		end
+	end
 	-- Removing the jewel doesn't undo ReplaceNode; re-apply it as PoB's load path does.
 	if repair_id_table(
 		spec.hashOverrides or {},
@@ -3879,6 +4274,7 @@ function M.dispatch(req)
 		return {
 			loaded = STATE.loaded,
 			healthy = STATE.healthy,
+			lean = LEAN.trusted,
 			build_path = STATE.build_path,
 			context = STATE.context,
 			slots = STATE.loaded and slot_names() or {},
@@ -3920,7 +4316,7 @@ function M.dispatch(req)
 		if STATE.loaded and STATE.healthy and STATE.build_path == path and requested_revision ~= nil and STATE.revision == requested_revision then
 			if requested_context ~= STATE.context then
 				STATE.context = requested_context
-				apply_context(STATE.context)
+				apply_context()
 				recalc()
 			end
 			STATE.active_loadout = active_loadout_name()
@@ -3937,11 +4333,14 @@ function M.dispatch(req)
 		-- xml_path: snapshot of the exact bytes the caller hashed.
 		local xml = read_file(params.xml_path or path)
 		take_pob_error()
+		LEAN.trusted = false
 		local ok, err = pcall(function()
 			loadBuildFromXML(xml, path)
 			runCallback("OnFrame")
 			local message = take_pob_error()
 			if message then error(message) end
+			-- PoB goes back to its build list when it refuses a build (a tree version it does not know).
+			if __mainObject__.main.mode ~= "BUILD" then error("PoB2 refused this build") end
 		end)
 		if not ok then
 			-- The previous build may be half-replaced: never reuse it.
@@ -3955,11 +4354,14 @@ function M.dispatch(req)
 		STATE.healthy = true
 		STATE.build_path = path
 		STATE.weapon_set = nil
+		STATE.choice = nil
 		STATE.auto_level = nil
 		STATE.revision = requested_revision
 		STATE.context = requested_context
-		apply_context(STATE.context)
-		recalc()
+		remember_penalties()
+		apply_context()
+		-- full_frames is only for the test that compares both.
+		if params.full_frames then recalc() else LEAN.check() end
 		settle_main_effect()
 		STATE.active_loadout = active_loadout_name()
 		STATE.active_item_set_id = build.itemsTab.activeItemSetId
@@ -3986,7 +4388,7 @@ function M.dispatch(req)
 			error({ code = "CALC_FAILED", message = "unknown context: " .. tostring(ctx) })
 		end
 		STATE.context = ctx
-		apply_context(ctx)
+		apply_context()
 		recalc()
 		return { context = ctx, metrics = collect_metrics() }
 	end
@@ -4017,6 +4419,14 @@ function M.dispatch(req)
 
 	if method == "set_active_tree_set" then
 		return set_active_tree_set(params.tree_set_id)
+	end
+
+	if method == "set_main_skill" then
+		return M.set_main_skill(tostring(params.id or ""))
+	end
+
+	if method == "measure_skills" then
+		return M.measure_skills()
 	end
 
 	if method == "get_equipment" then
@@ -4091,7 +4501,7 @@ function M.dispatch(req)
 	if method == "get_metrics" then
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 			recalc()
 		end
 		return { context = STATE.context, raw = collect_metrics(), fingerprint = M.fingerprint_components() }
@@ -4169,7 +4579,7 @@ function M.dispatch(req)
 		local replacements = params.replacements or {}
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 
 		local changes = {}
@@ -4199,7 +4609,7 @@ function M.dispatch(req)
 	if method == "evaluate_item_slots" then
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 		if not params.item_raw then error({ code = "ITEM_PARSE_FAILED", message = "item_raw is required" }) end
 		return run_item_slot_evaluation(params.slots, params.item_raw, params)
@@ -4208,7 +4618,7 @@ function M.dispatch(req)
 	if method == "evaluate_item_variants" then
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 		return run_item_variant_evaluation(params.slots, params.item_raws, params)
 	end
@@ -4220,7 +4630,7 @@ function M.dispatch(req)
 		if not item_raw then error({ code = "ITEM_PARSE_FAILED", message = "item_raw is required" }) end
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 
 		if build.itemsTab.slots[slot] == nil then
@@ -4248,7 +4658,7 @@ function M.dispatch(req)
 		if not slot then error({ code = "SLOT_INVALID", message = "slot is required" }) end
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 
 		if build.itemsTab.slots[slot] == nil or M.fingerprint_components().equipment[slot] == nil then

@@ -4,6 +4,7 @@ import { IconComponent } from '../ui/icon.component';
 import { PageHeadComponent, PageHeadTab } from '../ui/page-head.component';
 import { SelectComponent } from '../ui/select.component';
 import { SideNavComponent, SideNavItem } from '../ui/side-nav.component';
+import { EconomyAmountComponent } from './economy-amount.component';
 import { EconomyConverterComponent } from './economy-converter.component';
 import { EconomyDetailComponent } from './economy-detail.component';
 import { EconomyQuotesComponent } from './economy-quotes.component';
@@ -13,11 +14,11 @@ import { ActivatedRoute } from '@angular/router';
 import { EconomyBynameComponent } from './economy-byname.component';
 import { EconomyFlipComponent } from './economy-flip.component';
 import { EconomyGambleComponent } from './economy-gamble.component';
-import { agoKey } from './economy-history';
+import { agoKey, nextHistoryMin } from './economy-history';
 import { EconomyHistoryState } from './economy-history.state';
 import { EconomyLeagueComponent } from './economy-league.component';
 import { EconomyRatesComponent } from './economy-rates.component';
-import { ECONOMY_MODES, EconomyMode, EconomyState, FAV_KEY, KINDS } from './economy.state';
+import { ECONOMY_MODES, EconomyMode, EconomyState, FAV_KEY, JUST_LOADED_MS, KINDS } from './economy.state';
 
 const CLOCK_MS = 15 * 1000;
 const RESULT_MS = 8 * 1000;
@@ -31,6 +32,7 @@ const RESULT_MS = 8 * 1000;
     SelectComponent,
     SideNavComponent,
     PageHeadComponent,
+    EconomyAmountComponent,
     EconomyQuotesComponent,
     EconomySearchComponent,
     EconomyTableComponent,
@@ -42,7 +44,6 @@ const RESULT_MS = 8 * 1000;
     EconomyBynameComponent,
     EconomyGambleComponent,
   ],
-  providers: [EconomyState, EconomyHistoryState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy.component.html',
   styleUrls: ['./shared.scss', './economy.component.scss'],
@@ -75,12 +76,23 @@ export class EconomyComponent implements OnInit {
     const { key, n } = agoKey(at, Math.max(this.now(), Date.now()));
     const age = this.i18n.t(key, { n });
     if (!result) return { text: age, tone: '' };
-    return { text: `${this.i18n.t(result === 'new' ? 'eco2.upd.new' : 'eco2.upd.same')}\n${age}`, tone: 'ok' };
+    return { text: `${this.i18n.t(result === 'new' ? 'eco2.upd.new' : 'eco2.upd.same')}\n${(result === 'same' && this.waitText(at)) || age}`, tone: 'ok' };
   });
+
+  // When it is worth clicking Refresh again.
+  private waitText(at: number): string {
+    if (!this.usesHistory()) return Date.now() - at < JUST_LOADED_MS ? this.i18n.t('eco2.upd.wait') : '';
+    const n = nextHistoryMin(at, Date.now());
+    return n ? this.i18n.t('eco2.upd.next', { n }) : '';
+  }
 
   constructor() {
     const clock = setInterval(() => this.now.set(Date.now()), CLOCK_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(clock));
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(clock);
+      // A failure already seen does not greet the next visit; one that comes while away does.
+      if (!this.hist.busy()) this.hist.clearResult();
+    });
     // "Already up to date" stops being true after a while: only the age stays.
     effect((onCleanup) => {
       this.clicks();
@@ -123,10 +135,12 @@ export class EconomyComponent implements OnInit {
     if (m === 'rates' || m === 'flip') void this.hist.load();
   }
 
-  protected refresh(): void {
+  protected async refresh(): Promise<void> {
     this.clicks.update((n) => n + 1);
-    if (this.usesHistory()) void this.hist.load(true);
-    else void this.state.refresh();
+    const history = this.usesHistory();
+    // Opened without internet: the hourly history needs the league too.
+    if (!history || !this.state.leagues().length) await this.state.refresh();
+    if (history && this.state.leagues().length) await this.hist.load(true);
   }
 
   protected async setLeague(id: string): Promise<void> {
@@ -141,6 +155,23 @@ export class EconomyComponent implements OnInit {
     ...KINDS.map((k) => ({ id: k.id, icon: k.icon, label: k.label, section: k.section, image: k.image })),
   ]);
 
+  protected readonly ALL_RATES = 'all';
+
+  // Same menu as Prices, only with the categories the hourly file has.
+  protected readonly rateNav = computed<SideNavItem[]>(() => {
+    const items = this.hist.summary()?.items ?? [];
+    const seen = new Set(items.map((i) => i.c));
+    return [
+      { id: this.ALL_RATES, icon: 'layers', label: 'eco2.all', count: items.length },
+      ...KINDS.filter((k) => seen.has(k.id)).map((k) => ({ id: k.id, icon: k.icon, label: k.label, image: k.image })),
+    ];
+  });
+
+  protected openRates(id: string): void {
+    this.hist.rateText.set('');
+    this.hist.rateCat.set(id === this.ALL_RATES ? '' : id);
+  }
+
   protected readonly title = computed(() => (this.state.mode() === 'currency' && this.state.searching() ? this.i18n.t('eco.results') : ''));
 
   protected openView(id: string): void {
@@ -152,7 +183,9 @@ export class EconomyComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     const tab = this.route.snapshot.queryParamMap.get('tab') as EconomyMode | null;
     if (tab && ECONOMY_MODES.includes(tab)) this.state.mode.set(tab);
+    const league = this.state.league();
     await this.state.start();
+    if (league && league !== this.state.league()) this.hist.forget();
     if (this.usesHistory()) void this.hist.load();
   }
 

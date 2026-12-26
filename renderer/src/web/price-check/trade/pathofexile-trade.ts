@@ -1,6 +1,10 @@
 import { TRADE_SEARCH_BASE } from '../../background/trade-site';
 import { tradeSearchUrl } from '../../background/trade-link';
+import { CANNON_BASE } from '../filters/item-classes';
 import type { Listing, NumFilter, PricePlan, RarityOption, StatFilter } from '../filters/interfaces';
+
+// "Cannot load or fire Ammunition"
+const CANNON_STAT = 'implicit.stat_3663551379';
 
 const STATUS: Record<Listing, string> = { securable: 'securable', available: 'available', online: 'online', any: 'any' };
 
@@ -35,6 +39,7 @@ export function buildSearchQuery(plan: PricePlan, listing: Listing, currencyOpti
     query['type'] = plan.baseType;
   } else if (plan.category) {
     set('type_filters', 'category', { option: plan.category });
+    if (plan.category === 'weapon.crossbow' && !plan.baseType?.includes(CANNON_BASE)) (query['stats'] as unknown[]).push({ type: 'not', filters: [{ id: CANNON_STAT, value: {}, disabled: false }] });
   }
   const range = (v: NumFilter, withMax = true): Record<string, number> => {
     const r: Record<string, number> = {};
@@ -53,7 +58,8 @@ export function buildSearchQuery(plan: PricePlan, listing: Listing, currencyOpti
   };
   setRange('type_filters', 'ilvl', f.ilvl);
   setRange('type_filters', 'quality', f.quality);
-  setRange('equipment_filters', 'rune_sockets', f.sockets);
+  // The total, as the item shows it: "rune_sockets" leaves out the ones filled for good.
+  setRange('equipment_filters', 'total_augment_sockets', f.sockets);
   if (f.reqLevel.enabled && f.reqLevel.max) set('req_filters', 'lvl', { max: f.reqLevel.max });
   setRange('misc_filters', 'gem_level', f.gemLevel);
   setRange('misc_filters', 'gem_sockets', f.gemSockets);

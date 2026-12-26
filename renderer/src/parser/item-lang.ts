@@ -1,4 +1,5 @@
 // Translates item text copied on a Portuguese client into the English format the parsers read; untranslatable lines stay as they came.
+import { PT_WORDINGS, type Wording } from './stat-wordings-pt';
 
 export interface PtDicts {
   statPtToEn: StatMap;
@@ -26,6 +27,21 @@ export function buildStatTexts(ptStats: { entries: { id: string; text: string }[
   return { pt: read(ptStats), en: read(enStats) };
 }
 
+export interface StatName {
+  id: string;
+  text: string;
+}
+
+// Only the stats the site lists one by one, "stat_123|456" (passives, keystones). `text` is in English.
+export function statNamesakes(texts: StatTexts, id: string): StatName[] {
+  const kind = id.slice(0, id.indexOf('|') + 1);
+  const pt = kind && texts.pt.get(id);
+  if (!pt) return [];
+  const out: StatName[] = [];
+  for (const [other, text] of texts.pt) if (other !== id && text === pt && other.startsWith(kind)) out.push({ id: other, text: texts.en.get(other) ?? '' });
+  return out;
+}
+
 interface StatCand {
   pt: string;
   en: string;
@@ -51,7 +67,11 @@ export function statKey(text: string): string {
     .toLowerCase();
 }
 
-export function buildStatMap(ptStats: { entries: { id: string; text: string }[] }[], enStats: { entries: { id: string; text: string }[] }[]): StatMap {
+export function buildStatMap(
+  ptStats: { entries: { id: string; text: string }[] }[],
+  enStats: { entries: { id: string; text: string }[] }[],
+  wordings: readonly Wording[] = PT_WORDINGS,
+): StatMap {
   const enById = new Map<string, string>();
   for (const g of enStats) for (const e of g.entries) enById.set(e.id, e.text);
   const out: StatMap = new Map();
@@ -61,6 +81,7 @@ export function buildStatMap(ptStats: { entries: { id: string; text: string }[] 
     if (!list.some((c) => c.pt === pt && c.en === en)) list.push({ pt, en });
     out.set(k, list);
   };
+  for (const [pt, en] of wordings) add(pt, en);
   // The site adds a note the item does not show ("(Pilhas de ouro)", "(Global)").
   const note = / \((?!local\))[^#()]+\)$/i;
   const noted = new Map<string, { pt: string; en: string }[]>();
@@ -201,6 +222,9 @@ export function buildNameMap(enItems: Entries, ptItems: Entries, enStatic: Entri
   return out;
 }
 
+// "Mjolner" in our lists is "Mjölner" on the site.
+const plain = (name: string): string => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f’']/g, '');
+
 export function buildDicts(
   names: { classes?: Record<string, string>; bases?: Record<string, string>; uniques?: Record<string, string>; items?: Record<string, string> },
   statPtToEn: StatMap,
@@ -209,7 +233,7 @@ export function buildDicts(
   const rev = (o: Record<string, string> = {}) => new Map(Object.entries(o).map(([en, pt]) => [pt, en]));
   // The name lists drop apostrophes ("Alphas Howl"); the trade site requires the exact name.
   const exact = new Map<string, string>();
-  for (const en of tradeNames.values()) exact.set(en.toLowerCase().replace(/[’']/g, ''), en);
+  for (const en of tradeNames.values()) exact.set(plain(en), en);
   return { statPtToEn, classes: rev(names.classes), bases: rev(names.bases), uniques: rev(names.uniques), items: rev(names.items), names: tradeNames, exact };
 }
 
@@ -268,6 +292,7 @@ const FLAGS: Record<string, string> = {
   Santificado: 'Sanctified',
   'Não Modificável': 'Unmodifiable',
   'Item Rompido': 'Fractured Item',
+  'Único Metalizado': 'Foil Unique',
   // Unrevealed desecrated mod (EE2 VEILED_PREFIX/VEILED_SUFFIX).
   'Prefixo Profanado': 'Desecrated Prefix',
   'Sufixo Profanado': 'Desecrated Suffix',
@@ -309,10 +334,10 @@ function translateHeader(raw: string): string {
   // Without the word "Modificador" (Corruption Enhancement / Enhancement).
   const enh = /^\{\s*Melhoria(\s+de\s+Corrup[çc][ãa]o)?\s*(?:—\s*(.+?))?\s*\}$/i.exec(line);
   if (enh) return `{ ${enh[1] ? 'Corruption Enhancement' : 'Enhancement'}${enh[2] ? ` — ${enh[2]}` : ''} }`;
-  const m = /^\{\s*(.*?)\s*(?:"([^"]+)")?\s*(?:\((?:Nível|Nivel|Categoria|Tier|Rank)\s*:\s*(\d+)\))?\s*(?:—\s*(.+?))?\s*\}$/i.exec(line);
+  const m = /^\{\s*(.*?)\s*(?:"([^"]+)")?\s*(?:\((?:Nível|Nivel|Categoria|Tier|Rank|Ranque)\s*:\s*(\d+)\))?\s*(?:—\s*(.+?))?\s*\}$/i.exec(line);
   if (!m) return line;
   const words = m[1].toLowerCase();
-  const origin = /profan/.test(words) ? 'Desecrated' : /rompid|fratur/.test(words) ? 'Fractured' : /cri(ou|ado)|mestre/.test(words) ? 'Crafted' : /ess[êe]ncia/.test(words) ? 'Essence' : /corromp/.test(words) ? 'Corrupted' : '';
+  const origin = /rompid|fratur/.test(words) ? 'Fractured' : /profan/.test(words) ? 'Desecrated' : /cri(ou|ado)|mestre/.test(words) ? 'Crafted' : /ess[êe]ncia/.test(words) ? 'Essence' : /corromp/.test(words) ? 'Corrupted' : '';
   const kind = /prefixo/.test(words) ? 'Prefix Modifier' : /sufixo/.test(words) ? 'Suffix Modifier' : /impl[íi]cito/.test(words) ? 'Implicit Modifier' : /[úu]nico/.test(words) ? 'Unique Modifier' : /runa/.test(words) ? 'Rune Modifier' : /melhoria/.test(words) ? 'Enchant Modifier' : 'Modifier';
   const name = m[2] ? ` "${m[2]}"` : '';
   const tier = m[3] ? ` (Tier: ${m[3]})` : '';
@@ -320,7 +345,9 @@ function translateHeader(raw: string): string {
   return `{ ${origin ? origin + ' ' : ''}${kind}${name}${tier}${tags} }`;
 }
 
-const WEAPON_CLASS = /^Item Class: (Bows|Crossbows|Spears|Flails|Daggers|Claws|Quarterstaves|Talismans|(One|Two) Hand (Maces|Swords|Axes))$/;
+const WEAPON_CLASS = /^Item Class: (Bows|Crossbows|Spears|Flails|Daggers|Claws|Quarterstaves|Talismans|Traps|Quivers|(One|Two) Hand (Maces|Swords|Axes))$/;
+// The sign of the first signed number: it may come mid-sentence ("Jogadores têm -36% de...").
+const signOf = (text: string): string => /(?:^|[ㅤ\s])([+-])(?=[\d#])/.exec(text)?.[1] ?? '';
 const WEAPON_LEECH = /^Leeches #% of Physical Damage as /;
 
 function translateModLine(line: string, d: PtDicts, weapon = false): string {
@@ -333,7 +360,7 @@ function translateModLine(line: string, d: PtDicts, weapon = false): string {
     suffix = ` (${SUFFIX_KIND[sm[1].toLowerCase()]})`;
   }
   // The colour range (or "(...)") is not part of the modifier text.
-  body = body.replace(/\s*\((?:\.\.\.|[^\d()\s]+-[^\d()\s]+)?\)/, '');
+  body = body.replace(/\s*\((?:\.\.\.|[^\d()\s]+-[^\d()\s]+)?\)|(?<=\S)\([^\d()]+-[^\d()]+\)/, '');
   let unscal = '';
   const um = /\s+—\s+Valor não escalável$/.exec(body);
   if (um) {
@@ -344,14 +371,18 @@ function translateModLine(line: string, d: PtDicts, weapon = false): string {
   const found = d.statPtToEn.get(statKey(text));
   if (!found) return '';
   // The same Portuguese text is one mod on weapons and another on rings and gloves.
-  const onWeapon = weapon ? found.filter((c) => WEAPON_LEECH.test(c.en)) : [];
-  const cands = onWeapon.length ? onWeapon : found;
+  const own = found.filter((c) => WEAPON_LEECH.test(c.en) === weapon);
+  // "+5%" and "-5%" are "more" and "less" in English: the text with the same sign goes first.
+  const sign = signOf(text);
+  const sameSign = (c: StatCand) => Number(!!sign && signOf(c.pt) === sign);
+  const cands = [...(own.length ? own : found)].sort((a, b) => sameSign(b) - sameSign(a));
   let filled = '';
   for (const c of cands) {
     const m = candRegex(c).exec(text.trim());
     if (!m) continue;
     // "-#" in Portuguese has an inverted meaning ("-7% de dano" = "7% less Damage"): the number goes in without the sign.
     const inverted = /-#/.test(c.pt);
+    if (sign === '+' && signOf(c.pt) === '-') continue;
     let i = 1;
     filled = c.en.replace(/\+?#/g, () => {
       const t = m[i++];
@@ -400,6 +431,68 @@ function magicBasePt(line: string, d: PtDicts): string | null {
   return best ? (d.bases.get(best) ?? d.names.get(best) ?? null) : null;
 }
 
+const knownName = (line: string, d: PtDicts): string | undefined => d.uniques.get(line) ?? d.bases.get(line) ?? d.items.get(line) ?? d.names.get(line);
+
+// The name as the trade site writes it, with its apostrophes.
+const exactName = (name: string, d: PtDicts): string => d.exact?.get(plain(name)) ?? name;
+
+// The game puts these after the base in Portuguese and before it in English.
+const QUALITY_NAMES: [RegExp, string][] = [
+  [/ Superior$/, 'Superior '],
+  [/ Excepciona(l|is)$/, 'Exceptional '],
+];
+
+function qualityName(line: string, d: PtDicts): string | undefined {
+  for (const [suffix, prefix] of QUALITY_NAMES) {
+    const base = suffix.test(line) ? knownName(line.replace(suffix, ''), d) : undefined;
+    if (base) return prefix + exactName(base, d);
+  }
+  return undefined;
+}
+
+// Bases that share their Portuguese name: the attributes the item asks for, [str, dex, int], tell them apart.
+const SAME_PT: [string, number[], string, number[]][] = [
+  ['Vaal Mitts', [94, 0, 0], 'Vaal Gloves', [0, 0, 94]],
+  ['Sombre Gloves', [0, 0, 17], 'Grim Gloves', [0, 0, 80]],
+  ['Runeforged Vaal Mitts', [94, 0, 0], 'Runeforged Vaal Gloves', [0, 0, 94]],
+  ['Runeforged Sombre Gloves', [0, 0, 17], 'Runeforged Grim Gloves', [0, 0, 80]],
+  ['Tense Crossbow', [9, 9, 0], 'Taut Crossbow', [45, 45, 0]],
+  ['Robust Crossbow', [48, 48, 0], 'Stout Crossbow', [74, 74, 0]],
+  ['Crescent Quarterstaff', [0, 30, 14], 'Waxing Quarterstaff', [0, 75, 30]],
+  ['Cutlass', [37, 52, 0], 'Sabre', [67, 88, 0]],
+  ['Chain Mail', [0, 0, 0], 'Ring Mail', [41, 41, 0]],
+  ['Mail Vestments', [17, 0, 17], 'Chain Vestments', [45, 0, 45]],
+  ['Druidic Circlet', [0, 0, 64], 'Druidic Crown', [50, 0, 50]],
+];
+// [skill gem, support gem or weapon] that share their Portuguese name: the class line tells them apart.
+const SAME_PT_GEM = [
+  ['Firestorm', 'Stormfire'],
+  ['Despair', 'Desperation'],
+  ['Elemental Conflux', 'Elemental Confluence'],
+  ['Armour Breaker', 'Armour Break'],
+  ['Forge Hammer', 'Smithing Hammer'],
+  ['Jagged Edge', 'Saw Blade'],
+];
+function twinBase(name: string, raw: string): string {
+  const gem = /^Classe do Item: Gemas de (Habilidade|Reforço)\s*$/m.exec(raw)?.[1];
+  if (gem) return SAME_PT_GEM.find((p) => p.includes(name))?.[gem === 'Habilidade' ? 0 : 1] ?? name;
+  const [, prefix = '', base] = /^(Superior |Exceptional )?(.*)$/.exec(name)!;
+  // These two ask for nothing: the implicit tells.
+  if (base === 'Twisted Amulet' || base === 'Distorted Amulet') return prefix + (/^-1 modificador de sufixo permitido/im.test(raw) ? 'Distorted Amulet' : 'Twisted Amulet');
+  const pair = SAME_PT.find((p) => p[0] === base || p[2] === base);
+  if (!pair) return name;
+  // "Requer: Nível 75, 94 For", or "Requisitos:" with "For: 94" on its own line.
+  const line = /^Requer: .*$/m.exec(raw)?.[0] ?? '';
+  // Undoes the modifier that lowers what the item asks: with it, a good base asks as little as its weaker twin.
+  const change = [...raw.matchAll(/^Requisitos de atributo (reduzidos|aumentados) em (\d+)/gim)].reduce((sum, [, how, n]) => sum + (how === 'reduzidos' ? -n : +n), 0);
+  const scale = 1 + Math.max(-90, change) / 100;
+  const asks = ['For', 'Des', 'Int'].map((a) => Number(new RegExp(`(\\d{1,4})[^,]{0,30}? ${a}\\b`).exec(line)?.[1] ?? new RegExp(`^${a}: (\\d+)`, 'm').exec(raw)?.[1] ?? 0) / scale);
+  const sum = (v: number[]) => v.reduce((n, x) => n + x, 0);
+  // A soul core moves part of it to another attribute and keeps the total, so the total counts first.
+  const off = (req: number[]) => Math.abs(sum(req) - sum(asks)) * 100 + req.reduce((n, v, i) => n + Math.abs(v - asks[i]), 0);
+  return prefix + (off(pair[1]) < off(pair[3]) ? pair[0] : pair[2]);
+}
+
 export function translateItemText(raw: string, d: PtDicts): string {
   if (!isPtItemText(raw)) return raw;
   const lines = raw.replace(/\r/g, '').split('\n');
@@ -433,16 +526,16 @@ export function translateItemText(raw: string, d: PtDicts): string {
         out.push(p);
         continue;
       }
-      const known = d.uniques.get(line) ?? d.bases.get(line) ?? d.items.get(line) ?? d.names.get(line);
+      const known = knownName(line, d) ?? qualityName(line, d);
       if (!known && rarity === 'Magic') {
         // Magic item: the line becomes the English base, or the base search would find nothing.
         const base = magicBasePt(line, d);
         if (base) {
-          out.push(base);
+          out.push(twinBase(exactName(base, d), raw));
           continue;
         }
       }
-      out.push(known ? (d.exact?.get(known.toLowerCase().replace(/[’']/g, '')) ?? known) : line);
+      out.push(known ? twinBase(exactName(known, d), raw) : line);
       continue;
     }
     if (FLAGS[line]) {

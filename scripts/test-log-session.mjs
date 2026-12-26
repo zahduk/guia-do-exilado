@@ -11,17 +11,19 @@ const require = createRequire(import.meta.url);
 const hostDir = path.resolve(import.meta.dirname, '..', 'main', 'src', 'host-files');
 const realPaths = require(path.join(hostDir, 'poe-paths.cjs'));
 
-const fake = { running: null, folders: [], gameFolders: async () => fake.folders, sent: [], areaChanges: 0, dlogs: [], handlers: {}, dialog: { canceled: true, filePaths: [] } };
+const fake = { running: null, folders: [], gameFolders: async () => fake.folders, sent: [], played: [], idle: 0, areaChanges: 0, dlogs: [], handlers: {}, dialog: { canceled: true, filePaths: [] } };
 const stubs = {
   electron: {
     ipcMain: { handle: (ch, fn) => (fake.handlers[ch] = fn) },
     dialog: { showOpenDialog: async (_win, opts) => ((fake.dialogOpts = opts), fake.dialog) },
+    powerMonitor: { getSystemIdleTime: () => fake.idle },
   },
   '../app/win32.cjs': { runningGameFolder: () => fake.running },
   '../app/lang.cjs': { tr: (pt) => pt },
   '../app/debug-log.cjs': { dlog: (...args) => fake.dlogs.push(args) },
   '../windowing/overlays.cjs': { send: (_win, ch, ev) => fake.sent.push({ ch, ev }) },
   '../windowing/layout-window.cjs': { onAreaChanged: () => fake.areaChanges++ },
+  '../shortcuts/controller-play.cjs': { play: { action: (idle) => fake.played.push(idle), away: () => fake.played.push('away') } },
   './poe-paths.cjs': { findClientLogs: (folders) => realPaths.findClientLogs(folders), gameFolders: () => fake.gameFolders() },
 };
 const originalLoad = Module._load;
@@ -136,6 +138,22 @@ await test('manual file in the settings wins over auto-detect, and turns auto-de
   assert.equal(res.file, B.file);
   assert.equal(timersOf(15000).length, 0);
   assert.equal(shared.game.area.areaId, 'g1_town');
+});
+
+await test('manual file still missing at start: watched as soon as the game creates it', async () => {
+  reset();
+  fake.folders = [A.game];
+  const chosen = path.join(root, 'recriado', 'Client.txt');
+  shared.config = { log: { file: chosen } };
+  assert.equal((await fake.handlers['log:restart']()).file, A.file);
+  await settle();
+  assert.equal(timersOf(15000).length, 1, 'keeps looking for the chosen file');
+  fs.mkdirSync(path.dirname(chosen), { recursive: true });
+  fs.writeFileSync(chosen, AREA('g1_2') + '\n');
+  timersOf(15000)[0].cb();
+  await settle();
+  assert.equal((await fake.handlers['log:status']()).file, chosen);
+  assert.equal(shared.game.area.areaId, 'g1_2');
 });
 
 await test('manual file that no longer exists falls back to auto-detect', async () => {
@@ -284,6 +302,30 @@ await test('every log event is forwarded to the main window and resets the cache
   assert.ok(events().length >= 2);
   assert.ok(fake.sent.every((s) => s.ch === 'log:event'));
   assert.equal(shared.lastEnvKey, '');
+});
+
+await test('controller: only new lines of the player count, never the history, and they stay out of the windows', async () => {
+  reset();
+  const file = path.join(root, 'pad.txt');
+  const PASSIVE = `${T} [INFO Client 2772] Successfully allocated passive skill id: str12`;
+  const AFK = `${T} [INFO Client 2772] : AFK mode is now ON. Autoreply "x"`;
+  fs.writeFileSync(file, [AREA('g1_2'), PASSIVE, AFK].join('\n') + '\n');
+  shared.config = { log: { file } };
+  fake.played.length = 0;
+  fake.idle = 900;
+  await fake.handlers['log:restart']();
+  await settle();
+  assert.deepEqual(fake.played, []);
+  fs.appendFileSync(file, [AREA('g1_4'), PASSIVE, `${T} [INFO Client 2772] #Fulano: oi`, `${T} [INFO Client 2772] : Fulano (Monk) is now level 9`, `${T} [INFO Client 2772] : Fulano has been slain.`, AFK].join('\n') + '\n');
+  for (const t of timersOf(500)) t.cb();
+  await settle();
+  assert.deepEqual(fake.played, [900, 900, 'away']);
+  fake.played.length = 0;
+  fs.appendFileSync(file, [`${T} [INFO Client 2772] : AFK mode is now OFF.`, LOGIN].join('\n') + '\n');
+  for (const t of timersOf(500)) t.cb();
+  await settle();
+  assert.deepEqual(fake.played, [900, 'away']);
+  assert.deepEqual(events().filter((e) => ['passive', 'away', 'back'].includes(e.type)), []);
 });
 
 await test('pick dialog: canceled gives null, a chosen file gives its path', async () => {

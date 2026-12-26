@@ -99,7 +99,7 @@ export function runner(title) {
 
 // Same lookups as PriceDataService.doLoad (that class needs Angular and the Electron bridge, so it cannot load here).
 export async function makePriceData(en) {
-  const { addStatEntry, lookupStat, matchLine, tradeKey } = await import('../renderer/src/web/price-check/trade/stat-match.ts');
+  const { addStatEntry, linkLocals, lookupStat, matchLine, tradeKey } = await import('../renderer/src/web/price-check/trade/stat-match.ts');
   const statByKey = new Map();
   const textById = new Map();
   const localById = new Map();
@@ -116,17 +116,14 @@ export async function makePriceData(en) {
       if (!statByKey.has(key)) statByKey.set(key, new Map());
       addStatEntry(statByKey.get(key), g.id, { id: e.id, text: e.text }, localById);
       const local = / \(local\)$/i.exec(e.text);
-      if (local) locals.push({ type: g.id, base: tradeKey(e.text.slice(0, local.index)), id: e.id });
+      if (local) locals.push({ type: g.id, text: e.text.slice(0, local.index), id: e.id });
       if (e.option?.options?.length && e.text.includes('#')) {
         const [pre, post] = e.text.split('#');
         optionStats.push({ id: e.id, type: g.id, pre: pre.toLowerCase(), post: (post ?? '').toLowerCase(), options: new Map(e.option.options.map((o) => [o.text.toLowerCase().trim(), o.id])) });
       }
     }
   }
-  for (const l of locals) {
-    const global = statByKey.get(l.base)?.get(l.type);
-    if (global) localById.set(global.id, l.id);
-  }
+  linkLocals(statByKey, locals, localById);
   for (const g of en.items) {
     for (const e of g.entries ?? []) {
       if (e.type) baseTypes.add(e.type.toLowerCase());
@@ -167,7 +164,7 @@ export async function makePriceData(en) {
 }
 
 // Data service with nothing loaded: every lookup misses.
-export const EMPTY_DATA = { statId: () => null, matchStat: () => null, localOf: () => undefined, optionStat: () => null, hasType: () => false, uniquesOf: () => [], currency: () => undefined, oilsOf: () => undefined };
+export const EMPTY_DATA = { statId: () => null, matchStat: () => null, localOf: () => undefined, optionStat: () => null, hasType: () => false, uniquesOf: () => [], namesakes: () => [], currency: () => undefined, oilsOf: () => undefined };
 
 export const LISTINGS = ['securable', 'available', 'online', 'any'];
 const GROUPS = new Set(['type_filters', 'equipment_filters', 'req_filters', 'misc_filters', 'map_filters', 'trade_filters']);
@@ -187,7 +184,8 @@ export function checkQuery(label, q, simple, plan) {
   assert.equal(query.stats[0].type, 'and');
   const seen = [];
   for (const [i, group] of query.stats.entries()) {
-    assert.ok(['and', 'count'].includes(group.type), `${label}: grupo ${group.type}`);
+    assert.ok(['and', 'count', 'not'].includes(group.type), `${label}: grupo ${group.type}`);
+    if (group.type === 'not') assert.deepEqual([i > 0, group.filters.map((f) => f.id)], [true, ['implicit.stat_3663551379']], `${label}: grupo not`);
     if (group.type === 'count') {
       assert.ok(i > 0 && (!simple || twinSets.has(group.filters.map((f) => f.id).sort().join())), `${label}: grupo count na busca simples`);
       assert.deepEqual(group.value, { min: 1 });

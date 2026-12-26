@@ -49,16 +49,6 @@ function isSiteUrl(url) {
   }
 }
 
-let permsSet = false;
-
-// The default session also serves the app's own pages, so only the check window is refused.
-function denyPermissions(ses) {
-  if (permsSet) return;
-  permsSet = true;
-  ses.setPermissionRequestHandler((wc, _perm, cb) => cb(!isCheckContents(wc)));
-  ses.setPermissionCheckHandler((wc) => !isCheckContents(wc));
-}
-
 function isCheckContents(wc) {
   return !!checkWin && !checkWin.isDestroyed() && checkWin.webContents === wc;
 }
@@ -100,7 +90,6 @@ function openCheck() {
   win.webContents.on('will-navigate', guard);
   win.webContents.on('will-redirect', guard);
   win.webContents.on('will-frame-navigate', (ev) => guard(ev, ev.url));
-  denyPermissions(ses);
   let passed = false;
   const started = Date.now();
   const timer = setInterval(async () => {

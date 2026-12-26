@@ -1,5 +1,8 @@
 // Usage: npm run test:sessions
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT, installTsHarness, provide } from './fixtures/test-harness.mjs';
 import * as sc from '../renderer/src/web/map-check/session-core.ts';
 
 const T0 = 1_800_000_000_000;
@@ -21,14 +24,42 @@ for (const [id, kind] of [
   ['MapHideoutCanal_Claimable', 'hideout'],
   ['HideoutRemidusMonastery_', 'hideout'],
   ['P2_Town', 'town'],
-  ['Delirium_Act1Town', 'town'],
   ['MapUberBoss_Ritual', 'map'],
   ['MapSpring_', 'map'],
   ['Abyss_Hub', 'other'],
-  ['ExpeditionLogBook_Tundra', 'other'],
+  ['Abyss_Depths1', 'map'],
+  ['ExpeditionLogBook_Tundra', 'map'],
+  ['RitualLeagueBoss', 'map'],
+  ['BreachDomain_01', 'map'],
 ]) {
   assert.equal(sc.areaKind(id), kind, `área real ${id}`);
 }
+
+// Endgame runs without "Map" in the id, and what is left out of them: names and levels are in PoB2's WorldAreas.
+for (const [id, kind] of [
+  ['Conquerors_Prison_Endgame', 'map'],
+  ['Conquerors_Village_Offense_Endgame_Story', 'map'],
+  ['Conquerors_Castle_Karui', 'map'],
+  ['Conquerors_Castle_Vampire_Arena', 'map'],
+  ['ExpeditionLeagueBoss', 'map'],
+  ['Abyss_Pinnacle', 'map'],
+  // The Simulacrum: its id ends in "town", as the one of another Delirium area.
+  ['Delirium_Act1Town', 'map'],
+  ['Delirium_Act3Town', 'other'],
+  // The same battle in the campaign, the recruiter, and a castle that may be the player's own.
+  ['Conquerors_Prison', 'other'],
+  ['Conquerors_Endgame_Recruit', 'other'],
+  ['Conquerors_Castle_KaruiPvP', 'other'],
+  // The Trials use one id in the campaign and in the endgame.
+  ['Sanctum_1', 'other'],
+  ['G3_10', 'other'],
+]) {
+  assert.equal(sc.areaKind(id), kind, `área ${id}`);
+}
+// Side areas of a logbook (PoB2's WorldAreas); the ones with an act are met in the campaign.
+assert.equal(sc.areaKind('ExpeditionSubArea_OlrothBoss'), 'map', 'chefe do diário');
+assert.equal(sc.areaKind('ExpeditionSubArea_Kalguur'), 'map', 'caverna do diário');
+assert.equal(sc.areaKind('ExpeditionSubArea_Kalguur_Act1'), 'other', 'a caverna da campanha');
 
 // Runs one tick per second for `secs` seconds with the same input.
 function run(st, secs, input) {
@@ -193,5 +224,330 @@ assert.equal(sc.clampIdleEnd('abc'), sc.IDLE_END_DEFAULT_MIN, 'valor inválido v
 assert.equal(sc.csvLine(['a"b', 3]), '"a""b";"3"', 'CSV com aspas');
 assert.equal(sc.isSession({ id: '1', start: 1, end: 2, time: {}, maps: [] }), true, 'sessão válida');
 assert.equal(sc.isSession({ id: 1 }), false, 'sessão danificada');
+assert.deepEqual(sc.normalizeSession({ id: '1', start: 1, end: 2, time: {}, maps: [{ mapId: 'abyss', secs: 60 }, { secs: 5 }] }).maps, [{ mapId: 'abyss', secs: 60, level: 0, at: 0, deaths: 0 }], 'mapa salvo sem nível');
+
+// After the history is cleared, both parts of the map in progress are one map.
+{
+  const m = (mapId, at, secs, deaths = 0) => ({ mapId, level: 79, at, secs, deaths });
+  assert.deepEqual(sc.mergeMaps([], [m('a', 1, 10)]), [m('a', 1, 10)], 'nada guardado');
+  assert.deepEqual(sc.mergeMaps([m('a', 1, 10), m('b', 5, 60, 1)], [m('b', 5, 30, 1), m('c', 9, 20)]), [m('a', 1, 10), m('b', 5, 90, 2), m('c', 9, 20)], 'mapa em andamento soma as duas partes');
+}
+
+// The real services with a fake clock: Client.txt events in, map runs and sessions out.
+{
+  let now = T0;
+  const realNow = Date.now;
+  const realInterval = globalThis.setInterval;
+  Date.now = () => now;
+  let tickFn = null;
+  globalThis.setInterval = (fn) => {
+    tickFn = fn;
+    return 0;
+  };
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) };
+  globalThis.fetch = async () => ({ json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer/public/data/atlas-maps.json'), 'utf8')) });
+  let onLog;
+  let onEnv;
+  const bridge = { isElectron: true, log: { onEvent: (f) => (onLog = f), restart: async () => ({ file: 'x' }) }, env: { onUpdate: (f) => (onEnv = f) }, sessions: { reveal() {} } };
+  class ConfigService {}
+  class DataService {}
+  class I18n {}
+  installTsHarness({ virtual: { '../background/bridge': { bridge }, './bridge': { bridge }, '../background/config.service': { ConfigService }, './config.service': { ConfigService }, '../background/data.service': { DataService }, '../i18n/i18n': { I18n } } });
+  provide(ConfigService, { config: () => ({ log: { character: '' }, sessions: { idleMin: 30, summary: false } }) });
+  provide(DataService, {});
+  provide(I18n, {});
+  const web = '../renderer/src/web/';
+  const { LogWatcherService } = await import(web + 'background/log-watcher.service.ts');
+  const { MapTrackerService, bossLabel } = await import(web + 'map-check/map-tracker.service.ts');
+  const { SessionTrackerService } = await import(web + 'map-check/session-tracker.service.ts');
+
+  assert.equal(bossLabel('gressor-kul'), 'Gressor-Kul', 'nome do chefe com hífen');
+  assert.equal(bossLabel('torrek of the drowned fleet + colm'), 'Torrek of the Drowned Fleet + Colm');
+
+  let app;
+  const env = (over = {}) => onEnv({ focusDetection: true, poeFocused: true, appFocused: false, idleSec: 0, gameMissing: false, ...over });
+  const secs = (n) => {
+    for (let i = 0; i < n; i++) {
+      now += SEC;
+      tickFn();
+    }
+  };
+  const area = (areaId, seed, initial = false) => onLog({ type: 'area', areaId, areaLevel: 79, seed, time: null, initial });
+  const enter = (areaId, seed) => {
+    area(areaId, seed);
+    onLog({ type: 'scene', initial: false });
+  };
+  // `keep`: the same profile, like closing and opening the app.
+  const boot = async (keep = false) => {
+    if (keep) store.set('gde.maptracker.v1', JSON.stringify(app.maps.runs()));
+    else store.clear();
+    const log = new LogWatcherService();
+    provide(LogWatcherService, log);
+    log.start();
+    const maps = new MapTrackerService();
+    provide(MapTrackerService, maps);
+    await new Promise((r) => setImmediate(r));
+    app = { maps, sess: new SessionTrackerService() };
+  };
+  const runs = () => app.maps.runs().map((r) => [r.mapId, r.secs]);
+  const open = () => app.sess.mapsOf(app.sess.current()).map((m) => [m.mapId, m.secs]);
+
+  // Standing still in a map until the session ends: the map stays in the session where it began, once.
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(100);
+  for (let i = 1; i <= 1800; i++) {
+    env({ idleSec: i });
+    secs(1);
+  }
+  env();
+  secs(50);
+  enter('hideoutfelled', '9');
+  secs(5);
+  assert.equal(app.sess.sessions()[0].endedBy, 'idle', 'parado: a sessão acabou');
+  assert.deepEqual(app.sess.sessions()[0].maps.map((m) => [m.mapId, m.secs]), [['steppe', 109]], 'o mapa fica na sessão em que começou, só com o tempo jogado nela');
+  assert.deepEqual(open(), [], 'e não conta de novo na seguinte');
+  assert.deepEqual(runs(), [['steppe', 1950]], 'o histórico segue com o tempo inteiro');
+
+  // Clearing the map history leaves the open session alone and keeps recording the map in progress.
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(100);
+  enter('hideoutfelled', '9');
+  secs(10);
+  enter('mapmire', '2');
+  secs(60);
+  enter('hideoutfelled', '9');
+  secs(10);
+  enter('mapmire', '2');
+  secs(20);
+  app.maps.clear();
+  assert.deepEqual(app.maps.runs().filter((r) => r.secs > 0), [], 'histórico vazio');
+  assert.deepEqual(open(), [['steppe', 100], ['mire', 60]], 'a sessão aberta não muda');
+  secs(20);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(runs(), [['mire', 40]], 'o mapa em andamento continua sendo gravado');
+  assert.deepEqual(open(), [['steppe', 100], ['mire', 100]], 'e conta uma vez só na sessão');
+  // Cleared between two portals of the same map.
+  app.maps.clear();
+  secs(5);
+  enter('mapmire', '2');
+  secs(30);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(runs(), [['mire', 30]], 'volta ao mesmo mapa depois de apagar');
+  assert.deepEqual(open(), [['steppe', 100], ['mire', 130]], 'ainda um mapa só');
+  env({ gameMissing: true });
+  secs(1);
+  assert.deepEqual(app.sess.sessions()[0].maps.map((m) => m.secs), [100, 130], 'a sessão fechada guarda os mapas');
+
+  // First death in a map, then a clear: the death is not lost.
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(10);
+  onLog({ type: 'death', character: 'K', initial: false });
+  app.maps.clear();
+  secs(10);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(app.sess.mapsOf(app.sess.current()).map((m) => [m.secs, m.deaths]), [[20, 1]], 'morte antes de apagar');
+
+  // The depths of an Abyss are part of the map that opened them; a logbook is a run of its own.
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(100);
+  enter('Abyss_Depths1', '3');
+  secs(50);
+  onLog({ type: 'death', character: 'K', initial: false });
+  secs(10);
+  enter('mapsteppe', '1');
+  secs(20);
+  enter('hideoutfelled', '9');
+  secs(5);
+  enter('ExpeditionLogBook_Tundra', '4');
+  secs(30);
+  enter('hideoutfelled', '9');
+  secs(5);
+  enter('Abyss_Hub', '5');
+  secs(5);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(app.maps.runs().map((r) => [r.mapId, r.secs, r.deaths]), [['steppe', 180, 1], ['expeditionlogbook', 30, 0]]);
+
+  // The side areas of a logbook are part of it, bosses included.
+  await boot();
+  env();
+  enter('ExpeditionLogBook_Tundra', '4');
+  secs(120);
+  enter('ExpeditionSubArea_OlrothBoss', '5');
+  secs(180);
+  onLog({ type: 'death', character: 'K', initial: false });
+  secs(5);
+  enter('ExpeditionLogBook_Tundra', '4');
+  secs(60);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(app.maps.runs().map((r) => [r.mapId, r.secs, r.deaths]), [['expeditionlogbook', 365, 1]], 'tempo e morte no chefe do diário');
+  assert.equal(app.sess.current().time.other, 0, 'nada em outras áreas');
+
+  // Boss arenas with an id of their own are runs too. The Abyss boss is part of the map that opened it, and the campaign is not a run.
+  await boot();
+  env();
+  for (const [areaId, seed, stay] of [
+    ['RitualLeagueBoss', '1', 40],
+    ['hideoutfelled', '9', 5],
+    ['BreachDomain_01', '2', 50],
+    ['hideoutfelled', '9', 5],
+    ['mapsteppe', '3', 60],
+    ['Abyss_Boss', '4', 30],
+    ['mapsteppe', '3', 10],
+    ['g1_2', '5', 20],
+    ['hideoutfelled', '9', 0],
+  ]) {
+    enter(areaId, seed);
+    secs(stay);
+  }
+  const arenas = [['ritualleagueboss', 40], ['breachdomain_01', 50], ['steppe', 100]];
+  assert.deepEqual(runs(), arenas, 'chefes do Ritual e da Fenda entram no histórico; o do Abismo soma no mapa; a campanha fica fora');
+  assert.deepEqual(open(), arenas, 'a sessão conta os mesmos mapas');
+
+  // War battles, a lord's castle and a Simulacrum go to the history under their own name.
+  await boot();
+  env();
+  for (const [areaId, seed, stay] of [
+    ['Conquerors_Prison_Endgame', '1', 40],
+    ['hideoutfelled', '9', 5],
+    ['Conquerors_Castle_Karui', '2', 50],
+    ['hideoutfelled', '9', 5],
+    ['Delirium_Act1Town', '3', 60],
+    ['hideoutfelled', '9', 5],
+    ['Conquerors_Prison', '4', 20],
+    ['Sanctum_1', '5', 20],
+    ['hideoutfelled', '9', 0],
+  ]) {
+    enter(areaId, seed);
+    secs(stay);
+  }
+  const names = new Map(app.maps.maps().map((m) => [m.id, m.name]));
+  assert.deepEqual(app.maps.runs().map((r) => [names.get(r.mapId), r.secs]), [['Fortified Penitentiary', 40], ['Morukoa Castle', 50], ['Simulacrum of Delusion', 60]], 'a batalha da campanha e a Provação ficam fora');
+  assert.equal(app.sess.current().time.other, 40);
+
+  // App opened with the player already inside a map.
+  await boot();
+  area('mapsteppe', '1', true);
+  env();
+  secs(120);
+  assert.equal(app.maps.current()?.id, 'steppe', 'sabe o mapa atual');
+  enter('hideoutfelled', '9');
+  assert.deepEqual(runs(), [['steppe', 119]], 'conta desde que o app abriu');
+  assert.deepEqual(open(), [['steppe', 119]]);
+
+  // App closed and opened again inside the same map: same run.
+  enter('mapsteppe', '1');
+  secs(30);
+  enter('hideoutfelled', '9');
+  secs(5);
+  enter('mapsteppe', '1');
+  await boot(true);
+  area('mapsteppe', '1', true);
+  env();
+  secs(41);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(runs(), [['steppe', 119 + 30 + 40]], 'continua a mesma passada');
+
+  // The log ends in a map but the game is closed, or at the login screen: nothing is counted.
+  await boot();
+  area('mapsteppe', '1', true);
+  env({ gameMissing: true, poeFocused: false });
+  secs(20);
+  env();
+  secs(60);
+  assert.deepEqual(runs(), [], 'jogo aberto depois do app: a área do log é velha');
+  await boot();
+  area('mapsteppe', '1', true);
+  onLog({ type: 'login' });
+  env();
+  secs(60);
+  assert.deepEqual(runs(), [], 'na tela de login');
+
+  // App closed, updated or killed inside a map: the time so far was saved apart and goes back into the run.
+  const TRIP = 'gde.maptracker.trip.v1';
+  const near = (list, want, name) => {
+    assert.equal(list.length, 1, name);
+    assert.ok(Math.abs(list[0][1] - want) <= 16, `${name}: ${list[0][1]} s, esperado perto de ${want} s`);
+  };
+  await boot();
+  enter('mapsteppe', '1');
+  env();
+  secs(480);
+  now += MIN;
+  await boot(true);
+  area('mapsteppe', '1', true);
+  env();
+  secs(61);
+  enter('hideoutfelled', '9');
+  near(runs(), 540, 'reabriu dentro do mapa');
+  await boot(true);
+  await boot(true);
+  near(runs(), 540, 'reabrir de novo não soma outra vez');
+
+  await boot();
+  enter('mapsteppe', '1');
+  env();
+  secs(480);
+  await boot(true);
+  await boot(true);
+  near(runs(), 480, 'abrir e fechar duas vezes sem voltar ao jogo também não');
+
+  await boot();
+  enter('mapsteppe', '1');
+  env();
+  secs(200);
+  onLog({ type: 'death', character: 'Kaelith', initial: false });
+  secs(280);
+  await boot(true);
+  area('hideoutfelled', '9', true);
+  env();
+  secs(5);
+  near(runs(), 480, 'já tinha saído do mapa quando reabriu');
+  assert.equal(app.maps.runs()[0].deaths, 1, 'com a morte');
+
+  // Away until the session ended: that time is not map time, nor after a restart.
+  await boot();
+  enter('mapsteppe', '1');
+  env();
+  secs(300);
+  for (let i = 0; i < 1800; i += 5) {
+    env({ idleSec: i + 5 });
+    secs(5);
+  }
+  const before = runs();
+  await boot(true);
+  assert.deepEqual(runs(), before, 'parado até a sessão terminar');
+
+  // A damaged value, a run that is gone or a stay over the limit leave the saved runs as they were.
+  await boot();
+  enter('mapsteppe', '1');
+  env();
+  secs(100);
+  enter('hideoutfelled', '9');
+  const saved = runs();
+  const at = app.maps.runs()[0].at;
+  for (const bad of ['{bad', '7', '[]', '{}', `{"mapId":"steppe","at":${at},"secs":-5}`, `{"mapId":"steppe","at":${at},"secs":"x"}`, `{"mapId":"augury","at":${at},"secs":90}`, `{"mapId":"steppe","at":${at + 1},"secs":90}`]) {
+    store.set(TRIP, bad);
+    await boot(true);
+    assert.deepEqual(runs(), saved, `valor salvo: ${bad}`);
+  }
+  enter('mapsteppe', '2');
+  secs(30);
+  assert.ok(JSON.parse(store.get(TRIP)), 'a visita em andamento está salva');
+  now += 61 * MIN;
+  enter('hideoutfelled', '9');
+  assert.equal(store.get(TRIP), 'null', 'visita longa demais é descartada');
+
+  Date.now = realNow;
+  globalThis.setInterval = realInterval;
+}
 
 console.log('sessões: ok');

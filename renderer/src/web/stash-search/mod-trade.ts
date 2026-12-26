@@ -7,7 +7,7 @@ import type { PriceCurrency, TradeStatGroup } from '../map-check/waystone-trade'
 import { BASE_CLASSES } from './base-classes';
 import { type RegexModData, statLines } from './mod-regex';
 import type { ModKind, ModSelection } from './mod-selection';
-import { MOD_RARITIES, chosenBases, possibleLines } from './mod-search';
+import { MOD_RARITIES, chosenBases, minOf, possibleLines } from './mod-search';
 import { type OverrideStat, TABLET_IMPLICIT, TABLET_USES_STAT } from './mod-trade-overrides';
 
 type ModListingStatus = 'securable' | 'available' | 'online' | 'any';
@@ -62,7 +62,8 @@ export function matchModStats(defs: ModDef[], groups: TradeStatGroup[], override
     if (!over) {
       for (const t of d.texts) {
         const k = statKey(t);
-        for (const id of byKey.get(k) ?? []) found.push({ id, neg: false });
+        // A bow's attack speed is the site's "(Local)" stat, a glove's is not: the item text never tells which.
+        for (const id of [...(byKey.get(k) ?? []), ...(byKey.get(k + ' (local)') ?? [])]) found.push({ id, neg: false });
         if (!byKey.has(k) && flip(k) !== k) for (const id of byKey.get(flip(k)) ?? []) found.push({ id, neg: true });
       }
     }
@@ -151,7 +152,7 @@ function tabletGroups(types: readonly string[], minUses: number): StatGroup[] {
 }
 
 export function buildModTradeQuery(kind: ModKind, sel: ModSelection, ctx: ModTradeContext): ModTradeSearch {
-  const possible = new Set(possibleLines(ctx.data, sel, ctx.all).map((l) => l.key));
+  const possible = new Map(possibleLines(ctx.data, sel, ctx.all).map((l) => [l.key, l]));
   const bases = chosenBases(ctx.data, sel);
   const types = bases.map((b) => b.en);
   const skipped: string[] = [];
@@ -179,8 +180,8 @@ export function buildModTradeQuery(kind: ModKind, sel: ModSelection, ctx: ModTra
   }
 
   const want = Object.keys(sel.mods)
-    .filter((k) => possible.has(k))
-    .map((k) => ({ stats: resolve(k), min: sel.mods[k] }))
+    .flatMap((k) => possible.get(k) ?? [])
+    .map((l) => ({ stats: resolve(l.key), min: minOf(sel, l) }))
     .filter((w) => w.stats.length);
   const stats = [...(kind === 'tablet' ? tabletGroups(types, sel.minUses) : []), ...wantedGroups(sel.mode, want, sel.needN)];
   // An id that is also wanted would make the search return nothing.

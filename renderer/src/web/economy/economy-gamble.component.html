@@ -1,7 +1,7 @@
-<div class="warnbox">{{ 'eco2.gamble.note' | t }}</div>
+<p class="muted note">{{ 'eco2.gamble.note' | t }}</p>
 
-<div class="filters">
-  <input class="srch" type="search" [placeholder]="'eco.search' | t" [value]="text()" (input)="text.set($any($event.target).value)" />
+<div class="bar">
+  <app-eco-search-box [(value)]="text" />
 </div>
 
 @if (loading()) {
@@ -26,38 +26,26 @@
           <tr>
             <td>{{ baseName(r.base) }}</td>
             <td>
-              <span class="nm">
-                @if (r.uniques[0].icon) {
-                  <img [src]="r.uniques[0].icon" alt="" loading="lazy" />
-                }
-                {{ eco.nm(r.uniques[0].name) }}
+              <app-eco-item [src]="r.uniques[0].icon" [name]="eco.nm(r.uniques[0].name)">
                 @if (r.uniques.length > 1) {
-                  <span class="muted small">{{ 'eco2.gamble.others' | t: { n: r.uniques.length - 1 } }}</span>
+                  <span class="muted small">{{ (r.uniques.length === 2 ? 'eco2.gamble.other' : 'eco2.gamble.others') | t: { n: r.uniques.length - 1 } }}</span>
                 }
-              </span>
+              </app-eco-item>
             </td>
             <td class="num">
-              <b>{{ eco.fmt(r.best) }}</b>
-              @if (divIcon()) {
-                <img class="cur" [src]="divIcon()" [alt]="eco.nm('Divine Orb')" />
-              }
+              <b><app-eco-amount [text]="eco.fmt(r.best)" [src]="divIcon()" [name]="eco.nm('Divine Orb')" /></b>
             </td>
             <td class="num">
               @if (c?.price; as p) {
-                {{ eco.fmt(p.amount) }}
-                @if (curIcon(p.currency); as src) {
-                  <img class="cur" [src]="src" [alt]="curName(p.currency)" [title]="curName(p.currency)" />
-                } @else {
-                  {{ curName(p.currency) }}
-                }
+                <app-eco-amount [text]="eco.fmt(p.amount)" [src]="curIcon(p.currency)" [name]="curName(p.currency)" />
               } @else if (c?.error; as err) {
                 <span class="muted small">{{ err }}</span>
-                <button class="btn small ghost" (click)="cost(r.base)">{{ 'eco2.gamble.retry' | t }}</button>
+                <button class="btn small" (click)="cost(r.base)">{{ 'eco2.gamble.retry' | t }}</button>
               } @else {
-                <button class="btn small ghost" (click)="cost(r.base)" [disabled]="c?.busy">{{ (c?.busy ? 'eco2.loading' : 'eco2.gamble.see') | t }}</button>
+                <button class="btn small" (click)="cost(r.base)" [disabled]="c?.busy" [attr.aria-busy]="c?.busy || null">{{ (c?.busy ? 'eco2.loading' : 'eco2.gamble.see') | t }}</button>
               }
             </td>
-            <td class="num"><button class="btn small ghost" (click)="openBase(r.base)">{{ 'eco2.trade' | t }}</button></td>
+            <td class="num"><button class="btn small buy" (click)="openBase(r.base)"><app-icon name="cart" [size]="14" /> {{ 'eco2.trade' | t }}</button></td>
           </tr>
         } @empty {
           <tr>

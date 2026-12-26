@@ -31,7 +31,7 @@ import { CastlesService } from './castles.service';
           </span>
           <span class="c">
             {{ (l.castles === 1 ? 'castles.lords.one' : 'castles.lords.n') | t: { n: l.castles } }}<br />
-            {{ 'castles.lords.cmd' | t: { c: num(l.commanders) } }}
+            {{ 'castles.lords.cmd' | t: { n: num(l.commanders) } }}
           </span>
         </button>
       } @empty {

@@ -150,6 +150,6 @@ export class SessionRecapComponent {
     const s = this.svc.recap();
     if (!s) return;
     this.svc.showDetails(s.id);
-    void this.router.navigateByUrl('/regex?type=maps');
+    void this.router.navigateByUrl('/sessoes');
   }
 }

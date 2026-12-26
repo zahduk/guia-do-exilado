@@ -3,14 +3,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { FOLLOW_FORMAT, treeSets, gameIcon } = require('./follow-model.cjs');
+const { FOLLOW_FORMAT, MAX_NODES, cleanTitle, treeSets, gameIcon } = require('./follow-model.cjs');
 const { MAX_STAGES } = require('./follow-payloads.cjs');
+const { replaceOnDisk } = require('../host-files/store.cjs');
+const { OLD_TREE, gemName } = require('../pob/pob-build-data.cjs');
 
 const BUILDS_KEPT = 5;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_LEVEL = 100;
 // Caps so a huge build cannot grow past what loadBuild accepts.
-const MAX = { stages: MAX_STAGES, groups: 40, gems: 12, nodes: 3000, items: 40, mods: 40, text: 300, notes: 8000 };
+const MAX = { stages: MAX_STAGES, groups: 40, gems: 12, nodes: MAX_NODES, items: 40, mods: 40, text: 300, notes: 8000 };
 const RE_ID = /^[a-z0-9-]{1,64}$/;
 const SOURCE_KINDS = new Set(['pob', 'pobbin', 'paste', 'ninja', 'maxroll', 'mobalytics', 'poevault']);
 const LEVEL_FROM = new Set(['source', 'title']);
@@ -30,6 +32,8 @@ function newId() {
 
 const validId = (id) => typeof id === 'string' && RE_ID.test(id);
 const fileOf = (id) => path.join(dir, id + '.json');
+// Same content as the last good save: the levels typed and stages skipped are nowhere else.
+const copyOf = (id) => path.join(dir, id + '.bak');
 const str = (v, max = MAX.text) => (typeof v === 'string' ? v.slice(0, max) : '');
 const level = (v) => (Number.isInteger(v) && v >= 1 && v <= MAX_LEVEL ? v : null);
 const int = (v) => (Number.isInteger(v) ? v : null);
@@ -38,7 +42,8 @@ const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 function cleanGem(g) {
   if (!isObj(g) || !str(g.name)) return null;
-  const out = { name: str(g.name), support: g.support === true, level: int(g.level), gameId: str(g.gameId) };
+  // A build saved before the game renamed a gem gets the current name too.
+  const out = { name: str(gemName({ nameSpec: g.name, gemId: str(g.gameId) })), support: g.support === true, level: int(g.level), gameId: str(g.gameId) };
   const icon = gameIcon(g.icon);
   return icon ? { ...out, icon } : out;
 }
@@ -54,7 +59,7 @@ function cleanTree(t) {
   const nodes = list(t.nodes, MAX.nodes).filter((n) => Number.isInteger(n) && n >= 0);
   if (!nodes.length) return null;
   const out = { version: str(t.version), nodes };
-  if (Number.isInteger(t.classId)) out.classId = t.classId;
+  if (Number.isInteger(t.classId) && !OLD_TREE.test(out.version)) out.classId = t.classId;
   if (Number.isInteger(t.ascendClassId)) out.ascendClassId = t.ascendClassId;
   const taken = new Set(nodes);
   for (const [k, ids] of Object.entries(treeSets(t))) {
@@ -84,7 +89,7 @@ function cleanStage(s) {
   if (!isObj(s)) return null;
   return {
     id: str(s.id),
-    title: str(s.title),
+    title: cleanTitle(str(s.title)),
     level: level(s.level),
     levelFrom: LEVEL_FROM.has(s.levelFrom) ? s.levelFrom : null,
     act: int(s.act),
@@ -131,12 +136,22 @@ const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'EMFILE']);
 function loadBuild(id, { busy = false } = {}) {
   if (!dir || !validId(id)) return null;
   try {
-    const file = fileOf(id);
-    if (fs.statSync(file).size > MAX_FILE_BYTES) return null;
-    return cleanBuild(JSON.parse(fs.readFileSync(file, 'utf8')));
+    const build = readBuild(fileOf(id));
+    if (build) return build;
+  } catch (err) {
+    if (busy && BUSY_CODES.has(err?.code)) return undefined;
+    if (err?.code) return null;
+  }
+  try {
+    return readBuild(copyOf(id));
   } catch (err) {
     return busy && BUSY_CODES.has(err?.code) ? undefined : null;
   }
+}
+
+function readBuild(file) {
+  if (fs.statSync(file).size > MAX_FILE_BYTES) return null;
+  return cleanBuild(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
 }
 
 function listBuilds() {
@@ -178,8 +193,7 @@ function saveBuild(build) {
   const text = JSON.stringify(clean);
   if (Buffer.byteLength(text) > MAX_FILE_BYTES) return false;
   try {
-    fs.writeFileSync(tmp, text, 'utf8');
-    fs.renameSync(tmp, file);
+    replaceOnDisk(file, tmp, text);
   } catch {
     try {
       fs.unlinkSync(tmp);
@@ -188,16 +202,23 @@ function saveBuild(build) {
     }
     return false;
   }
+  try {
+    fs.copyFileSync(file, copyOf(clean.id));
+  } catch {
+    /* the build itself is saved */
+  }
   prune(clean.id);
   return true;
 }
 
 function removeBuild(id) {
   if (!dir || !validId(id)) return;
-  try {
-    fs.unlinkSync(fileOf(id));
-  } catch {
-    /* already gone */
+  for (const file of [fileOf(id), copyOf(id)]) {
+    try {
+      fs.unlinkSync(file);
+    } catch {
+      /* already gone */
+    }
   }
 }
 

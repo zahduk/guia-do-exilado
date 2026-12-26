@@ -23,6 +23,8 @@ export const WB_COLORS = ['#ff9b4a', '#ec6a5a', '#7fd18b', '#9cc0f0', '#f1ebe0']
 export const WB_WIDTH_MIN = 2;
 export const WB_WIDTH_MAX = 14;
 export const WB_WIDTH_DEFAULT = 5;
+// Thin, medium and thick in the toolbar.
+export const WB_WIDTHS = [3, 6, 12] as const;
 export const WB_TOOLS: readonly WbTool[] = ['pen', 'arrow', 'rect', 'ellipse', 'erase'];
 
 // Bounds the page (and the OBS stream) on a long session.
@@ -35,6 +37,23 @@ export function emptyBoard(): WbBoard {
 
 export function isWbColor(v: unknown): v is string {
   return typeof v === 'string' && (WB_COLORS as readonly string[]).includes(v.toLowerCase());
+}
+
+export const BAR_MARGIN = 8;
+// The whole toolbar in page px: shrunk or in play mode it starts at the same place, so the medal stays under the mouse while there is room to open.
+const BAR_FULL_WIDTH = 1192;
+
+// Left edge of the toolbar; x is the medal's place as a fraction of the screen, null is centred.
+export function barLeft(x: number | null, screenW: number, barW: number): number {
+  const room = screenW - BAR_MARGIN * 2;
+  const wanted = x === null ? (screenW - Math.min(BAR_FULL_WIDTH, room)) / 2 : BAR_MARGIN + x * room;
+  return Math.round(Math.max(BAR_MARGIN, Math.min(wanted, screenW - barW - BAR_MARGIN)));
+}
+
+// A thickness saved by the old slider becomes the closest of the three.
+export function nearestWidth(v: unknown): number {
+  const n = clampWidth(v);
+  return WB_WIDTHS.reduce<number>((best, w) => (Math.abs(w - n) < Math.abs(best - n) ? w : best), WB_WIDTHS[0]);
 }
 
 export function clampWidth(v: unknown): number {

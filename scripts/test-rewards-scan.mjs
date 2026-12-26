@@ -1,4 +1,4 @@
-// Usage: npm run test:rewards-scan (experimental Ritual / Well of Souls reading: switch file, OCR answer, screen type, icon search, GGG rules)
+// Usage: npm run test:rewards-scan (Ritual / Well of Souls reading: switch, OCR answer, screen type, icon search, GGG rules)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,9 +9,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
 const dir = path.join(root, 'main/src/rewards-scan');
-const { readExperimental } = require(path.join(dir, 'experimental.cjs'));
+const { readExperimental, isRewardsScanOn } = require(path.join(dir, 'experimental.cjs'));
 const { parseOcrOutput } = require(path.join(dir, 'ocr.cjs'));
-const { panelRegion, namesRegion, classifyScreen, ritualGrid, wellSlot, rewardsPayload } = require(path.join(dir, 'scan-parse.cjs'));
+const { panelRegion, namesRegion, classifyScreen, ritualGrid, wellSlot, overWellSlot, isUnrevealed, rewardsPayload } = require(path.join(dir, 'scan-parse.cjs'));
 const { findInGrid, iconFeature } = require(path.join(dir, 'icon-match.cjs'));
 
 let errors = 0;
@@ -22,7 +22,7 @@ const ok = (cond, msg) => {
 };
 const same = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 
-// --- experimental.json: off unless it says exactly true ---
+// --- experimental.json: only calibration, never the feature itself ---
 const fakeFs = (text, size = text?.length ?? 0) => ({
   statSync: () => {
     if (text === null) throw new Error('ENOENT');
@@ -30,14 +30,19 @@ const fakeFs = (text, size = text?.length ?? 0) => ({
   },
   readFileSync: () => text,
 });
-same(readExperimental('x', fakeFs(null)).rewardsScan, false, 'sem arquivo: desligado');
-same(readExperimental('x', fakeFs('{"rewardsScan": true}')).rewardsScan, true, 'arquivo com true: ligado');
-same(readExperimental('x', fakeFs('\uFEFF{"rewardsScan": true}')).rewardsScan, true, 'arquivo com BOM do Bloco de Notas');
-same(readExperimental('x', fakeFs('{"rewardsScan": "true"}')).rewardsScan, false, 'texto "true" não liga');
-same(readExperimental('x', fakeFs('{"rewardsScan": true}', 10_000)).rewardsScan, false, 'arquivo grande demais');
-same(readExperimental('x', fakeFs('not json')).rewardsScan, false, 'arquivo quebrado');
-same(readExperimental('x', fakeFs('[true]')).rewardsScan, false, 'lista não vale');
-same(readExperimental('x', fakeFs('{"rewardsScan":true,"ritualGrid":{"cellFrac":0.04,"top":2,"left":"x"}}')).ritualGrid, { cellFrac: 0.04 }, 'grade: só números entre 0 e 1');
+const OFF = { saveCaptures: false, ritualGrid: null };
+same(readExperimental('x', fakeFs(null)), OFF, 'sem arquivo: nada salvo');
+same(readExperimental('x', fakeFs('{"rewardsScan": true}')), OFF, 'o arquivo não liga a leitura');
+same(readExperimental('x', fakeFs('\uFEFF{"saveCaptures": true}')).saveCaptures, true, 'arquivo com BOM do Bloco de Notas');
+same(readExperimental('x', fakeFs('{"saveCaptures": "true"}')).saveCaptures, false, 'texto "true" não liga');
+same(readExperimental('x', fakeFs('{"saveCaptures": true}', 10_000)), OFF, 'arquivo grande demais');
+same(readExperimental('x', fakeFs('not json')), OFF, 'arquivo quebrado');
+same(readExperimental('x', fakeFs('[true]')), OFF, 'lista não vale');
+same(readExperimental('x', fakeFs('{"ritualGrid":{"cellFrac":0.04,"top":2,"left":"x"}}')).ritualGrid, { cellFrac: 0.04 }, 'grade: só números entre 0 e 1');
+
+// --- the switch in the settings: only an explicit true turns the key on ---
+for (const [cfg, want] of [[undefined, false], [{}, false], [{ enabled: false }, false], [{ enabled: 'true' }, false], [{ enabled: true }, true]]) same(isRewardsScanOn({ rewardsScan: cfg }), want, `leitura com ${JSON.stringify(cfg)}`);
+same(isRewardsScanOn(null), false, 'sem configuração: desligada');
 
 // --- OCR helper answer ---
 const good = parseOcrOutput('{"lang":"en-US","lines":[{"t":" +92 to maximum Life ","x":10.4,"y":-3,"w":100,"h":20},{"t":""},{"x":1}]}');
@@ -84,9 +89,26 @@ ok(Math.abs(grid.x - 617) < 4 && Math.abs(grid.y - 534) < 4 && Math.abs(grid.cel
 const loose = ritualGrid(null, ...UHD, null);
 ok(Math.abs(loose.x - grid.x) < 6 && Math.abs(loose.y - grid.y) < 6, 'grade sem título: mesmo lugar');
 same(ritualGrid(rit.header, 1000, 1000, { cellFrac: 0.05, top: 0.2, left: 0.1 }), { x: 100, y: 200, cell: 50, cols: 12, rows: 10 }, 'grade calibrada');
+// Background behind the title drags its box: real captures move up to 0.2 cells, busy ones more than 1.
+const near = (a, b) => Math.abs(a.x - b.x) < 0.02 * b.cell && Math.abs(a.y - b.y) < 0.02 * b.cell;
+for (const [dx, dy] of [[22, 0], [0, -22], [135, 40], [-60, 0]]) ok(near(ritualGrid({ ...rit.header, x: rit.header.x + dx, y: rit.header.y + dy }, ...UHD, null), loose), `título lido fora do lugar (${dx}, ${dy}): a grade fica no lugar fixo`);
+const wideHeader = { ...rit.header, x: rit.header.x + 640 + 120 };
+ok(near(ritualGrid(wideHeader, 5120, 2160, null, 640), { ...loose, x: loose.x + 640 }), 'título fora do lugar no ultrawide: lugar fixo depois da faixa');
+same(ritualGrid(wideHeader, 5120, 2160, { left: 0.2 }, 640).x, 1024, 'título fora do lugar: a grade calibrada continua valendo');
 const slot = wellSlot(well.header, ...UHD);
 ok(slot.x < 1138 && slot.x + slot.width > 1370 && slot.y < 515 && slot.y + slot.height > 940, `lugar do item no Well: ${JSON.stringify(slot)}`);
 same(wellSlot(L('x', 0, 0, 10, 10), 200, 200), null, 'lugar do item fora da foto');
+
+// --- mouse on the item: its tooltip may hide the title, so the options are found by their place ---
+const mid = { x: slot.x + slot.width / 2, y: slot.y + slot.height / 2 };
+same([overWellSlot(mid, ...UHD), overWellSlot({ x: slot.x - 20, y: mid.y }, ...UHD), overWellSlot({ x: mid.x, y: slot.y + slot.height + 20 }, ...UHD)], [true, false, false], 'mouse no quadradinho do item');
+same([overWellSlot({ x: mid.x / 2, y: mid.y / 2 }, 1920, 1080), overWellSlot({ x: mid.x + 640, y: mid.y }, 5120, 2160, 640), overWellSlot(mid, 5120, 2160, 640)], [true, true, false], 'mouse no item: 1080p e ultrawide');
+const tip = [L('+61 TO MAXIMUM ENERGY SHIELD', 1000, 700, 510, 31), L('KAMASAN TIARA', 1150, 240, 210, 31)];
+const hidden = classifyScreen([...wellTexts.slice(1), ...tip, ...chat], 2160, 0, true);
+same([hidden.kind, hidden.lines.map((l) => l.t)], ['well', wellTexts.slice(1, 4).map((l) => l.t)], 'item copiado e título tapado: só as três opções');
+same(classifyScreen([...wellTexts.slice(1), ...chat], 2160).kind, 'none', 'sem título e sem item copiado: nenhuma janela');
+const file = (n) => fs.readFileSync(path.join(root, 'scripts/fixtures/items', n), 'utf8');
+same([isUnrevealed(file('tiara-unrevealed-prefix.txt')), isUnrevealed('a\r\nSufixo Profanado\r\n'), isUnrevealed(file('breach-ring.txt')), isUnrevealed('')], [true, true, false, false], 'item com mod não revelado, em inglês e português');
 
 // --- icon search on a synthetic picture ---
 const ICON = 64;
@@ -218,6 +240,22 @@ const dull = Buffer.from(shot.bgra);
 for (let i = 0; i < dull.length; i += 4) dull[i] = dull[i + 1] = dull[i + 2] = 0.6 * (0.114 * dull[i] + 0.587 * dull[i + 1] + 0.299 * dull[i + 2]);
 same(findInGrid(dull, shot.w, shot.h, { x: 10, y: 10, cell: 105.4, cols: 2, rows: 5 }, real).map((h) => h.name), found.map((h) => h.name), 'foto sem cor: os mesmos três Omens');
 
+// Pieces of uniques look like orbs, runes and idols: only what the Ritual sells is compared.
+{
+  const { findIconsOffThread, stopIconWorker } = require(path.join(dir, 'icon-search.cjs'));
+  const omens = ninja.filter(([, rel]) => rel.startsWith('icons/ninja/ritual-')).length;
+  const r = await findIconsOffThread({ bitmap: shot.bgra, imgW: shot.w, imgH: shot.h, grid: { x: 10, y: 10, cell: 105.4, cols: 2, rows: 5 }, rendererDir: pub, log: () => undefined });
+  ok(r.templates > 30 && r.templates <= omens, `só os itens do Ritual são comparados: ${r.templates} de ${ninja.length}`);
+  same(r.items.map((h) => h.name), found.map((h) => h.name), 'só com eles, os mesmos três Omens da foto real');
+  stopIconWorker();
+}
+// A weak match leaves the cell free for the unique that may be there.
+{
+  const blend = (k) => { const b = scene(); paste(b, (x, y) => shapes['divine orb'](x, y).map((v, i) => v * (1 - k) + shapes['chaos orb'](x, y)[i] * k), 68, 58, 48); return findInGrid(b, W, H, cells, [templates[0]])[0]?.score ?? 0; };
+  const scores = Array.from({ length: 21 }, (_, i) => blend(i / 20));
+  ok(scores[0] > 0.95 && scores.every((s) => s === 0 || s >= 0.83), `nota mínima do omen: ${Math.min(...scores.filter(Boolean))}`);
+}
+
 // --- the search runs in a worker thread with the icons decoded there ---
 const workerIcons = Object.entries(shapes).map(([name, fn]) => ({ name, cat: 'currency', png: new Uint8Array(encodePng(makeIcon(fn), ICON, ICON)) }));
 const worker = new Worker(path.join(dir, 'icon-worker.cjs'));
@@ -272,14 +310,25 @@ if (process.platform === 'win32') {
 
 // --- GGG rules in the code: one capture per key press, no timer reading the screen ---
 const src = Object.fromEntries(fs.readdirSync(dir).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
-for (const [f, text] of Object.entries(src)) ok(!/setInterval\s*\(/.test(text), `${f}: nada de leitura repetida`);
+for (const [f, text] of Object.entries(src)) {
+  // well-copy.cjs only waits for the clipboard, and never sees the screen.
+  if (f === 'well-copy.cjs') ok(!/captureGame|desktopCapturer|recognize/.test(text), `${f}: não lê a tela`);
+  else ok(!/setInterval\s*\(/.test(text), `${f}: nada de leitura repetida`);
+}
 same(Object.keys(src).filter((f) => /desktopCapturer\.getSources/.test(src[f])), ['rewards-scan.cjs'], 'captura só num lugar');
-ok(!/\b(keybd_event|sendInput|SendInput|sendItemCopy|mouse_event)\b/.test(Object.values(src).join('\n')), 'nenhuma tecla ou clique mandado ao jogo');
+ok(!/\b(keybd_event|sendInput|SendInput|sendItemCopy|mouse_event)\b/.test(Object.values(src).join('\n')), 'nenhuma tecla ou clique direto daqui');
+same(Object.keys(src).filter((f) => /\bcopyItem\w*\(/.test(src[f])), ['well-copy.cjs'], 'a única tecla mandada é a cópia do item, num lugar só');
+ok((src['rewards-scan.cjs'].match(/copyWellItem\(/g) || []).length === 1, 'uma cópia por aperto');
 ok(/if \(!foregroundInfo\(\)\.poeFocused\) return/.test(src['rewards-scan.cjs']), 'só com o jogo em foco');
 const hotkeys = fs.readFileSync(path.join(root, 'main/src/shortcuts/hotkeys.cjs'), 'utf8');
-ok(/if \(rewardsScan\.rewardsScanOn\(\) && hk\.rewardsScan\) \{\s*bindFn\(hk\.rewardsScan/.test(hotkeys), 'tecla só registrada com o arquivo experimental');
+ok(/if \(rewardsScan\.rewardsScanOn\(\) && hk\.rewardsScan\) \{\s*bindFn\(hk\.rewardsScan/.test(hotkeys), 'tecla só registrada com a opção ligada');
+ok(/rewardsScan\.scanOnce\(\), \{ fakesRelease: true \}\)/.test(hotkeys), 'segurar a tecla não manda outra cópia');
+ok(hotkeys.indexOf('rewardsScan.stopRewardsScan()') < hotkeys.indexOf('if (!shared.hotkeysActive) return;'), 'desligar encerra o leitor na hora, mesmo com o jogo fora de foco');
 const cfgSrc = fs.readFileSync(path.join(root, 'renderer/src/web/background/config.service.ts'), 'utf8');
 ok(/rewardsScan: ''/.test(cfgSrc), 'tecla vazia por padrão');
+ok(/rewardsScan: \{ enabled: false,/.test(cfgSrc), 'desligada por padrão');
+const ipcSrc = fs.readFileSync(path.join(root, 'main/src/app/ipc.cjs'), 'utf8');
+ok(/const switched = \[[^\]]*'rewardsScan'/.test(ipcSrc), 'ligar ou desligar registra as teclas de novo na hora');
 ok(!/-EncodedCommand/.test(src['ocr.cjs']), 'sem comando codificado (o caminho da imagem vai por variável de ambiente)');
 ok(/mkdtemp\(/.test(src['ocr.cjs']) && /clearLeftovers\(root\)/.test(src['ocr.cjs']), 'OCR em pasta própria, sobras apagadas antes');
 ok(!/icon-match\.cjs|findInGrid\(|nativeImage/.test(src['rewards-scan.cjs']), 'busca de ícones fora da thread principal');
@@ -308,4 +357,5 @@ ok(/'rscan:close', \(\) => \{\s*if \(!busy\)/.test(src['rewards-scan.cjs']), 'fe
 ok(/catch \(err\) \{[\s\S]*error: 'failed'/.test(scanFn), 'erro inesperado mostra o motivo');
 
 console.log(errors ? `${errors} erro(s) em ${checked} conferências` : `ok: ${checked} conferências`);
-process.exit(errors ? 1 : 0);
+// Not process.exit(): right after a worker thread, Node sometimes never ends (3 in 60 runs).
+process.exitCode = errors ? 1 : 0;

@@ -43,6 +43,13 @@ const positive = (n: number | undefined): n is number => typeof n === 'number' &
 const nonNegative = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const unique = (ids: string[] | undefined) => [...new Set((ids ?? []).filter(Boolean))];
 
+// The site always requires every property minimum, so "any one of them" can only send one: the most wanted, then list order.
+export function tradeProps(props: readonly { id: string; stars: number }[], all: boolean): string[] {
+  if (all) return props.map((p) => p.id);
+  const top = Math.max(0, ...props.map((p) => p.stars));
+  return props.filter((p) => p.stars === top).slice(0, 1).map((p) => p.id);
+}
+
 export function buildWaystoneTradeQuery(o: WaystoneTradeOptions = {}): Record<string, unknown> {
   const filters: Record<string, unknown> = {};
 

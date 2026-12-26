@@ -13,13 +13,14 @@ const { watchClickOutside } = require('./click-outside.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
+const { createCardResize } = require('./overlay-resize.cjs');
 const chat = require('../shortcuts/chat.cjs');
 const itemWindow = require('./item-window.cjs');
 const macroMenu = require('./macro-menu.cjs');
 const regexMenu = require('./regex-menu.cjs');
 
 // Content size in page pixels; the window is this times the zoom.
-const gemsState = { visible: false, booting: false, width: 360, height: 220, mode: 'gem', cursor: null, token: 0, pending: 0, shownAt: 0 };
+const gemsState = { visible: false, booting: false, width: 412, height: 420, mode: 'gem', cursor: null, held: null, token: 0, pending: 0, shownAt: 0 };
 const MIN_SIZE = 60;
 const MAX_SIZE = 1600;
 const CURSOR_GAP = 24;
@@ -127,13 +128,26 @@ function placeByGemcutting(size) {
 function placeGemsWindow() {
   if (!shared.gemsWin || shared.gemsWin.isDestroyed()) return;
   const size = windowSize();
-  const saved = overlayDrag.savedPos('gems');
+  const saved = overlayDrag.savedPos('gems') ?? gemsState.held;
   if (saved) shared.gemsWin.setBounds(overlayDrag.clampToScreen(saved.x, saved.y, size.width, size.height));
   else if (gemsState.mode === 'uncut') placeByGemcutting(size);
   else placeByCursor(size);
 }
 
-const drag = overlayDrag.createWindowDrag({ getWin: () => shared.gemsWin, onMoved: (b) => overlayDrag.savePos('gems', b) });
+const savePlace = (b) => overlayDrag.savePos('gems', b);
+const resize = createCardResize('gems', {
+  getWin: () => shared.gemsWin,
+  size: windowSize,
+  // Without a saved place it opens by the mouse: only this opening stays where it is.
+  onResized: (b) => (overlayDrag.savedPos('gems') ? savePlace(b) : (gemsState.held = { x: b.x, y: b.y })),
+});
+const drag = overlayDrag.createWindowDrag({
+  getWin: () => shared.gemsWin,
+  onMoved: (b) => {
+    savePlace(b);
+    resize.sendSide();
+  },
+});
 
 function isGemsPinned() {
   return overlayDrag.isPinnedCfg('gems');
@@ -158,10 +172,11 @@ async function openGems(payload) {
     } finally {
       gemsState.booting = false;
     }
-    if (!ok || !shared.gemsWin) return dlog('gemas: janela não abriu', { pronto: ok });
+    if (!ok || !shared.gemsWin || !foregroundInfo().poeFocused) return dlog('gemas: janela não abriu', { pronto: ok });
     if (shared.config?.gems?.enabled === false) return dlog('gemas: janela não abriu', { motivo: 'desligado' });
   }
   closeOtherMenus();
+  gemsState.held = null;
   gemsState.mode = payload.mode;
   gemsState.token += 1;
   gemsState.pending = gemsState.token;
@@ -179,6 +194,7 @@ function showNow(token) {
   gemsState.pending = 0;
   overlayExclusive.closeOthers('gems');
   placeGemsWindow();
+  resize.sendSide();
   shared.gemsWin.showInactive();
   const wasVisible = gemsState.visible;
   gemsState.visible = true;
@@ -191,7 +207,7 @@ function startWhileOpen() {
   stopOutsideWatch = watchClickOutside(
     () => shared.gemsWin,
     () => {
-      if (isGemsPinned()) return;
+      if (isGemsPinned() || resize.usingMouse()) return false;
       dlog('gemas: fechou sozinho', { motivo: 'clique fora' });
       closeGems();
     },
@@ -341,14 +357,17 @@ function registerGemsIpc() {
   });
   ipcMain.on('gems:reset-position', () => {
     overlayDrag.resetPos('gems');
-    if (gemsState.visible) placeGemsWindow();
+    gemsState.held = null;
+    if (!gemsState.visible) return;
+    placeGemsWindow();
+    resize.sendSide();
   });
   ipcMain.on('gems:size', (_e, width, height, token) => {
     gemsState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || gemsState.width)));
     gemsState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || gemsState.height)));
     if (!shared.gemsWin || shared.gemsWin.isDestroyed()) return;
     if (gemsState.pending && Number(token) === gemsState.pending) showNow(gemsState.pending);
-    else if (gemsState.visible && !drag.isDragging()) placeGemsWindow();
+    else if (gemsState.visible && !drag.isDragging() && !resize.refit()) placeGemsWindow();
   });
 }
 

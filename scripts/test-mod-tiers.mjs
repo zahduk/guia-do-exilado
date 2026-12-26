@@ -26,6 +26,28 @@ const craft = (slug) => {
   return [...d.mods, ...(d.desecrated ?? [])];
 };
 
+// A class without a Craft table (waystones, tablets) is not asked for: each request was a console error.
+{
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(root, 'renderer/public', url), 'utf8')) };
+  };
+  const { classTiers, allClasses } = await import(web + 'item-check/mod-tiers-data.ts');
+  same([await classTiers('Waystones'), await classTiers('Overseer_Tablet')], [null, null], 'classe sem tabela');
+  same(asked, ['data/craft/index.json'], 'só o índice é pedido');
+  // Regression: one failed read left the class without tiers until the app closed.
+  const online = globalThis.fetch;
+  globalThis.fetch = () => Promise.reject(new Error('offline'));
+  same(await classTiers('Rings'), null, 'tabela que não carregou: sem tiers');
+  same((await allClasses()).length, 0, 'poço: nenhuma tabela carregou');
+  globalThis.fetch = online;
+  ok((await classTiers('Rings')) !== null, 'e o próximo anel tenta de novo e mostra os tiers');
+  const index = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/index.json'), 'utf8'));
+  same((await allClasses()).length, index.classes.length, 'todas as classes');
+  same(asked.length, index.classes.length + 1, 'cada arquivo uma vez');
+}
+
 // Keys: the game line and the Craft line meet.
 same(mt.lineKey('+92 to maximum Life'), mt.lineKey('+(80—99) to maximum Life'), 'chave igual para valor e faixa');
 same(mt.lineKey('Adds 1 to 5 Lightning damage to Attacks'), mt.lineKey('Adds (1—2) to (4—6) Lightning damage to Attacks'), 'chave com dois números');
@@ -50,9 +72,6 @@ same(mt.lookupLine(ix, '+35 to maximum Life')?.tier, 1, 'valor alto = T1');
 same(mt.lookupLine(ix, '+12 to maximum Life')?.tier, 3, 'valor baixo = último tier');
 same(mt.lookupLine(ix, '+12 to maximum Life')?.tiers, 3, 'conta os tiers');
 same(mt.lookupLine(ix, '+99 to maximum Life'), null, 'fora das faixas');
-same(mt.tierClass(1, 8), 'best', 'T1 é o melhor');
-same(mt.tierClass(6, 8), 'low', 'tier baixo');
-same(mt.tierClass(3, 8), 'mid', 'tier do meio');
 same(mt.affixRoom(2, 3, 3), { prefixes: 2, suffixes: 3, openPrefixes: 1, openSuffixes: 0 }, 'espaço de afixos');
 
 // Text read with one wrong letter still finds the line; a short or unrelated line does not.
@@ -72,7 +91,7 @@ for (const m of ring.mods.filter((x) => x.tier)) {
 const rv = view.tierView(ring, ringRaw, rings);
 same(rv.rows.length, 5, 'card: cinco modificadores (sem o implícito)');
 same(rv.rows.map((r) => r.tier), [9, 5, 1, 4, 2], 'card: tiers do jogo');
-same(rv.rows[2].cls, 'best', 'card: T1 em destaque');
+same(rv.rows.map((r) => r.kind), Array(5).fill('explicit'), 'card: tipo de cada modificador');
 ok(rv.rows.every((r) => r.tiers && r.tiers >= r.tier), 'card: quantos tiers existem');
 same(rv.rows[1].text, '+92 to maximum Mana', 'card: texto sem a faixa');
 same(rv.room, { prefixes: 2, suffixes: 3, openPrefixes: 1, openSuffixes: 0, max: 3 }, 'card: prefixos e sufixos');
@@ -89,6 +108,38 @@ same(mt.lookupLine(daggers, 'Grants 9 Life per Enemy Hit'), null, 'valor fixo fo
 // The card text drops "— Unscalable Value" like the parser (Gale Wound jewel, debug log #100).
 same(view.rawModBlocks('Item Class: Jewels\n--------\n{ Prefix Modifier "Gale" }\nUpgrades Radius to Large — Unscalable Value\n10(8-12)% increased Damage'), [['Upgrades Radius to Large', '10% increased Damage']], 'card: sem "Unscalable Value"');
 same(view.rawModBlocks('Classe do Item: Joias\n--------\n{ Modificador Prefixo }\nAumenta o Raio para Grande — Valor não escalável'), [['Aumenta o Raio para Grande']], 'card: sem "Valor não escalável"');
+
+// Item card texts: the value inside the waystone modifier, name and class as copied.
+{
+  const tx = await import(web + 'item-check/item-text.ts');
+  const { MAP_MOD_LABELS } = await import(web + 'map-check/map-mods-pt.ts');
+  const { parseMap } = await import('../renderer/src/parser/map-parser.ts');
+  const plain = (l, v) => tx.modLabel(l, v).map((g) => g.t).join('');
+  same(plain('Monsters have # increased Critical Hit Chance / Monsters have # Critical Damage Bonus', '222%/+22%'), 'Monsters have 222% increased Critical Hit Chance / Monsters have +22% Critical Damage Bonus', 'waystone: dois valores');
+  same(plain('+#% de resistências elementais para monstros', '+34%'), '+34% de resistências elementais para monstros', 'waystone PT: um sinal só');
+  same(plain('Jogadores têm -#% de velocidade de recarga', '27%'), 'Jogadores têm -27% de velocidade de recarga', 'waystone PT: sinal do texto fica');
+  same(plain('less effect of Curses on Monsters', '47%'), '47% less effect of Curses on Monsters', 'waystone: valor na frente');
+  same(plain('Item Rarity', '+24%'), 'Item Rarity +24%', 'waystone: propriedade com o valor no fim');
+  same(plain('Monsters have # increased Accuracy Rating', ''), 'Monsters have increased Accuracy Rating', 'waystone: sem valor');
+  const defs = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/map-mods.json'), 'utf8')).mods;
+  const byId = new Map(defs.map((d) => [d.id, d]));
+  const labels = [(id) => byId.get(id)?.patterns[0]?.join(' / ') ?? id, (id) => MAP_MOD_LABELS[id] ?? id, (id) => byId.get(id)?.ptPatterns?.[0]?.join(' / ') ?? id];
+  for (const f of ['waystones-en.txt', 'waystones-log-en.txt'])
+    for (const raw of fs.readFileSync(path.join(root, 'scripts/fixtures', f), 'utf8').replace(/\r/g, '').split(/^=====$/m)) {
+      const it = parseItem(raw.trim());
+      if (!it) continue;
+      for (const label of labels) for (const m of parseMap(it, defs, () => 1, () => false, label).mods) {
+        const text = plain(m.label, m.value);
+        ok(!/#|%%|[+-]{2}/.test(text) && m.value.split('/').every((v) => text.includes(v)), `waystone real: "${text}" (${m.value})`);
+      }
+    }
+  same(tx.copiedHead(ringRaw), { itemClass: 'Rings', names: ['Golem Finger', 'Breach Ring'] }, 'card: nome e base');
+  same(tx.copiedHead('Classe do Item: Arcos\r\nRaridade: Raro\r\nPenacho Gigante\r\nArco Belicista\r\n--------\r\nx'), { itemClass: 'Arcos', names: ['Penacho Gigante', 'Arco Belicista'] }, 'card PT: nome e base');
+  same(tx.copiedHead(fs.readFileSync(path.join(root, 'scripts/fixtures/items/snare-trap-cannot-use.txt'), 'utf8')), { itemClass: 'Traps', names: ['Dread Tool', 'Snare Trap'] }, 'card: aviso de item que não dá para usar não vira o nome');
+  same(tx.copiedHead('Classe do Item: Arcos\nRaridade: Único\nVocê não pode usar este item. Os efeitos serão ignorados.\n--------\nPenacho Gigante\nArco Belicista\n--------\nx').names, ['Penacho Gigante', 'Arco Belicista'], 'card PT: aviso não vira o nome');
+  same(tx.copiedHead('x'), { itemClass: '', names: [] }, 'card: texto que não é item');
+  same(tx.countParts('Prefixos 2/3').map((g) => g.t), ['Prefixos ', '2/3'], 'card: contagem em negrito');
+}
 
 // Portuguese client (21/12/2026, scripts/fixtures/itens-pt-21-12.txt): rows in Portuguese, also when a rune section comes before the mods.
 {
@@ -129,6 +180,16 @@ const tier = (list, o) => {
 const tCh = wm.wellChoices(tOpts, tFits);
 same(tOpts.map((o) => tier(tCh, o)), [[2, 2, 8], [1, 1, 3], [2, 2, 6]], 'well: tiers da Ancestral Tiara');
 same(tCh.map((c) => c.rank), [1, 2, 3], 'well: ordem');
+// Rarity is (16-19)% as a prefix and (15-18)% as a suffix: the other options tell the side, and alone it is not certain.
+same([tCh[0].info.min, tCh[0].info.max], [16, 19], 'well: as outras opções dizem que é prefixo');
+{
+  const only = wm.wellOptions([L('17% INCREASED RARITY OF ITEMS FOUND', 0, 0, 9, 9)]);
+  const helmet = classes.filter((c) => c.slug === 'Helmets_int');
+  same(wm.wellChoices(only, wm.classFits(only, helmet, 'en'))[0].info.sure, false, 'well: mod que existe dos dois lados não é certeza');
+  const prefixes = helmet.map((c) => ({ ...c, rows: c.rows.filter((r) => r.gen === 1) }));
+  const sure = wm.wellChoices(only, wm.classFits(only, prefixes, 'en'))[0].info;
+  same([sure.sure, sure.min, sure.max], [true, 16, 19], 'well: com o lado do item copiado, certeza');
+}
 const mk = (tier, tiers, roll) => ({ tier, tiers, min: 1, max: 9, value: 5, roll });
 const three = [0, 1, 2].map((i) => ({ text: String(i), x: 0, y: i, w: 1, h: 1 }));
 // "Flask Effect Duration" read right: a class that only has the look-alike "Charm Effect Duration" does not count.
@@ -138,6 +199,8 @@ const three = [0, 1, 2].map((i) => ({ text: String(i), x: 0, y: i, w: 1, h: 1 })
   const charm = cls('b', '(5—10)% increased Charm Effect Duration');
   const read = (t) => wm.classFits(wm.wellOptions([L(t, 0, 0, 9, 9)]), [flask, charm], 'en').map((f) => f.slug);
   same(read('9% increased Flask Effect Duration'), ['a'], 'well: texto exato numa classe tira as parecidas');
+  const known = wm.classFits(wm.wellOptions([L('9% increased Flask Effect Duration', 0, 0, 9, 9)]), [charm], 'en', [flask, charm]);
+  same(known, [], 'well: item copiado não puxa a opção para um mod parecido da classe dele');
   same(read('9% increased Flosk Effect Duration').includes('a'), true, 'well: letra lida errado ainda acha');
 }
 same(wm.wellChoices(three, [{ slug: 'a', art: [], tiers: [mk(3, 10, 1), mk(2, 3, 0), mk(2, 3, 0.5)] }]).map((c) => c.option.text), ['2', '1', '0'], 'well: tier mais alto primeiro, depois a rolagem');
@@ -181,6 +244,72 @@ const shockInfo = wm.wellChoices(shock, wm.classFits(shock, classes.filter((c) =
 same([shock[0].text, shockInfo.tier, shockInfo.value], ['ADDS 1 TO 81 LIGHTNING DAMAGE', 5, 81], 'well: dano "de X a Y" mostra o maior número');
 ok(shockInfo.min <= 81 && shockInfo.max >= 81, 'well: faixa do maior número');
 
+// Half-read options: in place, a cut line or half of a two-line modifier never gets the tier of another modifier.
+{
+  const UHD = { imgH: 2160, left: 0 };
+  const one = (lines, slug, lang = 'en', place = UHD) => {
+    const o = wm.wellOptions(lines, place);
+    return wm.wellChoices(o, wm.classFits(o, classes.filter((c) => c.slug === slug), lang, classes)).map((c) => [c.info.tier, c.info.tierMax]);
+  };
+  same(wm.wellOptions(tiara, UHD).map((o) => o.text), tOpts.map((o) => o.text), 'well no lugar: as mesmas três opções da foto real, sem o botão');
+  same(wm.wellOptions(bow, UHD).length, 3, 'well no lugar: as três do arco');
+  const at = (k, lines) => lines.map((l) => ({ ...l, x: (l.x * k) / 2, y: (l.y * k) / 2, w: (l.w * k) / 2, h: (l.h * k) / 2 }));
+  same(wm.wellOptions(at(1, tiara), { imgH: 1080, left: 0 }).length, 3, 'well no lugar: 1080p');
+  same(wm.wellOptions(tiara.map((l) => ({ ...l, x: l.x + 640 })), { imgH: 2160, left: 640 }).length, 3, 'well no lugar: ultrawide');
+  same(wm.wellOptions(tiara.map((l) => ({ ...l, x: l.x + 90 })), UHD).length, 3, 'well no lugar: janela mais para o lado, as linhas concordam entre si');
+  same(wm.wellOptions(tiara.filter((l) => l !== tiara[3]), UHD).length, 2, 'well: metade de um mod duplo fica sem resposta');
+  same(wm.wellOptions(tiara.filter((l) => l !== tiara[2]), UHD).length, 2, 'well: só a segunda linha do duplo também');
+  same(one([L('+137 DE ARMADURA', 1100, 1027, 312, 31)], 'Body_Armours_str_dex_int', 'pt'), [], 'well: duplo de armadura e evasão pela metade não vira o tier da armadura');
+  same(one([L('+12% À RESISTÊNCIA A DANO DE CAOS E', 900, 1049, 560, 31)], 'Rings', 'pt'), [], 'well: linha cortada no fim fica sem resposta');
+  same(wm.wellOptions([L('+35% DE DANO MÁGICO', 1085, 1049, 380, 31)], UHD).length, 1, 'well: caractere invisível no começo do dano mágico não conta como corte');
+  same(wm.wellOptions([L('+3596 DE DANO MÁGICO', 1085, 1049, 380, 31)], UHD).length, 1, 'well: o mesmo com o "%" lido como 96');
+  const dano = (t) => one([L(t, 700, 1049, 1112, 31)], 'Rings', 'pt');
+  same(dano('6.5% DO DANO FÍSICO DE ATAQUES ROUBADO COMO'), [], 'well: fim perdido não escolhe entre vida e mana');
+  const near = { slug: 'x', art: [], rows: ['Life', 'Mana'].map((v, i) => ({ fam: v, gen: 1, lvl: 1, own: false, pt: '', en: `Leeches (5—9)% of Physical Damage as ${v} per second`, i })) };
+  const leech = (t) => wm.classFits(wm.wellOptions([L(t, 0, 0, 9, 9)]), [near], 'en').length;
+  same([leech('Leeches 6% of Physical Damage as per second'), leech('Leeches 6% of Physical Damage as Lite per second')], [0, 1], 'well: dois textos igualmente parecidos, sem resposta');
+}
+// A letter stuck to a number, or "+" read as "4": no answer.
+{
+  const read = (t, slug, lang = 'en') => {
+    const o = wm.wellOptions([L(t, 0, 0, 9, 9)]);
+    return wm.classFits(o, classes.filter((c) => c.slug === slug), lang, classes).length;
+  };
+  for (const t of ['+l7% TO FIRE RESISTANCE', '+l 7% TO FIRE RESISTANCE', '+1 O% TO FIRE RESISTANCE', '+12O TO MAXIMUM LIFE', '+I31 TO MAXIMUM LIFE', '+S6 TO MAXIMUM LIFE', '+13B TO MAXIMUM LIFE', '46 TO MAXIMUM MANA']) same(read(t, 'Rings'), 0, `well: "${t}" fica sem resposta`);
+  for (const t of ['+17% TO FIRE RESISTANCE', '+120 TO MAXIMUM LIFE', '56 TO MAXIMUM MANA', '+46 TO MAXIMUM MANA', '+17% TO F1RE RESISTANCE'.replace('1R', 'IR')]) same(read(t, 'Rings') > 0, true, `well: "${t}" continua certo`);
+  same(read('PROJECTILES DEAL 65% INCREASED DAMAGE WITH HITS AGAINST ENEMIES FURTHER THAN 6M', 'Bows') > 0, true, 'well: "6m" é do próprio jogo');
+}
+// "%" misread in Portuguese, over every modifier of the game's own text.
+{
+  const roll = (t) => t.replace(/\(([+-]?[\d.]+)[—–-]([+-]?[\d.]+)\)/g, '$2');
+  const bad = [];
+  const flat = [];
+  for (const t of new Set(classes.flatMap((c) => c.rows.flatMap((r) => (r.pt || r.en).split('\n'))))) {
+    const good = roll(t).toUpperCase();
+    // "2% de vida" and "2 de vida" both exist: left alone.
+    if (/^[^%]*\d%[^%]*$/.test(good) && !/MINION AREA|% DE (VIDA|MANA|GLÓRIA)|SURPASSING/.test(good)) for (const wrong of ['96', '0/0', '0,6', '0.6']) if (wm.fixPercent(good.replace('%', wrong)) !== good) bad.push(good.replace('%', wrong));
+    if (!/%/.test(good)) for (const n of ['196', '10.6']) if (wm.fixPercent(good.replace(/\d+(?:\.\d+)?/, n)) !== good.replace(/\d+(?:\.\d+)?/, n)) flat.push(good);
+  }
+  same([...new Set(bad)].slice(0, 5), [], 'well: % mal lido em português volta a ser %');
+  same(flat.slice(0, 5), [], 'well: número sem % em português não muda');
+  same(['INCREASED ENERGY SHIELD RECHARGE RATE', 'INCREASED ACCURACY RATING'].map((t) => wm.fixPercent('170,6 ' + t)), ['17% INCREASED ENERGY SHIELD RECHARGE RATE', '17% INCREASED ACCURACY RATING'], 'well: % lido como 0,6 em inglês');
+}
+// "Best" only when nothing can beat it.
+{
+  const c = (tier, tierMax = tier, roll = 0.5, sure = true) => ({ option: { y: 0 }, info: { ...mk(tier, 9, roll), tierMax, sure } });
+  const best = (list) => list.indexOf(wm.bestChoice(list));
+  same(best([c(1), c(2), c(5)]), 0, 'melhor: tier mais alto');
+  same(best([c(2, 2, 0.9), c(2, 2, 0.1), c(5)]), 0, 'melhor: mesmo tier, a melhor rolagem');
+  same(best([c(1), c(2)]), -1, 'melhor: faltou ler uma opção, nenhuma');
+  same(best([c(1), c(2), c(3, 3, 0.5, false)]), -1, 'melhor: tier incerto, nenhuma');
+  same([best([c(1, 2), c(2), c(5)]), best([c(2), c(1, 3), c(5)]), best([c(1, 2), c(1, 2), c(5)])], [-1, -1, -1], 'melhor: faixas que se cruzam, nenhuma');
+  same(best([c(1, 2), c(3), c(3, 4)]), 0, 'melhor: faixa que ganha em qualquer caso');
+  same([wm.askKey([c(1), c(2)], undefined), wm.askKey([c(1), c(2)], 'x'), wm.askKey([c(1), c(2), c(3)], 'x')], ['rscan.unread', 'rscan.unread', ''], 'aviso: opção sem resposta');
+  const doubt = [c(1), c(2), c(3, 3, 0.5, false)];
+  same([wm.askKey(doubt, undefined), wm.askKey(doubt, '')], ['rscan.hover', 'rscan.noCopy'], 'aviso: tier que depende do item');
+  for (const f of ['pt-BR.ts', 'en.ts']) ok(/'rscan\.unread': '[^']*\{key\}/.test(fs.readFileSync(path.join(root, 'renderer/src/web/i18n', f), 'utf8')), `${f}: aviso da opção sem resposta`);
+}
+
 // Remnant: name and amount of each line.
 const rm = await import(web + 'rewards-scan/remnant-match.ts');
 same(rm.parseReward("6x Arcanist's Etcher"), { qty: 6, name: "Arcanist's Etcher" }, 'remnant: quantidade e nome');
@@ -197,11 +326,9 @@ same(rrw.map((r) => [r.name, r.qty, r.div]), [['Divine Orb', 1, 1], ['Chaos Orb'
 same(rm.bestReward(rrw).name, 'Divine Orb', 'remnant: a melhor');
 same(rm.bestReward(rrw.slice(0, 1)), null, 'remnant: uma só não ganha destaque');
 
-same(logic.rollSpot(0.9), 'top', 'rolagem no topo');
 const pt = mt.buildIndex([craft('Rings')], 'pt');
 ok(mt.lookupLine(pt, '+31 à Força')?.tier >= 1, 'well: tela do jogo em português');
 same(mt.lookupLine(pt, '+31 to Strength'), null, 'índice em português não lê inglês');
-same(logic.rollSpot(0.1), 'low', 'rolagem embaixo');
 
 // Text for a modifier with a single tier.
 same(mt.tierCountKey('tiers.of', 1), 'tiers.of.one', 'um tier só: texto próprio');
@@ -210,29 +337,22 @@ same(mt.tierCountKey('tiers.of', null), 'tiers.of', 'sem total de tiers');
 const i18nDict = (f) => fs.readFileSync(path.join(root, 'renderer/src/web/i18n', f), 'utf8');
 for (const f of ['pt-BR.ts', 'en.ts']) {
   const d = i18nDict(f);
-  ok(/'tiers\.of\.one':/.test(d) && /'rscan\.why\.tier\.one':/.test(d) && /'rscan\.more\.one':/.test(d), `${f}: textos de um tier e de um item`);
+  ok(/'tiers\.of\.one':/.test(d) && /'rscan\.more\.one':/.test(d), `${f}: textos de um tier e de um item`);
   ok(!/'[^']+\.one': '[^']*\b(tiers|itens|items)\b/.test(d), `${f}: singular sem plural`);
 }
 
-// Well summary card: right above the Well options, as wide as them, inside the game.
-const title = L('The Well of Souls', 610, 330, 220, 22);
-const opts = [L('', 590, 560, 250, 22), L('', 570, 620, 300, 22), L('', 620, 680, 200, 22)];
-const moved = (dx, dy) => [opts.map((o) => ({ ...o, x: o.x + dx, y: o.y + dy })), { ...title, x: title.x + dx, y: title.y + dy }];
+// Where the Ritual list and the Well flags go.
 const rBox = logic.ritualCardBox({ x: 617, y: 534, cell: 105.4, cols: 12, rows: 10 }, 3840, 2160);
 ok(rBox.left > 49 && rBox.left < 52 && rBox.left + rBox.width < 65.4, 'ritual: lista entre a janela e o inventário');
-ok(logic.ritualCardBox({ x: 617, y: 534, cell: 105.4, cols: 12, rows: 10 }, 2000, 2160).left + (540 / 2000) * 100 <= 100.01, 'ritual: janela estreita, dentro da tela');
+const narrow = logic.ritualCardBox({ x: 617, y: 534, cell: 105.4, cols: 12, rows: 10 }, 2000, 2160);
+ok(narrow.left + narrow.width <= 100.01, 'ritual: janela estreita, dentro da tela');
 same(logic.ritualCardBox(undefined, 3840, 2160), null, 'ritual: sem grade, sem lugar');
-const box = logic.wellCardBox(opts, title, 1920, 1080);
-ok(box.top === null && Math.abs(box.bottom - ((1080 - (330 - 22)) / 1080) * 100) < 1e-9, 'card: em cima do título do Well');
-ok(Math.abs(box.left + box.width / 2 - ((570 + 870) / 2 / 1920) * 100) < 1e-9, 'card: centrado nas opções');
-ok(box.width >= ((300 + 44) / 1920) * 100 - 1e-9 && box.width < 30, 'card: largura das opções');
-const lowBox = logic.wellCardBox(moved(0, -520)[0], undefined, 1920, 1080);
-ok(lowBox.bottom === null && Math.abs(lowBox.top - ((160 + 22 + 22) / 1080) * 100) < 1e-9, 'card: sem espaço em cima vai para baixo das opções');
-ok(logic.wellCardBox(...moved(-560, 0), 1920, 1080).left >= 1 - 1e-9, 'card: preso dentro do jogo à esquerda');
-const rightBox = logic.wellCardBox(...moved(1200, 0), 1920, 1080);
-ok(rightBox.left + rightBox.width <= 99 + 1e-9, 'card: preso dentro do jogo à direita');
-same(logic.wellCardBox([L('', 590, 30, 250, 22), L('', 620, 1000, 200, 22)], undefined, 1920, 1080).top, 1, 'card: sem espaço nenhum fica no topo');
-same(logic.wellCardBox([], title, 1920, 1080), null, 'card: sem opções, sem card');
+const title = L('The Well of Souls', 554, 215, 146, 16);
+const opts = [L('', 492, 524, 271, 15), L('', 466, 605, 325, 15), L('', 501, 675, 253, 36)];
+ok(Math.abs(logic.wellCenter(opts, title) - 627.5) < 1, 'well: meio da janela pelo título e pelas opções');
+ok(Math.abs(logic.wellCenter([opts[0], opts[2]], undefined) - 627.5) < 1, 'well: meio sem o título');
+ok(Math.abs(logic.wellCenter([L('', 466, 605, 90, 15), opts[0], opts[2]], title) - 627.5) < 1.5, 'well: linha lida pela metade não puxa o meio');
+same(logic.wellCenter([], undefined), 0, 'well: sem nada lido');
 
 // Progress pill and the reason when nothing was read.
 same(logic.progressSteps('read').map((s) => s.state), ['done', 'on', 'todo'], 'pílula: lendo o texto');

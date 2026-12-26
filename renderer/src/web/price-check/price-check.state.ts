@@ -3,15 +3,20 @@ import { modifiersPage, parseItem, type ParsedItem } from '../../parser/item-par
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { IconsService } from '../background/icons.service';
+import { FollowGemData } from '../builds/follow/card/follow-gem-data';
+import { FollowArtService } from '../builds/follow/follow-art.service';
 import { I18n } from '../i18n/i18n';
 import { ItemLangService } from '../item-check/item-lang.service';
 import { tierCount } from '../item-check/mod-tiers';
 import { classTiers, craftSlug } from '../item-check/mod-tiers-data';
 import { buildPlan } from './filters/create-plan';
+import { addNamesakes } from './filters/pseudo/anointments';
 import type { TierCounter } from './filters/create-stat-filters';
 import { GameTextService } from './game-text.service';
 import type { ItemFilterState, ListedOption, Listing, PricePlan } from './filters/interfaces';
+import { itemHead } from './header/item-head';
 import { CATALYSTS, applyCatalyst, catalystAmounts, type CatalystType } from './item-editor/price-catalyst';
+import { emptySockets } from './item-editor/empty-sockets';
 import { socketedAugments } from './item-editor/price-extraction';
 import { PriceDataService, type AnointData, type Augment } from './trade/price-data.service';
 import { PriceService } from './trade/price.service';
@@ -31,17 +36,33 @@ export class PriceCheckState {
   private game = inject(GameTextService);
   private readonly iconsReady = inject(IconsService).load();
 
+  constructor() {
+    // Item pictures: loaded with the hidden window, so the first check already has them.
+    inject(FollowArtService).load();
+    inject(FollowGemData).load();
+  }
+
   readonly item = signal<ParsedItem | null>(null);
   readonly plan = signal<PricePlan | null>(null);
+  // The filters as the item set them, before the player changes a number.
+  readonly startFilters = signal<ItemFilterState | null>(null);
+  readonly head = computed(() => {
+    const p = this.plan();
+    return p ? itemHead(p, this.item()?.name || this.item()?.base || '') : null;
+  });
   readonly listing = signal<Listing>('securable');
   readonly dirty = signal(false);
   readonly preparing = signal(false);
   readonly problem = signal<string | null>(null);
+  // The problem came from loading the site data, so trying again may solve it.
+  readonly canRetry = signal(false);
+  readonly needsCheck = computed(() => this.data.blocked() || this.itemLang.blocked());
   readonly pinned = signal(false);
   readonly showHidden = signal(false);
   readonly collapsed = signal(false);
   readonly dd = signal<'' | 'listing' | 'listed' | 'currency'>('');
   readonly totalCount = computed(() => this.plan()?.stats.length ?? 0);
+  readonly hiddenCount = computed(() => (this.plan()?.stats ?? []).filter((s) => s.hidden).length);
   readonly anoints = signal<AnointData | null>(null);
 
   readonly catOpen = signal(false);
@@ -80,6 +101,12 @@ export class PriceCheckState {
   readonly augAll = signal<Augment[]>([]);
   readonly augPicked = signal('');
   readonly augQuery = signal('');
+  // Socketed runes can only be told apart with the list loaded.
+  readonly emptySockets = computed(() => {
+    const it = this.item();
+    if (!it || (!this.augAll().length && it.mods.some((m) => m.kind === 'rune'))) return 0;
+    return emptySockets(it, this.augAll());
+  });
 
   private readonly augPrices = signal<Map<string, number>>(new Map());
 
@@ -121,22 +148,39 @@ export class PriceCheckState {
   // When a newer check starts, older ones give up after each wait.
   private checkNo = 0;
 
+  private lastText = '';
+
+  retry(): void {
+    bridge.price.forgetFailures();
+    const pinned = this.pinned();
+    void this.start(this.lastText);
+    // Same window as before: the main process still has it pinned.
+    this.pinned.set(pinned);
+  }
+
   async start(text: string): Promise<void> {
     const check = ++this.checkNo;
+    this.lastText = text;
     try {
       await this.startCheck(text, check);
     } catch {
       // An unexpected error must not leave the window stuck on "preparing" with no message.
       if (check !== this.checkNo) return;
       this.preparing.set(false);
-      this.problem.set(this.i18n.t('price.unexpected'));
+      this.loadFailed(this.i18n.t('price.unexpected'));
     }
+  }
+
+  private loadFailed(message: string): void {
+    this.canRetry.set(true);
+    this.problem.set(message);
   }
 
   private async startCheck(text: string, check: number): Promise<void> {
     this.preparing.set(false);
     this.pinned.set(false);
     this.problem.set(null);
+    this.canRetry.set(false);
     this.showHidden.set(false);
     this.collapsed.set(false);
     this.dirty.set(false);
@@ -156,7 +200,7 @@ export class PriceCheckState {
       if (check !== this.checkNo) return;
       this.preparing.set(false);
       if (lerr) {
-        this.problem.set(lerr);
+        this.loadFailed(lerr);
         return;
       }
     }
@@ -174,12 +218,14 @@ export class PriceCheckState {
     if (check !== this.checkNo) return;
     this.preparing.set(false);
     if (err) {
-      this.problem.set(err);
+      this.loadFailed(err);
       return;
     }
     this.tiersOf = tiersOf;
-    const plan = this.withDefaults(buildPlan(parsed, this.data, this.rangePct(), 'pseudo', tiersOf));
+    const plan = this.planFor(parsed, 'pseudo');
+    this.startFilters.set(plan.filters);
     this.plan.set(plan);
+    if (plan.listing && this.listing() === 'securable') this.listing.set(plan.listing);
     // Lines the site did not recognise go to debug.log, so a player's report shows which mod failed.
     const fresh = plan.unmatched.filter((text) => !this.loggedUnmatched.has(text));
     fresh.forEach((text) => this.loggedUnmatched.add(text));
@@ -208,6 +254,13 @@ export class PriceCheckState {
     return (text, tier) => (index ? tierCount(index, text, tier) : null);
   }
 
+  private planFor(item: ParsedItem, preset: 'pseudo' | 'base'): PricePlan {
+    const plan = buildPlan(item, this.data, this.rangePct(), preset, this.tiersOf);
+    const names = this.itemLang.isPt(this.lastText) ? this.itemLang : this.data;
+    plan.stats = addNamesakes(plan.stats, (id) => names.namesakes(id), (t) => this.data.oilsOf(t));
+    return this.withDefaults(plan);
+  }
+
   private withDefaults(plan: PricePlan): PricePlan {
     if (!this.cfg.config().price.defaultAll || plan.mode !== 'search' || plan.statsIgnored) return plan;
     return { ...plan, stats: plan.stats.map((s) => (s.kind === 'stat' && !s.hidden && s.tradeId ? { ...s, enabled: true } : s)) };
@@ -219,8 +272,9 @@ export class PriceCheckState {
     if (!it) return;
     this.augPicked.set('');
     const prev = this.plan()?.filters;
-    const next = this.withDefaults(buildPlan(this.withCatalyst(it), this.data, this.rangePct(), preset, this.tiersOf));
+    const next = this.planFor(this.withCatalyst(it), preset);
     const picked = prev && this.rarityPicked() ? { rarity: prev.rarity } : {};
+    this.startFilters.set(next.filters);
     this.plan.set(prev ? { ...next, filters: { ...next.filters, ...picked, currency: prev.currency, listed: prev.listed } } : next);
   }
 
@@ -285,7 +339,7 @@ export class PriceCheckState {
   }
 
   openTrade(): void {
-    const url = this.svc.tradeUrl();
+    const url = this.svc.tradeUrl() || this.svc.siteHome();
     if (url) void bridge.files.openExternal(url);
   }
 

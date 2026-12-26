@@ -15,7 +15,7 @@ const frac = (v) => {
   return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null;
 };
 
-// Only the fields the toolbar saves; anything else in the message is dropped.
+// Only the fields the toolbar saves; anything else is dropped (like `bar`, the place up to 0.12.2, measured another way).
 function cleanPrefs(v, cur) {
   const out = isObj(cur) ? { ...cur } : { enabled: true };
   if (!isObj(v)) return out;
@@ -24,11 +24,11 @@ function cleanPrefs(v, cur) {
     const n = Math.round(Number(v.width));
     if (Number.isFinite(n)) out.width = Math.max(WIDTH_MIN, Math.min(WIDTH_MAX, n));
   }
-  if (v.bar === null) out.bar = null;
-  else if (isObj(v.bar)) {
-    const x = frac(v.bar.x);
-    const y = frac(v.bar.y);
-    if (x !== null && y !== null) out.bar = { x, y };
+  if (v.medalAt === null) out.medalAt = null;
+  else if (isObj(v.medalAt)) {
+    const x = frac(v.medalAt.x);
+    const y = frac(v.medalAt.y);
+    if (x !== null && y !== null) out.medalAt = { x, y };
   }
   if (v.collapsed !== undefined) out.collapsed = v.collapsed === true;
   return out;
@@ -37,15 +37,15 @@ function cleanPrefs(v, cur) {
 // config.json and the Settings page: enabled is a plain boolean; the toolbar fields go through cleanPrefs.
 function cleanWhiteboard(v) {
   if (!isObj(v)) return { enabled: true };
-  const base = { enabled: v.enabled !== false, bar: null };
-  return cleanPrefs({ color: v.color, width: v.width, bar: v.bar ?? null, collapsed: v.collapsed }, base);
+  const base = { enabled: v.enabled !== false, medalAt: null };
+  return cleanPrefs({ color: v.color, width: v.width, medalAt: v.medalAt ?? null, collapsed: v.collapsed }, base);
 }
 
 // The toolbar fields belong to the main process: an older copy saved by another window must not undo them.
 function keepToolbarFields(next, prev) {
   if (!isObj(next)) return next;
   const p = isObj(prev) ? prev : {};
-  const out = { ...next, bar: isObj(p.bar) ? p.bar : null, collapsed: p.collapsed === true };
+  const out = { ...next, medalAt: isObj(p.medalAt) ? p.medalAt : null, collapsed: p.collapsed === true };
   if (p.color !== undefined) out.color = p.color;
   else delete out.color;
   if (p.width !== undefined) out.width = p.width;

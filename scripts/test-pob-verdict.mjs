@@ -91,6 +91,24 @@ test('real gain and real loss never soften a downgrade', () => {
   assert.equal(r.verdict, 'MEANINGFUL_DOWNGRADE');
 });
 
+test('mana cost a little over regeneration: a warning, never a verdict', () => {
+  const run = (cur, cand) =>
+    judgeSlot({
+      buildInfo: BUILD,
+      baselineRaw: base({ ManaPerSecondCost: cur, ManaRegenRecovery: 60 }),
+      candidateRaw: base({ ManaPerSecondCost: cand, ManaRegenRecovery: 60, CombinedDPS: 1300, TotalDPS: 1300 }),
+      item: {},
+    });
+  const short = run(50, 60.1);
+  assert.deepEqual(short.warnings.map((w) => [w.code, w.values]), [['RESOURCE_SHORT', { cand: 60.1, cap: 60 }]]);
+  assert.equal(short.verdict, run(50, 55).verdict, 'same verdict as with enough mana');
+  assert.equal(run(50, 60 / 0.95).warnings[0].code, 'RESOURCE_SHORT', '95% covered');
+  assert.equal(run(50, 64).warnings[0].code, 'RESOURCE_FAILURE');
+  assert.equal(run(61, 70).verdict, 'NOT_VIABLE', 'a little short before, runs out now');
+  assert.deepEqual(run(70, 80).warnings, [], 'already ran out before');
+  assert.deepEqual(run(61, 62).warnings, []);
+});
+
 test('mana cost over regeneration: not viable', () => {
   const r = judgeSlot({
     buildInfo: BUILD,
@@ -109,7 +127,7 @@ test('item level above the character: not viable', () => {
   assert.equal(r.warnings[0].metric, 'level');
 });
 
-test('the item itself lacks Strength: one warning, not also "other items" (ExileLens)', () => {
+test('the item itself lacks Strength: one warning, not also "other items"', () => {
   const r = judgeSlot({
     buildInfo: BUILD,
     baselineRaw: base({ Str: 100, StrReq: 90 }),
@@ -118,6 +136,16 @@ test('the item itself lacks Strength: one warning, not also "other items" (Exile
   });
   assert.equal(r.verdict, 'NOT_VIABLE');
   assert.deepEqual(r.warnings.map((w) => w.code), ['EQUIP_REQUIREMENT_NOT_MET']);
+});
+
+test('a requirement the equipped item already misses by as much is not blamed on the new item', () => {
+  const swap = (equipped, item, over = {}) => judgeSlot({ buildInfo: BUILD, baselineRaw: base({ Dex: 82, ReqDex: 86, CharacterLevel: 80 }), candidateRaw: base({ Dex: 82, ReqDex: 86, CharacterLevel: 80, ...over }), item, equipped });
+  assert.deepEqual(swap({ req_dex: 86 }, { req_dex: 86 }).warnings, []);
+  assert.deepEqual(swap({ req_dex: 90 }, { req_dex: 86 }).warnings, []);
+  assert.deepEqual(swap({ level_req: 85 }, { level_req: 85 }).warnings, []);
+  assert.equal(swap({ req_dex: 86 }, { req_dex: 95 }).warnings[0].code, 'EQUIP_REQUIREMENT_NOT_MET');
+  assert.equal(swap({ req_dex: 86 }, { req_dex: 86 }, { Dex: 70 }).warnings[0].code, 'EQUIP_REQUIREMENT_NOT_MET');
+  assert.equal(swap({}, { req_dex: 86 }).warnings[0].code, 'EQUIP_REQUIREMENT_NOT_MET');
 });
 
 test('another equipped item loses its Strength: the "other items" warning stays', () => {
@@ -160,6 +188,7 @@ test('damage metric: a minion army with several skills in Full DPS uses the tota
   assert.equal(resolvePrimaryMetric(army(['a', 'b']), metrics).field, 'FullDPS');
   assert.equal(resolvePrimaryMetric(army(['a']), metrics).field, 'Minion.CombinedDPS');
   assert.equal(resolvePrimaryMetric(army(['a', 'b']), { ...metrics, FullDPS: 0 }).field, 'Minion.CombinedDPS');
+  assert.equal(resolvePrimaryMetric(army(['a']), { ...metrics, 'Minion.CombinedDPS': 0 }).field, 'FullDPS', 'a minion that deals nothing');
 });
 
 // Viper Strike (per-use, showAverage): the scored hit barely moves while the poison drops 11% (real PoB2 numbers).
@@ -167,7 +196,7 @@ const viper = (hit, combined, poison, dotTotal, over = {}) =>
   base({ TotalDPS: hit, CombinedDPS: combined, AverageDamage: combined, PoisonDPS: poison, TotalDotDPS: dotTotal, TotalDot: 0, ...over });
 const VIPER = { main_skill_identity: { skill_id: 'ViperStrikePlayer', skill_name: 'Viper Strike', damage_owner: 'PLAYER' }, full_dps_skills: [] };
 
-test('per-use skill: poison down while the hit stays is UNCERTAIN, not an upgrade (ExileLens)', () => {
+test('per-use skill: poison down while the hit stays is UNCERTAIN, not an upgrade', () => {
   const r = judgeSlot({
     buildInfo: VIPER,
     baselineRaw: viper(13044.83, 3973.21, 192897.98, 199511.45, { FireResist: 60 }),
@@ -188,7 +217,7 @@ test('per-use skill: hit and poison moving together keeps the verdict', () => {
   assert.equal(r.verdict, 'MINOR_UPGRADE');
 });
 
-test('ailment-scored build: a material hit moving the other way is UNCERTAIN (ExileLens)', () => {
+test('ailment-scored build: a material hit moving the other way is UNCERTAIN', () => {
   const r = judgeSlot({
     buildInfo: BUILD,
     baselineRaw: base({ CombinedDPS: 1100, TotalDPS: 100, IgniteDPS: 1000 }),
@@ -206,7 +235,7 @@ const spirit = (before, after, quest = 0) => {
   return { code: w?.code, missing: w?.values.cand, upgrade: /UPGRADE/.test(r.verdict) };
 };
 
-test('spirit: an item that leaves too little says how much and is at most a sidegrade (ExileLens)', () => {
+test('spirit: an item that leaves too little says how much and is at most a sidegrade', () => {
   assert.deepEqual(spirit(20, -14.2), { code: 'SPIRIT_SHORTAGE', missing: 15, upgrade: false });
 });
 

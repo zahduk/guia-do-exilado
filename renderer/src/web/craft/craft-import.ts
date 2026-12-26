@@ -1,6 +1,6 @@
 import type { ItemMod, ModPart, ParsedItem } from '../../parser/item-parser';
-import { defaultSockets, newUid, rareCap, sideMax, tierMap, tierOf, variantOf } from './craft-engine';
-import type { CraftClassData, CraftItem, CraftMod, CraftRow, Rarity } from './craft-types';
+import { dataFor, defaultSockets, essenceRow, newUid, rareCap, sideMax, tierMap, tierOf, unrevealedMod, variantOf } from './craft-engine';
+import type { CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, Rarity } from './craft-types';
 
 const RANGE = /\(([+-]?\d+(?:\.\d+)?)[—–-]([+-]?\d+(?:\.\d+)?)\)/g;
 const RARITY: Record<string, Rarity> = { Normal: 'normal', Magic: 'magic', Rare: 'rare' };
@@ -9,6 +9,8 @@ export interface ImportResult {
   item: CraftItem;
   // Explicit modifiers that matched no row of this class (left out of the item).
   missed: number;
+  // How far the base is from the copied item (0 = the same).
+  off: number;
 }
 
 // Classes that may hold this base: same item class title, or the base itself for jewels ("Ruby").
@@ -19,6 +21,9 @@ export function importCandidates(p: Pick<ParsedItem, 'itemClass' | 'base'>, clas
 }
 
 export const canImport = (p: ParsedItem): boolean => !!RARITY[p.rarity] && !!p.base;
+
+// Tablets, waystones, relics and flasks have no class in the simulator.
+export const canSimulate = (p: ParsedItem, classes: Parameters<typeof importCandidates>[1]): boolean => canImport(p) && importCandidates(p, classes).length > 0;
 
 const partText = (p: ModPart): string => p.text ?? p.shown ?? String(p.value ?? '');
 const lineKey = (m: ItemMod): string => m.lines.map((l) => l.map(partText).join('')).join('\n').replace(/\d+(?:\.\d+)?/g, '#');
@@ -35,7 +40,8 @@ function pickRow(m: ItemMod, data: CraftClassData, ilvl: number, tm: Map<string,
   const gen = m.kind === 'prefix' ? 1 : m.kind === 'suffix' ? 2 : 0;
   if (!gen) return null;
   const key = lineKey(m);
-  const sources = m.origin === 'desecrated' ? [data.desecrated, data.mods] : m.origin === 'essence' || m.origin === 'crafted' ? [data.essences, data.mods] : [data.mods, data.desecrated, data.essences, ...(data.sources ?? []).map((s) => s.rows)];
+  const essences = data.essences.map((r) => essenceRow(r, data));
+  const sources = m.origin === 'desecrated' ? [data.desecrated, data.mods] : m.origin === 'essence' || m.origin === 'crafted' ? [essences, data.mods] : [data.mods, data.desecrated, essences, ...(data.sources ?? []).map((s) => s.rows)];
   const vals = rolled(m);
   const lists = sources.map((list) => list.filter((r) => r.gen === gen && variantOf(r) === key)).filter((rows) => rows.length);
   for (const rows of lists) {
@@ -62,11 +68,29 @@ function toMod(m: ItemMod, row: CraftRow, mods: CraftMod[]): CraftMod {
   };
 }
 
+const bare = (t: string): string => t.toLowerCase().replace(/^(grants skill: )level \d+ /, '$1').replace(RANGE, '0').replace(/[+-]?\d+(?:\.\d+)?/g, '#').replace(/\s+/g, ' ').trim();
+const lineText = (l: ModPart[]): string => l.map(partText).join('');
+const numbers = (t: string): string => (t.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).join();
+const DEFENCES = ['Armour', 'Evasion Rating', 'Energy Shield'];
+
+// A name can belong to several bases (Two-Stone Ring, the Runemastered ones). The implicit, the kind of defence and the attributes asked
+// for tell them apart; a property modifiers can raise (damage, amount of defence) only breaks a tie.
+function baseOff(p: ParsedItem, b: CraftBase): number {
+  const own = new Set(p.mods.flatMap((m) => m.lines.map(lineText).filter((t) => m.kind === 'implicit' || /^Grants Skill: /.test(t)).map(bare)));
+  const lines = b.implicit.filter((l) => !/hidden/i.test(l)).map(bare);
+  const props = new Map(b.props.map((l) => [l.slice(0, l.indexOf(': ')), numbers(l)]));
+  const shown = new Map(p.properties.map((x) => [x.label, numbers(x.value)]));
+  const attr = (a: string): string => new RegExp(`(\\d+) ${a}`).exec(b.req)?.[1] ?? '';
+  const wrong = lines.filter((l) => !own.has(l)).length + [...own].filter((l) => !lines.includes(l)).length + DEFENCES.filter((d) => props.has(d) !== shown.has(d)).length + ['Str', 'Dex', 'Int'].filter((a) => attr(a) !== (p.attrs.find((x) => x.label === a)?.value ?? '')).length;
+  return wrong * 100 + [...props].filter(([k, v]) => shown.has(k) && shown.get(k) !== v).length;
+}
+
 // Builds the simulator item from a copied item: base, item level, rarity, sockets and every modifier found in the class data.
-export function importItem(p: ParsedItem, data: CraftClassData): ImportResult | null {
-  const base = data.bases.find((b) => b.name === p.base);
+export function importItem(p: ParsedItem, cls: CraftClassData): ImportResult | null {
+  const [base] = cls.bases.filter((b) => b.name === p.base).sort((a, b) => baseOff(p, a) - baseOff(p, b));
   const rarity = RARITY[p.rarity];
   if (!base || !rarity) return null;
+  const data = dataFor(cls, base);
   const ilvl = p.itemLevel ?? 82;
   const tm = tierMap(data);
   const cap = rareCap(data);
@@ -76,6 +100,13 @@ export function importItem(p: ParsedItem, data: CraftClassData): ImportResult | 
   let missed = 0;
   for (const m of p.mods) {
     if (m.kind !== 'prefix' && m.kind !== 'suffix') continue;
+    // A desecrated modifier the player has not revealed yet has no text, but takes a place.
+    if (p.veiled && !m.lines.length) {
+      const gen = m.kind === 'prefix' ? 1 : 2;
+      if (mods.filter((x) => x.row.gen === gen).length < sideCap(gen)) mods.push(unrevealedMod(gen));
+      else missed++;
+      continue;
+    }
     const row = pickRow(m, data, ilvl, tm);
     // Never more modifiers on a side than a rare item holds.
     if (!row || mods.some((x) => x.row.fam === row.fam) || mods.filter((x) => x.row.gen === row.gen).length >= sideCap(row.gen)) {
@@ -89,5 +120,6 @@ export function importItem(p: ParsedItem, data: CraftClassData): ImportResult | 
   return {
     item: { slug: data.slug, base, ilvl, rarity: rarity === 'magic' && !magicFits ? 'rare' : rarity, mods, sockets, socketed: [], cap, corrupted: p.corrupted || undefined, sanctified: p.sanctified || undefined },
     missed,
+    off: baseOff(p, base),
   };
 }

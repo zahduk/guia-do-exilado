@@ -1,6 +1,10 @@
 // Types and pure helpers for the hourly Currency Exchange history (status repo file) and the league start list.
 export const DIVINE_ID = 'Metadata/Items/Currency/CurrencyModValues';
 export const EXALTED_ID = 'Metadata/Items/Currency/CurrencyAddModToRare';
+// The hourly file keeps 12-hour blocks.
+export const WEEK_BLOCKS = 14;
+export const MONTH_BLOCKS = 60;
+export const CHAOS_ID = 'Metadata/Items/Currency/CurrencyRerollRare';
 
 export type Verdict = 'strong' | 'watch' | 'steady' | 'falling' | 'risky';
 
@@ -144,6 +148,18 @@ export function priceIn(pEx: number, divEx: number | null, id = ''): { value: nu
   return { value: pEx / divEx, unit: 'div' };
 }
 
+// The item in the currency its price is shown in. Old blocks use the Divine of their own time: today's rate would bend the whole line.
+export function inShownCurrency(it: EcoItem, divine: EcoItem | undefined): EcoItem {
+  if (!divine || priceIn(it.p, divine.p, it.id).unit === 'ex') return it;
+  const against = (c: number | null, d: number | null): number | null => (c === null || d === null || d <= -1 ? null : (1 + c) / (1 + d) - 1);
+  let rate = divine.s.find((v) => !!v) ?? divine.p;
+  const s = it.s.map((v, i) => {
+    rate = divine.s[i] || rate;
+    return v === null ? null : v / rate;
+  });
+  return { ...it, s, c24: against(it.c24, divine.c24), c7: against(it.c7, divine.c7), c30: against(it.c30, divine.c30) };
+}
+
 // Lower case without accents, so "mjolner" finds Mjölner and "essencia" finds Essência.
 export const fold = (s: string): string =>
   s
@@ -152,10 +168,74 @@ export const fold = (s: string): string =>
     .toLowerCase()
     .trim();
 
+// q = already folded.
+export const nameHit = (q: string, names: readonly string[]): boolean => !q || names.some((n) => fold(n).includes(q));
+
+// Prices table: name and base (uniques), in English and in the game language.
+export function filterRows<T extends { name: string; base?: string }>(rows: readonly T[], text: string, alias: (name: string) => string): T[] {
+  const q = fold(text);
+  return rows.filter((r) => nameHit(q, [r.name, alias(r.name), ...(r.base ? [r.base, alias(r.base)] : [])]));
+}
+
 // alias = the name in the game language, so the search finds what the table shows.
-export function filterItems<T extends { n: string; c: string }>(items: T[], f: { cat: string; text: string }, alias: (name: string) => string = (n) => n): T[] {
+export function filterItems<T extends { n: string; c: string }>(items: readonly T[], f: { cat: string; text: string }, alias: (name: string) => string = (n) => n): T[] {
   const q = fold(f.text);
-  return items.filter((i) => (!f.cat || i.c === f.cat) && (!q || fold(i.n).includes(q) || fold(alias(i.n)).includes(q)));
+  return items.filter((i) => (!f.cat || i.c === f.cat) && nameHit(q, [i.n, alias(i.n)]));
+}
+
+// names = English and game-language name of an id.
+export function filterPairs<T extends { item: string; vh: number }>(pairs: readonly T[], f: { text: string; minVol: number }, names: (id: string) => readonly string[]): T[] {
+  const q = fold(f.text);
+  return pairs.filter((p) => p.vh >= f.minVol && nameHit(q, names(p.item)));
+}
+
+export function filterLoops(loops: readonly EcoLoop[], text: string, names: (id: string) => readonly string[]): EcoLoop[] {
+  const q = fold(text);
+  return loops.filter((l) => l.steps.some((id) => nameHit(q, names(id))));
+}
+
+const MAIN_IDS: readonly string[] = [DIVINE_ID, EXALTED_ID, CHAOS_ID];
+
+// What tells one loop from another: the stop that is not a main currency.
+export const loopItem = (l: EcoLoop): string => l.steps.find((id) => !MAIN_IDS.includes(id)) ?? l.steps[1] ?? '';
+
+export interface LoopStep {
+  from: string;
+  give: number;
+  to: string;
+  get: number;
+}
+
+export function loopSteps(l: EcoLoop): LoopStep[] {
+  return l.steps.slice(1).map((to, i) => ({ from: l.steps[i], give: l.amounts[i], to, get: l.amounts[i + 1] }));
+}
+
+// Below this price or this many listings, one odd sale moves the change by hundreds of percent.
+const MOVER_MIN_DIV = 0.5;
+const MOVER_MIN_LISTINGS = 10;
+
+interface Priced {
+  name: string;
+  div: number;
+  change: number | null;
+  listings?: number | null;
+  noPrice?: boolean;
+}
+
+// What rose, fell and costs the most; a unique listed on two bases shows once, at its highest price.
+export function movers<T extends Priced>(rows: readonly T[], count: number): { up: T[]; down: T[]; top: T[] } {
+  const seen = new Set<string>();
+  const top = rows
+    .filter((r) => !r.noPrice)
+    .sort((a, b) => b.div - a.div)
+    .filter((r) => !seen.has(r.name) && !!seen.add(r.name));
+  const steady = top.filter((r) => r.div >= MOVER_MIN_DIV && (r.listings ?? MOVER_MIN_LISTINGS) >= MOVER_MIN_LISTINGS);
+  const change = (r: T): number => r.change ?? 0;
+  return {
+    up: steady.filter((r) => change(r) > 0).sort((a, b) => change(b) - change(a)).slice(0, count),
+    down: steady.filter((r) => change(r) < 0).sort((a, b) => change(a) - change(b)).slice(0, count),
+    top: top.slice(0, count),
+  };
 }
 
 // Items without a value always go last, whatever the direction.
@@ -208,8 +288,16 @@ export function agoKey(at: number, now: number): { key: string; n: number } {
   return hours < DAY_H ? { key: 'eco2.upd.hour', n: hours } : { key: 'eco2.upd.day', n: Math.floor(hours / 24) };
 }
 
+// The hourly file is published up to 75 min after the last one.
+const NEXT_HISTORY_MIN = 75;
+
+// Minutes until the hourly numbers should change; 0 when they are already due.
+export function nextHistoryMin(at: number, now: number): number {
+  return Math.max(0, Math.ceil(NEXT_HISTORY_MIN - (now - at) / MIN_MS));
+}
+
 // SVG path of a price series; a day without data leaves a gap instead of a flat line.
-export function gapPath(series: (number | null)[], x: (i: number) => number, y: (v: number) => number): string {
+export function gapPath(series: readonly (number | null)[], x: (i: number) => number, y: (v: number) => number): string {
   const out: string[] = [];
   let pen = false;
   series.forEach((v, i) => {
@@ -221,4 +309,48 @@ export function gapPath(series: (number | null)[], x: (i: number) => number, y: 
     pen = true;
   });
   return out.join(' ');
+}
+
+export interface PriceChart {
+  line: string;
+  area: string;
+  bars: { x: number; w: number; h: number }[];
+  grid: { y: number; value: number }[];
+  dot: { x: number; y: number };
+  lo: number;
+  hi: number;
+  // Blocks without a price at the start, left out of the drawing.
+  skipped: number;
+}
+
+// One drawing for every price chart of the screen, in a box of 100 x 100.
+export function priceChart(series: readonly (number | null)[], volumes: readonly number[] = []): PriceChart | null {
+  const skipped = series.findIndex((v) => v !== null);
+  const days = skipped < 0 ? [] : series.slice(skipped);
+  const known = days.filter((v): v is number => v !== null);
+  if (known.length < 2) return null;
+  const lo = Math.min(...known);
+  const hi = Math.max(...known);
+  const pad = (hi - lo || Math.abs(hi) * 0.05 || 1) * 0.15;
+  const top = hi + pad;
+  // A price never goes below zero, so neither does the scale.
+  const range = top - (lo >= 0 ? Math.max(0, lo - pad) : lo - pad);
+  const x = (i: number): number => (i / (days.length - 1)) * 100;
+  const y = (v: number): number => ((top - v) / range) * 100;
+  const pts = days.flatMap((v, i) => (v === null ? [] : [{ x: x(i), y: y(v) }]));
+  const dot = pts[pts.length - 1];
+  const vols = volumes.slice(skipped);
+  const vmax = Math.max(...vols, 1);
+  const w = 60 / days.length;
+  return {
+    line: gapPath(days, x, y),
+    // The shaded part joins the known days.
+    area: `M${pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L')} L${dot.x.toFixed(1)} 100 L${pts[0].x.toFixed(1)} 100 Z`,
+    bars: vols.map((v, i) => ({ x: Math.min(Math.max(x(i) - w / 2, 0), 100 - w), w, h: (v / vmax) * 25 })),
+    grid: [0, 1, 2, 3].map((g) => ({ y: 8 + g * 28, value: top - (range * (8 + g * 28)) / 100 })),
+    dot,
+    lo,
+    hi,
+    skipped,
+  };
 }

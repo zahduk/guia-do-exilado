@@ -2,8 +2,12 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, s
 import { bridge } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { I18n, TPipe } from '../i18n/i18n';
+import { IconComponent } from '../ui/icon.component';
 import { EconomyState, UNIQUE_KINDS } from './economy.state';
+import { EconomyAmountComponent } from './economy-amount.component';
 import { fold } from './economy-history';
+import { EconomyItemComponent } from './economy-item.component';
+import { EconomySearchBoxComponent } from './economy-search-box.component';
 import { GambleRow, ListingPrice, baseSearch, currencyPicture, fillBases, firstPricedListing, gambleRows, searchUrl, uniquePrice } from './economy-trade';
 
 const TOP = 60;
@@ -18,7 +22,7 @@ interface BaseCost {
 // "Gamble": white bases worth an Orb of Chance, by the price of the unique they can turn into.
 @Component({
   selector: 'app-economy-gamble',
-  imports: [TPipe],
+  imports: [TPipe, IconComponent, EconomyAmountComponent, EconomyItemComponent, EconomySearchBoxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy-gamble.component.html',
   styleUrl: './eco2.scss',

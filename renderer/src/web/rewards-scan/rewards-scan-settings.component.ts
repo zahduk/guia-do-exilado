@@ -1,18 +1,20 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { bridge } from '../background/bridge';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
 import { IconsService } from '../background/icons.service';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { LogWatcherService } from '../background/log-watcher.service';
+import { hasConflict } from '../help/help-hotkeys';
+import { HotkeyFieldComponent } from '../ui/hotkey-field.component';
 import { SettingsState } from '../settings/settings.state';
 
 const MAX_EXALTED = 100_000;
 
-// Settings › General and interface. Shows nothing unless experimental.json turns the feature on.
+// Settings › General and interface.
 @Component({
   selector: 'app-rewards-scan-settings',
-  imports: [TPipe, IconComponent],
+  imports: [TPipe, IconComponent, HotkeyFieldComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display: contents' },
   templateUrl: './rewards-scan-settings.component.html',
@@ -23,12 +25,13 @@ export class RewardsScanSettingsComponent {
   private cfg = inject(ConfigService);
   private data = inject(DataService);
   private icons = inject(IconsService);
+  private log = inject(LogWatcherService);
 
-  protected readonly available = signal(false);
-  protected readonly open = signal(false);
+  protected readonly refused = computed(() => hasConflict(this.cfg.config().hotkeys.rewardsScan ?? '', this.log.env().hotkeyConflicts ?? []));
+  // A refused key opens the card; fixing it must not close it under the player.
+  protected readonly open = linkedSignal<boolean, boolean>({ source: this.refused, computation: (bad, was) => bad || (was?.value ?? false) });
 
   constructor() {
-    void bridge.rewardsScan.available().then((on) => this.available.set(on === true), () => undefined);
     this.icons.load().catch(() => undefined);
   }
 

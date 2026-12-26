@@ -92,6 +92,14 @@ test('normalizeMetrics: FullDPS and AverageDamage are never used as the main dam
   assert.equal(m.offense.full_dps, 999);
 });
 
+test('normalizeMetrics: with the build, the main damage is the same number the comparison uses', () => {
+  const minion = { main_skill_identity: { skill_id: 'x', damage_owner: 'MINION' }, full_dps_skills: [] };
+  assert.equal(normalizeMetrics({ CombinedDPS: 0, 'Minion.CombinedDPS': 500 }, minion).offense.primary_dps, 500);
+  assert.equal(normalizeMetrics({ CombinedDPS: 10, FullDPS: 90 }, { ...BUILD_INFO, full_dps_skills: ['Ice Shot'] }).offense.primary_dps, 90);
+  assert.equal(normalizeMetrics({ CombinedDPS: 10, TotalDPS: 10 }, BUILD_INFO).offense.primary_dps, 10);
+  assert.equal(normalizeMetrics({ TotalDPS: 20 }, {}).offense.primary_dps, 20);
+});
+
 test('normalizeMetrics: strings with numbers are read, booleans, NaN, Infinity and objects are not', () => {
   const m = normalizeMetrics({ Life: '1234', EnergyShield: true, Mana: NaN, Armour: Infinity, Evasion: { x: 1 }, TotalEHP: null, Speed: '' });
   assert.equal(m.defense.life, 1234);
@@ -231,7 +239,7 @@ test('same verdict: the higher score wins; same score: the bigger damage gain wi
   assert.equal(b.recommended_slot, 'Ring 2');
 });
 
-test('a slot that worsens a resistance below the cap loses to a clean one, even with a higher score (ExileLens)', () => {
+test('a slot that worsens a resistance below the cap loses to a clean one, even with a higher score', () => {
   const out = evaluate(
     fakeHost({
       baseline: base({ FireResist: 72 }),

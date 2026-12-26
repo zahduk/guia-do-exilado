@@ -19,13 +19,12 @@ import { UpgraderGearService } from './upgrader-gear.service';
       @if (options()) {
         <app-search-options (linkSearch)="linkSearch.emit()" />
       }
-      <span class="grow"></span>
       @if (s.kind === 'flask' || s.kind === 'charm') {
         <p class="note">{{ 'upg.noFlask' | t }}</p>
       } @else {
         <app-search-filters />
-        <button type="button" class="btn primary big" [disabled]="!search.canSearch()" (click)="find.emit()">
-          <app-icon name="search" [size]="16" /> {{ 'upg.find' | t }}
+        <button type="button" class="btn buy big" [disabled]="!search.canSearch()" (click)="find.emit()">
+          <app-icon name="cart" [size]="16" /> {{ 'upg.find' | t }}
         </button>
         <div class="two">
           <button type="button" class="btn" (click)="test.emit()"><app-icon name="swords" [size]="15" /> {{ 'upg.test' | t }}</button>
@@ -38,23 +37,44 @@ import { UpgraderGearService } from './upgrader-gear.service';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 9px;
       min-width: 0;
     }
-    .grow {
-      flex: 1;
+    app-item-card,
+    app-search-options {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: auto;
+      scrollbar-color: #4a3f33 transparent;
+      scrollbar-width: thin;
+    }
+    app-item-card:has(+ app-search-options) {
+      flex: none;
+    }
+    app-search-options {
+      min-height: 8rem;
+    }
+    /* One column: the panel has no fixed height to share. */
+    @container upgrader (max-width: 880px) {
+      app-item-card,
+      app-search-options {
+        flex: none;
+      }
     }
     .big {
-      padding: 11px 16px;
-      font-size: var(--fs-md);
+      padding: 9px 16px;
     }
     .btn {
       justify-content: center;
+      font-size: var(--fs-sm);
     }
     .two {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
+      .btn {
+        padding: 7px 12px;
+      }
       .btn:first-child {
         flex: 1 1 auto;
       }

@@ -1,5 +1,5 @@
 import type { NumFilter, PricePlan } from './interfaces';
-import { CLASS_TO_CATEGORY, augCategoryOf, baseRuneSockets, ilvlCap, ilvlIrrelevant } from './item-classes';
+import { CANNON_BASE, CLASS_TO_CATEGORY, augCategoryOf, baseRuneSockets, ilvlCap, ilvlIrrelevant } from './item-classes';
 import { nf } from './util';
 import type { ParsedItem } from '../../../parser/item-parser';
 import type { PriceDataService } from '../trade/price-data.service';
@@ -7,8 +7,8 @@ import type { PriceDataService } from '../trade/price-data.service';
 export function createBasePlan(item: ParsedItem): PricePlan {
   const rarity = item.rarity;
   const cls = item.itemClass.replace(/s$/, '');
-  // Gems show their sockets as "G", equipment as "S".
-  const socketCount = (item.sockets?.match(/[A-Z]/g) ?? []).length;
+  // Gems show their sockets as "G", equipment as "S"; a "J" only takes a jewel.
+  const socketCount = (item.sockets?.match(/[GS]/g) ?? []).length;
   const base: PricePlan = {
     mode: 'search',
     title: item.name || item.base,
@@ -48,7 +48,7 @@ export function createBasePlan(item: ParsedItem): PricePlan {
       currency: '',
     },
     stats: [],
-    sockets: { total: socketCount, empty: Math.max(0, socketCount - item.mods.filter((m) => m.kind === 'rune').length) },
+    sockets: { total: socketCount },
     augCategory: augCategoryOf(item.itemClass),
     candidates: [],
     simQuality: null,
@@ -113,6 +113,8 @@ export function createItemPlan(item: ParsedItem, data: PriceDataService, base: P
       plan.filters.byBase = true;
       plan.baseType = known;
     }
+  } else if (item.base === CANNON_BASE) {
+    plan.filters.byBase = true;
   }
   // Like EE2's exact preset: normal, unidentified and relics compare by item level (flasks and charms do not).
   const ilvlCounts = (rarity === 'Normal' || item.unidentified || item.itemClass === 'Relics') && !isUnique && !/^(Charms)$|Flasks$/.test(item.itemClass) && !ilvlIrrelevant(item.itemClass);

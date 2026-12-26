@@ -1,4 +1,5 @@
 import type { MapModDef } from '../../parser/map-parser';
+import { PRICE_NOTES } from '../stash-search/price-note';
 import { AFFIX_PREFIX_EN, AFFIX_PT, AFFIX_SUFFIX_EN, NAME_FIRST, NAME_PT, NAME_SECOND } from './waystone-names';
 
 export type MapLang = 'en' | 'pt';
@@ -124,7 +125,7 @@ function buildMapTokensPt(defs: MapModDef[]): Map<string, string> {
   for (const { id, lines, variants } of texts) {
     if (!lines.length) continue;
     // A mod whose lines all show up inside a bigger mod may light that one too: the item really has the line.
-    const banned = [...texts.filter((t) => t.id !== id && !lines.every((l) => t.lines.includes(l))).flatMap((t) => t.lines), ...COMMON_PT, ...MAGIC_PT].map((b) => b.replace(/#/g, ' '));
+    const banned = [...texts.filter((t) => t.id !== id && !lines.every((l) => t.lines.includes(l))).flatMap((t) => t.lines), ...COMMON_PT, ...PRICE_NOTES.pt, ...MAGIC_PT].map((b) => b.replace(/#/g, ' '));
     const hits = (rx: RegExp, l: string) => segments(l).some((s) => rx.test(s));
     let inEach = (rx: RegExp) => lines.every((l) => hits(rx, l));
     const ok = (tok: string) => {
@@ -132,7 +133,8 @@ function buildMapTokensPt(defs: MapModDef[]): Map<string, string> {
       // Snippet that crosses a space: each piece with at least 2 letters ("da d" hits too much text).
       if (tok.split(' ').some((w) => w.length === 1)) return false;
       const rx = new RegExp(tok);
-      return inEach(rx) && !hitsNamePt(tok) && !banned.some((b) => rx.test(b));
+      // The names come last: that check is by far the slowest.
+      return inEach(rx) && !banned.some((b) => rx.test(b)) && !hitsNamePt(tok);
     };
     let segs = segments(lines[0]);
     const pick = (allowSpace: boolean) => {
@@ -192,7 +194,7 @@ export function buildMapTokens(defs: MapModDef[], lang: MapLang = 'en'): Map<str
       continue;
     }
     // A mod whose lines all show up inside a bigger mod may light that one too: the item really has the line.
-    const banned = [...texts.filter((t) => t.id !== id && !lines.every((l) => t.lines.includes(l))).flatMap((t) => t.lines), ...COMMON, ...MAGIC_EN].map((b) => b.replace(/#/g, ' '));
+    const banned = [...texts.filter((t) => t.id !== id && !lines.every((l) => t.lines.includes(l))).flatMap((t) => t.lines), ...COMMON, ...PRICE_NOTES.en, ...MAGIC_EN].map((b) => b.replace(/#/g, ' '));
     const has = (l: string, tok: string) => segments(l).some((s) => s.includes(tok));
     // must appear in ALL variations of the modifier (e.g. "increased" and "additional")
     let inEach = (tok: string) => lines.every((l) => has(l, tok));

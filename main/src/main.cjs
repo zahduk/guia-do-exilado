@@ -1,27 +1,14 @@
 'use strict';
 // Anti-cheat: reads only Client.txt and the foreground window; no memory reads, injection or screen capture.
 // Keys and clipboard reads only come from ONE player action with PoE2 focused.
-const { app, protocol, globalShortcut, Menu } = require('electron');
-
-// Native Wayland ignores window positions and global shortcuts, and the game itself runs under XWayland.
-// Electron picks the platform before this file runs (an appended switch reaches only the child processes and
-// crashes the GPU one), so the process replaces itself with the switch on its real command line. A switch
-// already given on the command line wins.
-const ozone = process.platform === 'linux' ? process.env.GDE_OZONE_PLATFORM || (process.env.DISPLAY ? 'x11' : '') : '';
-const ozoneGiven = process.argv.some((a) => a.startsWith('--ozone-platform='));
-if (ozone && !ozoneGiven && app.commandLine.getSwitchValue('ozone-platform') !== ozone && typeof process.execve === 'function') {
-  try {
-    // Same pid, nothing left waiting, and an AppImage keeps its mount.
-    process.execve(process.execPath, [process.execPath, ...process.argv.slice(1), '--ozone-platform=' + ozone], process.env);
-  } catch {
-    /* stays on the platform Electron picked */
-  }
-}
+const { app, protocol, globalShortcut, Menu, session } = require('electron');
 // First: every IPC channel registered after this only answers the app's own pages.
 require('./app/ipc-guard.cjs').install();
+require('./app/ozone.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const { JsonStore } = require('./host-files/store.cjs');
+const { openConfig } = require('./host-files/config-items.cjs');
 const storeProblem = require('./host-files/store-problem.cjs');
 const { foregroundInfo, watchForeground } = require('./app/win32.cjs');
 const { TradeClient } = require('./trade/trade.cjs');
@@ -30,6 +17,8 @@ const { ChannelWatcher } = require('./app/channel.cjs');
 const shared = require('./app/shared.cjs');
 const { dlog, logUrl } = require('./app/debug-log.cjs');
 const security = require('./app/security.cjs');
+const { installQuitGuard } = require('./app/quit-guard.cjs');
+const { limitPermissions } = require('./app/permissions.cjs');
 const tradeCheck = require('./trade/trade-check-window.cjs');
 const { RENDERER_DIR } = require('./app/constants.cjs');
 const appIpc = require('./app/ipc.cjs');
@@ -45,11 +34,13 @@ const authorWindow = require('./lootfilter/author-window.cjs');
 const tradeIpc = require('./trade/trade-ipc.cjs');
 const tradeAuth = require('./trade/trade-auth.cjs');
 const compareWindow = require('./windowing/compare-window.cjs');
+const { dropCrashedWindows } = require('./windowing/crash-reload.cjs');
 const hudWindow = require('./windowing/hud-window.cjs');
 const itemWindow = require('./windowing/item-window.cjs');
 const macroMenu = require('./windowing/macro-menu.cjs');
 const mainWindow = require('./windowing/main-window.cjs');
 const overlays = require('./windowing/overlays.cjs');
+const overlayResize = require('./windowing/overlay-resize.cjs');
 const priceTipWindow = require('./windowing/price-tip.cjs');
 const priceWindow = require('./windowing/price-window.cjs');
 const regexMenu = require('./windowing/regex-menu.cjs');
@@ -57,6 +48,7 @@ const layoutWindow = require('./windowing/layout-window.cjs');
 const splashWindow = require('./windowing/splash-window.cjs');
 const trayMenu = require('./windowing/tray.cjs');
 const widgets = require('./windowing/widgets.cjs');
+const { watchScreens } = require('./windowing/refit.cjs');
 
 // Keep the blank lines between slots.
 // --- slot: anoints ---
@@ -131,7 +123,8 @@ app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
 // Electron's default menu brings Ctrl+R, and a reload leaves the main window blank (its address no longer has the file name).
 if (app.isPackaged) Menu.setApplicationMenu(null);
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+// codeCache: the overlays open about a third faster, without compiling the same scripts again on every load.
+protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }]);
 
 function registerIpc() {
   appIpc.registerAppIpc();
@@ -146,6 +139,7 @@ function registerIpc() {
   macroMenu.registerMacroIpc();
   regexMenu.registerRegexIpc();
   layoutWindow.registerLayoutIpc();
+  overlayResize.registerResizeIpc();
   widgets.registerWidgetIpc();
   hudWindow.registerHudIpc();
   obsMirror.registerObsIpc();
@@ -212,8 +206,27 @@ app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
 
+// Outside pages get nothing by themselves: no permission (the app's own pages get theirs in limitPermissions) and no download.
+app.on('session-created', (ses) => {
+  ses.setPermissionCheckHandler(() => false);
+  ses.on('will-download', (e) => e.preventDefault());
+});
+// Without this, Electron answers a site that asks for a certificate with the first one in Windows (an e-CPF has the player's name and CPF).
+app.on('select-client-certificate', (e, _wc, _url, _list, done) => {
+  e.preventDefault();
+  done();
+});
+
+// Notes, alarms and map history live in the page's own storage, which Chromium may keep in memory for a minute: a power cut would lose it.
+const PAGE_STORAGE_MS = 10_000;
+app.whenReady().then(() => setInterval(() => session.defaultSession.flushStorageData(), PAGE_STORAGE_MS).unref());
+
+installQuitGuard(app, () => shared.quitting);
+dropCrashedWindows(app);
+
 app.on('before-quit', () => {
   shared.quitting = true;
+  shared.stateStore?.flush();
   void pobIpc.shutdownPobWorker();
 });
 
@@ -239,6 +252,11 @@ process.on('unhandledRejection', (err) => dlog('promessa rejeitada sem tratament
 
 const errorAt = (err) => String(err?.stack || '').split(/\r?\n/)[1]?.trim() || '';
 
+// Chromium ends the whole app when the graphics process keeps dying. 'killed' is also how the app itself closes a helper.
+app.on('child-process-gone', (_e, d) => {
+  if (!shared.quitting && !['clean-exit', 'killed'].includes(d.reason)) dlog('processo do app caiu', { tipo: d.type, nome: d.name || '', motivo: d.reason, codigo: d.exitCode ?? null });
+});
+
 // One broken start step is logged and the next ones still run (hotkeys, timers, updater).
 function safeStep(name, fn) {
   try {
@@ -255,10 +273,11 @@ app.whenReady().then(() => {
   shared.configStore = new JsonStore(dataDir, 'config', storeProblem.report);
   shared.stateStore = new JsonStore(dataDir, 'state', storeProblem.report);
   widgets.loadWidgetPositions(dataDir);
-  shared.config = security.sanitizeStoredConfig(shared.configStore.read());
+  shared.config = security.sanitizeStoredConfig(openConfig(shared.configStore));
   trayMenu.applyLang();
   storeProblem.ready();
   dlog('inicio', { version: app.getVersion(), focus: foregroundInfo().available });
+  safeStep('permissions', () => limitPermissions(session.defaultSession));
 
   safeStep('logWatcher', () => logSession.createWatcher());
 
@@ -267,6 +286,7 @@ app.whenReady().then(() => {
   mainWindow.createMainWindow();
   safeStep('tray', () => trayMenu.createTray());
   safeStep('hud', () => hudWindow.createHudWindow());
+  safeStep('screens', () => watchScreens());
   safeStep('pobWorker', () => pobIpc.initPobWorker());
   safeStep('trade', () => {
     shared.trade = new TradeClient(dlog);
@@ -315,6 +335,7 @@ app.on('will-quit', () => {
   castlesIpc.stopCastles();
   logSession.stopWatcher();
   rewardsScan.stopRewardsScan();
+  dlog('fim');
 });
 
 app.on('window-all-closed', () => app.quit());

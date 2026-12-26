@@ -3,11 +3,12 @@
 // One click or key = one chat line, only with PoE2 in front (chat.cjs); nothing is sent by itself.
 const fs = require('node:fs');
 const path = require('node:path');
-const { ipcMain, Notification } = require('electron');
+const { ipcMain } = require('electron');
 const { foregroundInfo, focusGameWindow } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
+const { notify } = require('../app/notify.cjs');
 const { RENDERER_DIR } = require('../app/constants.cjs');
 const chat = require('../shortcuts/chat.cjs');
 const requestsWindow = require('../windowing/requests-window.cjs');
@@ -22,16 +23,12 @@ const CARD_ACTIONS = new Set(['invite', 'wait', 'trade', 'thanks', 'kick']);
 const KEY_ACTIONS = new Set(['invite', 'trade', 'hideout', 'thanks']);
 // The expiry timer fires a little late so the oldest request is surely past its hour.
 const EXPIRY_SLACK_MS = 1000;
-// Windows notices that never report close (left in the Action Center) must not pile up.
-const MAX_LIVE_NOTICES = 20;
 
 let requests = [];
 let lastWhisper = { any: '', trade: '' };
 let seq = 0;
 let lockUntil = 0;
 let expiryTimer = null;
-// A Notification that is garbage collected loses its click handler.
-const liveNotices = new Set();
 // English base -> Portuguese, from the app's own data. Without it only names that are already an English base are found.
 let bases = null;
 function baseNames() {
@@ -93,26 +90,17 @@ function currencyIconPath(currency) {
   return fs.existsSync(file) ? file : undefined;
 }
 
-function notify(req) {
-  if (cfg().notify === false || !Notification.isSupported()) return;
+function notifyRequest(req) {
+  if (cfg().notify === false) return;
   const price = req.priceText ? tr(` por ${req.priceText}`, ` for ${req.priceText}`) : '';
-  const n = new Notification({
+  const notice = {
     title: tr('Pedido de compra', 'Trade request'),
     body: tr(`${req.player} quer ${req.item}${price}`, `${req.player} wants ${req.item}${price}`),
     silent: cfg().sound === false,
     icon: currencyIconPath(req.price?.currency),
-  });
-  liveNotices.add(n);
-  if (liveNotices.size > MAX_LIVE_NOTICES) liveNotices.delete(liveNotices.values().next().value);
-  const forget = () => liveNotices.delete(n);
+  };
   // A click on the notice is the player asking for the game.
-  n.on('click', () => {
-    forget();
-    focusGameWindow();
-  });
-  n.on('close', forget);
-  n.on('failed', forget);
-  n.show();
+  notify(notice, focusGameWindow);
 }
 
 function onWhisper(ev) {
@@ -123,7 +111,7 @@ function onWhisper(ev) {
   const added = addRequest(requests, { ...trade, player: ev.player, guild: ev.guild || '' }, Date.now(), () => `r${++seq}`);
   requests = added.list;
   dlog('pedido de compra', { tipo: trade.kind, idioma: trade.lang, conferido: trade.checked });
-  if (!foregroundInfo().poeFocused) notify(added.list[0]);
+  if (!foregroundInfo().poeFocused) notifyRequest(added.list[0]);
   push({ ding: cfg().sound !== false && added.isNew });
 }
 

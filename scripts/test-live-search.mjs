@@ -407,6 +407,40 @@ await test('adicionar de novo uma busca guardada liga a mesma', async () => {
   await assert.rejects(live.add({ league: 'Standard', searchId: 'Ab12Cd34Ef' }), { code: 'duplicate' });
 });
 
+await test('desligar uma busca fecha a conexão e deixa ela na lista', async () => {
+  const saved = [];
+  const { live, sockets } = setup({ saved });
+  const id = await live.add({ league: 'Standard', searchId: ID });
+  sockets[0].onopen();
+  live.stop(id);
+  assert.ok(sockets[0].closed);
+  assert.equal(live.list()[0].status, 'paused');
+  assert.equal(live.list()[0].reason, 'saved');
+  assert.equal(live.running(), 0);
+  assert.equal(saved.at(-1).length, 1);
+  live.stop(id);
+  assert.throws(() => live.stop('s99'), { code: 'missing' });
+  await live.renew(id);
+  assert.equal(live.running(), 1);
+});
+
+await test('conexão antiga que falha não derruba a busca religada', async () => {
+  const { live } = setup();
+  const id = await live.add({ league: 'Standard', searchId: ID });
+  const open = live.openSocket;
+  let fail;
+  live.openSocket = () => new Promise((_, reject) => (fail = reject));
+  live.stop(id);
+  const pending = live.renew(id);
+  await new Promise((r) => setImmediate(r));
+  live.stop(id);
+  live.openSocket = open;
+  await live.renew(id);
+  fail(new Error('caiu'));
+  await pending;
+  assert.notEqual(live.list()[0].status, 'retrying');
+});
+
 await test(`no máximo ${MAX_SEARCHES} ligadas; ligar todas para no limite`, async () => {
   const { live, sockets } = setup();
   live.restore(readSaved({ searches: Array.from({ length: 14 }, (_, i) => ({ league: 'Standard', searchId: 'Saved' + i })) }));

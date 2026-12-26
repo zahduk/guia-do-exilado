@@ -19,73 +19,62 @@
   <!-- Left out of the OBS copy (LIVE_RULES in main/src/server/obs-server.cjs): only the drawing goes on stream. -->
   <div
     #bar
-    class="wb-bar card"
+    class="wb-bar"
     [class.dragging]="dragging()"
     [style.left]="barStyle().left"
     [style.top]="barStyle().top"
-    [style.transform]="barStyle().transform"
+    [style.--ink]="color()"
+    (pointerdown)="dragStart($event)"
+    (pointermove)="dragMove($event)"
+    (pointerup)="dragEnd()"
+    (pointercancel)="dragEnd()"
   >
-    <div class="wb-row">
-      <button
-        class="grip"
-        [title]="'wb.drag' | t"
-        [attr.aria-label]="'wb.drag' | t"
-        (pointerdown)="dragStart($event)"
-        (pointermove)="dragMove($event)"
-        (pointerup)="dragEnd()"
-        (pointercancel)="dragEnd()"
-      >
-        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-          @for (p of dots; track $index) {
-            <circle [attr.cx]="p[0]" [attr.cy]="p[1]" r="1.1" />
-          }
+    <div class="in">
+      <button #medal type="button" class="medal" [title]="medalTitle() | t" [attr.aria-label]="medalTitle() | t" (click)="medalClick()">
+        <svg width="60" height="38" viewBox="0 0 60 38" aria-hidden="true">
+          <path [attr.d]="samples[tool()]" [style.stroke-width]="sampleWidth()" />
         </svg>
       </button>
 
-      @if (!play() && !collapsed()) {
-        @for (t of tools; track t) {
-          <button class="tb" [class.on]="tool() === t" [attr.aria-pressed]="tool() === t" [title]="'wb.tool.' + t | t" [attr.aria-label]="'wb.tool.' + t | t" (click)="pickTool(t)">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path [attr.d]="icons[t]" />
-            </svg>
-          </button>
+      <div #panel class="panel">
+        @if (play()) {
+          <span class="now">{{ 'wb.playing' | t }}</span>
+        } @else if (!collapsed()) {
+          @for (t of tools; track t) {
+            <button type="button" class="tb" [class.on]="tool() === t" [attr.aria-pressed]="tool() === t" [title]="'wb.tool.' + t | t" [attr.aria-label]="'wb.tool.' + t | t" (click)="pickTool(t)">
+              <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons[t]" /></svg>
+            </button>
+          }
+          <span class="sep" aria-hidden="true"></span>
+          @for (c of colors; track c) {
+            <button type="button" class="sw" [class.on]="color() === c" [style.--c]="c" [attr.aria-pressed]="color() === c" [title]="'wb.color' | t" [attr.aria-label]="'wb.color' | t" (click)="pickColor(c)"></button>
+          }
+          <span class="sep" aria-hidden="true"></span>
+          @for (w of widths; track w; let i = $index) {
+            <button type="button" class="th" [class.on]="width() === w" [style.--d.px]="5 + i * 4.5" [attr.aria-pressed]="width() === w" [title]="'wb.width.' + i | t" [attr.aria-label]="'wb.width.' + i | t" (click)="pickWidth(w)"></button>
+          }
+          <span class="sep" aria-hidden="true"></span>
+          <button type="button" class="tb" [disabled]="!canUndo()" [title]="'wb.undo' | t" [attr.aria-label]="'wb.undo' | t" (click)="undo()"><app-icon name="undo" [size]="19" /></button>
+          <button type="button" class="tb flip" [disabled]="!canRedo()" [title]="'wb.redo' | t" [attr.aria-label]="'wb.redo' | t" (click)="redo()"><app-icon name="undo" [size]="19" /></button>
+          <button type="button" class="tb" [disabled]="empty()" [title]="'wb.clear' | t" [attr.aria-label]="'wb.clear' | t" (click)="clear()"><app-icon name="trash" [size]="19" /></button>
+          <button type="button" class="tb" [disabled]="empty() || saving() || justSaved()" [appBusy]="saving()" [title]="'wb.save' | t" [attr.aria-label]="'wb.save' | t" (click)="save()"><app-icon name="download" [size]="19" /></button>
+          <span class="sep" aria-hidden="true"></span>
         }
-        <span class="sep" aria-hidden="true"></span>
-        @for (c of colors; track c) {
-          <button class="sw" [class.on]="color() === c" [style.background]="c" [attr.aria-pressed]="color() === c" [title]="'wb.color' | t" [attr.aria-label]="'wb.color' | t" (click)="pickColor(c)"></button>
-        }
-        <span class="sep" aria-hidden="true"></span>
-        <span class="lbl">{{ 'wb.width' | t }}</span>
-        <input
-          type="range"
-          [min]="widthMin"
-          [max]="widthMax"
-          step="1"
-          [value]="width()"
-          [attr.aria-label]="'wb.width' | t"
-          (input)="setWidth($any($event.target).value, false)"
-          (change)="setWidth($any($event.target).value, true)"
-        />
-        <span class="sep" aria-hidden="true"></span>
-        <button class="tb" [disabled]="!canUndo()" [title]="'wb.undo' | t" [attr.aria-label]="'wb.undo' | t" (click)="undo()"><app-icon name="undo" [size]="17" /></button>
-        <button class="tb flip" [disabled]="!canRedo()" [title]="'wb.redo' | t" [attr.aria-label]="'wb.redo' | t" (click)="redo()"><app-icon name="undo" [size]="17" /></button>
-        <button class="tb" [disabled]="empty()" [title]="'wb.clear' | t" [attr.aria-label]="'wb.clear' | t" (click)="clear()"><app-icon name="trash" [size]="17" /></button>
-        <button class="tb" [disabled]="empty() || saving()" [title]="'wb.save' | t" [attr.aria-label]="'wb.save' | t" (click)="save()"><app-icon name="download" [size]="17" /></button>
-        <span class="sep" aria-hidden="true"></span>
-      }
 
-      <button class="mode" [class.on]="play()" (click)="toggleMode()">{{ (play() ? 'wb.mode.draw' : 'wb.mode.play') | t }}</button>
-      @if (!play()) {
-        <button class="tb" [title]="(collapsed() ? 'wb.expand' : 'wb.collapse') | t" [attr.aria-label]="(collapsed() ? 'wb.expand' : 'wb.collapse') | t" (click)="toggleCollapsed()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path [attr.d]="collapsed() ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'" />
-          </svg>
-        </button>
-      }
-      <button class="x close" [title]="closeTitle()" [attr.aria-label]="closeTitle()" (click)="close()">×</button>
+        @if (play()) {
+          <button type="button" class="mode" (click)="toggleMode()">
+            <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.pen" /></svg>{{ 'wb.mode.draw' | t }}
+          </button>
+        } @else {
+          <button type="button" class="mode" [title]="'wb.mode.play.d' | t" (click)="toggleMode()">{{ 'wb.mode.play' | t }} <kbd>Esc</kbd></button>
+        }
+        <button type="button" class="x" [title]="closeTitle()" [attr.aria-label]="closeTitle()" (click)="close()">×</button>
+      </div>
+      <div role="status">
+        @if (statusText(); as s) {
+          <div class="toast">{{ s }}</div>
+        }
+      </div>
     </div>
-    @if (!collapsed() || play()) {
-      <div class="hint" role="status">{{ hint() }}</div>
-    }
   </div>
 </div>

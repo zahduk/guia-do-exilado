@@ -39,3 +39,33 @@ export function ageLabel(at: number, now: number): { key: string; n: number } {
   if (min < 60) return { key: 'treq.age.min', n: min };
   return { key: 'treq.age.h', n: Math.floor(min / 60) };
 }
+
+// "Grim Reach, Warmonger Bow" -> ['Grim Reach', 'Warmonger Bow'] (same split as main/src/trade/request-item.cjs).
+export function splitTitle(item: string): string[] {
+  const i = item.lastIndexOf(', ');
+  return i > 0 ? [item.slice(0, i).trim(), item.slice(i + 2).trim()] : [item.trim()];
+}
+
+// "40 Exalted Orb" -> "Exalted Orb".
+export function bulkName(item: string): string {
+  return item.replace(/^\s*[\d.,]+\s*x?\s+/i, '').trim();
+}
+
+// English -> Portuguese list turned around, in lower case.
+export function byPortuguese(names: Readonly<Record<string, string>>): ReadonlyMap<string, string> {
+  return new Map(Object.entries(names).map(([en, pt]) => [pt.toLowerCase(), en]));
+}
+
+// A magic item's name carries its base inside ("Arco Belicista Cruel"): the longest one wins.
+export function englishBase(name: string, bases: ReadonlyMap<string, string>): string {
+  const text = name.toLowerCase();
+  let best = bases.has(text) ? text : '';
+  if (!best) for (const pt of bases.keys()) if (pt.length > best.length && ` ${text} `.includes(` ${pt} `)) best = pt;
+  return bases.get(best) ?? name;
+}
+
+// The row showing its buttons: under the mouse, else the last one used, else the newest.
+export function openRow(ids: readonly string[], over: string, used: string): string {
+  if (ids.includes(over)) return over;
+  return ids.includes(used) ? used : (ids[0] ?? '');
+}

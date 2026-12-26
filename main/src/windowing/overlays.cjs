@@ -1,10 +1,12 @@
 'use strict';
 // Each overlay has its own origin: Chromium zoom is per origin, and overlays sharing one changed each other's zoom.
-const { protocol, net } = require('electron');
+const { protocol } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('url');
 const shared = require('../app/shared.cjs');
 const { RENDERER_DIR, DEV_URL } = require('../app/constants.cjs');
+const { fileType } = require('../app/file-types.cjs');
 
 function registerOverlayProtocol() {
   protocol.handle('gde', (req) => {
@@ -17,7 +19,11 @@ function registerOverlayProtocol() {
     const file = path.normalize(path.join(RENDERER_DIR, rel));
     // With the trailing separator: a sibling folder with a similar name does not pass.
     if (file !== RENDERER_DIR && !file.startsWith(RENDERER_DIR + path.sep)) return new Response('', { status: 404 });
-    return net.fetch(pathToFileURL(file).toString());
+    // Read here: net.fetch(file://) made a second request in the main process for each of the ~40 files of a page.
+    return fs.promises.readFile(file).then(
+      (data) => new Response(data, { headers: { 'content-type': fileType(file) } }),
+      () => new Response('', { status: 404 }),
+    );
   });
 }
 

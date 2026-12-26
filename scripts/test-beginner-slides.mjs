@@ -37,14 +37,6 @@ test('every text exists in Portuguese and English', () => {
     }
 });
 
-// The count comes from the slide list, so adding a slide never leaves a stale number in the text.
-test('the lead sentence takes the number of slides from a placeholder', () => {
-  for (const [lang, dict] of [['pt-BR', PT_BR], ['en', EN]]) {
-    assert.match(dict['start2.lead'], /\{total\} slides/, lang);
-    assert.doesNotMatch(dict['start2.lead'], /\d/, `${lang}: no fixed number`);
-  }
-});
-
 test('every image ships with the app', () => {
   for (const s of BEGINNER_SLIDES)
     for (const src of [...(s.art ?? []), ...s.points.map((p) => p.img).filter(Boolean)])

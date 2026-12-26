@@ -15,7 +15,7 @@
   <div class="set-ctrl">
     <input type="range" [min]="scaleMin" [max]="scaleMax" step="0.05" [value]="state.c().hud.scale" [attr.aria-label]="'set.ovScale' | t" (change)="setHudScale($any($event.target).value)" />
     <span class="val">{{ (state.c().hud.scale * 100).toFixed(0) }}%</span>
-    <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setHudScale(1)"><app-icon name="reset" [size]="17" /></button>
+    <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setHudScale(1)"><app-icon name="undo" [size]="17" /></button>
   </div>
 </div>
 <app-settings-display />
@@ -26,9 +26,9 @@
       <span class="t">{{ 'set.ov.size' | t }}</span>
     </div>
     <div class="set-ctrl">
-      <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.05" [value]="size(k)" [attr.aria-label]="'set.ov.size' | t" (change)="setSize(k, $any($event.target).value)" />
+      <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.01" [value]="size(k)" [attr.aria-label]="'set.ov.size' | t" (change)="setSize(k, $any($event.target).value)" />
       <span class="val">{{ (size(k) * 100).toFixed(0) }}%</span>
-      <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setSize(k, 1)"><app-icon name="reset" [size]="17" /></button>
+      <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setSize(k, 1)"><app-icon name="undo" [size]="17" /></button>
     </div>
   </div>
 </ng-template>
@@ -291,7 +291,7 @@
             <div class="set-ctrl">
               <input type="range" [min]="-st.offsetMax" [max]="st.offsetMax" step="1" [value]="st.c().offsetX" [attr.aria-label]="'stashov.offX' | t" (change)="st.setOffset('offsetX', $any($event.target).value)" />
               <span class="val">{{ st.c().offsetX }} px</span>
-              <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="st.setOffset('offsetX', 0)"><app-icon name="reset" [size]="17" /></button>
+              <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="st.setOffset('offsetX', 0)"><app-icon name="undo" [size]="17" /></button>
             </div>
           </div>
           <div class="set-row">
@@ -302,7 +302,7 @@
             <div class="set-ctrl">
               <input type="range" [min]="-st.offsetMax" [max]="st.offsetMax" step="1" [value]="st.c().offsetY" [attr.aria-label]="'stashov.offY' | t" (change)="st.setOffset('offsetY', $any($event.target).value)" />
               <span class="val">{{ st.c().offsetY }} px</span>
-              <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="st.setOffset('offsetY', 0)"><app-icon name="reset" [size]="17" /></button>
+              <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="st.setOffset('offsetY', 0)"><app-icon name="undo" [size]="17" /></button>
             </div>
           </div>
           <div class="set-row">
@@ -338,7 +338,7 @@
   }
 </section>
 
-<!-- slot: rewards (only with experimental.json) -->
+<!-- slot: rewards -->
 <app-rewards-scan-settings />
 
 <!-- slot: follow -->
@@ -368,9 +368,9 @@
             <span class="t">{{ 'set.follow.noticeSize' | t }}</span>
           </div>
           <div class="set-ctrl">
-            <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.05" [value]="size('notice')" [attr.aria-label]="'set.follow.noticeSize' | t" (change)="setSize('notice', $any($event.target).value)" />
+            <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.01" [value]="size('notice')" [attr.aria-label]="'set.follow.noticeSize' | t" (change)="setSize('notice', $any($event.target).value)" />
             <span class="val">{{ (size('notice') * 100).toFixed(0) }}%</span>
-            <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setSize('notice', 1)"><app-icon name="reset" [size]="17" /></button>
+            <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setSize('notice', 1)"><app-icon name="undo" [size]="17" /></button>
           </div>
         </div>
         <div class="set-row" [class.off]="!state.c().follow.notify">

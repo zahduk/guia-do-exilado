@@ -1,5 +1,5 @@
 // The search itself keeps using the English texts; only what is shown changes.
-import { Injectable, Pipe, computed, inject, type PipeTransform } from '@angular/core';
+import { Injectable, Pipe, computed, effect, inject, untracked, type PipeTransform } from '@angular/core';
 import { gameProp, gameStat, type GameDicts } from '../../parser/item-lang-game';
 import { DataService } from '../background/data.service';
 import { ItemLangService } from '../item-check/item-lang.service';
@@ -8,7 +8,7 @@ import type { TipItem, TipLine } from './trade/price-tip';
 
 const MAX_CACHED = 2000;
 
-const TIP_STATES: Record<string, string> = { Corrupted: 'corrupted', Sanctified: 'sanctified', Mirrored: 'mirrored', Unidentified: 'unidentified' };
+const TIP_STATES: Record<string, string> = { Corrupted: 'corrupted', 'Twice Corrupted': 'twiceCorrupted', Sanctified: 'sanctified', Mirrored: 'mirrored', Unidentified: 'unidentified' };
 const TIP_MODS = new Set(['enchant', 'rune', 'implicit', 'fractured', 'desecrated', 'explicit', 'crafted']);
 // The Portuguese client writes For/Des/Int.
 const REQ_WORDS: Record<string, string> = { Level: 'Nível', Str: 'For', Dex: 'Des', Int: 'Int' };
@@ -24,8 +24,16 @@ export class GameTextService {
   private readonly cache = new Map<string, string>();
   private cacheOf: GameDicts | null = null;
 
+  // The index of the lists is made here too, in the hidden window, and not while the first card is being drawn.
   prepare(): void {
-    if (this.pt()) void this.lang.load();
+    if (this.pt()) void this.lang.load().then(() => this.dicts());
+  }
+
+  // For the constructor of a page with texts of the game: also when the player only later picks the Portuguese names.
+  keepReady(): void {
+    effect(() => {
+      if (this.pt()) untracked(() => this.prepare());
+    });
   }
 
   filter(s: StatFilter): string {

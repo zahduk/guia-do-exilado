@@ -31,6 +31,9 @@ const NEAR_SPAN = 0.06;
 const MIDDLE_MIN = 0.12;
 const MIDDLE_SPAN = 0.76;
 
+// Average letter width of the title font, in font sizes.
+const CHAR_WIDTH = 0.6;
+
 const isClassName = (v: unknown): v is ClassName =>
   !!v && typeof (v as ClassName).en === 'string' && !!(v as ClassName).en && typeof (v as ClassName).pt === 'string';
 
@@ -84,28 +87,26 @@ export function sliceAt(rotation: number, count: number): number {
   return Math.min(count - 1, Math.floor(angle));
 }
 
-export interface SlicePath {
+export interface SliceShape {
   readonly d: string;
-  readonly labelX: number;
-  readonly labelY: number;
-  readonly labelAngle: number;
+  // Strip along the edge, from `inner` to `r`.
+  readonly band: string;
 }
 
-/** SVG geometry of each slice in a circle of radius `r` centred on 0,0; labels run along the radius. */
-export function slicePaths(count: number, r: number, labelRadius: number): SlicePath[] {
-  const out: SlicePath[] = [];
-  const round = (n: number) => Math.round(n * 100) / 100;
-  for (let i = 0; i < count; i++) {
-    const a0 = (i / count) * 2 * Math.PI - Math.PI / 2;
-    const a1 = ((i + 1) / count) * 2 * Math.PI - Math.PI / 2;
-    const mid = (a0 + a1) / 2;
-    const large = a1 - a0 > Math.PI ? 1 : 0;
-    // One slice alone is the whole circle: two half arcs.
-    const d =
-      count === 1
-        ? `M${-r} 0A${r} ${r} 0 1 1 ${r} 0A${r} ${r} 0 1 1 ${-r} 0Z`
-        : `M0 0L${round(r * Math.cos(a0))} ${round(r * Math.sin(a0))}A${r} ${r} 0 ${large} 1 ${round(r * Math.cos(a1))} ${round(r * Math.sin(a1))}Z`;
-    out.push({ d, labelX: round(labelRadius * Math.cos(mid)), labelY: round(labelRadius * Math.sin(mid)), labelAngle: round((mid * 180) / Math.PI) });
-  }
-  return out;
+/** One slice pointing up, centred on 0,0; every slice is this one turned. */
+export function sliceShape(count: number, r: number, inner: number): SliceShape {
+  const half = Math.PI / count;
+  const at = (radius: number, a: number) => `${(radius * Math.sin(a)).toFixed(2)} ${(-radius * Math.cos(a)).toFixed(2)}`;
+  // One slice alone is the whole circle: two half arcs.
+  const circle = (radius: number) => `M${-radius} 0A${radius} ${radius} 0 1 1 ${radius} 0A${radius} ${radius} 0 1 1 ${-radius} 0Z`;
+  if (count <= 1) return { d: circle(r), band: circle(r) + circle(inner) };
+  return {
+    d: `M0 0L${at(r, -half)}A${r} ${r} 0 0 1 ${at(r, half)}Z`,
+    band: `M${at(inner, -half)}A${inner} ${inner} 0 0 1 ${at(inner, half)}L${at(r, half)}A${r} ${r} 0 0 0 ${at(r, -half)}Z`,
+  };
+}
+
+/** Largest font size, up to `max`, that keeps `text` inside `room`. */
+export function fitFont(text: string, room: number, max: number): number {
+  return Math.min(max, Math.round((room / (Math.max(1, text.length) * CHAR_WIDTH)) * 10) / 10);
 }

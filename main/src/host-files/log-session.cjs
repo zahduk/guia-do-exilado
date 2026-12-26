@@ -3,12 +3,13 @@ const fs = require('node:fs');
 const { findClientLogs, gameFolders } = require('./poe-paths.cjs');
 const { runningGameFolder } = require('../app/win32.cjs');
 const { LogWatcher } = require('./log-watcher.cjs');
-const { ipcMain, dialog } = require('electron');
+const { ipcMain, dialog, powerMonitor } = require('electron');
 const { tr } = require('../app/lang.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const shared = require('../app/shared.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const layoutWindow = require('../windowing/layout-window.cjs');
+const { play } = require('../shortcuts/controller-play.cjs');
 
 let watcher;
 let autoDetectTimer = null;
@@ -33,10 +34,21 @@ async function resolveLogFile() {
   return found.length ? found[0].file : null;
 }
 
+// Deaths and level-ups are left out: the log also has the ones of the party.
+const PLAYED = ['area', 'passive', 'back'];
+const PLAY_ONLY = ['passive', 'away', 'back'];
+function trackPlay(ev) {
+  if (ev.initial) return;
+  if (PLAYED.includes(ev.type)) play.action(powerMonitor.getSystemIdleTime());
+  else if (ev.type === 'away' || ev.type === 'login') play.away();
+}
+
 function createWatcher() {
   watcher = new LogWatcher((ev) => {
     // Whispers go only to the trade requests card: chat stays out of the other windows.
     if (ev.type === 'whisper') return void require('../trade/trade-requests-ipc.cjs').onWhisper(ev);
+    trackPlay(ev);
+    if (PLAY_ONLY.includes(ev.type)) return;
     if (ev.type === 'area') {
       shared.game.hasArea = true;
       shared.game.atLogin = false;
@@ -74,8 +86,8 @@ async function autoDetect() {
   detecting = true;
   const run = startRun;
   try {
-    const found = await candidateLogs();
-    if (run === startRun && found.length && found[0].file !== watcher.file) watchFile(found[0].file);
+    const file = await resolveLogFile();
+    if (run === startRun && file && file !== watcher.file) watchFile(file);
   } catch (err) {
     dlog('log: busca falhou', String(err?.message || err));
   } finally {
@@ -102,7 +114,8 @@ async function startWatcher() {
     dlog('log: falha ao iniciar', String(err?.message || err));
   }
   // Automatic mode: if another install's log becomes the most recent one, switch to it.
-  if (!shared.config?.log?.file) autoDetectTimer = setInterval(() => void autoDetect(), 15000);
+  // The file the player chose may still be missing (deleted, drive not ready): it is picked up once it exists.
+  if (!shared.config?.log?.file || file !== shared.config.log.file) autoDetectTimer = setInterval(() => void autoDetect(), 15000);
 }
 
 function registerLogIpc() {
@@ -122,4 +135,6 @@ function registerLogIpc() {
   });
 }
 
-Object.assign(exports, { createWatcher, stopWatcher, startWatcher, registerLogIpc });
+const hasLogFile = () => !!watcher?.file;
+
+Object.assign(exports, { hasLogFile, createWatcher, stopWatcher, startWatcher, registerLogIpc });

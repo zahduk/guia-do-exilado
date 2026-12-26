@@ -81,7 +81,9 @@ async function artScore(url: string, slot: OffscreenCanvas): Promise<number> {
 export async function narrowByArt(fits: ClassFit[], slot: RewardsScanSlot | null | undefined): Promise<ClassFit[]> {
   const picture = slot ? slotImage(slot) : null;
   if (!picture) return fits;
-  const scored = await Promise.all(fits.map(async (fit) => ({ fit, score: Math.max(-1, ...(await Promise.all(fit.art.map((u) => artScore(u, picture))))) })));
+  // The two sides of a class have the same art: the picture tells classes apart, never the side.
+  const classes = fits.filter((f, i) => fits.findIndex((x) => x.slug === f.slug) === i);
+  const scored = await Promise.all(classes.map(async (fit) => ({ fit, score: Math.max(-1, ...(await Promise.all(fit.art.map((u) => artScore(u, picture))))) })));
   const [first, second] = scored.sort((a, b) => b.score - a.score);
-  return first && first.score >= MIN_SCORE && first.score - (second?.score ?? -1) >= MIN_LEAD ? [first.fit] : fits;
+  return first && first.score >= MIN_SCORE && first.score - (second?.score ?? -1) >= MIN_LEAD ? fits.filter((f) => f.slug === first.fit.slug) : fits;
 }

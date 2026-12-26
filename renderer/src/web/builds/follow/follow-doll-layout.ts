@@ -22,6 +22,12 @@ export const FLASK_SLOTS: readonly string[] = ['flask1', 'flask2'];
 export const LEFT_SLOTS: readonly string[] = ['weapon', 'helmet', 'body', 'gloves', 'ring1', 'flask1', 'charm1', 'charm3'];
 export const RIGHT_SLOTS: readonly string[] = ['offhand', 'amulet', 'belt', 'boots', 'ring2', 'ring3', 'flask2', 'charm2'];
 
+// Mobalytics items without a name of their own come named after the base, which follows the game language.
+export function itemLabel(it: FollowItem, gameName: (en: string, kind: 'uniques' | 'bases') => string): string {
+  if (it.name) return gameName(it.name, it.rarity === 'unique' ? 'uniques' : 'bases');
+  return it.base ? gameName(it.base, 'bases') : '';
+}
+
 const SLOT_ICON: Readonly<Record<string, string>> = {
   weapon: 'swords',
   offhand: 'shield',

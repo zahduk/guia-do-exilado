@@ -1,6 +1,6 @@
 // One saved search (ModSelection) makes the stash regex here and the trade search in mod-trade.ts. Tests: npm run test:mod-search.
 import { BASE_CLASSES } from './base-classes';
-import { type ModLang, type ModSearch, type ModTokens, type RegexBase, type RegexModData, type StatLine, buildModSearch, numberAtLeast, statLines } from './mod-regex';
+import { type ModLang, type ModSearch, type ModTokens, type RegexBase, type RegexModData, type StatLine, buildModSearch, hasMin, numberAtLeast, statLines } from './mod-regex';
 import type { ModKind, ModSelection } from './mod-selection';
 import { VENDOR_GROUPS, type VendorOption, optPattern } from './vendor-regex';
 
@@ -18,13 +18,23 @@ export function chosenBases(data: RegexModData, sel: ModSelection): RegexBase[] 
   return data.bases.filter((b) => sel.bases.includes(b.en));
 }
 
+// Highest value the line has on these types ("additional Shrines": 2 only on the Overseer Tablet).
+function onTypes(l: StatLine, subs: ReadonlySet<string>): StatLine {
+  const max = Math.max(0, ...[...subs].map((s) => l.maxBySub[s] ?? 0));
+  return max && max < l.max ? { ...l, max } : l;
+}
+
+// A minimum typed for another type does not count where the modifier only rolls 1.
+export const minOf = (sel: ModSelection, l: StatLine): number => (hasMin(l) ? sel.mods[l.key] : 0);
+
 // Lines that can roll on the chosen types (all of them when no type); `all` = every equipment's lines (bases "all mods").
 export function possibleLines(data: RegexModData, sel: ModSelection, all = false): StatLine[] {
-  const lines = statLines(data);
+  // A line that left the game shows only where the player already picked it.
+  const lines = statLines(data).filter((l) => !l.old || Object.hasOwn(sel.mods, l.key) || sel.avoid?.includes(l.key));
   if (all) return lines;
   const subs = new Set(chosenBases(data, sel).map((b) => b.sub).filter(Boolean));
   if (!subs.size && sel.attr) subs.add(sel.attr);
-  return lines.filter((l) => !subs.size || !l.subs.length || l.subs.some((s) => subs.has(s)));
+  return lines.filter((l) => !subs.size || !l.subs.length || l.subs.some((s) => subs.has(s))).map((l) => onTypes(l, subs));
 }
 
 // Mode "1 of each" with picks on one side only would be a plain "any of these".
@@ -65,7 +75,7 @@ export function selectionSearch(i: SelectionSearchInput): ModSearch {
   const pickedLines = Object.keys(sel.mods).flatMap((k) => byKey.get(k) ?? []);
   if (needsBothSides(sel, pickedLines)) return EMPTY;
   const avoid = (sel.avoid ?? []).filter((k) => byKey.has(k) && !Object.hasOwn(sel.mods, k));
-  const picked = pickedLines.map((l) => ({ key: l.key, gen: l.gen, min: sel.mods[l.key] }));
+  const picked = pickedLines.map((l) => ({ key: l.key, gen: l.gen, min: minOf(sel, l) }));
   // A class alone (nothing chosen) is not worth a search.
   const something = picked.length || avoid.length || bases.length || sel.rarity.length || sel.minUses || sel.minItemLevel;
   return something ? buildModSearch({ required, picked, mode: sel.mode, avoid }, tokens) : EMPTY;

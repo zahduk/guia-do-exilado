@@ -17,12 +17,25 @@ function msUntilExpiry(list, now) {
   return Math.max(0, Math.min(...list.map((r) => r.at + EXPIRE_MS - now)));
 }
 
+// Two of the same item (waystones, tablets) are two sales: the place in the stash tells them apart.
+const samePlace = (a, b) => a.tab === b.tab && a.left === b.left && a.top === b.top;
+const sameItem = (a, b) => a.player === b.player && a.item === b.item && samePlace(a, b);
+
+// Over the limit, the oldest request of whoever has the most leaves: one buyer never pushes the others out.
+function dropExtra(list) {
+  if (list.length <= MAX_REQUESTS) return list;
+  const count = (player) => list.filter((r) => r.player === player).length;
+  const most = Math.max(...list.map((r) => count(r.player)));
+  const drop = list.findLastIndex((r) => count(r.player) === most);
+  return dropExtra(list.filter((_, i) => i !== drop));
+}
+
 // A repeat keeps its id and is not new (no second ding).
 function addRequest(list, req, now, newId) {
-  const same = list.find((r) => r.player === req.player && r.item === req.item && now - r.at < SAME_REQUEST_MS);
+  const same = list.find((r) => sameItem(r, req) && now - r.at < SAME_REQUEST_MS);
   const next = { ...req, id: same?.id ?? newId(), at: now };
   const rest = pruneExpired(list, now).filter((r) => r !== same);
-  return { list: [next, ...rest].slice(0, MAX_REQUESTS), isNew: !same };
+  return { list: dropExtra([next, ...rest]), isNew: !same };
 }
 
 // Hotkeys answer the last buyer; {last} in F3 macros keeps whoever whispered last, trade or not.

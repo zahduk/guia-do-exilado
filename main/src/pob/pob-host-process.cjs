@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { withoutWarning, withoutRanges } = require('../app/item-text.cjs');
 const { LuaHost, PobError } = require('./lua-host.cjs');
 const {
   detectCommonPobInstallation,
@@ -26,6 +27,8 @@ function normalizeContext(value) {
 }
 
 const MAX_BUILD_FILE_BYTES = 32 * 1024 * 1024;
+// Below it the sheet shows 0.
+const MIN_DAMAGE = 0.5;
 
 function fileRevisionToken(filePath) {
   const st = fs.statSync(filePath);
@@ -35,22 +38,41 @@ function fileRevisionToken(filePath) {
   return `${sha}:${Math.trunc(st.mtimeMs)}:${st.size}`;
 }
 
+// PoB2 rewrites manifest.xml when it updates itself.
+function installStamp(folder) {
+  try {
+    const st = fs.statSync(path.join(folder, 'manifest.xml'));
+    return `${st.size}:${Math.trunc(st.mtimeMs)}`;
+  } catch {
+    return '';
+  }
+}
+
 function selectSets(host, { loadout, item_set, tree_set }) {
   if (loadout) host.dispatchBridge('set_active_loadout', { name: String(loadout) });
   if (item_set) host.dispatchBridge('set_active_item_set', { item_set_id: String(item_set) });
   if (tree_set) host.dispatchBridge('set_active_tree_set', { tree_set_id: String(tree_set) });
 }
 
+function ownSkillDealsNothing(info) {
+  const { primary_dps, full_dps } = normalizeMetrics(info.metrics, info.build).offense;
+  return (primary_dps ?? 0) < MIN_DAMAGE && (full_dps ?? 0) < MIN_DAMAGE;
+}
+
 class HostState {
   constructor() {
     this.host = null;
     this.pobPath = '';
+    this.installed = '';
     this.buildPath = '';
     this.buildRevision = '';
     this.context = 'MAP';
     this.itemSet = '';
     this.treeSet = '';
     this.loadout = '';
+    this.skill = '';
+    this.applied = null;
+    this.damageSkills = null;
     this.lastLoadReloaded = false;
     this.lastBuildInfo = null;
     this.itemCache = new ItemEvaluationCache();
@@ -75,6 +97,8 @@ class HostState {
     this.buildPath = '';
     this.buildRevision = '';
     this.lastBuildInfo = null;
+    this.applied = null;
+    this.damageSkills = null;
     this.itemCache.invalidate();
   }
 
@@ -91,7 +115,9 @@ class HostState {
       }
     }
     const resolved = path.resolve(candidate);
-    if (this.host && this.pobPath === resolved) {
+    // An engine opened before PoB2 updated itself would refuse the new items: open it again.
+    const installed = installStamp(resolved);
+    if (this.host && this.pobPath === resolved && this.installed === installed) {
       return this.host;
     }
     this.closeHost();
@@ -105,6 +131,7 @@ class HostState {
     }
     this.host = host;
     this.pobPath = resolved;
+    this.installed = installed;
     return host;
   }
 
@@ -119,12 +146,27 @@ class HostState {
   _decorateBuild(raw) {
     const out = raw && typeof raw === 'object' ? { ...raw } : {};
     if (out.metrics && !out.normalized) {
-      out.normalized = normalizeMetrics(out.metrics);
+      out.normalized = normalizeMetrics(out.metrics, out.build || out);
     }
     return out;
   }
 
-  loadBuild({ pob_path = '', build_path = '', context = 'MAP', item_set = '', tree_set = '', loadout = '' } = {}) {
+  // Sets already in use are left alone: applying them again makes PoB2 create the groups of the items again.
+  _loadSets(host, { file, sets }) {
+    let loaded;
+    try {
+      loaded = host.dispatchBridge('load_build', file);
+    } catch (err) {
+      // An engine left halfway by a build it refused would refuse the good ones after it too.
+      if (err?.code === 'BUILD_PARSE_FAILED') this.closeHost();
+      throw err;
+    }
+    if (!sets.loadout && !sets.item_set && !sets.tree_set) return loaded;
+    if (loaded?.reloaded) selectSets(host, sets);
+    return { ...host.dispatchBridge('get_build_info', {}), reloaded: !!loaded?.reloaded };
+  }
+
+  loadBuild({ pob_path = '', build_path = '', context = 'MAP', item_set = '', tree_set = '', loadout = '', skill = '' } = {}) {
     const rawBuild = String(build_path || '').trim();
     if (!rawBuild) {
       throw new PobError('NO_BUILD_LOADED', 'No PoB2 build file path was provided.');
@@ -137,32 +179,41 @@ class HostState {
     const normCtx = normalizeContext(context);
     const revToken = fileRevisionToken(resolvedBuild);
     const host = this.ensureHost(pob_path);
-    const prevIdentity = `${this.buildPath}|${this.buildRevision}|${this.context}|${this.itemSet}|${this.treeSet}|${this.loadout}`;
-    // Lua keeps the last active set when it reuses a build, so going back to the default needs a fresh parse.
-    const selectionCleared = (this.itemSet && !item_set) || (this.treeSet && !tree_set) || (this.loadout && !loadout);
-    if (selectionCleared) host.dispatchBridge('unload_build', {});
+    const prevIdentity = `${this.buildPath}|${this.buildRevision}|${this.context}|${this.itemSet}|${this.treeSet}|${this.loadout}|${this.skill}`;
+    const target = {
+      file: { path: resolvedBuild, context: normCtx, revision: revToken },
+      sets: { loadout, item_set, tree_set },
+      setsKey: [item_set, tree_set, loadout].join('|'),
+    };
+    const last = this.applied;
+    // Until this load ends well, nothing is known about what the engine holds.
+    this.applied = null;
+    // The chosen skill took the place of the build's own one, which another choice or set has to start from.
+    const skillReplaced = last?.chosen && (last.context !== normCtx || last.skill !== skill);
+    // PoB2 0.27 can fail, or lose the main skill of an item, when it goes from one set straight to another.
+    if (!last || last.setsKey !== target.setsKey || skillReplaced) host.dispatchBridge('unload_build', {});
 
-    let info = host.dispatchBridge('load_build', {
-      path: resolvedBuild,
-      context: normCtx,
-      revision: revToken,
-    });
+    let info = this._loadSets(host, target);
     const reloaded = !!info?.reloaded;
-
-    if (loadout || item_set || tree_set) {
+    const same = !reloaded && last?.context === normCtx && last.skill === skill;
+    // A saved choice only counts while the build's own skill, as loaded, deals no damage.
+    let chosen = '';
+    if (skill && (same ? last.chosen : ownSkillDealsNothing(info))) {
       try {
-        selectSets(host, { loadout, item_set, tree_set });
+        chosen = host.dispatchBridge('set_main_skill', { id: skill })?.id || '';
+        if (chosen) info = host.dispatchBridge('get_build_info', {});
       } catch (err) {
         if (err?.code !== 'CALC_FAILED') throw err;
-        // PoB2 0.27 fails when it goes from some item sets straight to another; from a fresh load the same set works.
+        chosen = '';
         host.dispatchBridge('unload_build', {});
-        host.dispatchBridge('load_build', { path: resolvedBuild, context: normCtx, revision: revToken });
-        selectSets(host, { loadout, item_set, tree_set });
+        info = this._loadSets(host, target);
       }
-      info = host.dispatchBridge('get_build_info', {});
     }
+    // A skill marked for Full DPS that deals nothing would hide the chosen one's damage.
+    if (chosen) info.build.full_dps_skills = [];
+    this.applied = { setsKey: target.setsKey, context: normCtx, skill, chosen };
 
-    const nextIdentity = `${resolvedBuild}|${revToken}|${normCtx}|${item_set || ''}|${tree_set || ''}|${loadout || ''}`;
+    const nextIdentity = `${resolvedBuild}|${revToken}|${normCtx}|${item_set || ''}|${tree_set || ''}|${loadout || ''}|${skill}`;
     if (prevIdentity !== nextIdentity || reloaded) {
       this.itemCache.invalidate();
     }
@@ -173,9 +224,10 @@ class HostState {
     this.itemSet = String(item_set || '');
     this.treeSet = String(tree_set || '');
     this.loadout = String(loadout || '');
+    this.skill = skill;
     this.lastLoadReloaded = reloaded;
 
-    const decorated = this._decorateBuild(info);
+    const decorated = { ...this._decorateBuild(info), chosen_skill: chosen };
     this.lastBuildInfo = decorated;
 
     return {
@@ -186,7 +238,24 @@ class HostState {
     };
   }
 
-  setPreset({ context, item_set, tree_set, loadout } = {}) {
+  // One recalculation per skill, so the list is kept while the same build and sets are loaded.
+  listDamageSkills() {
+    const key = `${this.buildPath}|${this.buildRevision}|${this.context}|${this.itemSet}|${this.treeSet}|${this.loadout}`;
+    if (this.damageSkills?.key === key) return this.damageSkills.list;
+    const measured = this.host.dispatchBridge('measure_skills', {})?.skills;
+    const list = (Array.isArray(measured) ? measured : [])
+      .map(({ id, identity, metrics }) => ({
+        id,
+        name: identity.skill_name,
+        dps: normalizeMetrics(metrics, { main_skill_identity: identity }).offense.primary_dps ?? 0,
+      }))
+      .filter((s) => s.dps >= MIN_DAMAGE)
+      .sort((a, b) => b.dps - a.dps);
+    this.damageSkills = { key, list };
+    return list;
+  }
+
+  setPreset({ context, item_set, tree_set, loadout, skill } = {}) {
     if (!this.host || !this.buildPath) {
       throw new PobError('NO_BUILD_LOADED', 'Load a PoB2 build before changing presets.');
     }
@@ -197,8 +266,15 @@ class HostState {
       item_set: item_set !== undefined ? String(item_set) : this.itemSet,
       tree_set: tree_set !== undefined ? String(tree_set) : this.treeSet,
       loadout: loadout !== undefined ? String(loadout) : this.loadout,
+      skill: skill !== undefined ? String(skill) : this.skill,
     });
   }
+}
+
+function withCleanItems(params) {
+  const out = { ...params };
+  for (const key of ['item_raw', 'baseline_item_raw']) if (out[key]) out[key] = withoutRanges(withoutWarning(out[key]));
+  return out;
 }
 
 const HANDLERS = {
@@ -241,6 +317,7 @@ const HANDLERS = {
       item_set: params?.item_set || '',
       tree_set: params?.tree_set || '',
       loadout: params?.loadout || '',
+      skill: String(params?.skill || ''),
     });
   },
 
@@ -250,7 +327,13 @@ const HANDLERS = {
       item_set: params?.item_set,
       tree_set: params?.tree_set,
       loadout: params?.loadout,
+      skill: params?.skill,
     });
+  },
+
+  damage_skills(state, params) {
+    HANDLERS.load_build(state, params);
+    return state.listDamageSkills();
   },
 
   evaluate_item(state, params) {
@@ -263,6 +346,7 @@ const HANDLERS = {
     const itemSet = params?.item_set !== undefined && params?.item_set !== null ? String(params.item_set) : state.itemSet;
     const treeSet = params?.tree_set !== undefined && params?.tree_set !== null ? String(params.tree_set) : state.treeSet;
     const loadout = params?.loadout !== undefined && params?.loadout !== null ? String(params.loadout) : state.loadout;
+    const skill = params?.skill !== undefined && params?.skill !== null ? String(params.skill) : state.skill;
 
     const loadRes = state.loadBuild({
       pob_path: pobPath,
@@ -271,10 +355,11 @@ const HANDLERS = {
       item_set: itemSet,
       tree_set: treeSet,
       loadout,
+      skill,
     });
 
     const buildMeta = {
-      identityKey: `${state.buildPath}|${state.buildRevision}|${state.itemSet}|${state.treeSet}|${state.loadout}`,
+      identityKey: `${state.buildPath}|${state.buildRevision}|${state.itemSet}|${state.treeSet}|${state.loadout}|${state.skill}`,
       buildPath: state.buildPath,
       context: state.context,
       itemSet: state.itemSet,
@@ -345,7 +430,7 @@ async function handleRequest(req) {
     }
     reqId = req.id ?? null;
     const method = String(req.method || '').trim();
-    const params = req.params && typeof req.params === 'object' ? req.params : {};
+    const params = withCleanItems(req.params && typeof req.params === 'object' ? req.params : {});
     const handler = HANDLERS[method];
     if (!handler) {
       sendReply({ id: reqId, ok: false, error: { code: 'UNKNOWN_METHOD', message: `Unknown method: ${method}` } });
@@ -382,3 +467,5 @@ process.on('SIGINT', () => {
   state.closeHost();
   process.exit(0);
 });
+
+module.exports = { HostState };

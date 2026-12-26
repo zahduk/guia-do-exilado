@@ -5,6 +5,7 @@ const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { looksLikeItem } = require('../app/item-text.cjs');
 const { readContents, writeContents, isEmpty } = require('./clip-content.cjs');
+const chat = require('./chat.cjs');
 
 // A second copy sent before the first arrived may land just after the restore; it is put back too within this time.
 const LATE_COPY_MS = 800;
@@ -30,8 +31,12 @@ const readText = async () => (await clipboard.readText()) || '';
 // Files copied in Explorer cannot be put back, so the restore is skipped for them.
 async function snapshot() {
   await restoring;
-  const text = await readText();
+  const now = await readText();
+  // Right after a chat macro the clipboard holds our message: the player's text is what the macro saved.
+  const saved = chat.savedUnder(now);
+  const text = saved ? ((await saved['text/plain']?.text?.()) ?? '') : now;
   if (looksLikeItem(text)) return { text: '', contents: {}, wasItem: true };
+  if (saved) return { text, contents: saved, wasItem: false };
   if (clipboardHasFiles()) return null;
   const { contents, skipped } = await readContents();
   return skipped && isEmpty(contents) ? null : { text, contents, wasItem: false };

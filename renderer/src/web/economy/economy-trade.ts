@@ -8,11 +8,18 @@ export interface TradeSearch {
   sort: { price: 'asc' };
 }
 
+// Without a base: every version of the unique.
 export function uniqueSearch(name: string, base: string): TradeSearch {
   return {
-    query: { status: { option: 'online' }, name, type: base, stats: [{ type: 'and', filters: [] }], filters: { type_filters: { filters: { rarity: { option: 'unique' } } } } },
+    query: { status: { option: 'online' }, name, ...(base ? { type: base } : {}), stats: [{ type: 'and', filters: [] }], filters: { type_filters: { filters: { rarity: { option: 'unique' } } } } },
     sort: { price: 'asc' },
   };
+}
+
+// poe.ninja has prices for a base the site does not list with that unique, and the site refuses the pair.
+// siteUniques = uniques the site lists on that base; null while its lists are not here.
+export function siteBase(name: string, base: string, siteUniques: readonly string[] | null): string {
+  return !siteUniques || siteUniques.some((n) => fold(n) === fold(name)) ? base : '';
 }
 
 // Plain white base: what Orb of Chance is used on.

@@ -11,7 +11,7 @@ import { UpgradeSearchService } from './upgrade-search.service';
     @if (!s.auth().loggedIn) {
       <p class="line">
         <app-icon name="info" [size]="15" /> {{ 'pob.up.auth.hint' | t }}
-        <button type="button" class="link-btn" [disabled]="s.authBusy()" (click)="s.login()">{{ 'set.price.login.login' | t }}</button>
+        <button type="button" class="link-btn" [disabled]="s.authBusy()" [attr.aria-busy]="s.authBusy() || null" (click)="s.login()">{{ (s.authBusy() ? 'set.price.login.waiting' : 'set.price.login.login') | t }}</button>
       </p>
     }
     @if (s.tempBaselineLabel()) {
@@ -21,6 +21,9 @@ import { UpgradeSearchService } from './upgrade-search.service';
       </p>
     } @else if (s.detectedNotice()) {
       <p class="line"><app-icon name="check" [size]="15" /> {{ s.detectedNotice() }}</p>
+    }
+    @if (s.loadingMeta()) {
+      <p class="wait-line" role="status">{{ 'busy.loading' | t }}</p>
     }
     @if (s.itemNotice()) {
       <p class="line warn" role="status"><app-icon name="info" [size]="15" /> {{ s.itemNotice() }}</p>

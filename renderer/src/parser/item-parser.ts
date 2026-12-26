@@ -52,6 +52,8 @@ export interface ParsedItem {
   mirrored: boolean;
   // Unique with alternate art (its own price).
   foil: boolean;
+  // Support gem with the "Lineage" tag.
+  lineage?: boolean;
   advanced: boolean;
   prefixes: number;
   suffixes: number;
@@ -61,12 +63,12 @@ export interface ParsedItem {
 }
 
 const SEP = /^-{8}$/;
-const CANNOT_USE = /^(You cannot use this item\. Its stats will be ignored\.?|Você não pode usar este item\. Os efeitos serão ignorados\.?)$/;
+export const CANNOT_USE = /^(You cannot use this item\. Its stats will be ignored\.?|Você não pode usar este item\. Os efeitos serão ignorados\.?)$/;
 const HEADER = /^\{\s*([A-Za-z ]*?)\s*Modifier(?:\s+"([^"]*)")?(?:\s*\((?:Tier|Rank):\s*(\d+)\))?(?:\s*—\s*(.+?))?\s*\}$/i;
 
 function headerKind(words: string): { kind: ModKind; origin: ModOrigin } {
   const w = words.toLowerCase();
-  const origin: ModOrigin = /crafted|master/.test(w) ? 'crafted' : /desecrated/.test(w) ? 'desecrated' : /fractured/.test(w) ? 'fractured' : /essence/.test(w) ? 'essence' : /corrupted/.test(w) ? 'corrupted' : null;
+  const origin: ModOrigin = /fractured/.test(w) ? 'fractured' : /crafted|master/.test(w) ? 'crafted' : /desecrated/.test(w) ? 'desecrated' : /essence/.test(w) ? 'essence' : /corrupted/.test(w) ? 'corrupted' : null;
   const kind: ModKind = /prefix/.test(w) ? 'prefix' : /suffix/.test(w) ? 'suffix' : /implicit/.test(w) ? 'implicit' : /unique/.test(w) ? 'unique' : /rune/.test(w) ? 'rune' : /enchant/.test(w) ? 'enchant' : origin === 'desecrated' ? 'desecrated' : 'explicit';
   return { kind, origin };
 }
@@ -147,7 +149,7 @@ function dropReminders(lines: string[]): string[] {
 }
 
 // Like EE2: textual ranges "(Amethyst-Topaz)", "(...)" and an empty "()" are not part of the mod text.
-const LEGACY_RANGE = /\s*\((?:\.\.\.|[^\d()\s]+-[^\d()\s]+)?\)/;
+const LEGACY_RANGE = /\s*\((?:\.\.\.|[^\d()\s]+-[^\d()\s]+)?\)|(?<=\S)\([^\d()]+-[^\d()]+\)/;
 
 function cleanSuffix(line: string): { text: string; kind?: ModKind } {
   const m = /\s\((implicit|rune|enchant|desecrated|crafted|fractured)\)$/i.exec(line);
@@ -155,6 +157,9 @@ function cleanSuffix(line: string): { text: string; kind?: ModKind } {
   const k = m[1].toLowerCase();
   return { text: line.slice(0, m.index), kind: k === 'crafted' || k === 'fractured' ? 'explicit' : (k as ModKind) };
 }
+
+// Prefixes (and suffixes) a rare item can have.
+export const rareSideMax = (itemClass: string): number => (/^(Jewels|Tablets?|Relics)$/.test(itemClass) ? 2 : 3);
 
 export function parseItem(raw: string): ParsedItem | null {
   // Like EE2: the game puts U+200B (gem icons) in the copied text.
@@ -197,6 +202,9 @@ export function parseItem(raw: string): ParsedItem | null {
     suffixes: 0,
     maxAffixes: 0,
   };
+
+  // The tag line of a gem is not translated by the Portuguese reader.
+  if (item.rarity === 'Gem' && /^(Support|Reforço),.*(Lineage|Origem)/.test(sections[1]?.[0] ?? '')) item.lineage = true;
 
   let afterItemLevel = false;
   let gearLevels = 0;
@@ -340,7 +348,7 @@ export function parseItem(raw: string): ParsedItem | null {
   }
   item.prefixes = item.mods.filter((m) => m.kind === 'prefix').length;
   item.suffixes = item.mods.filter((m) => m.kind === 'suffix').length;
-  item.maxAffixes = item.rarity === 'Rare' ? 3 : item.rarity === 'Magic' ? 1 : 0;
+  item.maxAffixes = item.rarity === 'Rare' ? rareSideMax(item.itemClass) : item.rarity === 'Magic' ? 1 : 0;
   if (!item.base && (item.rarity === 'Normal' || item.unidentified)) item.base = singleLineBase(item.name);
   else if (item.rarity === 'Magic' && !item.base) item.base = magicBase(item);
   return item;

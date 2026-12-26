@@ -135,14 +135,6 @@ export function tierCount(index: TierIndex, text: string, tier: number): number 
   return (exact ?? fits.sort((a, b) => b.classes - a.classes)[0]).steps.length;
 }
 
-export type TierClass = 'best' | 'mid' | 'low';
-
-export function tierClass(tier: number, tiers: number | null): TierClass {
-  if (tier <= 1) return 'best';
-  if (tiers) return tier > Math.ceil(tiers / 2) ? 'low' : 'mid';
-  return tier >= 5 ? 'low' : 'mid';
-}
-
 // "T1 of 1 tiers" reads wrong: a single tier has its own text (key + '.one').
 export const tierCountKey = (key: string, tiers: number | null): string => (tiers === 1 ? key + '.one' : key);
 

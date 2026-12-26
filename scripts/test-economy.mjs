@@ -7,6 +7,7 @@ import zlib from 'node:zlib';
 import Module, { registerHooks } from 'node:module';
 import * as m from '../dataParser/status-economy/economy-math.mjs';
 import { keepRetries, lastTraded, loadImages, pendingRetries, pickLeagues, previousLeagues, readState, stateOrFresh, summary } from '../dataParser/status-economy/economy-hourly.mjs';
+import * as names from '../dataParser/import-exchange-names.mjs';
 import { loadBaseItems } from '../dataParser/status-economy/exchange-api.mjs';
 
 registerHooks({
@@ -196,6 +197,23 @@ test('categoria pelo id e pela classe', () => {
   assert.equal(m.categoryOf('Metadata/Items/Gems/SkillGemUncut20', { item_class: 'UncutSkillGemStackable', name: 'Uncut Skill Gem (Level 20)' }), 'UncutGems');
   assert.equal(m.categoryOf('Metadata/Items/MapFragments/K', { item_class: 'VaultKey', name: 'Key' }), 'Fragments');
   assert.equal(m.categoryOf(DIV, { item_class: 'StackableCurrency', name: 'Divine Orb' }), 'Currency');
+});
+
+test('categoria igual à do poe.ninja para o que o jogo guarda como moeda comum', () => {
+  const cat = (id, item_class, name) => m.categoryOf('Metadata/Items/' + id, { item_class, name });
+  assert.equal(cat('SoulCores/TalismanMonkey', 'SoulCore', 'Primate Idol'), 'Idols');
+  assert.equal(cat('SoulCores/IdolBat', 'SoulCore', 'Bat Idol'), 'Idols');
+  assert.equal(cat('SoulCores/CarvedMajesty', 'SoulCore', 'Carved Majesty'), 'Idols');
+  assert.equal(cat('SoulCores/RuneWarpingOlrothsLegacy', 'SoulCore', "Aldur's Legacy"), 'Runes');
+  assert.equal(cat('SoulCores/KurgalsGaze', 'SoulCore', "Kurgal's Gaze"), 'Abyss');
+  assert.equal(cat('SoulCores/SoulCoreVision', 'SoulCore', 'Soul Core of Vizoma'), 'SoulCores');
+  assert.equal(cat('Currency/AbyssalBenchTicketWeapon', 'StackableCurrency', 'Preserved Jawbone'), 'Abyss');
+  assert.equal(cat('Currency/EndgameDistilledEmotion2', 'StackableCurrency', 'Potent Liquid Ferocity'), 'Delirium');
+  assert.equal(cat('Currency/CurrencyVerisiumAlloy5', 'StackableCurrency', 'Swift Alloy'), 'Verisium');
+  assert.equal(cat('Currency/CurrencyArcaneFluxChaos', 'StackableCurrency', 'Void Flux'), 'Expedition');
+  assert.equal(cat('MapFragments/CurrencyBreachFragment', 'Breachstone', 'Breachstone'), 'Breach');
+  assert.equal(cat('Currency/Abyss/AbyssPinnacleKey', 'MapFragment', "Kulemak's Invitation"), 'Fragments');
+  assert.equal(cat('Expedition/Expedition2LogbookUhtred', 'Omen', "Uhtred's Saga"), 'Ritual');
 });
 
 // App side: ordering of the league start list and the price shown in Exalted or Divine.
@@ -434,6 +452,14 @@ await (async () => {
     await assert.rejects(loadBaseItems(names, now, async () => ({})));
     assert.deepEqual(await loadBaseItems(names, now, async () => one), one);
     assert.deepEqual(await loadBaseItems(names, now + 1000, async () => assert.fail('downloaded')), one);
+    // An id without a name asks again after 3 h, even with the list of the day.
+    const known = ['Metadata/Items/Currency/A'];
+    const fresh = { ...one, 'Metadata/Items/Currency/New': { name: 'New', item_class: 'x' } };
+    const HOURS_4 = 4 * 3600 * 1000;
+    assert.deepEqual(await loadBaseItems(names, now + HOURS_4, async () => assert.fail('downloaded'), known), one);
+    assert.deepEqual(await loadBaseItems(names, now + 1000, async () => assert.fail('downloaded'), ['Metadata/Items/Currency/New']), one);
+    assert.deepEqual(await loadBaseItems(names, now + HOURS_4, async () => fresh, ['Metadata/Items/Currency/New']), fresh);
+    fs.writeFileSync(names, JSON.stringify({ at: now, data: one }));
     fs.utimesSync(names, later / 1000, later / 1000);
     const two = { ...one, 'Metadata/Items/Currency/B': { name: 'B', item_class: 'x' } };
     assert.deepEqual(await loadBaseItems(names, later, async () => ({})), one);
@@ -563,6 +589,132 @@ test('catálogo: nenhuma base com marcação de versão do PoB2', () => {
   const cat = JSON.parse(fs.readFileSync(new URL('../renderer/public/data/item-catalog.json', import.meta.url), 'utf8'));
   const bad = Object.values(cat.uniques).filter((u) => /[{}:]/.test(u.base));
   assert.deepEqual(bad, []);
+});
+
+test('flip: a pesquisa acha pelo nome do jogo e traduzido, com volume mínimo', () => {
+  const names = { a: ['Omen of Light', 'Presságio da Luz'], b: ['Chaos Orb', 'Orbe do Caos'] };
+  const pairs = [{ item: 'a', cur: 'b', vh: 60 }, { item: 'b', cur: 'a', vh: 60 }, { item: 'a', cur: 'b', vh: 5 }];
+  const find = (text, minVol = 50) => view.filterPairs(pairs, { text, minVol }, (id) => names[id]);
+  assert.equal(find('').length, 2);
+  assert.deepEqual(find('omen'), [pairs[0]]);
+  assert.deepEqual(find('PRESSAGIO'), [pairs[0]]);
+  assert.equal(find('omen', 0).length, 2);
+  assert.deepEqual(find('nada'), []);
+});
+
+test('voltas: item do meio, passos e pesquisa por qualquer passo', () => {
+  const loop = { steps: [EX, OMEN, DIV, EX], amounts: [100, 0.2, 0.4, 108], gain: 0.08, conf: 4 };
+  assert.equal(view.loopItem(loop), OMEN);
+  // Only the three main currencies: the first stop after the start.
+  assert.equal(view.loopItem({ ...loop, steps: [EX, DIV, CH, EX] }), DIV);
+  assert.deepEqual(view.loopSteps(loop), [
+    { from: EX, give: 100, to: OMEN, get: 0.2 },
+    { from: OMEN, give: 0.2, to: DIV, get: 0.4 },
+    { from: DIV, give: 0.4, to: EX, get: 108 },
+  ]);
+  const name = (id) => [id === OMEN ? 'Omen of Light' : id];
+  assert.deepEqual(view.filterLoops([loop], 'light', name), [loop]);
+  assert.deepEqual(view.filterLoops([loop], 'rune', name), []);
+  assert.deepEqual(view.filterLoops([loop], ' ', name), [loop]);
+});
+
+test('pelo nome: o que sobe, o que cai e o mais caro', () => {
+  const row = (name, div, change, listings = null) => ({ name, div, change, listings });
+  const rows = [row('A', 10, 50), row('B', 5, -20), row('C', 100, 5), row('Barato', 0.1, 900), row('Raro', 50, 700, 2), row('Sem', 80, null), { ...row('Zero', 9, 9), noPrice: true }, row('C', 90, 4), row('Parado', 2, 0)];
+  const m = view.movers(rows, 3);
+  assert.deepEqual(m.up.map((r) => r.name), ['A', 'C']);
+  assert.deepEqual(m.down.map((r) => r.name), ['B']);
+  // The same unique on another base shows once, at its highest price; few listings only hides it from the changes.
+  assert.deepEqual(m.top.map((r) => [r.name, r.div]), [['C', 100], ['Sem', 80], ['Raro', 50]]);
+  assert.deepEqual(view.movers([], 3), { up: [], down: [], top: [] });
+});
+
+test('gráfico: mesma conta para Preços, Cotações e Flip', () => {
+  const c = view.priceChart([null, null, 10, 20, null, 30], [9, 9, 0, 5, 0, 10]);
+  // Starts at the first known day and keeps the gap in the middle.
+  assert.equal(c.skipped, 2);
+  assert.deepEqual([c.lo, c.hi], [10, 30]);
+  assert.equal((c.line.match(/M/g) ?? []).length, 2);
+  assert.ok(c.line.startsWith('M0.0 '));
+  assert.equal(c.dot.x, 100);
+  assert.ok(c.dot.y < 50);
+  assert.deepEqual(c.bars.map((b) => b.h), [0, 12.5, 0, 25]);
+  assert.equal(c.grid.length, 4);
+  assert.ok(c.grid[0].value > 30 && c.grid[3].value < 10);
+  assert.ok(c.area.endsWith('Z'));
+  // A flat price still draws in the middle; one point is not a line.
+  assert.ok(Math.abs(view.priceChart([5, 5, 5]).dot.y - 50) < 0.01);
+  assert.equal(view.priceChart([null, 5]), null);
+  assert.equal(view.priceChart([]), null);
+  // Without a price today the dot stays on the last known day.
+  assert.equal(view.priceChart([1, 2, null]).dot.x, 50);
+});
+
+test('pelo nome: único numa base que o site não lista abre só pelo nome', () => {
+  const torment = 'Runemastered Torment Jacket';
+  assert.equal(trade.siteBase("Zerphi's Serape", torment, []), '');
+  assert.equal(trade.siteBase('Mjolner', 'Runic Fork', ['Mjölner']), 'Runic Fork');
+  assert.equal(trade.siteBase("Zerphi's Serape", torment, null), torment);
+  assert.ok(!('type' in trade.uniqueSearch("Zerphi's Serape", '').query));
+  assert.equal(trade.uniqueSearch('Temporalis', 'Silk Robe').query.type, 'Silk Robe');
+});
+
+test('gráfico: a escala não desce de zero', () => {
+  // Mirror of Kalandra in 30 days: cheap at the league start.
+  const c = view.priceChart([20, 300, 900]);
+  assert.ok(Math.min(...c.grid.map((g) => g.value)) >= 0);
+  assert.ok(c.dot.y > 0 && c.dot.y < 100);
+});
+
+test('cotações: dia antigo usa o Divine daquele dia', () => {
+  const divine = { id: view.DIVINE_ID, p: 300, s: [100, null, 300], c24: 0.5, c7: 2, c30: null };
+  const mirror = { id: 'mirror', p: 600000, s: [90000, 150000, 600000], c24: 0.5, c7: 5, c30: 1 };
+  const m2 = view.inShownCurrency(mirror, divine);
+  // A block without the Divine keeps the last rate known.
+  assert.deepEqual(m2.s, [900, 1500, 2000]);
+  near(m2.c24, 0);
+  near(m2.c7, 1);
+  assert.equal(m2.c30, null);
+  assert.equal(m2.p, 600000);
+  // Cheaper than a Divine, and the Divine itself, stay in Exalted.
+  const cheap = { ...mirror, id: 'x', p: 10 };
+  assert.equal(view.inShownCurrency(cheap, divine), cheap);
+  assert.equal(view.inShownCurrency(divine, divine), divine);
+  assert.equal(view.inShownCurrency(mirror, undefined), mirror);
+});
+
+test('preços: a pesquisa ignora acento e acha a base nos dois idiomas', () => {
+  const rows = [{ name: 'Essence of Horror' }, { name: 'Mjölner', base: 'Heavy Belt' }, { name: 'Vaal Orb' }];
+  const pt = (n) => ({ 'Essence of Horror': 'Essência do Horror', 'Heavy Belt': 'Cinto Pesado' })[n] ?? n;
+  const found = (text) => view.filterRows(rows, text, pt).map((r) => r.name);
+  assert.deepEqual(found('essencia'), ['Essence of Horror']);
+  assert.deepEqual(found('Essência'), ['Essence of Horror']);
+  assert.deepEqual(found('mjol'), ['Mjölner']);
+  assert.deepEqual(found('cinto pesado'), ['Mjölner']);
+  assert.deepEqual(found('heavy belt'), ['Mjölner']);
+  assert.equal(found(' ').length, 3);
+});
+
+test('todo item do começo de liga tem nome em português', () => {
+  const json = (f) => JSON.parse(fs.readFileSync(`renderer/public/data/${f}`, 'utf8'));
+  const n = json('names-pt.json');
+  const pt = (en) => [en, en.replace(/'/g, '')].flatMap((e) => [n.uniques[e], n.items[e], n.bases[e]]).find(Boolean);
+  assert.deepEqual(json('economy-league-start.json').items.filter((i) => !pt(i.name)).map((i) => i.name), []);
+  assert.equal(pt('Uncut Skill Gem (Level 20)'), 'Gema de Habilidade Bruta (Nível 20)');
+  assert.equal(pt("Rakiata's Flow"), 'Fluxo de Rakiata');
+});
+
+test('nomes do câmbio: par pelo id, sem títulos da lista e sem trocar nome que já existe', () => {
+  const list = (entries) => ({ static: [{ id: 'X', entries }] });
+  const found = names.exchangeNames(
+    list([{ id: 'sep', text: 'Omens' }, { id: 'a', text: 'Swift Alloy' }, { id: 'b', text: 'Vaal Orb' }, { id: 'c', text: 'No Pair' }]),
+    list([{ id: 'sep', text: 'Presságios' }, { id: 'b', text: 'Outro' }, { id: 'a', text: 'Liga Veloz' }]),
+  );
+  assert.deepEqual(found, { 'Swift Alloy': 'Liga Veloz', 'Vaal Orb': 'Outro' });
+  const r = names.addNames({ items: { 'Vaal Orb': 'Orbe Vaal' } }, found);
+  assert.deepEqual(r.names.items, { 'Vaal Orb': 'Orbe Vaal', 'Swift Alloy': 'Liga Veloz' });
+  const levels = { items: { 'Thaumaturgic Flux (Level 8)': 'Fluxo Taumatúrgico (Nível 8)' } };
+  assert.deepEqual(names.otherLevels(levels, ['Thaumaturgic Flux (Level 5)', 'Vaal Orb', 'Other Flux (Level 2)']), { 'Thaumaturgic Flux (Level 5)': 'Fluxo Taumatúrgico (Nível 5)' });
 });
 
 console.log(process.exitCode ? 'economia: com erros' : `economia: ${checks} grupos ok`);

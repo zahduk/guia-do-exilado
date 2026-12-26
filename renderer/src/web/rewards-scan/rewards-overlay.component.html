@@ -1,93 +1,100 @@
 <div class="rs">
   @switch (mode()) {
     @case ('well') {
+      @if (highlight(); as b) {
+        <div class="line" [style.left.%]="wellX()" [style.top.%]="middle(b)"></div>
+      }
       @for (c of choices() ?? []; track c.option.y) {
-        <div class="pill" [class]="tierCls(c)" [style.left.%]="left(c.option.x + c.option.w)" [style.top.%]="top(c.option.y + c.option.h / 2)">
-          @if (c.rank === 1) {
-            <span class="rk" aria-hidden="true">★</span>
-          }
-          <span class="t">{{ tierText(c) }}</span>
-          @if (oneTier(c)) {
-            <span class="rb"><i [style.width.%]="pct(c.info.roll)"></i><b [style.left.%]="pct(c.info.roll)"></b></span>
-            <span class="rv">{{ value(c) }} <small>{{ 'rscan.of' | t: { r: range(c) } }}</small></span>
-          } @else if (!sure(c)) {
-            <span class="rv"><small>{{ 'rscan.unsure' | t }}</small></span>
-          }
+        <div class="flag" [class.best]="c === highlight()" [style.left.%]="wellX()" [style.top.%]="middle(c)">
+          <div>
+            <b>{{ tierText(c) }}</b>
+            @if (oneTier(c)) {
+              <small>{{ value(c) }} {{ 'rscan.of' | t: { r: range(c) } }}</small>
+            } @else if (!c.info.sure) {
+              <small>{{ 'rscan.unsure' | t }}</small>
+            }
+          </div>
         </div>
       }
-      @if (best(); as b) {
-        @if (wellBox(); as box) {
-          <aside class="card wcard" [style.left.%]="box.left" [style.width.%]="box.width" [style.top.%]="box.top" [style.bottom.%]="box.bottom">
-            <span class="star" aria-hidden="true">★</span>
-            <div>
-              <b>{{ 'rscan.best' | t }}</b>
-              <span class="opt">{{ b.option.text }}</span>
-              @if (sure(b)) {
-                <span class="why">{{ tierKey(b) | t: { t: tierNumber(b), n: b.info.tiers } }}@if (oneTier(b)) { · {{ spot(b) | t }}}</span>
-              } @else {
-                <span class="why">{{ tierText(b) }} · {{ 'rscan.unsure' | t }}</span>
-              }
-            </div>
-          </aside>
-        }
+      @if (highlight(); as b) {
+        <div class="flag end best" [style.left.%]="wellX()" [style.top.%]="middle(b)">
+          <div><b>{{ 'rscan.best' | t }}</b></div>
+        </div>
+      }
+      @if (ask(); as key) {
+        <div class="prog bad ask" role="status">{{ key | t: { key: scanKey() } }}</div>
       }
     }
     @case ('ritual') {
       @for (r of rows(); track $index) {
-        <span class="chip" [class.hot]="r.hot" [style.left.%]="left(r.item.x + r.item.size / 2)" [style.top.%]="top(r.item.y + r.item.size)">
+        <span class="tag" [class.best]="r.hot" [class.long]="(price(r.div)?.text ?? '').length > tagChars" [style.left.%]="left(r.item.x + (r.item.w ?? r.item.size) / 2)" [style.top.%]="top(r.item.y + (r.item.h ?? r.item.size) - r.item.size * (1 - tagMiddle))" [style.min-width.%]="left(r.item.size * tagWidth)">
           @if (price(r.div); as p) {
-            {{ p.text }}<img class="cur" [src]="p.icon" [alt]="p.cur" draggable="false" />
+            <span class="n">{{ p.text }}</span><img [src]="p.icon" [alt]="p.cur" draggable="false" />
           } @else {
-            ?
+            <span class="n">{{ loading() && r.item.name ? '…' : '?' }}</span>
           }
         </span>
       }
-      <aside class="card side" [style.left.%]="ritualBox()?.left" [style.top.%]="ritualBox()?.top" [style.width.%]="ritualBox()?.width">
-        <header class="hd">{{ 'rscan.ritual' | t }}</header>
-        <div class="bd">
-          @if (rows().length) {
-            <table>
+      <aside class="side" [style.left.%]="ritualBox()?.left" [style.top.%]="ritualBox()?.top" [style.width.%]="ritualBox()?.width">
+        <div class="panel">
+          @if (named().length) {
+            @if (topRow(); as b) {
+              <div class="top">
+                <div class="kicker">{{ 'rscan.top' | t }}</div>
+                <div class="title">{{ name(b.name) }}</div>
+              </div>
+            }
+            <ul>
               @for (r of cardRows(); track $index) {
-                <tr [class.hot]="r.hot">
-                  <td class="nm">
-                    @if (icon(r); as src) {
-                      <img class="ic" [src]="src" alt="" draggable="false" />
-                    }
-                    {{ name(r.name) }}
-                  </td>
-                  <td class="num">
+                <li [class.hot]="r.hot">
+                  @if (icon(r); as src) {
+                    <img class="ic" [src]="src" alt="" draggable="false" />
+                  }
+                  <span class="nm">{{ name(r.name) }}</span>
+                  <span class="num">
                     @if (price(r.div); as p) {
-                      {{ p.text }}<img class="cur" [src]="p.icon" [alt]="p.cur" [title]="p.cur" draggable="false" />
-                    } @else if (loading()) {
-                      …
+                      {{ p.text }}<img [src]="p.icon" [alt]="p.cur" draggable="false" />
                     } @else {
-                      ?
+                      {{ loading() ? '…' : '?' }}
                     }
-                  </td>
-                </tr>
+                  </span>
+                </li>
               }
               @if (moreRows()) {
-                <tr>
-                  <td class="muted" colspan="2">{{ moreKey() | t: { n: moreRows() } }}</td>
-                </tr>
+                <li class="muted">{{ moreKey() | t: { n: moreRows() } }}</li>
               }
-            </table>
-          } @else {
+            </ul>
+          } @else if (!naming()) {
             <p class="msg">{{ 'rscan.ritualEmpty' | t }}</p>
           }
           <p class="note">{{ 'rscan.unknown' | t: { key: priceKey() } }}</p>
         </div>
+        @if (topRow(); as b) {
+          <div class="medal">
+            <span class="art">
+              @if (icon(b); as src) {
+                <img [src]="src" alt="" draggable="false" />
+              } @else {
+                <app-icon name="gem" [size]="30" />
+              }
+            </span>
+            @if (price(b.div); as p) {
+              <span class="plate">{{ p.text }}<img [src]="p.icon" [alt]="p.cur" draggable="false" /></span>
+            }
+          </div>
+        }
       </aside>
     }
     @case ('remnant') {
       @for (r of remnant(); track r.line.y) {
-        <span class="chip rem" [class.hot]="r === bestRemnant()" [style.left.%]="remnantX()" [style.top.%]="top(r.line.y + r.line.h / 2)">
+        <span class="tag big" [class.best]="r === bestRemnant()" [style.left.%]="remnantX()" [style.top.%]="top(r.line.y + r.line.h / 2)">
           @if (price(r.div); as p) {
-            {{ p.text }}<img class="cur" [src]="p.icon" [alt]="p.cur" draggable="false" />
-          } @else if (loading()) {
-            …
+            <span class="n">{{ p.text }}</span><img [src]="p.icon" [alt]="p.cur" draggable="false" />
           } @else {
-            ?
+            <span class="n">{{ loading() ? '…' : '?' }}</span>
+          }
+          @if (r === bestRemnant()) {
+            <em>{{ 'rscan.best' | t }}</em>
           }
         </span>
       }
@@ -115,6 +122,6 @@
     }
   }
   @if (mode() === 'well' || mode() === 'ritual' || mode() === 'remnant') {
-    <span class="hint">{{ 'rscan.hint' | t: { time: time() } }}</span>
+    <span class="hint">@if (mode() === 'well' && base()) {<b>{{ name(base()) }}</b> · }{{ (closeKey() ? 'rscan.hint' : 'rscan.hintNoKey') | t: { time: time(), key: closeKey() } }}</span>
   }
 </div>

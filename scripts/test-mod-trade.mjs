@@ -53,6 +53,15 @@ const sel = (p) => ({ ...emptySelection('rings'), ...p });
 const q = (p, ctx = {}) => buildModTradeQuery('tablet', sel(p), { data: tablet, stats, ...ctx });
 const inner = (p, ctx) => q(p, ctx).query.query;
 
+test('altar adicional: mínimo 2 só vai para o site no Supervisor', () => {
+  const key = 'Map contains # additional Shrines';
+  const min = (base) => {
+    const r = buildModTradeQuery('tablet', sel({ bases: [base], mods: { [key]: 2 } }), { data: tablet, stats: new Map([[key, [A]]]) });
+    return r.query.query.stats.flatMap((g) => g.filters).find((f) => f.id === A.id).value?.min;
+  };
+  assert.deepEqual([min('Overseer Tablet'), min('Ritual Tablet')], [2, undefined]);
+});
+
 test('mesmo id no quero e no não quero: o não quero sai; "pelo menos" conta ids distintos', () => {
   const shared = new Map([[k1, [A]], [k2, [A]], [k3, [B]]]);
   const r = buildModTradeQuery('tablet', sel({ mods: { [k1]: 0, [k3]: 0 }, avoid: [k2] }), { data: tablet, stats: shared });
@@ -195,6 +204,25 @@ test('casamento: só texto exato ou oposto, nunca a forma solta', () => {
   assert.deepEqual(m.ids.get('Delirium Fog in Map dissipates #% slower'), [{ id: 'explicit.stat_2', neg: true }]);
   assert.deepEqual(m.ids.get('#% increased Experience gain in Map'), [{ id: 'explicit.stat_3', neg: false }]);
   assert.ok(m.missing.some((x) => x.id === 'Map contains # additional Rare Chests'));
+});
+
+test('mod que o site separa como (Local) procura também esse id: velocidade do arco e a da luva', () => {
+  const entries = [
+    { id: 'explicit.stat_681332047', text: '#% increased Attack Speed' },
+    { id: 'explicit.stat_210067635', text: '#% increased Attack Speed (Local)' },
+    { id: 'explicit.stat_3299347043', text: '# to maximum Life' },
+  ];
+  const speed = '#% increased Attack Speed';
+  const groupsOf = (cls, p) => {
+    const data = load(cls);
+    const { ids } = matchModStats(modDefs(data), [{ id: 'explicit', entries }], tradeOverrides('base', cls));
+    return buildModTradeQuery('base', sel({ cls, ...p }), { data, stats: ids }).query.query.stats;
+  };
+  const either = (value) => [{ id: 'explicit.stat_681332047', ...value }, { id: 'explicit.stat_210067635', ...value }];
+  assert.deepEqual(groupsOf('bows', { mods: { [speed]: 15 } }), [{ type: 'count', value: { min: 1 }, filters: either({ value: { min: 15 } }) }]);
+  assert.deepEqual(groupsOf('bows', { avoid: [speed] }), [{ type: 'not', filters: either({}) }]);
+  // A line with no local version keeps its single id.
+  assert.deepEqual(groupsOf('gloves', { mods: { '+# to maximum Life': 0 } }), [{ type: 'and', filters: [{ id: 'explicit.stat_3299347043' }] }]);
 });
 
 // The 12 tablets copied from the game by the author (debug-itens.log, English client, Ctrl+Alt+C).

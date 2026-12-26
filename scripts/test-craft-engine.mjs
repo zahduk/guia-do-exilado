@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import * as E from '../renderer/src/web/craft/craft-engine.ts';
+import { minLevelOk } from './fixtures/craft-min-level.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const data = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/Bows.json'), 'utf8'));
@@ -33,7 +34,83 @@ const om = E.OMENS.find((o) => o.id === 'om-sin-exal');
 let t = E.apply(fresh(), data, cur('alchemy'), [], rnd).item;
 const before = t.mods.filter((m) => m.row.gen === 1).length;
 if (before < 3) { const s2 = E.apply(t, data, cur('exalt'), [om], rnd); assert.ok(s2.ok && s2.added[0].row.gen === 1); }
-for (let i = 0; i < 50; i++) { const x = E.apply(fresh(), data, cur('transmute:perfect'), [], rnd); if (x.ok) assert.ok(x.item.mods[0].row.lvl >= 70); }
+for (let i = 0; i < 50; i++) { const x = E.apply(fresh(), data, cur('transmute:perfect'), [], rnd); if (x.ok) assert.ok(minLevelOk(x.item.mods[0].row, 70, data.mods, 82)); }
+{
+  // A minimum level never takes a whole type of modifier out of the pool, and is refused on an item below it.
+  const types = (d, it, opts) => new Set(E.poolGroups(it, d, opts).groups.filter((x) => x.chance > 0).flatMap((x) => x.lines.map((l) => l.row.fam + E.variantOf(l.row))));
+  for (const slug of ['Rings', 'Boots_dex', 'Ruby']) {
+    const d = JSON.parse(fs.readFileSync(path.join(root, `renderer/public/data/craft/${slug}.json`), 'utf8'));
+    const it = { slug, base: d.bases.at(-1), ilvl: 82, rarity: 'magic', mods: [], sockets: 0, socketed: [] };
+    assert.deepEqual([...types(d, it, { minLvl: 70 })].sort(), [...types(d, it, {})].sort(), `${slug}: tipos com nível mínimo`);
+    const rows = E.poolGroups(it, d, { minLvl: 70 }).groups.flatMap((x) => x.rows).filter((x) => x.chance > 0);
+    assert.ok(rows.every((x) => minLevelOk(x.row, 70, d.mods, 82)), `${slug}: só o melhor tier fica abaixo do mínimo`);
+    assert.equal(E.poolGroups({ ...it, ilvl: 60 }, d, { minLvl: 70 }).totalWeight, 0, `${slug}: item abaixo do nível mínimo`);
+  }
+  // Tiers of one line written in the singular and in the plural.
+  const bows = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/Crossbows.json'), 'utf8'));
+  const crossbow = { slug: 'Crossbows', base: bows.bases.at(-1), ilvl: 82, rarity: 'magic', mods: [], sockets: 0, socketed: [] };
+  const bolts = (opts) => E.poolGroups(crossbow, bows, opts).groups.flatMap((x) => x.rows).filter((x) => x.chance > 0 && x.row.fam === 'AdditionalAmmo').map((x) => x.row.en);
+  assert.deepEqual([bolts({}).length, bolts({ minLvl: 70 })], [2, ['Loads 2 additional bolts']], 'Crossbow: o tier de um virote só não passa do nível mínimo');
+  // A fractured modifier keeps its values with a Divine Orb.
+  const life = data.mods.find((m) => /\(\d+.\d+\)/.test(m.en) && m.lvl <= 82);
+  const fr = E.addManual(fresh(), life, () => 0.5, 'fractured').item;
+  const kept = [...fr.mods[0].vals];
+  for (let i = 0; i < 30; i++) {
+    const x = E.apply(fr, data, cur('divine'), [], rnd);
+    assert.ok(x.ok && x.rerolled);
+    assert.deepEqual(x.item.mods[0].vals, kept, 'Divine no fraturado');
+  }
+  // Ranges written from high to low reach both ends.
+  const row = { ...life, en: '(5—3)% less', pt: '' };
+  const got = new Set();
+  for (let i = 0; i < 300; i++) got.add(E.addManual(fresh(), row, rnd).item.mods[0].vals[0]);
+  assert.deepEqual([...got].sort(), [3, 4, 5], 'faixa escrita do maior para o menor');
+}
+{
+  // Essence of the Infinite: any of the attributes the base can have, never another one.
+  const infinite = (slug) => {
+    const d = JSON.parse(fs.readFileSync(path.join(root, `renderer/public/data/craft/${slug}.json`), 'utf8'));
+    const mat = E.essenceMaterials(d).filter((m) => m.name === 'Essence of the Infinite');
+    assert.equal(mat.length, 1, `${slug}: um só material`);
+    const it = { slug, base: d.bases.at(-1), ilvl: 82, rarity: 'magic', mods: [], sockets: 1, socketed: [] };
+    const got = (item) => {
+      const out = new Set();
+      for (let i = 0; i < 200; i++) {
+        const x = E.apply(item, d, mat[0], [], rnd);
+        out.add(x.ok ? x.added[0].row.fam : x.key);
+      }
+      return [...out].sort();
+    };
+    return { all: got(it), withInt: got({ ...it, mods: [{ uid: 1, row: d.mods.find((r) => r.fam === 'Intelligence') ?? d.mods[0], vals: [20], src: 'mod', fractured: false }] }) };
+  };
+  assert.deepEqual(infinite('Boots_int').all, ['Intelligence']);
+  assert.deepEqual(infinite('Boots_int').withInt, ['craft.err.sameFamily']);
+  assert.deepEqual(infinite('Rings').all, ['Dexterity', 'Intelligence', 'Strength']);
+  assert.deepEqual(infinite('Rings').withInt, ['Dexterity', 'Strength'], 'o atributo que o item já tem não é sorteado');
+  // The item gets one of them, or the defence of its own base, never the text that describes the essence for every base.
+  const lines = (slug, name) => {
+    const d = JSON.parse(fs.readFileSync(path.join(root, `renderer/public/data/craft/${slug}.json`), 'utf8'));
+    const mat = E.essenceMaterials(d).find((m) => m.name === name);
+    const it = { slug, base: d.bases.at(-1), ilvl: 82, rarity: 'magic', mods: [], sockets: 0, socketed: [] };
+    const got = Array.from({ length: 60 }, () => E.apply(it, d, mat, [], rnd).added[0]);
+    return { got: [...new Set(got.map((m) => m.row.en))].sort(), pt: [...new Set(got.map((m) => m.row.pt))].sort(), tier: E.tierOf(E.tierMap(d), got[0].row), shown: mat.row.en };
+  };
+  assert.deepEqual(lines('Body_Armours_dex', 'Lesser Essence of the Infinite'), { got: ['+(9—12) to Dexterity'], pt: ['+(9—12) à Destreza'], tier: 7, shown: '+(9—12) to Dexterity' });
+  assert.deepEqual(lines('Rings', 'Essence of the Infinite').got, ['+(17—20) to Dexterity', '+(17—20) to Intelligence', '+(17—20) to Strength']);
+  assert.equal(lines('Rings', 'Essence of the Infinite').shown, '+(17—20) to Strength, Dexterity or Intelligence', 'a descrição do material diz os três');
+  {
+    const d = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/Amulets.json'), 'utf8'));
+    const mat = E.essenceMaterials(d).find((m) => m.name === 'Perfect Essence of the Infinite');
+    const life = d.mods.find((m) => m.fam === 'IncreasedLife');
+    const it = { slug: 'Amulets', base: d.bases[0], ilvl: 82, rarity: 'rare', mods: [{ row: life, vals: [15] }], sockets: 0, socketed: [] };
+    const got = Array.from({ length: 60 }, () => E.apply(it, d, mat, [], Math.random).added[0].row);
+    assert.deepEqual([...new Set(got.map((r) => r.en))].sort(), ['(7—10)% increased Dexterity', '(7—10)% increased Intelligence', '(7—10)% increased Strength']);
+    assert.deepEqual([...new Set(got.map((r) => r.pt))].sort(), ['Destreza aumentada em (7—10)%', 'Força aumentada em (7—10)%', 'Inteligência aumentada em (7—10)%']);
+  }
+  assert.deepEqual(lines('Body_Armours_dex', 'Essence of Enhancement').got, ['(56—67)% increased Evasion Rating']);
+  assert.deepEqual(lines('Helmets_str_int', 'Essence of Enhancement').got, ['(56—67)% increased Armour and Energy Shield']);
+  assert.deepEqual(lines('Body_Armours_str_dex_int', 'Essence of Enhancement').got, ['(56—67)% increased Armour, Evasion and Energy Shield']);
+}
 const mats = E.essenceMaterials(data);
 assert.ok(mats.length > 5, 'essências');
 const es = mats.find((m) => m.tier === 'normal' && m.row.lvl <= 82);
@@ -73,7 +150,7 @@ assert.ok(alloys.length >= 3, 'alloys do arco');
   assert.equal(E.apply(fresh(), data, al, [], rnd).key, 'craft.err.needRare');
 }
 const socks = E.socketMaterials(data);
-assert.ok(socks.length > 20 && E.maxSockets(data) === 3);
+assert.ok(socks.length > 20 && E.maxSockets(data) === 4);
 let si = fresh();
 for (let i = 0; i < 2; i++) { const x = E.apply(si, data, socks.find((s) => !E.isBound(s.socket)), [], rnd); assert.ok(x.ok); si = x.item; }
 assert.equal(si.socketed.length, 2);
@@ -128,6 +205,25 @@ console.log('motor OK');
   const sr = E.apply(fresh(), data, serle, [], rnd).item;
   assert.equal(E.sideMax(rare(sr), 2), 4, 'Serle dá +1 sufixo');
   assert.equal(E.sideMax(rare(sr), 1), 3, 'Serle não mexe nos prefixos');
+}
+{
+  // The game's own "Limited to: 1" and "Socket Bound", on any augment and not only on Serle and Astrid.
+  const body = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/Body_Armours_str.json'), 'utf8'));
+  const mat = (name) => E.socketMaterials(body).find((m) => m.name === name) ?? assert.fail(name);
+  const both = (first, second) => {
+    const it = { slug: body.slug, base: body.bases.at(-1), ilvl: 82, rarity: 'normal', mods: [], sockets: 2, socketed: [] };
+    const one = E.apply(it, body, mat(first), [], rnd);
+    assert.ok(one.ok, first);
+    const two = E.apply(one.item, body, mat(second), [], rnd);
+    return two.ok || two.key;
+  };
+  assert.equal(both('Desert Rune', 'Desert Rune'), true, 'runa comum repete');
+  assert.equal(both('Soul Core of Jiquani', 'Soul Core of Jiquani'), 'craft.err.limited', 'núcleo limitado a 1');
+  assert.equal(both('Soul Core of Jiquani', 'Soul Core of Ticaba'), true, 'dois núcleos diferentes');
+  assert.equal(both('Legacy of Bramblejack', 'Legacy of Blackbraid'), 'craft.err.limited', 'os legados contam juntos');
+  const bound = (name) => E.isBound(mat(name).socket);
+  assert.deepEqual(['Desert Rune', 'Soul Core of Jiquani', "Medved's Tending", 'Legacy of Bramblejack', "Serle's Triumph", "Astrid's Creativity"].map(bound), [false, false, true, true, true, true]);
+  assert.ok(E.isBound(socks.find((s) => s.name === 'Passion of Aldur').socket), 'presa sem limite');
 }
 console.log('ok (runas presas)');
 
@@ -273,6 +369,17 @@ console.log('ok (runas presas)');
     left.add(fx.item.mods.find((m) => m.row.fam !== 'FireResistance').row.fam);
   }
   assert.equal(left.size, 2, 'flux sorteia qual resistência muda');
+  // A resistance from an essence keeps its tier too: a weak one never becomes the best of the other element.
+  const magic = { slug: 'Rings', base: ring.bases[0], ilvl: 82, rarity: 'magic', mods: [], sockets: 0, socketed: [] };
+  for (const [name, want] of [['Lesser Essence of Grounding', '+(11—15)% to Fire Resistance'], ['Essence of Grounding', '+(21—25)% to Fire Resistance'], ['Greater Essence of Grounding', '+(31—35)% to Fire Resistance']]) {
+    const made = E.apply(magic, ring, E.essenceMaterials(ring).find((m) => m.name === name), [], rnd).item;
+    assert.equal(E.apply(made, ring, fire, [], rnd).added[0].row.en, want, `flux depois de ${name}`);
+  }
+  const tiers = ring.mods.filter((m) => m.fam === 'LightningResistance' && m.gen === 2);
+  for (const r of tiers) {
+    const x = E.apply({ ...magic, mods: [mk(r, 1)] }, ring, fire, [], rnd).added[0];
+    assert.equal(E.tierOf(E.tierMap(ring), x.row), E.tierOf(E.tierMap(ring), r), `flux mantém o tier de ${r.en}`);
+  }
   console.log('ok (regras da 1.0: fratura e flux)');
 }
 
@@ -306,7 +413,9 @@ console.log('ok (runas presas)');
   assert.equal(bone('Wands'), 'Preserved Jawbone');
   assert.equal(E.defaultSockets(cls.Two_Hand_Swords), 2);
   assert.equal(E.defaultSockets(cls.Daggers), 1);
-  assert.equal(E.maxSockets(cls.Boots_dex), 2);
+  assert.equal(E.maxSockets(cls.Boots_dex), 3);
+  // Real traps come with 2 (3 on an Exceptional one).
+  assert.deepEqual([E.defaultSockets(cls.Traps), E.maxSockets(cls.Traps)], [2, 4]);
   assert.equal(E.maxSockets(cls.Quivers), 0);
   assert.equal(E.categoryOf(cls.Crossbows), 'weapon2');
   assert.equal(E.categoryOf(cls.Spears), 'weapon1');
@@ -414,4 +523,75 @@ console.log('ok (runas presas)');
   assert.equal(E.addManual(a.item, other, rnd, 'desecrated').key, 'craft.err.hasDesecrated');
   assert.ok(E.addManual(a.item, other, rnd, 'normal').ok);
   console.log('ok (um profanado só, também na mão)');
+}
+
+// Prices belong to one league: a saved copy without it is ignored, and another league keeps only the pictures.
+{
+  const { readPrices, withoutPrices } = await import('../renderer/src/web/craft/craft-prices.ts');
+  const now = 10 * 60 * 60 * 1000;
+  const info = { 'orb of annulment': { icon: 'a.png', ex: 115.7 } };
+  const saved = { at: now - 1000, league: 'Conquerors of Wraeclast', ex: 300, info };
+  assert.deepEqual(readPrices(JSON.stringify(saved), now), saved);
+  assert.equal(readPrices(JSON.stringify({ ...saved, league: undefined }), now), null);
+  assert.equal(readPrices(JSON.stringify({ ...saved, at: now - 7 * 60 * 60 * 1000 }), now), null);
+  assert.equal(readPrices('{', now), null);
+  assert.equal(readPrices(null, now), null);
+  assert.deepEqual(withoutPrices(info), { 'orb of annulment': { icon: 'a.png', ex: null } });
+  assert.equal(info['orb of annulment'].ex, 115.7);
+  console.log('ok (preços do craft presos à liga)');
+}
+{
+  // A wand or staff that grants a skill of one damage type never rolls the spell modifiers of the others.
+  const load = (slug) => JSON.parse(fs.readFileSync(path.join(root, `renderer/public/data/craft/${slug}.json`), 'utf8'));
+  const wands = load('Wands');
+  const staves = load('Staves');
+  const on = (d, name, over = {}) => ({ slug: d.slug, base: d.bases.find((b) => b.name === name), ilvl: 82, rarity: 'rare', mods: [], sockets: 2, socketed: [], ...over });
+  const spellTypes = (d, name) => [...new Set(E.poolGroups(on(d, name), d).groups.flatMap((x) => x.lines.map((l) => /Level of all (Fire|Cold|Lightning|Chaos|Physical) Spell/.exec(l.row.en)?.[1]).filter(Boolean)))].sort();
+  assert.deepEqual(spellTypes(wands, 'Withered Wand'), ['Chaos']);
+  assert.deepEqual(spellTypes(wands, 'Attuned Wand'), ['Chaos', 'Cold', 'Fire', 'Lightning', 'Physical'], 'base sem elemento: todos');
+  assert.deepEqual(spellTypes(staves, 'Ashen Staff'), ['Fire']);
+  // An import from PoE2DB without the tags of PoB2 would bring the wrong pool back in silence.
+  for (const d of [wands, staves]) assert.ok(d.bases.filter((b) => b.no).length >= 5 && d.mods.filter((r) => r.no).length >= 40, d.slug);
+  const chances = E.poolGroups(on(wands, 'Withered Wand'), wands).groups.reduce((sum, x) => sum + x.chance, 0);
+  assert.ok(Math.abs(chances - 1) < 1e-9, `${chances}`);
+
+  const wrong = /(?:Cold|Lightning|Chaos|Physical) Spell/;
+  for (let i = 0; i < 300; i++) {
+    const made = E.apply(on(staves, 'Ashen Staff', { rarity: 'normal' }), staves, cur('alchemy'), [], rnd).item;
+    assert.ok(!made.mods.some((m) => wrong.test(m.row.en)), 'alquimia');
+    for (const gen of [1, 2]) {
+      const hidden = { uid: 'x', row: { id: 'x', fam: '?', gen, lvl: 1, w: 0, tags: [], en: '', pt: '' }, vals: [], src: 'desecrated', fractured: false, unrevealed: true };
+      assert.ok(!E.revealOptions(on(staves, 'Ashen Staff', { mods: [hidden] }), staves, rnd).some((r) => wrong.test(r.en)), 'revelação');
+    }
+  }
+  // On a base with no type, the first modifier of one type keeps the others out.
+  // (Physical is left out: in the game it can come after an ailment.)
+  const typed = /(Fire|Cold|Lightning|Chaos) Spell Skills|(Flammability|Freeze Buildup|chance to Shock)/;
+  const SAME = { Flammability: 'Fire', 'Freeze Buildup': 'Cold', 'chance to Shock': 'Lightning' };
+  const typesOf = (rows) => new Set(rows.map((r) => typed.exec(r.en)).filter(Boolean).map((m) => m[1] ?? SAME[m[2]]));
+  let withType = 0;
+  for (let i = 0; i < 2000; i++) {
+    const made = E.apply(on(wands, 'Attuned Wand', { rarity: 'normal' }), wands, cur('alchemy'), [], rnd).item;
+    const types = typesOf(made.mods.map((m) => m.row));
+    withType += types.size ? 1 : 0;
+    assert.ok(types.size <= 1, made.mods.map((m) => m.row.en).join(' + '));
+  }
+  assert.ok(withType > 200, `${withType}`);
+  const fire = wands.mods.find((r) => /all Fire Spell Skills/.test(r.en));
+  const left = E.poolGroups(on(wands, 'Attuned Wand', { mods: [{ uid: 1, row: fire, vals: [1], src: 'explicit', fractured: false }] }), wands).groups;
+  assert.deepEqual([...typesOf(left.filter((x) => x.chance > 0).flatMap((x) => x.lines.map((l) => l.row)))], ['Fire']);
+  assert.equal(typesOf(left.flatMap((x) => x.lines.map((l) => l.row))).size, 4, 'os outros seguem na lista, com chance zero');
+  // By hand too: two types that keep each other out are refused, and a pair the game gives in one order is accepted in both.
+  for (const [d, base] of [[wands, 'Attuned Wand'], [staves, 'Chiming Staff']]) {
+    const mod = (re) => d.mods.find((r) => re.test(r.en)) ?? assert.fail(`${d.slug}: ${re}`);
+    const add = (...res) => res.reduce((r, re) => (r.ok ? E.addManual(r.item, mod(re), rnd) : r), { ok: true, item: on(d, base, { rarity: 'normal' }) });
+    const [cold, burn, chill] = [/all Cold Spell Skills/, /Flammability/, /Freeze Buildup/];
+    for (const two of [[cold, burn], [burn, cold]]) assert.equal(add(...two).key, 'craft.err.noMix', `${base}: ${two}`);
+    assert.ok(add(cold, chill).ok, `${base}: mesmo elemento`);
+    for (const two of [[/all Physical Spell Skills/, burn], [/Withered Magnitude/, burn]]) assert.deepEqual([add(...two).ok, add(...two.toReversed()).ok], [true, true], `${base}: ${two}`);
+  }
+  // The normal modifiers share the weight of the reveal: with fewer of them, an Abyss one comes more often.
+  const abyss = (name) => E.desecratedGroups(on(staves, name), staves).reduce((sum, x) => sum + x.chance, 0);
+  assert.ok(abyss('Ashen Staff') > abyss('Chiming Staff'), 'peso só do que a base recebe');
+  console.log('ok (varinhas e cajados só com os modificadores da base)');
 }

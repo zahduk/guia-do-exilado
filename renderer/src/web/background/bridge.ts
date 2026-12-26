@@ -1,5 +1,5 @@
 // Access to window.exilado, with a fallback for running in a plain browser. Types: ipc/types.ts.
-import type { ExiladoBridge, PatrimonyProgress } from '../../../../ipc/types';
+import type { ExiladoBridge, PatrimonyProgress, VouchReminder } from '../../../../ipc/types';
 import type { AppConfig } from './models';
 import type { FollowBuild } from '../../../../ipc/models';
 import { demoFollowBuild } from '../builds/follow/follow-demo';
@@ -8,12 +8,12 @@ import { demoCastlesCard, demoCastlesState } from '../castles/castles-demo';
 import { DEMO_TIP_EVENT, demoRequestItem, demoRequestsCard } from '../trade-requests/requests-demo';
 import { demoAuthorFilters } from '../lootfilter/lootfilter-author-demo';
 import { demoWhiteboardApi } from '../whiteboard/whiteboard-demo';
-import { demoMe, demoRequests, demoServices } from '../services/services-demo';
+import { demoMe, demoReminders, demoRequests, demoServices } from '../services/services-demo';
 import { demoPatrimonyProgress, demoPatrimonyState } from '../patrimony/patrimony-demo';
 import { demoEconomyHistory } from '../economy/economy-demo';
 import { demoRewardsPayload } from '../rewards-scan/rewards-scan-demo';
 import { demoCharacterData, demoCharacterStage } from '../my-character/character-demo';
-import { demoEvaluate, demoImport, demoLoad, demoMeta, demoSearch } from '../upgrader/upgrader-demo';
+import { demoEvaluate, demoImport, demoLoad, demoMeta, demoSearch, demoSkills } from '../upgrader/upgrader-demo';
 import { demoTree } from '../passive-tree/tree-demo';
 
 const upgraderDemo = (): boolean => /^#\/upgrader\?.*demo=1/.test(location.hash);
@@ -67,6 +67,7 @@ function browserFallback(): ExiladoBridge {
       saveExport: async (name) => name,
       openExports: async () => '',
       openItemLog: async () => false,
+      openDebugLog: async () => false,
       openExternal: async (url) => (window.open(url, '_blank'), true),
     },
     channel: { get: async () => null, refresh: async () => null, onStatus: noop },
@@ -83,6 +84,7 @@ function browserFallback(): ExiladoBridge {
       onStatus: noop,
     },
     macros: { onShow: noop, run: () => {}, close: () => {}, size: () => {} },
+    overlay: { resizeStart: () => {}, resizeReset: () => {}, onResizing: noop, onSide: noop, askSide: () => {} },
     // Browser test only: #/layouts?area=g1_5 shows that area (in the app the area comes from Client.txt).
     layouts: {
       onShow: (cb) => {
@@ -117,9 +119,10 @@ function browserFallback(): ExiladoBridge {
       pickFolder: async () => null,
       pickXml: async () => null,
       // Browser test: #/upgrader?demo=1 (upgrader-demo.ts).
-      loadBuild: async (o) => (upgraderDemo() ? { ok: true, data: demoLoad(o.context) } : { ok: false, error: appOnly() }),
-      setPreset: async (o) => (upgraderDemo() ? { ok: true, data: demoLoad(o.context) } : { ok: false, error: appOnly() }),
+      loadBuild: async (o) => (upgraderDemo() ? { ok: true, data: demoLoad(o.context, o.skill) } : { ok: false, error: appOnly() }),
+      setPreset: async (o) => (upgraderDemo() ? { ok: true, data: demoLoad(o.context, o.skill) } : { ok: false, error: appOnly() }),
       evaluate: async (o) => (upgraderDemo() ? { ok: true, data: demoEvaluate(o.itemRaw) } : { ok: false, error: appOnly() }),
+      damageSkills: async (o) => (upgraderDemo() ? { ok: true, data: demoSkills(o.context) } : { ok: false, error: appOnly() }),
       deleteXml: async () => false,
       // Browser test: #/meu-personagem?demo=1 reads the sample character (character-demo.ts).
       buildData: async (profileId) =>
@@ -217,9 +220,8 @@ function browserFallback(): ExiladoBridge {
     },
 
     // --- slot: rewards ---
-    // Browser test: #/rewards?demo=1 (Well of Souls), ?demo=ritual, ?demo=remnant, ?demo=progress, ?demo=items or ?demo=fail; the settings block shows with localStorage gde-rscan = 1.
+    // Browser test: #/rewards?demo=1 (Well of Souls), ?demo=doubt, ?demo=ritual, ?demo=remnant, ?demo=progress, ?demo=items or ?demo=fail.
     rewardsScan: {
-      available: async () => localStorage.getItem('gde-rscan') === '1',
       onShow: (cb) => {
         const demo = /[?&]demo=(\w+)/.exec(location.hash)?.[1];
         if (demo) setTimeout(() => cb(demoRewardsPayload(demo)), 0);
@@ -305,6 +307,7 @@ function browserFallback(): ExiladoBridge {
         renew: state,
         start: fail,
         startAll: fail,
+        stop: state,
         remove: state,
         clearFound: state,
         travel: fail,
@@ -329,7 +332,7 @@ function browserFallback(): ExiladoBridge {
     // Browser test: #/castelos?demo=1 and #/castles-card?demo=1 use sample data (castles-demo.ts).
     castles: ((): ExiladoBridge['castles'] => {
       const demo = () => /[?&]demo=1/.test(location.hash);
-      const none = { status: 'no-war' as const, league: '', leagues: [], updatedAt: '', fetchedAt: 0, nextAt: 0, castles: [], events: [], dayStart: null, account: '' };
+      const none = { status: 'no-war' as const, league: '', leagues: [], updatedAt: '', fetchedAt: 0, nextAt: 0, readyAt: 0, castles: [], events: [], dayStart: null, account: '' };
       const state = async () => (demo() ? demoCastlesState() : none);
       return {
         state,
@@ -381,6 +384,12 @@ function browserFallback(): ExiladoBridge {
       const out = { loggedIn: false, user: null, links: [], services: [], rep: null, verifyUrl: null };
       const me = async () => ok(demo() ? demoMe() : out);
       const requests = async () => (demo() ? ok(demoRequests()) : fail());
+      const waiting = new Set<(list: VouchReminder[]) => void>();
+      let left: VouchReminder[] | null = null;
+      const drop = (id: number) => {
+        left = (left ?? demoReminders()).filter((r) => r.id !== id);
+        waiting.forEach((cb) => cb(left ?? []));
+      };
       return {
         list: async (_league, kind) => (demo() ? ok({ services: demoServices(kind), at: Date.now() }) : fail()),
         me,
@@ -394,6 +403,17 @@ function browserFallback(): ExiladoBridge {
         request: fail,
         requests,
         vouch: requests,
+        reminders: async () => (demo() ? (left ?? demoReminders()) : []),
+        onReminders: (cb) => {
+          waiting.add(cb);
+          return () => waiting.delete(cb);
+        },
+        dismissReminder: async (id) => drop(id),
+        rateReminder: async (id) => {
+          await new Promise((r) => setTimeout(r, 500));
+          drop(id);
+          return ok(true as const);
+        },
       };
     })(),
 
@@ -402,7 +422,7 @@ function browserFallback(): ExiladoBridge {
     patrimony: ((): ExiladoBridge['patrimony'] => {
       const demo = () => /[?&]demo=1/.test(location.hash);
       const listeners = new Set<(p: PatrimonyProgress) => void>();
-      const none = { account: '', league: '', reading: false, progress: null, saved: null, readyAt: 0 };
+      const none = { account: '', league: '', reading: false, progress: null, saved: null, noTabs: false, readyAt: 0 };
       const COOLDOWN_MS = 30 * 60 * 1000;
       let off: string[] | null = null;
       let lockAt = 0;
@@ -478,6 +498,7 @@ function browserFallback(): ExiladoBridge {
     },
     price: {
       onShow: noop,
+      onMaxHeight: noop,
       size: () => {},
       ready: () => {},
       close: () => {},
@@ -493,6 +514,7 @@ function browserFallback(): ExiladoBridge {
       data: async () => ({ ok: false, error: appOnly() }),
       statsPt: async () => ({ ok: false, error: appOnly() }),
       openCheck: () => {},
+      forgetFailures: () => {},
       search: async () => ({ ok: false, error: appOnly() }),
       fetch: async () => ({ ok: false, error: appOnly() }),
       exchange: async () => ({ ok: false, error: appOnly() }),
@@ -502,7 +524,7 @@ function browserFallback(): ExiladoBridge {
       authStatus: async () => ({ ok: true, data: { loggedIn: false, account: '' } }),
       login: async () => ({ ok: false, error: appOnly() }),
       logout: async () => ({ ok: false, error: appOnly() }),
-      whisper: () => {},
+      whisper: async () => 'failed',
       travel: async () => ({ ok: false, error: appOnly() }),
       logUnmatched: (list) => console.warn('trade: lines with no site id', list),
     },

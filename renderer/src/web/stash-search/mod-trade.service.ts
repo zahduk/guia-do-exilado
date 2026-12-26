@@ -74,7 +74,10 @@ export class ModTradeService {
   }
 
   load(): Promise<string | null> {
-    if (this.stats() && this.site.leagues().length) return Promise.resolve(null);
+    if (this.stats() && this.site.leagues().length) {
+      void this.site.load();
+      return Promise.resolve(null);
+    }
     this.loading ??= this.doLoad().finally(() => (this.loading = null));
     return this.loading;
   }
@@ -106,6 +109,8 @@ export class ModTradeService {
   // Copies the stash regex first (the player pastes it at the seller), then opens the trade site with the same choices.
   async open(kind: ModKind, sel: ModSelection): Promise<ModTradeOpenResult> {
     const fileId = kind === 'base' ? sel.cls : kind;
+    // The app repeats a failed answer for 3 minutes; a click asks the site again.
+    if (!this.stats() || !this.site.leagueKnown()) bridge.price.forgetFailures();
     const [err, own] = await Promise.all([this.load(), this.store.need(fileId)]);
     const data = own && sel.allMods && kind === 'base' ? await this.mergedAll(fileId) : own;
     if (!data) return { ok: false, skipped: [], cut: [], copy: null, error: 'data' };
@@ -114,7 +119,8 @@ export class ModTradeService {
     const regex = selectionSearch({ kind, sel, data, tokens: modTokens(data, lang), lang, all });
     const copy = await copyTradeRegex(regex);
     const match = this.match(kind, data, sel.cls);
-    if (!match) return { ok: false, skipped: [], cut: regex.cut, copy, error: err ?? 'stats' };
+    // With no league known, "Standard" would open the wrong market with no warning.
+    if (!match || (err && !this.site.leagueKnown())) return { ok: false, skipped: [], cut: regex.cut, copy, error: err ?? 'stats' };
     this.logMissing(kind, fileId, match);
     const p = this.price();
     const league = this.site.league();

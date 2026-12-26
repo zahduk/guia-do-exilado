@@ -11,7 +11,7 @@ registerHooks({
   resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
 
-const { DELIRIOUS_STAT, TRADE_SEARCH_BASE, buildWaystoneTradeQuery, buildWaystoneTradeUrl, matchWaystoneStats, statKey, tradeIdsFor } =
+const { DELIRIOUS_STAT, TRADE_SEARCH_BASE, buildWaystoneTradeQuery, buildWaystoneTradeUrl, matchWaystoneStats, statKey, tradeIdsFor, tradeProps } =
   await import('../renderer/src/web/map-check/waystone-trade.ts');
 
 let errors = 0;
@@ -314,6 +314,14 @@ test('variante com linhas de grupos diferentes não vale', () => {
     { id: 'desecrated', entries: [{ id: 'desecrated.stat_b', text: 'Line B' }] },
   ];
   assert.deepEqual(matchWaystoneStats([{ id: 'x', patterns: [['Line A', 'Line B']] }], g).missing.map((x) => x.id), ['x']);
+});
+
+test('propriedades: "todos" manda todas, "qualquer um" só a mais desejada', () => {
+  const props = [{ id: 'p-rarity', stars: 2 }, { id: 'p-pack', stars: 3 }, { id: 'p-waystones', stars: 3 }];
+  assert.deepEqual(tradeProps(props, true), ['p-rarity', 'p-pack', 'p-waystones']);
+  assert.deepEqual(tradeProps(props, false), ['p-pack']);
+  assert.deepEqual(tradeProps(props.slice(0, 1), false), ['p-rarity']);
+  assert.deepEqual(tradeProps([], false), []);
 });
 
 // Every current waystone mod against the real site data (fresh file or the app's cache).

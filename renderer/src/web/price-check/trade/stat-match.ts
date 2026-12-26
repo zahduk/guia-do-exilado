@@ -7,6 +7,7 @@ import { isEe2Category } from '../filters/item-classes';
 export interface StatCandidate {
   key: string;
   values: number[];
+  negate?: boolean;
 }
 
 const NUMBER = /[+-]?\d+(?:\.\d+)?/g;
@@ -22,15 +23,27 @@ const NEGATED: [RegExp, string][] = [
 // Key of a trade site stat text ("+#% to Fire Resistance" -> "#% to fire resistance").
 export const tradeKey = (t: string): string => t.replace(/\+#/g, '#').replace(/\s+/g, ' ').trim().toLowerCase();
 
+// Same for the item and the site.
+export function normalizeStat(text: string): { key: string; values: number[] } {
+  const values: number[] = [];
+  const t = text.replace(/[+-]?\d+(?:\.\d+)?/g, (m) => {
+    values.push(parseFloat(m));
+    return '#';
+  });
+  return { key: tradeKey(t), values };
+}
+
 export type StatIndex = Map<string, Map<string, { id: string; text: string }>>;
 
-// The site has "Has # Charm Slot" in singular; the item has "Has 2 Charm Slots": if not found, tries with each word in singular.
+// The site has "Has # Charm Slot" in singular; the item has "Has 2 Charm Slots": if not found, tries with each word in singular, then with all of them.
 export function findStat(index: StatIndex, key: string, types: string[]): { id: string; text: string; type: string } | null {
   const words = key.split(' ');
+  const singular = words.map((w) => (w.length > 3 && w.endsWith('s') && !w.includes('#') ? w.slice(0, -1) : w));
   const tries = [key];
-  words.forEach((w, i) => {
-    if (w.length > 3 && w.endsWith('s') && !w.includes('#')) tries.push([...words.slice(0, i), w.slice(0, -1), ...words.slice(i + 1)].join(' '));
+  singular.forEach((w, i) => {
+    if (w !== words[i]) tries.push([...words.slice(0, i), w, ...words.slice(i + 1)].join(' '));
   });
+  if (tries.length > 2) tries.push(singular.join(' '));
   for (const k of tries) {
     const m = index.get(k);
     if (!m) continue;
@@ -74,7 +87,7 @@ function placeholders(text: string, negate: boolean): StatCandidate[] {
       values.push(sign * parseFloat(n));
       return '#';
     });
-    return { key: tradeKey(key), values };
+    return { key: tradeKey(key), values, negate };
   });
 }
 
@@ -104,17 +117,39 @@ export interface TradeStatRef {
   text: string;
 }
 
+// Flesh Crucible: its random keystone has its own ids, with the text of the ordinary keystones.
+export const CRUCIBLE = 'explicit.stat_3831171903|';
+
 // The site lists some local stats with the same text as the global one ("#% increased Critical Hit Chance"), in either order:
 // keeps the global one under the text and records its local twin.
 export function addStatEntry(byType: Map<string, TradeStatRef>, type: string, entry: TradeStatRef, localById: Map<string, string>): void {
+  if (entry.id.startsWith(CRUCIBLE)) byType.set(CRUCIBLE, entry);
   const prev = byType.get(type);
-  if (!prev) return void byType.set(type, entry);
+  if (!prev || prev.id.startsWith(CRUCIBLE)) return void byType.set(type, entry);
   if (prev.id === entry.id) return;
   const hash = (id: string) => id.slice(id.indexOf('.') + 1);
   if (LOCAL_TWINS.get(hash(prev.id)) === hash(entry.id)) localById.set(prev.id, entry.id);
   else if (LOCAL_TWINS.get(hash(entry.id)) === hash(prev.id)) {
     byType.set(type, entry);
     localById.set(entry.id, prev.id);
+  }
+}
+
+// A stat the site marks with "(Local)"; `text` is without the mark, the way the item writes it.
+export interface LocalStat {
+  type: string;
+  text: string;
+  id: string;
+}
+
+// The global stat keeps the text and remembers its local version. Where the site only has the local one (attack speed from a corruption), it answers for the text.
+export function linkLocals(index: StatIndex, locals: LocalStat[], localById: Map<string, string>): void {
+  for (const l of locals) {
+    const key = tradeKey(l.text);
+    const byType = index.get(key) ?? new Map<string, TradeStatRef>();
+    const global = byType.get(l.type);
+    if (global) localById.set(global.id, l.id);
+    else index.set(key, byType.set(l.type, { id: l.id, text: l.text }));
   }
 }
 
@@ -132,6 +167,7 @@ export interface StatHit {
   type: string;
   // Other ids searched together (EE2 "trivial-merge": the same mod on different item kinds).
   twins?: string[];
+  // The searched value is the item's number turned around.
   negate?: boolean;
   // Number the site wants for a game wording without one.
   value?: number;
@@ -179,6 +215,8 @@ function findWording(key: string, types: string[], ctx: StatContext | undefined,
 }
 
 export function lookupStat(index: StatIndex, siteText: (id: string) => string | undefined, key: string, types: string[], ctx?: StatContext): StatHit | null {
+  const own = ctx?.name === 'Flesh Crucible' ? index.get(key)?.get(CRUCIBLE) : undefined;
+  if (own && types.includes('explicit')) return { ...own, type: 'explicit' };
   return findWording(key, types, ctx, siteText) ?? findStat(index, key, types);
 }
 
@@ -190,7 +228,7 @@ export function matchLine(index: StatIndex, siteText: (id: string) => string | u
     const values = c.values.length || hit.value === undefined ? c.values : [hit.value];
     // A game wording is keyed by the site's text, as the pseudo mods and the summing of equal mods expect.
     const key = wordingOf(c.key) ? tradeKey(hit.text) : c.key;
-    return { hit, key, values: hit.negate ? values.map((v) => -v) : values };
+    return { hit: { ...hit, negate: !!c.negate !== !!hit.negate }, key, values: hit.negate ? values.map((v) => -v) : values };
   }
   return null;
 }

@@ -35,6 +35,9 @@ import { UpgradeSearchService } from './upgrade-search.service';
       align-items: end;
       min-width: 0;
       --select-min: 0;
+      /* A long league name takes a second line instead of being cut. */
+      --select-wrap: normal;
+      --select-lh: 1.15;
     }
     :host > * {
       display: flex;

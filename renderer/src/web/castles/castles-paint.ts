@@ -12,6 +12,13 @@ const LABEL_MIN_POINTS = 190;
 const LABEL_MIN = 13;
 const LABEL_MAX = 32;
 const LABEL_TILT = 26;
+// Bitmap resolution of the painted layers (map units to pixels).
+const BAKE_SCALE = 2;
+// Pixel budget of one baked layer; a huge map gets a lower scale instead of a giant canvas.
+const MAX_BAKE_PX = 12_000_000;
+// Without a graphics card the page itself runs the filters: a layer in one go held every click for seconds. In rows it is
+// the same picture, pixel by pixel. A graphics card draws rows a little differently and does not need them.
+const CPU_ROWS = 12;
 
 export interface PaintPoint {
   x: number;
@@ -146,19 +153,56 @@ const PAPER = `<filter id="paper" x="0" y="0" width="100%" height="100%"><feTurb
 
 const svgDoc = (w: number, h: number, body: string): string => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 
-export function paperSvg(w: number, h: number): string {
+function paperSvg(w: number, h: number): string {
   return svgDoc(w, h, `<defs>${PAPER}</defs><rect width="${w}" height="${h}" fill="#221b14"/><rect width="${w}" height="${h}" filter="url(#blot)"/><rect width="${w}" height="${h}" filter="url(#paper)"/>`);
 }
 
-export function factionSvg(w: number, h: number, dots: readonly PaintPoint[], color: string): string {
+function factionSvg(w: number, h: number, dots: readonly PaintPoint[], color: string): string {
   const r = STEP * 0.8;
   const circles = dots.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="${r}"/>`).join('');
   return svgDoc(w, h, `<defs>${PAINT_FILTER}</defs><g filter="url(#p)" fill="${color}">${circles}</g>`);
 }
 
-// The heavy filters run once per reading: each layer becomes a bitmap, so zoom and drag only move pictures.
-// data: URLs, because the app's content policy allows data: images and not blob: ones.
-export async function bakeLayer(svg: string, w: number, h: number, scale: number): Promise<string> {
+export interface PaintedMap {
+  paper: string;
+  // In FACTIONS order.
+  layers: string[];
+}
+
+// Each layer already painted, by its SVG: coming back to the map paints nothing, and a new reading only the factions that moved.
+let painted = new Map<string, string>();
+
+// The heavy filters run once per layer: each one becomes a bitmap, so zoom and drag only move pictures. null when no longer wanted.
+export async function paintMap(g: PaintGeo, wanted: () => boolean): Promise<PaintedMap | null> {
+  const svgs = [paperSvg(g.w, g.h), ...FACTIONS.map((f, i) => factionSvg(g.w, g.h, g.dots[i], f.paint))];
+  const urls: string[] = [];
+  for (const svg of svgs) {
+    let url = painted.get(svg);
+    if (!url) {
+      // Clicks made while a layer was painted are answered before the next one.
+      await new Promise((r) => setTimeout(r));
+      if (!wanted()) return null;
+      // Only the paper has no see-through part: as JPEG it is 20 times smaller.
+      const baked = await bakeLayer(svg, g.w, g.h, svg === svgs[0] ? 'image/jpeg' : 'image/png', wanted);
+      if (!baked) return null;
+      url = baked;
+      painted.set(svg, url);
+    }
+    urls.push(url);
+  }
+  if (!wanted()) return null;
+  // Keeps only this map; a layer that did not become a bitmap is tried again next time.
+  painted = new Map(svgs.map((svg, i) => [svg, urls[i]] as const).filter(([, url]) => !url.startsWith('data:image/svg')));
+  const [paper, ...layers] = urls;
+  return { paper, layers };
+}
+
+let byCpu: boolean | undefined;
+const drawnByCpu = (): boolean => (byCpu ??= !document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: true }));
+
+// data: URLs, because the app's content policy allows data: images and not blob: ones. null when no longer wanted.
+async function bakeLayer(svg: string, w: number, h: number, type: string, wanted: () => boolean): Promise<string | null> {
+  const scale = Math.min(BAKE_SCALE, Math.sqrt(MAX_BAKE_PX / Math.max(1, w * h)));
   const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   try {
     const img = new Image();
@@ -169,8 +213,18 @@ export async function bakeLayer(svg: string, w: number, h: number, scale: number
     canvas.height = Math.round(h * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) return svgUrl;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/png');
+    const rows = drawnByCpu() ? CPU_ROWS : 1;
+    const rowH = Math.ceil(canvas.height / rows);
+    for (let y = 0; y < canvas.height; y += rowH) {
+      const dh = Math.min(rowH, canvas.height - y);
+      ctx.drawImage(img, 0, (y * h) / canvas.height, w, (dh * h) / canvas.height, 0, y, canvas.width, dh);
+      if (rows === 1) break;
+      // Reading a pixel draws the row now, and not all of them at the end.
+      ctx.getImageData(0, y, 1, 1);
+      await new Promise((r) => setTimeout(r));
+      if (!wanted()) return null;
+    }
+    return canvas.toDataURL(type);
   } catch {
     // Without a bitmap the SVG itself still shows (slower to zoom, same look).
     return svgUrl;

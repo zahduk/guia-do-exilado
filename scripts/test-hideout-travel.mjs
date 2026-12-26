@@ -9,6 +9,7 @@ function fakeClient(loggedIn = true) {
   const c = Object.create(TradeClient.prototype);
   c.log = () => {};
   c.spentTokens = new Set();
+  c.cache = new Map();
   c.hasLogin = async () => loggedIn;
   c.calls = [];
   c.http = async (url, init) => {
@@ -60,12 +61,93 @@ for (const bad of ['', 'curto', 'tem espaço no meio do token', '<script>alert(1
 }
 
 {
-  // The button only goes away when the site really used the token.
-  const { travelSpent } = await import('../renderer/src/web/background/trade-site.ts');
-  assert.equal(travelSpent({ ok: false, error: 'x', status: 400, code: 'league' }), false, 'outra liga mantém o botão');
-  assert.equal(travelSpent({ ok: false, error: 'x', status: 400 }), true, 'outro 400 gasta o convite');
-  assert.equal(travelSpent({ ok: false, error: 'x', status: 429 }), false, 'espera mantém o botão');
-  assert.equal(travelSpent({ ok: true, data: { success: true } }), true, 'viagem feita gasta o convite');
+  // A token the site refused leaves the saved listings, so "search again" asks for a new one; a wait keeps them.
+  const c = fakeClient();
+  const listings = (token) => ({ at: Date.now(), value: [{ listing: { hideout_token: token } }] });
+  const fill = () => (c.cache = new Map([['search:a', { at: Date.now(), value: { result: ['aa'] } }], ['fetch:aa', listings(TOKEN)], ['fetch:bb', listings('other')], ['data', { at: Date.now(), value: {} }]]));
+  const failWith = (status) => async () => {
+    throw Object.assign(new Error('Resource not found'), { status });
+  };
+  for (const [status, left] of [[404, ['search:a', 'fetch:bb', 'data']], [429, ['search:a', 'fetch:aa', 'fetch:bb', 'data']], [503, ['search:a', 'fetch:aa', 'fetch:bb', 'data']]]) {
+    fill();
+    c.http = failWith(status);
+    await assert.rejects(() => c.travelToHideout(TOKEN));
+    assert.deepEqual([...c.cache.keys()], left, `erro ${status}`);
+  }
+  fill();
+  c.http = async () => ({ success: true });
+  await c.travelToHideout(TOKEN);
+  assert.deepEqual([...c.cache.keys()], ['search:a', 'fetch:bb', 'data'], 'viagem feita: o convite usado sai da busca guardada');
+  fill();
+  c.forgetSearches();
+  assert.deepEqual([...c.cache.keys()], ['data'], 'entrar ou sair da conta apaga só as buscas guardadas');
 }
 
-console.log('viagem ao hideout: 15 testes OK');
+// ---------- Second click: a used or expired token is replaced by reading that listing again ----------
+const jwt = (n, seconds) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ n, exp: Math.floor(Date.now() / 1000) + seconds })).toString('base64url')}.sig`;
+const REF = { id: 'aa11', queryId: 'q1' };
+// site(): the answer to each listing request; travel(): to each travel request.
+function siteClient(site, travel = () => ({ success: true })) {
+  const c = fakeClient();
+  c.gates = { travel: { peekMs: () => c.wait ?? 0 } };
+  c.http = async (url, init) => {
+    c.calls.push(init.method === 'POST' ? init.body.token : url);
+    return init.method === 'POST' ? travel(init.body.token) : { result: [site()] };
+  };
+  return c;
+}
+const listing = (token) => ({ id: REF.id, listing: { hideout_token: token } });
+
+{
+  const [first, second, third] = [jwt(1, 300), jwt(2, 300), jwt(3, 300)];
+  const fresh = [second, third];
+  const c = siteClient(() => listing(fresh.shift()));
+  await c.travelToHideout(first, REF);
+  assert.deepEqual(c.calls, [first], 'convite novo: só o pedido de viagem');
+  await c.travelToHideout(first, REF);
+  await c.travelToHideout(first, REF);
+  const read = 'https://pathofexile2.com/api/trade/fetch/aa11?query=q1&realm=poe2';
+  assert.deepEqual(c.calls, [first, read, second, read, third], 'clicar de novo: lê só aquele anúncio e pede uma viagem por clique');
+}
+
+{
+  const fresh = jwt(2, 300);
+  const c = siteClient(() => listing(fresh));
+  await c.travelToHideout(jwt(1, -5), REF);
+  assert.deepEqual([c.calls.length, c.calls[1]], [2, fresh], 'convite vencido é trocado antes do pedido');
+}
+
+{
+  const token = jwt(1, 300);
+  const fail = { on: true };
+  const c = siteClient(() => listing(jwt(2, 300)), () => {
+    if (fail.on) throw Object.assign(new Error('Resource not found'), { status: 404 });
+    return { success: true };
+  });
+  await assert.rejects(() => c.travelToHideout(token, REF), (err) => err.status === 404);
+  assert.equal(c.calls.length, 1, 'recusado: nenhuma nova tentativa sozinha');
+  fail.on = false;
+  assert.deepEqual(await c.travelToHideout(token, REF), { success: true }, 'e o próximo clique vai com um convite novo');
+  assert.equal(c.calls.length, 3);
+}
+
+{
+  const token = jwt(1, -5);
+  for (const [answer, why] of [[null, 'anúncio que sumiu'], [{ ...listing(jwt(2, 300)), gone: true }, 'anúncio vendido']]) {
+    const c = siteClient(() => answer);
+    await assert.rejects(() => c.travelToHideout(token, REF), (err) => err.code === 'sold', why);
+    assert.equal(c.calls.length, 1, `${why}: nenhum pedido de viagem`);
+  }
+  const c = siteClient(() => listing(undefined));
+  await assert.rejects(() => c.travelToHideout(token, REF), (err) => !err.code, 'sem compra imediata: avisa, mas não diz que vendeu');
+  assert.equal(c.calls.length, 1);
+}
+
+{
+  const c = siteClient(() => listing(jwt(2, 300)));
+  c.wait = 3000;
+  await assert.rejects(() => c.travelToHideout(jwt(1, -5), REF), (err) => err.retry === 3, 'clique cedo demais pede para esperar');
+  assert.equal(c.calls.length, 0, 'e não gasta uma leitura do anúncio');
+}
+
+console.log('viagem ao hideout: tudo certo');

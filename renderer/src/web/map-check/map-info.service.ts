@@ -2,19 +2,13 @@ import { Injectable, computed, inject } from '@angular/core';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
 import { I18n } from '../i18n/i18n';
-import type { AppConfig } from '../background/models';
 import type { ParsedItem } from '../../parser/item-parser';
 import type { MapInfo } from '../../parser/map-parser';
 import { MAP_MOD_DEFAULT_RANKS, MAP_MOD_LABELS } from './map-mods-pt';
 import { MAP_PROPS, MapSearch, buildMapTokens } from './map-regex';
-import { DEFAULT_SEARCH_PREFS, MapProfile, MapSearchPrefs, rateMap, searchFor } from './map-verdict';
-
-export { rankOfSkulls, skullsOf } from './map-verdict';
+import { AVOID_RANK, DEFAULT_SEARCH_PREFS, MapMark, MapProfile, MapSearchPrefs, WANT_STARS, inSearch, markOf, rateMap, searchFor } from './map-verdict';
 
 const RANK_COUNT = 5;
-
-// Mirror of the Maps search options, so the Ctrl+Alt+C card (another window, another localStorage) judges the same way.
-type MapInfoConfig = AppConfig['mapInfo'] & { search?: Partial<MapSearchPrefs> };
 
 const DEFAULT_RISK_PROFILE = 'Padrão';
 
@@ -45,12 +39,32 @@ export class MapInfoService {
     return !!this.cfg.config().mapInfo.hidden[id];
   }
 
-  setRank(id: string, rank: number): void {
-    this.cfg.update((c) => ({ ...c, mapInfo: { ...c.mapInfo, ranks: { ...c.mapInfo.ranks, [id]: rank } } }));
+  markOf(id: string): MapMark {
+    return markOf(this, id);
   }
 
-  cycleRank(id: string): void {
-    this.setRank(id, (this.rank(id) + 1) % RANK_COUNT);
+  setMark(id: string, mark: MapMark): void {
+    const prop = id.startsWith('p-') ? id.slice(2) : '';
+    this.cfg.update((c) => {
+      const mi = c.mapInfo;
+      const ranks = prop ? mi.ranks : { ...mi.ranks, [id]: mark === 'avoid' ? AVOID_RANK : this.unmarkedRank(id) };
+      const interest = { ...mi.interest, [id]: mark === 'want' ? WANT_STARS : 0 };
+      const mins = prop && mark !== 'want' ? { ...mi.mins, [prop]: 0 } : mi.mins;
+      return { ...c, mapInfo: { ...mi, ranks, interest, mins } };
+    });
+  }
+
+  // "Easy" on the Waystone card is not a mark, so it stays.
+  private unmarkedRank(id: string): number {
+    return this.rank(id) === 1 ? 1 : 0;
+  }
+
+  // Only what the search uses: ratings of unknown and old mods belong to the Waystone card.
+  clearMarks(): void {
+    const ids = this.data.mapMods().filter(inSearch).map((m) => m.id);
+    const none = Object.fromEntries(ids.map((id) => [id, 0]));
+    const ranks = Object.fromEntries(ids.filter((id) => !id.startsWith('p-')).map((id) => [id, this.unmarkedRank(id)]));
+    this.cfg.update((c) => ({ ...c, mapInfo: { ...c.mapInfo, ranks: { ...c.mapInfo.ranks, ...ranks }, interest: { ...c.mapInfo.interest, ...none }, mins: {} } }));
   }
 
   setHidden(id: string, hidden: boolean): void {
@@ -197,20 +211,19 @@ export class MapInfoService {
     return searchFor(this.data.mapMods(), this.profileNow(), o, this.tokens(), this.data.namesMode());
   }
 
-  readonly searchPrefs = computed<MapSearchPrefs>(() => ({ ...DEFAULT_SEARCH_PREFS, ...((this.cfg.config().mapInfo as MapInfoConfig).search ?? {}) }));
+  // Kept in the config because the Waystone card is another window and must judge the same way.
+  readonly searchPrefs = computed<MapSearchPrefs>(() => {
+    const s = this.cfg.config().mapInfo.search;
+    return { all: s?.all ?? DEFAULT_SEARCH_PREFS.all, round: s?.round ?? DEFAULT_SEARCH_PREFS.round };
+  });
 
-  saveSearchPrefs(o: MapSearchPrefs): void {
-    const cur = (this.cfg.config().mapInfo as MapInfoConfig).search;
-    if (JSON.stringify(cur) === JSON.stringify(o)) return;
-    this.cfg.update((c) => ({ ...c, mapInfo: { ...c.mapInfo, search: { ...o } } as MapInfoConfig }));
+  setSearchPrefs(p: Partial<MapSearchPrefs>): void {
+    const search = { ...this.searchPrefs(), ...p };
+    this.cfg.update((c) => ({ ...c, mapInfo: { ...c.mapInfo, search } }));
   }
 
   interest(id: string): number {
     return this.cfg.config().mapInfo.interest?.[id] ?? 0;
-  }
-
-  setInterest(id: string, v: number): void {
-    this.cfg.update((c) => ({ ...c, mapInfo: { ...c.mapInfo, interest: { ...c.mapInfo.interest, [id]: v } } }));
   }
 
   setMin(key: string, v: number): void {
