@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { I18n } from '../i18n/i18n';
 import { ATZIRI_ART, EXIT_SIDES, MEDALLIONS, artShift, roomArt } from './temple-art';
 import { DOOR, ENTRANCE, adj, blockReason, connects, coord, maxTier, needsConnection, reachable, snakesOf } from './temple-engine';
 import { ROMAN, TempleNames } from './temple-names.service';
+import { IconComponent } from '../ui/icon.component';
 import type { Board, RoomId } from './temple-types';
+import { TempleZoom } from './temple-zoom';
 
 interface Point {
   readonly x: number;
@@ -63,9 +65,18 @@ const THRONE = { x: door.x + HW, y: door.y - HH };
 const GATE = { x: entry.x - HW, y: entry.y + HH };
 const GATE_JOIN = { id: 'gate', ...linkOf(entry, GATE), off: false, snake: 0 };
 const THRONE_JOIN = { id: 'throne', ...linkOf(door, THRONE), off: false };
+// Only what is drawn, with no margin around: the temple fills the screen it has.
+const CLOSE_BOX = (() => {
+  const labels = AXES.flatMap(({ a, b }) => [a, b]);
+  const xs = [...TILES.flatMap(({ x }) => [x - HW, x + HW]), ...labels.flatMap(({ x }) => [x - 8, x + 8])];
+  const ys = [...TILES.flatMap(({ y }) => [y - HH, y + HH]), ...labels.map(({ y }) => y - 14), THRONE.y - HH, GATE.y + 42];
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  return [left, top, Math.max(...xs) - left, Math.max(...ys) - top].join(' ');
+})();
 
 @Component({
   selector: 'app-temple-board',
+  imports: [IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './temple-board.component.html',
   styleUrl: './temple-board.component.scss',
@@ -88,6 +99,7 @@ export class TempleBoardComponent {
   readonly removed = output<number>();
 
   protected readonly viewBox = `0 0 ${2 * OX} ${2 * OY + 18 * HH + DEPTH}`;
+  protected readonly closeBox = CLOSE_BOX;
   protected readonly floor = { x: OX, y: OY + 9 * HH, rx: 9.6 * HW, ry: 9.6 * HH };
   protected readonly art = ART;
   protected readonly snakeTones = [1, 2, 3];
@@ -100,9 +112,12 @@ export class TempleBoardComponent {
 
   private readonly svg = viewChild<ElementRef<SVGSVGElement>>('svg');
   private readonly wrap = viewChild.required<ElementRef<HTMLElement>>('wrap');
+  private readonly moved = viewChild.required<ElementRef<HTMLElement>>('moved');
+  protected readonly zoom = signal<TempleZoom | null>(null);
+  protected readonly percent = computed(() => this.zoom()?.percent() ?? 100);
   // One tab stop for the whole grid; arrows move inside it.
   protected readonly focused = signal(ENTRANCE);
-  private readonly hover = signal<{ readonly i: number; readonly x: number; readonly y: number } | null>(null);
+  private readonly hover = signal<{ readonly i: number; readonly x: number; readonly top: number | null; readonly bottom: number | null } | null>(null);
 
   private readonly on = computed(() => reachable(this.board()));
   private readonly snakes = computed(() => snakesOf(this.board()));
@@ -111,6 +126,13 @@ export class TempleBoardComponent {
     const h = this.hover();
     return h && !this.mini() && !this.brush() ? this.snakes()[h.i] : 0;
   });
+
+  constructor() {
+    afterNextRender(() => {
+      if (!this.mini()) this.zoom.set(new TempleZoom(this.wrap().nativeElement, this.moved().nativeElement, () => this.out()));
+    });
+    inject(DestroyRef).onDestroy(() => this.zoom()?.destroy());
+  }
 
   protected readonly tiles = computed(() => {
     const b = this.board();
@@ -157,7 +179,7 @@ export class TempleBoardComponent {
     const h = this.hover();
     if (!h || this.mini()) return null;
     const text = this.describe(h.i);
-    return text && { ...text, x: h.x, y: h.y };
+    return text && { ...text, x: h.x, top: h.top, bottom: h.bottom };
   });
 
   private describe(i: number): { title: string; sub: string; tone: string } | null {
@@ -180,11 +202,20 @@ export class TempleBoardComponent {
 
   protected over(ev: PointerEvent, i: number): void {
     const box = this.wrap().nativeElement.getBoundingClientRect();
-    this.hover.set({ i, x: Math.max(0, Math.min(ev.clientX - box.left + 16, box.width - 260)), y: ev.clientY - box.top + 18 });
+    const y = ev.clientY - box.top;
+    // The frame cuts what leaves it, so in the lower half the text goes above the mouse.
+    const above = y > box.height / 2;
+    this.hover.set({ i, x: Math.max(0, Math.min(ev.clientX - box.left + 16, box.width - 260)), top: above ? null : y + 18, bottom: above ? box.height - y + 12 : null });
   }
 
   protected out(): void {
     this.hover.set(null);
+  }
+
+  protected focus(i: number, ev: FocusEvent): void {
+    this.focused.set(i);
+    const tile = ev.target as Element;
+    if (tile.matches(':focus-visible')) this.zoom()?.reveal(tile);
   }
 
   protected click(i: number): void {
@@ -213,6 +244,6 @@ export class TempleBoardComponent {
     ev.preventDefault();
     if (!adj[i].includes(i + step)) return;
     this.focused.set(i + step);
-    this.svg()?.nativeElement.querySelector<SVGElement>(`[data-i="${i + step}"]`)?.focus();
+    this.svg()?.nativeElement.querySelector<SVGElement>(`[data-i="${i + step}"]`)?.focus({ preventScroll: true });
   }
 }

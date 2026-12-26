@@ -39,7 +39,7 @@ const index = cd.index();
 const classes = new Map(await Promise.all(index.classes.map(async (c) => [c.slug, await cd.loadClass(c.slug)])));
 const { CraftState } = await import(web + 'craft.state.ts');
 const { CraftSetupComponent } = await import(web + 'craft-setup.component.ts');
-const { poolGroups } = await import(web + 'craft-engine.ts');
+const { defaultSockets, isNarrow, poolGroups } = await import(web + 'craft-engine.ts');
 const state = new CraftState();
 provide(CraftState, state);
 const setup = new CraftSetupComponent();
@@ -129,5 +129,17 @@ ok(mails >= 9, `Grasping Mail: ${mails}`);
 const mail = classes.get('Body_Armours_str_dex_int').bases.find((b) => b.name === 'Grasping Mail');
 await state.importText(copied('Body Armours', mail, [['Prefix', '+92(85-99) to maximum Life'], ['Prefix', '16(16-19)% increased Rarity of Items found'], ['Suffix', '10(9-12)% increased Cast Speed']]));
 same([picked()[0], state.item().mods.length, state.toast()?.text], ['Grasping Mail', 3, 'craft.import.ok'], 'Grasping Mail copiada fica com os modificadores de anel');
+
+// Sockets go one under the other only where the picture of the game is one square wide.
+const widthOf = (file) => {
+  const b = fs.readFileSync(path.join(ROOT, 'renderer/public', file));
+  const kind = b.toString('latin1', 12, 16);
+  return kind === 'VP8X' ? b.readUIntLE(24, 3) + 1 : kind === 'VP8L' ? (b.readUInt32LE(21) & 0x3fff) + 1 : b.readUInt16LE(26) & 0x3fff;
+};
+for (const [slug, d] of classes) {
+  if (!defaultSockets(d)) continue;
+  const slim = d.bases.filter((b) => b.img && widthOf(b.img) < 120).length > d.bases.length / 2;
+  same(isNarrow(d), slim, `${slug}: sockets ${slim ? 'um em cima do outro' : 'lado a lado'}`);
+}
 
 done();

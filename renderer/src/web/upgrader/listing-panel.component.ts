@@ -1,7 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
-import { tradeSiteUrl } from '../background/trade-site';
-import { bridge, type PobTraderResultItem } from '../background/bridge';
-import { DataService } from '../background/data.service';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import type { PobTraderResultItem } from '../background/bridge';
 import { ChangeRowsComponent, type ChangeRow } from '../compare/change-rows.component';
 import { warningText } from '../compare/compare-text';
 import { groupPobLines, pobLines } from '../compare/compare-view';
@@ -10,8 +8,8 @@ import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
 import { cardOfListing } from './item-card';
 import { ItemCardComponent } from './item-card.component';
+import { ListingActionsService } from './listing-actions.service';
 import { sheetNumber } from './pob-sheet';
-import { PobUpgradeStore } from './pob-upgrade.store';
 import { UpgradeSearchService } from './upgrade-search.service';
 
 const SAME_PCT = 0.05;
@@ -26,7 +24,7 @@ const SAME_PCT = 0.05;
 })
 export class ListingPanelComponent {
   protected readonly search = inject(UpgradeSearchService);
-  private readonly data = inject(DataService);
+  protected readonly actions = inject(ListingActionsService);
   private readonly i18n = inject(I18n);
 
   readonly item = input.required<PobTraderResultItem>();
@@ -36,10 +34,11 @@ export class ListingPanelComponent {
   readonly test = output<void>();
 
   protected readonly allOpen = signal(false);
-  // Gone when another listing is picked.
-  protected readonly notice = linkedSignal<string, { text: string; bad: boolean }>({ source: () => this.item().id, computation: () => ({ text: '', bad: false }) });
-  protected readonly travelling = signal(false);
-  private readonly sold = inject(PobUpgradeStore).sold;
+  protected readonly notice = computed(() => {
+    const n = this.actions.notice();
+    return n?.id === this.item().id ? { text: n.text, bad: n.bad } : { text: '', bad: false };
+  });
+  protected readonly travelling = computed(() => this.actions.travelling() === this.item().id);
 
   protected readonly base = computed(() => this.search.itemName(this.item().card.base_name));
   protected readonly card = computed(() => {
@@ -61,7 +60,7 @@ export class ListingPanelComponent {
   protected readonly groups = computed(() => groupPobLines(pobLines(this.item().compare_lines, this.i18n.locale())));
   protected readonly lineCount = computed(() => this.item().compare_lines.length);
 
-  protected readonly canTravel = computed(() => !!this.item().hideout_token && !this.sold().has(this.item().id));
+  protected readonly canTravel = computed(() => this.actions.canTravel(this.item()));
 
   private row(key: string, base: number, delta: number, pct: number): ChangeRow {
     const same = Math.abs(pct) < SAME_PCT;
@@ -75,33 +74,11 @@ export class ListingPanelComponent {
     };
   }
 
-  protected open(): void {
-    const url = this.item().exact_search_url || this.search.result()?.fullTradeUrl;
-    if (url) void bridge.files.openExternal(tradeSiteUrl(url, this.data.namesMode()));
+  protected travel(): Promise<void> {
+    return this.actions.travel(this.item());
   }
 
-  // Same as the trade site's "Travel to Hideout": one request per click; the button stays for another try.
-  protected async travel(): Promise<void> {
-    const { id, hideout_token: token } = this.item();
-    // Another listing may be picked before the answer.
-    const tell = (text: string, bad: boolean) => this.item().id === id && this.notice.set({ text, bad });
-    if (!token || this.travelling() || !this.canTravel()) return;
-    this.travelling.set(true);
-    try {
-      const r = await bridge.price.travel(token, id, this.search.result()?.queryId ?? '');
-      if (!r.ok && r.code === 'sold') this.sold.update((s) => new Set([...s, id]));
-      const went = r.ok && r.data.success;
-      tell(went ? this.i18n.t('price.travelOk') : this.i18n.t('price.travelFail', { why: r.ok ? '' : r.error }), !went);
-    } catch {
-      tell(this.i18n.t('price.travelFail', { why: '' }), true);
-    } finally {
-      this.travelling.set(false);
-    }
-  }
-
-  protected async copy(text: string, what: 'whisper' | 'item'): Promise<void> {
-    const { id } = this.item();
-    const ok = await bridge.clipboard.write(text).catch(() => false);
-    if (this.item().id === id) this.notice.set({ text: this.i18n.t(ok ? 'pob.up.copied.' + what : 'regex.copyFail'), bad: !ok });
+  protected copy(text: string, what: 'whisper' | 'item'): Promise<void> {
+    return this.actions.copy(this.item().id, text, what);
   }
 }

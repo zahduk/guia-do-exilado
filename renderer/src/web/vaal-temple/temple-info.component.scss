@@ -1,3 +1,17 @@
+// Always in sight, even when the text above is longer than the panel.
+.row {
+  position: sticky;
+  bottom: -13px;
+  flex-wrap: nowrap;
+  margin: 10px 0 -13px;
+  padding: 6px 0 13px;
+  background: #1c1916;
+  .btn {
+    flex: 1;
+    justify-content: center;
+    white-space: nowrap;
+  }
+}
 .title {
   display: flex;
   align-items: center;

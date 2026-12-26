@@ -4,7 +4,7 @@ import { I18n } from '../i18n/i18n';
 import { parseItem } from '../../parser/item-parser';
 import { CraftDataService } from './craft-data.service';
 import { canImport, importCandidates, importItem } from './craft-import';
-import { CURRENCIES, FLUXES, alloyMaterials, apply, boneMaterials, catalystMaterials, dataFor, defaultSockets, essenceMaterials, essenceType, liquidMaterials, markMaterials, modText, rareCap, reforge, rollsRing, sacrificeMaterial, sideMax, socketMaterials, tierMap, tierOf, whyNot, withRingMods } from './craft-engine';
+import { CURRENCIES, FLUXES, alloyMaterials, apply, boneMaterials, catalystMaterials, dataFor, defaultSockets, essenceMaterials, essenceType, isNarrow, isSmall, liquidMaterials, markMaterials, modText, rareCap, reforge, rollsRing, sacrificeMaterial, sideMax, socketMaterials, tierMap, tierOf, whyNot, withRingMods } from './craft-engine';
 import type { ApplyResult, CraftClassData, CraftItem, CraftMod, CraftRow, Material, Omen } from './craft-types';
 
 export interface Step {
@@ -205,8 +205,6 @@ export class CraftState {
       locked: it.lock !== undefined,
       pre,
       suf,
-      freePre: Math.max(0, maxPre - pre.length),
-      freeSuf: Math.max(0, maxSuf - suf.length),
       maxPre,
       maxSuf,
       slotsPre: Math.max(3, maxPre),
@@ -214,6 +212,8 @@ export class CraftState {
       ilvl: it.ilvl,
       corrupted: !!it.corrupted,
       sanctified: !!it.sanctified,
+      narrow: isNarrow(this.data()!),
+      small: isSmall(this.data()!),
       sockets: Array.from({ length: it.sockets }, (_, i) => ({ i, rune: it.socketed[i] ?? null })),
     };
   });

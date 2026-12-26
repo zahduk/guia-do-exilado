@@ -289,4 +289,18 @@ const again = new TempleRunStore();
 again.restore();
 same([again.phase(), [...again.lost()], again.turn(), again.goal(), again.tier4()], ['after', [67], 3, 'rush', false], 'rodada guardada');
 
+// --- Zoom: stays around the mouse, inside the frame and between 100% and 300%.
+{
+  const Z = await import(dir + 'temple-zoom.ts');
+  const size = { w: 800, h: 600 };
+  const under = (v, px, py) => [(px - v.x) / v.z, (py - v.y) / v.z].map((n) => Math.round(n));
+  const near = Z.zoomAt(Z.WHOLE, 2, 100, -50, size);
+  same([near.z, under(near, 100, -50)], [2, [100, -50]], 'zoom: o ponto debaixo do mouse não sai do lugar');
+  same(Z.zoomAt(near, 0.1, 100, -50, size), Z.WHOLE, 'zoom: afastar tudo volta ao templo inteiro no centro');
+  same(Z.zoomAt(near, 9, 0, 0, size).z, 3, 'zoom: não passa de 300%');
+  same(Z.inside({ z: 2, x: 9999, y: -9999 }, size), { z: 2, x: 400, y: -300 }, 'zoom: arrastar não tira o templo da moldura');
+  same(Z.inside({ z: 1, x: 50, y: 50 }, size), Z.WHOLE, 'zoom: em 100% não há o que arrastar');
+  ok(Z.wheelFactor(-100) > 1 && Z.wheelFactor(100) < 1 && Z.wheelFactor(-5000) === Z.wheelFactor(-120), 'zoom: roda para cima aproxima, para baixo afasta, sem saltos');
+}
+
 done();

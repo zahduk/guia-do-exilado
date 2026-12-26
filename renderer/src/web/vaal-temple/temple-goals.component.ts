@@ -23,6 +23,10 @@ import { GOALS, type Goal } from './temple-types';
       border: 1px solid var(--line);
       border-radius: 11px;
       background: #171513;
+      // In a small window, one under the other, away from the top of the temple.
+      @container view (max-width: 740px) {
+        flex-direction: column;
+      }
     }
     button {
       display: flex;

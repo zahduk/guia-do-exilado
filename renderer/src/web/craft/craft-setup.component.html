@@ -8,7 +8,7 @@
       <span>{{ 'craft.class' | t }}</span>
       <app-select [options]="classOptions()" [value]="state.slug()" (valueChange)="state.pickClass($any($event))" />
     </label>
-    <label class="pk">
+    <label class="pk base">
       <span>{{ 'craft.base' | t }}</span>
       <app-select [options]="baseOptions()" [sort]="false" [value]="baseValue()" (valueChange)="pickBase($any($event))" />
     </label>

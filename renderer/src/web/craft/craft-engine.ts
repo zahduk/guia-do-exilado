@@ -158,6 +158,11 @@ export const FLUXES: Material[] = [
 // Two-hand weapons, traps and body armours start with 2 sockets, the rest with 1. An Exceptional base has one more and corruption can add another (the PoB2 limits).
 const TWO_HAND = new Set(['bow', 'crossbow', 'quarterstaff', 'staff', 'talisman', 'axe2', 'mace2', 'sword2']);
 const TWO_SOCKETS = new Set([...TWO_HAND, 'body', 'trap']);
+// One square wide in the inventory, where the game puts the sockets one under the other.
+const ONE_WIDE = new Set(['dagger', 'quarterstaff', 'spear', 'staff', 'wand']);
+export const isNarrow = (data: CraftClassData): boolean => ONE_WIDE.has(data.kind);
+const ONE_TALL = new Set(['ring', 'amulet', 'belt']);
+export const isSmall = (data: CraftClassData): boolean => ONE_TALL.has(data.kind) || data.group === 'jewel';
 const EXTRA_SOCKETS = 2;
 const NO_SOCKETS = new Set(['ring', 'amulet', 'belt', 'quiver', 'jewel']);
 

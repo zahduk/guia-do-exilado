@@ -1,4 +1,23 @@
-<app-item-card [image]="image()" [label]="'upg.listing' | t" [name]="name()" [base]="base()" [card]="card()" />
+<app-item-card [image]="image()" [label]="'upg.listing' | t" [name]="name()" [base]="base()" [card]="card()">
+  <div class="acts">
+    <button type="button" class="btn buy" (click)="actions.open(item())">
+      <app-icon name="cart" [size]="16" />
+      {{ 'upg.openTrade' | t }}
+      @if (price(); as p) {
+        · {{ p.amount }}
+        @if (p.img) {
+          <img [src]="p.img" [alt]="p.name" />
+        } @else {
+          {{ p.name }}
+        }
+      }
+    </button>
+    @if (canTravel()) {
+      <button type="button" class="btn visit" [disabled]="!!actions.travelling()" [appBusy]="travelling()" (click)="travel()"><app-icon name="house" [size]="15" /> {{ 'price.travel' | t }}</button>
+    }
+  </div>
+  <p class="note" role="status" [class.bad]="notice().bad">{{ notice().text }}</p>
+</app-item-card>
 <app-change-rows [rows]="rows()" />
 @for (w of wearWarnings(); track $index) {
   <p class="spirit">{{ w }}</p>
@@ -19,28 +38,10 @@
     }
   }
 }
-<button type="button" class="btn buy big" (click)="open()">
-  <app-icon name="cart" [size]="17" />
-  {{ 'upg.openTrade' | t }}
-  @if (price(); as p) {
-    · {{ p.amount }}
-    @if (p.img) {
-      <img [src]="p.img" [alt]="p.name" />
-    } @else {
-      {{ p.name }}
-    }
-  }
-</button>
-<div class="acts">
-  @if (canTravel()) {
-    <button type="button" class="btn visit" [disabled]="travelling()" [appBusy]="travelling()" (click)="travel()"><app-icon name="house" [size]="15" /> {{ 'price.travel' | t }}</button>
-  }
-  @if (item().whisper) {
-    <button type="button" class="btn" (click)="copy(item().whisper, 'whisper')"><app-icon name="chat" [size]="15" /> {{ 'pob.up.whisper' | t }}</button>
-  }
-</div>
+@if (item().whisper) {
+  <button type="button" class="btn" (click)="copy(item().whisper, 'whisper')"><app-icon name="chat" [size]="15" /> {{ 'pob.up.whisper' | t }}</button>
+}
 <div class="links">
   <button type="button" class="link-btn" (click)="test.emit()">{{ 'upg.compare' | t }}</button>
   <button type="button" class="link-btn" (click)="copy(item().item_raw, 'item')">{{ 'pob.up.copyItem' | t }}</button>
-  <span role="status" [class.bad]="notice().bad">{{ notice().text }}</span>
 </div>

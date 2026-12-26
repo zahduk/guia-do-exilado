@@ -23,6 +23,7 @@ import { EMPTY_CARD, type CardView } from './item-card';
         }
       </div>
     </header>
+    <ng-content />
     @if (!compact()) {
       @if (card().props.length) {
         <dl>

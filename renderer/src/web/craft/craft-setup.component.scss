@@ -37,35 +37,40 @@
   border-color: var(--copper);
 }
 
-// One row across the page: category, type, base, item level, sockets.
+// Above the materials: category and type, then base, item level and sockets.
 .cfg .pickers {
   display: grid;
-  grid-template-columns: minmax(10rem, 1fr) minmax(10rem, 1.1fr) minmax(12rem, 1.6fr) auto;
-  align-items: end;
-  gap: 10px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px 8px;
 }
 
-@media (max-width: 900px) {
-  .cfg .pickers {
-    grid-template-columns: 1fr 1fr;
-  }
+.cfg .pickers > .pk {
+  grid-column: span 3;
+}
+
+.cfg .pickers > .pk.base {
+  grid-column: span 4;
 }
 
 .cfg .pickers .pk app-select {
+  --select-min: 0px;
   width: 100%;
 }
 
 .pk2 {
   display: flex;
-  gap: 10px;
+  grid-column: span 2;
+  gap: 8px;
 }
 
 .pk2 .pk {
   flex: 1;
+  min-width: 0;
 }
 
 .pk2 .pk input {
-  width: 6rem;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .cfg {
@@ -78,6 +83,6 @@
 
 .cfg .pk input {
   height: 2.5rem;
-  padding: 0 14px;
+  padding: 0 3px 0 8px;
   font-size: var(--fs-md);
 }

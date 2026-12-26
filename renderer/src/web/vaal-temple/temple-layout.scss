@@ -1,23 +1,42 @@
 .grid {
+  // The board takes the height of the window; what is picked keeps its place beside it.
+  --board: clamp(26rem, calc(100vh - 13.4rem), 66rem);
+  --picked: 13.5rem;
   display: grid;
-  grid-template: 'board rooms' auto 'board info' auto 'totals info' 1fr / minmax(0, 1fr) 20.5rem;
-  gap: 14px;
-  align-items: start;
+  grid-template: 'board rooms' auto 'board info' minmax(var(--picked), 1fr) 'totals totals' auto / minmax(0, 1fr) 22.5rem;
+  gap: 12px;
   &.run {
-    grid-template: 'board side' auto 'totals side' 1fr / minmax(0, 1fr) 21rem;
+    align-items: start;
+    grid-template: 'board side' auto 'totals side' 1fr / minmax(0, 1fr) 22.5rem;
   }
 }
 .board {
   grid-area: board;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  height: var(--board);
+  overflow: hidden;
+}
+.view {
+  container: view / inline-size;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  app-temple-board {
+    height: 100%;
+  }
 }
 .rooms {
   grid-area: rooms;
+  padding-block: 10px;
+  max-height: calc(var(--board) - var(--picked) - 12px);
+  overflow-y: auto;
 }
 .info {
   grid-area: info;
+  height: 0;
+  min-height: 100%;
+  overflow-y: auto;
 }
 .totals {
   grid-area: totals;
@@ -29,8 +48,11 @@
 }
 // "temple" is the page's container (temple.component.scss).
 @container temple (min-width: 1240px) {
+  .rooms {
+    max-height: none;
+  }
   .grid {
-    grid-template: 'rooms board info' auto 'rooms board totals' 1fr / 19rem minmax(0, 1fr) 20rem;
+    grid-template: 'rooms board info' var(--board) 'totals totals totals' auto / 20rem minmax(0, 1fr) 20rem;
     &.run {
       grid-template: 'board side' auto 'totals side' 1fr / minmax(0, 1fr) 26rem;
     }
@@ -46,30 +68,60 @@
   .totals {
     order: 1;
   }
+  .rooms,
+  .info {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
+// The corners around the temple are empty: the controls sit on them.
+.bar,
+.foot {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  > * {
+    pointer-events: auto;
+  }
 }
 .bar {
+  inset: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
 }
 .switches {
   display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.foot {
-  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
+  justify-content: flex-end;
+  gap: 6px 14px;
+}
+.foot {
+  left: 0;
+  bottom: 0;
+  display: grid;
+  gap: 5px;
+  app-temple-checks {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  // Clear of the entrance, right above it.
+  @container view (max-width: 540px) {
+    gap: 2px;
+    app-temple-checks {
+      gap: 2px;
+      font-size: var(--fs-xs);
+    }
+  }
 }
 .steps {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
   font-size: var(--fs-sm);

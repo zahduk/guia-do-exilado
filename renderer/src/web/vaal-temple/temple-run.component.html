@@ -1,13 +1,14 @@
 <div class="grid run">
   <section class="card panel board">
-    <div class="bar">
-      <app-temple-goals [value]="run.goal()" (pick)="run.setGoal($event)" />
-      <div class="switches">
-        <app-temple-switch [on]="run.tier4()" [label]="'temple.tier4' | t" [hint]="'temple.tier4.tip' | t" (toggled)="run.toggleTier4()" />
-        @if (run.phase() === 'cards') {
-          <button type="button" class="btn small" (click)="run.startEdit()"><app-icon name="edit" [size]="15" />{{ 'temple.run.adjust' | t }}</button>
-        }
-      </div>
+    <div class="view">
+      <div class="bar">
+        <app-temple-goals [value]="run.goal()" (pick)="run.setGoal($event)" />
+        <div class="switches">
+          <app-temple-switch [on]="run.tier4()" [label]="'temple.tier4' | t" [hint]="'temple.tier4.tip' | t" (toggled)="run.toggleTier4()" />
+          @if (run.phase() === 'cards') {
+            <button type="button" class="btn small" (click)="run.startEdit()"><app-icon name="edit" [size]="15" />{{ 'temple.run.adjust' | t }}</button>
+          }
+        </div>
     </div>
     <app-temple-board
       [board]="run.shown()"
@@ -24,6 +25,7 @@
     <div class="foot">
       <app-temple-checks [board]="run.shown()" [goal]="run.goal()" />
       <span class="muted">{{ 'temple.run.turn' | t: { n: run.turn() } }}</span>
+    </div>
     </div>
   </section>
 

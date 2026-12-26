@@ -1,11 +1,12 @@
 <div class="grid">
   <section class="card panel board">
-    <div class="bar">
-      <app-temple-goals [value]="store.goal()" (pick)="store.setGoal($event)" />
-      <div class="switches">
-        <app-temple-switch [on]="store.rules()" [label]="'temple.rules' | t" [hint]="'temple.rules.tip' | t" (toggled)="store.rules.set(!store.rules())" />
-        <app-temple-switch [on]="store.tier4()" [label]="'temple.tier4' | t" [hint]="'temple.tier4.tip' | t" (toggled)="store.toggleTier4()" />
-      </div>
+    <div class="view">
+      <div class="bar">
+        <app-temple-goals [value]="store.goal()" (pick)="store.setGoal($event)" />
+        <div class="switches">
+          <app-temple-switch [on]="store.rules()" [label]="'temple.rules' | t" [hint]="'temple.rules.tip' | t" (toggled)="store.rules.set(!store.rules())" />
+          <app-temple-switch [on]="store.tier4()" [label]="'temple.tier4' | t" [hint]="'temple.tier4.tip' | t" (toggled)="store.toggleTier4()" />
+        </div>
     </div>
     <app-temple-board
       [board]="store.board()"
@@ -19,6 +20,7 @@
     <div class="foot">
       <app-temple-checks [board]="store.board()" [goal]="store.goal()" />
       <span class="muted">{{ 'temple.used' | t: { n: used() } }}</span>
+    </div>
     </div>
     @if (store.steps(); as steps) {
       <div class="steps">

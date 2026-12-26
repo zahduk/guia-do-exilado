@@ -80,17 +80,6 @@
         <span class="price"><app-craft-price [name]="m.name" /></span>
       </div>
     </div>
-  } @else if (state.hoverOmen(); as o) {
-    <div class="mcard">
-      <div class="mt">
-        @if (state.icon(o.name)) {
-          <img [src]="state.icon(o.name)" alt="" draggable="false" />
-        }
-        <b>{{ state.shown(o.name) }}</b>
-      </div>
-      <p>{{ state.omenDesc(o) }}</p>
-      <div class="ms"><span></span><span class="price"><app-craft-price [name]="o.name" /></span></div>
-    </div>
   }
 
   <div class="omh">

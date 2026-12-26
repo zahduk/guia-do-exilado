@@ -5,12 +5,13 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { CraftDataService } from './craft-data.service';
 import { apply, essenceType, firstUnrevealed, isBound, markTargets, revealOptions } from './craft-engine';
 import type { CraftSocket, Rarity } from './craft-types';
+import { CraftSlotsComponent } from './craft-slots.component';
 import { CraftState, MAX_HISTORY } from './craft.state';
 
 @Component({
   selector: 'app-craft-card',
   host: { style: 'display: contents' },
-  imports: [TPipe, NgTemplateOutlet],
+  imports: [TPipe, NgTemplateOutlet, CraftSlotsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './craft-card.component.html',
   styleUrls: ['./shared.scss', './craft-card.component.scss'],
@@ -133,8 +134,10 @@ export class CraftCardComponent {
     this.state.showReveal(it, () => revealOptions(it, d));
   }
 
-  protected range(n: number): number[] {
-    return Array.from({ length: n }, (_, i) => i);
+  // "Armour: 100" in two tones, as in the game.
+  protected pair(line: string): { label: string; value: string } {
+    const at = line.indexOf(':') + 1;
+    return at ? { label: line.slice(0, at), value: line.slice(at).trim() } : { label: line, value: '' };
   }
 
   protected rarityName(r: Rarity): string {

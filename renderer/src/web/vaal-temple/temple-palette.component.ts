@@ -17,7 +17,7 @@ import { BUILD_ROOMS, EVOLVED_ROOMS, SPECIAL_ROOMS, type RoomId } from './temple
             <i>{{ n }}</i>
           }
           <app-temple-room-icon [room]="id" [mask]="mask()" />
-          <span>{{ names.room(id) }}</span>
+          <span [class.long]="long.test(names.room(id))">{{ names.room(id) }}</span>
         </button>
       }
     </div>
@@ -30,7 +30,7 @@ import { BUILD_ROOMS, EVOLVED_ROOMS, SPECIAL_ROOMS, type RoomId } from './temple
           @for (id of specials; track id) {
             <button type="button" class="room" [class.on]="active() === id" [attr.aria-pressed]="active() === id" [title]="names.room(id)" (click)="pick.emit(id)">
               <app-temple-room-icon [room]="id" />
-              <span>{{ names.room(id) }}</span>
+              <span [class.long]="long.test(names.room(id))">{{ names.room(id) }}</span>
             </button>
           }
         </div>
@@ -43,8 +43,8 @@ import { BUILD_ROOMS, EVOLVED_ROOMS, SPECIAL_ROOMS, type RoomId } from './temple
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr));
-      gap: 6px;
+      grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr));
+      gap: 5px;
     }
     .room {
       position: relative;
@@ -53,12 +53,13 @@ import { BUILD_ROOMS, EVOLVED_ROOMS, SPECIAL_ROOMS, type RoomId } from './temple
       align-content: start;
       gap: 2px;
       min-width: 0;
-      padding: 5px 3px 5px;
+      padding: 4px 0;
       border: 1px solid rgba(255, 220, 180, 0.09);
       border-radius: 10px;
       background: rgba(255, 240, 220, 0.025);
       color: var(--text-2);
       font: 600 var(--fs-xs) / 1.15 var(--font-body);
+      letter-spacing: -0.03em;
       cursor: pointer;
       span {
         display: -webkit-box;
@@ -68,6 +69,10 @@ import { BUILD_ROOMS, EVOLVED_ROOMS, SPECIAL_ROOMS, type RoomId } from './temple
         text-align: center;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
+      }
+      // Thaumaturge, Transcendent: the whole word on one line.
+      .long {
+        letter-spacing: -0.06em;
       }
       i {
         position: absolute;
@@ -95,7 +100,7 @@ import { BUILD_ROOMS, EVOLVED_ROOMS, SPECIAL_ROOMS, type RoomId } from './temple
       }
     }
     .fold {
-      padding-top: 9px;
+      padding-top: 6px;
     }
     .fold + .grid {
       margin-top: 8px;
@@ -116,5 +121,6 @@ export class TemplePaletteComponent {
   readonly pick = output<RoomId>();
 
   protected readonly specials = SPECIAL_ROOMS;
+  protected readonly long = /\S{11}/;
   protected readonly base = computed<readonly RoomId[]>(() => this.rooms() ?? (this.evolved() ? [...BUILD_ROOMS, ...EVOLVED_ROOMS] : BUILD_ROOMS));
 }

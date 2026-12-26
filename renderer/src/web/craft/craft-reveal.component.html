@@ -3,7 +3,7 @@
     <b>{{ 'craft.reveal.title' | t }}</b>
     <button class="x" (click)="state.closeReveal()" [attr.aria-label]="'craft.reveal.close' | t">×</button>
   </div>
-  <p class="d sm">{{ 'craft.reveal.hint' | t: { n: rv.opts.length } }}</p>
+  <p class="d sm" role="status" [class.bad]="state.toast()?.kind === 'err'">{{ state.toast()?.text ?? ('craft.reveal.hint' | t: { n: rv.opts.length }) }}</p>
   @for (o of rv.opts; track o.id) {
     <button class="opt" (click)="pickReveal(o)">
       <span class="ot">{{ state.rowText(o) }}</span>

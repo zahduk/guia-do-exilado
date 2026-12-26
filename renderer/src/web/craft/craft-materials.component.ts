@@ -101,8 +101,8 @@ export class CraftMaterialsComponent {
     this.state.savePref('gde.craft.usable', on ? '1' : '');
   }
 
-  // The card follows the mouse, then falls back to the material in hand.
-  protected readonly focus = computed(() => this.state.hover() ?? this.state.sel());
+  // Only the one in hand: opening this card under the mouse would push the list away. The tooltip covers the hover.
+  protected readonly focus = this.state.sel;
 
   protected readonly omenList = computed(() => OMENS);
 

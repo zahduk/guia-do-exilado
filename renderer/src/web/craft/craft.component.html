@@ -4,13 +4,18 @@
   } @else if (state.failed() || !state.view()) {
     <p class="state err">{{ 'craft.loadError' | t }}</p>
   } @else {
-    <app-craft-setup />
-    <div class="cols">
-      <app-craft-materials />
-      <app-craft-item />
-      <div class="stack">
-        <section class="panel"><app-craft-history /></section>
-        <app-craft-spending />
+    <div class="fit">
+      <div class="cols">
+        <div class="stack">
+          <app-craft-setup />
+          <app-craft-materials />
+        </div>
+        <app-craft-item />
+        <div class="stack side">
+          <section class="panel hist"><app-craft-history /></section>
+          <app-craft-spending />
+          <p class="keys">{{ 'craft.keys' | t }}</p>
+        </div>
       </div>
     </div>
     <app-craft-pool />

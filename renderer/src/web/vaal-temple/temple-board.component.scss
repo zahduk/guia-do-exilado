@@ -1,16 +1,32 @@
 :host {
   display: block;
+  position: relative;
 }
 .wrap {
   position: relative;
+  height: 100%;
+  &:not(.mini) {
+    overflow: clip;
+    touch-action: none;
+  }
+  &.zoomed {
+    cursor: grab;
+  }
+  &.dragging,
+  &.dragging * {
+    cursor: grabbing;
+  }
+}
+.moved {
+  height: 100%;
 }
 svg {
   display: block;
   width: 100%;
-  max-height: clamp(300px, calc(100vh - 24rem), 980px);
+  height: 100%;
   user-select: none;
   &.mini {
-    max-height: none;
+    height: auto;
     .cell {
       cursor: default;
       pointer-events: none;
@@ -227,6 +243,53 @@ g {
     font: 700 12px var(--font-body);
     fill: #25170c;
     text-anchor: middle;
+  }
+}
+.zoom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #171513;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  b {
+    min-width: 3rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  button {
+    display: grid;
+    place-items: center;
+    min-width: 2rem;
+    height: 1.9rem;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-2);
+    font: 600 var(--fs-sm) var(--font-body);
+    cursor: pointer;
+    &:hover:not(:disabled) {
+      background: rgba(201, 138, 82, 0.2);
+      color: #fff;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--copper);
+    }
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+  .all {
+    padding: 0 10px;
+    color: var(--copper-2);
   }
 }
 .tip {

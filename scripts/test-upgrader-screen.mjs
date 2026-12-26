@@ -206,6 +206,8 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
   provide(services.UpgradeSearchService, { result, itemName: (n) => n });
   provide(services.WaystoneTradeService, {});
   provide(services.UpgraderGearService, {});
+  const { ListingActionsService } = await import(web + 'listing-actions.service.ts');
+  provide(ListingActionsService, new ListingActionsService());
   const { ListingPanelComponent } = await import(web + 'listing-panel.component.ts');
   const { SearchTabComponent } = await import(web + 'search-tab.component.ts');
   const panel = new ListingPanelComponent();
@@ -259,6 +261,25 @@ test('Busca começa em qualquer moeda: a moeda da checagem de preço é só para
     result.set({ items: [], queryId: 'q1' });
     await panel.travel();
     assert.deepEqual(site.sent, ['token-a', 'a', 'q1']);
+  });
+
+  await test('casinha da lista: escolhe o anúncio, pede a viagem dele e a resposta aparece no cartão', async () => {
+    const tab = new SearchTabComponent();
+    const row = (id, more = {}) => ({ id, hideout_token: `token-${id}`, exact_search_url: '', card: {}, compare_lines: [], ...more });
+    site.asked = [];
+    site.answer = { ok: true, data: { success: true } };
+    result.set({ items: [], queryId: 'q2' });
+    tab.travel(row('r1'));
+    tab.travel(row('r2'));
+    await new Promise((r) => setTimeout(r));
+    pick('r1');
+    assert.deepEqual([site.asked, tab.actions.travelling()], [['token-r1'], '']);
+    await tab.actions.travel(row('r1'));
+    assert.deepEqual([panel.notice().text !== '', panel.notice().bad], [true, false]);
+    tab.select('r2');
+    assert.equal(panel.notice().text, '');
+    assert.equal(tab.actions.canTravel(row('r3', { hideout_token: undefined })), false);
+    assert.equal(tab.actions.tradeUrl(row('r3', { exact_search_url: 'https://one' })), 'https://one');
   });
 }
 
