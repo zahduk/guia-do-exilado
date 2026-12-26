@@ -52,11 +52,19 @@ function cleanIcon(v) {
   return s.startsWith(ICON_HOST) && s.length <= 600 && !/[\s"'<>\\]/.test(s) ? s : '';
 }
 
+// Without sale_type the site only returns items with a price: a public tab with none would vanish.
 function buildQuery(search, account, order) {
   return {
-    query: { status: { option: 'any' }, filters: { ...structuredClone(search.filters), trade_filters: { filters: { account: { input: account } } } } },
+    query: { status: { option: 'any' }, filters: { ...structuredClone(search.filters), trade_filters: { filters: { account: { input: account }, sale_type: { option: 'any' } } } } },
     sort: { price: order },
   };
+}
+
+// The player names the tab freely: a long name is cut and an empty one gets a dash, so its items still show.
+function tabName(stash) {
+  if (typeof stash?.name !== 'string') return '';
+  const s = [...stash.name].filter((c) => !CONTROL.test(c)).join('').trim();
+  return cleanText(s.length > MAX_TAB ? `${s.slice(0, MAX_TAB - 1).trimEnd()}…` : s, MAX_TAB) || '—';
 }
 
 const UNCUT_GEM = /^Uncut (Skill|Support|Spirit) Gem$/i;
@@ -72,7 +80,7 @@ function uncutName(it, name) {
 // One fetch result -> the item and its tab, or null when it is not a stash listing.
 function readListing(r) {
   const it = r?.item;
-  const tab = cleanText(r?.listing?.stash?.name, MAX_TAB);
+  const tab = tabName(r?.listing?.stash);
   if (!isObj(it) || !tab) return null;
   const unique = it.rarity === 'Unique' || it.frameType === 3;
   const base = cleanText(it.baseType) || cleanText(it.typeLine);

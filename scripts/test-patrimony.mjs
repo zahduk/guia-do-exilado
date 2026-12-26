@@ -56,7 +56,7 @@ function fakeTrade({ totals = {}, fail } = {}) {
 await test('busca: filtro de conta, status any e ordem pedida', () => {
   const q = p.buildQuery(p.SEARCHES[0], 'Exilado#1234', 'desc');
   assert.deepEqual(q.query.status, { option: 'any' });
-  assert.deepEqual(q.query.filters.trade_filters, { filters: { account: { input: 'Exilado#1234' } } });
+  assert.deepEqual(q.query.filters.trade_filters, { filters: { account: { input: 'Exilado#1234' }, sale_type: { option: 'any' } } }, 'sem o tipo de venda o site esconde as abas sem preço');
   assert.deepEqual(q.query.filters.type_filters, { filters: { category: { option: 'currency' } } });
   assert.deepEqual(q.sort, { price: 'desc' });
   q.query.filters.type_filters.filters.category.option = 'mudou';
@@ -87,6 +87,9 @@ await test('leitura do anúncio: aba, pilha, ícone só do CDN da GGG', () => {
   assert.equal(u.icon, '');
   assert.equal(p.readListing({ item: { typeLine: 'X' }, listing: {} }), null, 'sem aba não entra');
   assert.equal(p.readListing(cur('Divine Orb', -3)).qty, 1);
+  const long = p.readListing(cur('Divine Orb', 1, 'x'.repeat(60))).tab;
+  assert.equal(long, 'x'.repeat(39) + '…', 'nome comprido é cortado, a aba não some');
+  assert.equal(p.readListing(cur('Divine Orb', 1, '  ')).tab, '—', 'aba com nome em branco também aparece');
 });
 
 await test('soma por aba e por tipo; itens sem preço contados', () => {

@@ -287,7 +287,7 @@ test('a click right after the list slid under a still mouse sends nothing', () =
 });
 
 // --- hover box: the seller's own listing ---
-const REQ = { kind: 'item', item: 'Grim Reach, Warmonger Bow', league: 'Standard', tab: '~price 1 exalted', left: 22, top: 17 };
+const REQ = { kind: 'item', item: 'Grim Reach, Warmonger Bow', priceText: '1 exalted', league: 'Standard', tab: '~price 1 exalted', left: 22, top: 17 };
 const row = (name, tab, x, y) => ({ id: name + x, item: { name, typeLine: 'Warmonger Bow' }, listing: { stash: { name: tab, x, y } } });
 
 await test('item text splits into name and base', () => {
@@ -300,6 +300,15 @@ await test('search asks by base and account only', () => {
   assert.equal(q.query.type, 'Warmonger Bow');
   assert.equal(q.query.name, undefined);
   assert.equal(q.query.filters.trade_filters.filters.account.input, 'Seller#1234');
+});
+
+await test('search follows the whisper: a listing with no price is asked as unpriced', async () => {
+  const asked = [];
+  const trade = { search: async (_l, q) => (asked.push(q.query.filters.trade_filters.filters.sale_type?.option), { id: 'Q', result: [] }) };
+  const seen = (text) => parseTradeMessage(text);
+  await reqItem.readRequestItem({ trade, req: seen('Hi, I would like to buy your Grim Reach, Warmonger Bow listed for 1 exalted in Standard (stash tab "~price 1 exalted"; position: left 22, top 17)'), account: 'Seller#1234' });
+  await reqItem.readRequestItem({ trade, req: seen('Hi, I would like to buy your Grim Reach, Warmonger Bow in Standard (stash tab "Arcos"; position: left 22, top 17)'), account: 'Seller#1234' });
+  assert.deepEqual(asked, [undefined, 'unpriced']);
 });
 
 await test('search type: magic items, coins and Portuguese names give the English base', () => {

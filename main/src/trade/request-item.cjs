@@ -48,9 +48,10 @@ function searchTypes(req, bases = {}) {
 }
 
 // By base only: the trade site knows unique names, not rare ones.
-function buildItemQuery(type, account) {
+// With no sale_type the site only returns priced items; the whisper tells which kind this one is.
+function buildItemQuery(type, account, priced = true) {
   return {
-    query: { status: { option: 'any' }, type, filters: { trade_filters: { filters: { account: { input: account } } } } },
+    query: { status: { option: 'any' }, type, filters: { trade_filters: { filters: { account: { input: account }, ...(priced ? {} : { sale_type: { option: 'unpriced' } }) } } } },
     sort: { price: 'asc' },
   };
 }
@@ -81,7 +82,7 @@ async function readRequestItem({ trade, req, account, bases }) {
   if (req.kind !== 'item' || !req.league || !splitItem(req.item).type) return { ok: false, error: 'not-found' };
   const opts = { maxWaitMs: WAIT_MS, reserve: RESERVE, noCache: true, anonRetry: false };
   for (const type of searchTypes(req, bases)) {
-    const found = await trade.search(req.league, buildItemQuery(type, account), opts);
+    const found = await trade.search(req.league, buildItemQuery(type, account, !!req.priceText), opts);
     const ids = (Array.isArray(found?.result) ? found.result : []).slice(0, PAGE);
     const hit = ids.length ? pickListing(await trade.fetchListings(ids, found.id, opts), req) : null;
     if (hit) return { ok: true, item: pickItem(hit.item) };
