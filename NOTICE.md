@@ -2,7 +2,6 @@
 
 - [Exile-UI](https://github.com/Lailloken/Exile-UI)
 - [Exiled Exchange 2](https://github.com/kvan7/Exiled-Exchange-2)
-- [poe.re](https://github.com/veiset/poe.re)
 - [ExileLens](https://github.com/arewoz/ExileLens)
 - [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
 - [Temple Solver](https://github.com/HonorCodes/a-temple-solver)

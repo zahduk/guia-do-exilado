@@ -111,6 +111,12 @@ for (const [id, lang, line] of [
   ['charms', 'en', '#% increased maximum Charges'],
   ['lflasks', 'en', '#% increased maximum Charges'],
   ['mflasks', 'pt', 'Cargas máximas aumentadas em #%'],
+  ['lflasks', 'en', 'Grants #% of Life Recovery to Minions'],
+  ['mflasks', 'en', '#% more Recovery if used while on Low Mana'],
+  ['charms', 'pt', 'Também concede # de Guarda'],
+  ['tablet', 'en', '#% increased Expedition Monster Rarity in Map'],
+  // Saved searches point at this exact text.
+  ['lflasks', 'en', '#% Chance to gain a Charge when you kill an enemy'],
   ['jewels', 'en', '#% increased Damage with Daggers'],
   ['jewels', 'en', 'Fragment Skills deal #% increased Damage'],
   ['jewels', 'en', 'You can apply +# Maximum Impales on targets'],
@@ -120,6 +126,28 @@ for (const [id, lang, line] of [
 ]) {
   const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
   if (!statLines(data).some((l) => l[lang] === line && !l.old)) fail(`${id}: falta "${line}"`);
+}
+
+// PoE2DB shows other items on the flask and charm pages, and both flasks' modifiers on each of them.
+for (const [id, base, foreign] of [
+  ['lflasks', / Life Flask$/, /Low Mana|Mana Recovered/],
+  ['mflasks', / Mana Flask$/, /Low Life|Life Recover|Minions/],
+  ['charms', / Charm$/, /Recovery rate|Amount Recovered|Minions/],
+]) {
+  const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
+  for (const b of data.bases) if (!base.test(b.en)) fail(`${id}: "${b.en}" não é uma base desta classe`);
+  for (const m of data.mods) if (foreign.test(m.en[0])) fail(`${id}: "${m.en[0]}" é de outra classe`);
+}
+
+// The game shows the singular at 1.
+for (const [id, plural, en, pt] of [
+  ['tablet', 'Map contains # additional Shrines', 'Map contains an additional Shrine', 'Mapa contém # altar adicional'],
+  ['tablet', 'Map is inhabited by # additional Rogue Exiles', 'Map is inhabited by # additional Rogue Exile', 'Mapa é habitado por # Exilado Renegado adicional'],
+  ['relic', 'The Merchant has # additional Choices', 'The Merchant has an additional Choice', 'O comerciante tem uma escolha adicional'],
+]) {
+  const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
+  const alt = data.mods.filter((m) => m.en[0] === plural).flatMap((m) => m.alt ?? []);
+  if (!alt.some((a) => a.en === en && a.pt === pt)) fail(`${id}: falta o singular de "${plural}"`);
 }
 
 const { buildVendorRegex, VENDOR_CLASSES, VENDOR_GROUPS } = await import('../renderer/src/web/stash-search/vendor-regex.ts');
