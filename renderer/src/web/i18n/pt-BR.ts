@@ -2106,6 +2106,7 @@ export const PT_BR: Record<string, string> = {
   'craft.err.hasDesecrated': 'o item já tem um modificador {g:desecrated:l}',
   'craft.err.noDesecrated': 'o item não tem modificador {g:desecrated:l} para remover',
   'craft.err.omenLord': 'este {g:omen:l} só vale para armas e bijuterias',
+  'craft.err.omenLordMultiple': 'apenas um {g:omen:l} de facção abissal pode ficar ativo por vez',
   'craft.socketEmpty': '{g:socket} vazio: escolha {g:rune:um:l} e clique no item',
   'craft.corrupted': '{g:corrupted}',
   'craft.sanctified': '{g:sanctified}',

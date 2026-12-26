@@ -137,5 +137,13 @@ export interface Omen {
 }
 
 export type ApplyResult =
-  | { ok: true; item: CraftItem; added: CraftMod[]; removed: CraftMod[]; rerolled: boolean }
+  | { ok: true; item: CraftItem; added: CraftMod[]; removed: CraftMod[]; rerolled: boolean; skippedOmens?: string[] }
   | { ok: false; key: string; params?: Record<string, string | number> };
+
+export interface DesecrateRevealConfig {
+  mode: 'structural' | 'raw';
+  /** [P(k=1), P(k=2), P(k=3)] exclusive desecrated-only mods per 3-option reveal window. */
+  exclusiveCountWeights: [number, number, number];
+  isEstimate: boolean;
+  sampleSize?: number;
+}
