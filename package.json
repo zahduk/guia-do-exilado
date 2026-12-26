@@ -288,7 +288,8 @@
       "artifactName": "${productName}-${version}-instalador.${ext}"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-portatil.${ext}"
+      "artifactName": "${productName}-${version}-portatil.${ext}",
+      "unpackDirName": true
     },
     "compression": "maximum",
     "electronLanguages": [

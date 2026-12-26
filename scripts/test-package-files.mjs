@@ -27,6 +27,13 @@ const built = fs.existsSync(path.join(dist, 'browser', 'index.html'));
   same([...used].sort(), Object.keys(pkg.dependencies).sort(), 'dependencies');
 }
 
+// Opening the portable twice wiped the folder of the running app. electron-builder's docs say false, but its code only gives each launch its own folder with true.
+{
+  same(pkg.build.portable.unpackDirName, true, 'a portátil usa uma pasta própria em cada abertura');
+  const target = path.join(ROOT, 'node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js');
+  ok(!fs.existsSync(target) || fs.readFileSync(target, 'utf8').includes('if (typeof unpackDirName === "string" || !unpackDirName)'), 'electron-builder mudou a regra de unpackDirName: conferir de novo');
+}
+
 // The licences go in the package, and NOTICE.md names every library and font.
 {
   for (const f of ['LICENSE', 'NOTICE.md', 'dist/guia-do-exilado/3rdpartylicenses.txt']) ok(files.includes(f), `${f} vai no pacote`);
