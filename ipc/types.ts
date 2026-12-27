@@ -1272,6 +1272,7 @@ export interface RewardsScanPayload {
 export type RewardsScanStep = 'read' | 'items' | 'tiers';
 export interface ExiladoRewardsScanApi {
   onShow(cb: (payload: RewardsScanPayload) => void): Unsub;
+  onClosed(cb: () => void): Unsub;
   // The last payload is on screen.
   painted(): void;
   close(): void;

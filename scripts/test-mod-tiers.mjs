@@ -324,7 +324,31 @@ const rl = [L('2x Chaos Orb', 0, 200, 9, 9), L('Ix Divine Orb', 0, 100, 9, 9), L
 const rrw = rm.remnantRows(rl, new Map(rewardNames.map((n) => [n, n])), new Map([['divine orb', { div: 1 }], ['chaos orb', { div: 0.01 }], ['exalted orb', { div: 0.002 }]]));
 same(rrw.map((r) => [r.name, r.qty, r.div]), [['Divine Orb', 1, 1], ['Chaos Orb', 2, 0.02], ['Exalted Orb', 0, null]], 'remnant: de cima para baixo, preço vezes a quantidade');
 same(rm.bestReward(rrw).name, 'Divine Orb', 'remnant: a melhor');
+const missing = rm.remnantRows([L('IX Ancient Rune of Mechanism', 0, 0, 9, 9)], new Map([['Divine Orb', 'Divine Orb']]), new Map([['ancient rune of mechanism', { div: 0.004, name: 'Ancient Rune of Mechanism' }]]));
+same(missing.map((r) => [r.name, r.div]), [['Ancient Rune of Mechanism', 0.004]], 'remnant: fora da lista do app, mas com preço');
 same(rm.bestReward(rrw.slice(0, 1)), null, 'remnant: uma só não ganha destaque');
+
+// Gems of the Remnant: no poe.ninja page, so the listings of the trade site price them.
+const gp = await import(web + 'rewards-scan/gem-price.ts');
+same(gp.parseGem('Skill Level 20: Grim Pillars'), { support: false, level: 20, name: 'Grim Pillars' }, 'gema: skill com nível');
+same(gp.parseGem("' Skill Level 20$ Verisium Manifestations"), { support: false, level: 20, name: 'Verisium Manifestations' }, 'gema: dois-pontos lido como cifrão');
+same(gp.parseGem("V' & Skill Level 20: Bitter Dead"), { support: false, level: 20, name: 'Bitter Dead' }, 'gema: retrato do grupo na frente');
+same(gp.parseGem('Support: Scouring Flame'), { support: true, level: null, name: 'Scouring Flame' }, 'gema: suporte');
+same(gp.parseGem('Skill: Powered by Verisium').level, null, 'gema: skill sem nível');
+for (const t of ['1x Uncut Skill Gem (Level 19)', 'Ix Divine Orb', 'Verisium Pile', 'Support Scouring', 'Skill Level 99: Grim Pillars']) same(gp.parseGem(t), null, `gema: "${t}" não é`);
+const catalog = Object.entries(JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/gem-catalog.json'), 'utf8')).gems);
+const gemNames = { skills: new Map(catalog.filter(([, g]) => !g.support).map(([n]) => [n, n])), supports: new Map(catalog.filter(([, g]) => g.support).map(([n]) => [n, n])) };
+const gemRows = rm.remnantRows([L('Support: Scouring Flarne', 0, 200, 9, 9), L('Skill Level 20: Grim Pillars', 0, 100, 9, 9), L('Ix Divine Orb', 0, 300, 9, 9), L('Support: Nothing Like This', 0, 400, 9, 9)], new Map(rewardNames.map((n) => [n, n])), new Map([['divine orb', { div: 1 }]]), gemNames, new Map([['scouring flame|', 0.2]]));
+same(gemRows.map((r) => [r.name, r.qty, r.div, !!r.gem]), [['Grim Pillars', 1, null, true], ['Scouring Flame', 1, 0.2, true], ['Divine Orb', 1, 1, false]], 'gema: entra na lista com o preço do trade; nome desconhecido fica de fora');
+same(rm.remnantRows([L('Support: Scouring Flame', 0, 0, 9, 9)], new Map(), new Map()), [], 'gema: sem catálogo fica de fora');
+same(gp.gemQuery({ name: 'Grim Pillars', level: 20, support: false }).query.filters.misc_filters, { filters: { gem_level: { min: 20 } } }, 'gema: nível na busca');
+same(gp.gemQuery({ name: 'Scouring Flame', level: null, support: true }).query.filters.misc_filters, undefined, 'gema: suporte sem nível na busca');
+const ask = (amount, currency) => ({ listing: { price: { amount, currency } } });
+const unit = (c) => ({ divine: 1, chaos: 0.04, exalted: 0.0025 })[c] ?? null;
+// Real answer for Scouring Flame (27/12/2026): two baits below eight listings at 5 or 6 Chaos.
+same(gp.gemValue([ask(2, 'exalted'), ask(1, 'chaos'), ...Array.from({ length: 5 }, () => ask(5, 'chaos')), ...Array.from({ length: 3 }, () => ask(6, 'chaos'))], unit), 0.2, 'gema: isca barata não define o preço');
+same(gp.gemValue([ask(1, 'mirror'), { listing: null }, ask(0, 'divine'), ask(2, 'divine')], unit), 2, 'gema: moeda desconhecida e anúncio sem preço não contam');
+same(gp.gemValue([], unit), null, 'gema: sem anúncio, sem preço');
 
 const pt = mt.buildIndex([craft('Rings')], 'pt');
 ok(mt.lookupLine(pt, '+31 à Força')?.tier >= 1, 'well: tela do jogo em português');

@@ -252,6 +252,7 @@ function browserFallback(): ExiladoBridge {
         if (demo) setTimeout(() => cb(demoRewardsPayload(demo)), 0);
         return () => {};
       },
+      onClosed: noop,
       painted: () => {},
       close: () => {},
     },

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
-import type { RewardsScanItem, RewardsScanPayload } from '../../../../ipc/types';
+import type { PriceReply, RewardsScanItem, RewardsScanPayload } from '../../../../ipc/types';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
@@ -11,7 +11,8 @@ import { closeKey } from '../ui/hotkey-state';
 import { IconComponent } from '../ui/icon.component';
 import { ninjaImage } from '../ui/ninja-image';
 import { DEMO_EX_PER_DIV, DEMO_PRICES } from './rewards-scan-demo';
-import { bestReward, remnantRows, type RemnantRow } from './remnant-match';
+import { gemKey, gemQuery, gemValue, type GemListing, type GemReward } from './gem-price';
+import { bestReward, remnantRows, type GemNames, type RemnantRow } from './remnant-match';
 import { addPrice, failKey, frac, pagesFor, progressSteps, ritualCardBox, ritualRows, wellCenter, type PriceLine, type RitualRow, type StepView } from './rewards-logic';
 import { findUniques, toItems, uniqueArts } from './ritual-art';
 import { narrowByArt } from './well-art';
@@ -34,9 +35,18 @@ const TAG_WIDTH = 0.95;
 const TAG_CHARS = 3;
 // poe.ninja keeps the Sagas and Alloys in these.
 const REMNANT_EXTRA = ['Ritual', 'Verisium'];
+// Trade site prices of gems are kept this long, so reading the same list again asks for nothing.
+const GEM_TTL_MS = 30 * 60 * 1000;
+// Longest wait for a free search slot before a gem is left without a price.
+const GEM_WAIT_S = 15;
+const GEM_LISTINGS = 10;
 
 interface RewardFile {
   rewards?: { name: string; cat: string }[];
+}
+
+interface GemFile {
+  gems?: Record<string, { support?: boolean }>;
 }
 
 interface PriceView {
@@ -71,12 +81,18 @@ export class RewardsOverlayComponent implements OnDestroy {
   private readonly rewards = signal<{ name: string; cat: string }[] | null>(null);
   private readonly prices = signal<Map<string, PriceLine>>(new Map());
   private readonly exPerDiv = signal<number | null>(null);
+  private readonly gemFile = signal<GemFile['gems'] | null>(null);
+  // gemKey → Divine; null = asked and no price.
+  private readonly gemPrices = signal<ReadonlyMap<string, number | null>>(new Map());
+  private readonly gemsLoading = signal(false);
+  private readonly gemAsked = new Map<string, number>();
+  private gemLeague = '';
   protected readonly loading = signal(false);
   private readonly rewardsReady: Promise<void>;
   private seq = 0;
   private pricesLeague = '';
   private shown = 0;
-  private unsub: () => void;
+  private subs: (() => void)[] = [];
 
   protected readonly tagMiddle = TAG_MIDDLE;
   protected readonly tagWidth = TAG_WIDTH;
@@ -96,9 +112,16 @@ export class RewardsOverlayComponent implements OnDestroy {
     const list = this.rewards();
     if (!s || s.kind !== 'remnant' || !list) return [];
     this.data.loaded(); // names in Portuguese arrive with the data
-    return remnantRows(s.lines, new Map(list.map((r) => [this.name(r.name), r.name])), this.prices());
+    return remnantRows(s.lines, new Map(list.map((r) => [this.name(r.name), r.name])), this.prices(), this.gemNames(), this.gemPrices());
   });
-  protected readonly bestRemnant = computed(() => bestReward(this.remnant()));
+  private readonly gemNames = computed<GemNames>(() => {
+    this.data.loaded();
+    const all = Object.entries(this.gemFile() ?? {});
+    const pick = (support: boolean) => new Map(all.filter(([, g]) => (g.support === true) === support).map(([en]) => [this.name(en), en]));
+    return { skills: pick(false), supports: pick(true) };
+  });
+  // While a gem is still being priced it could turn out to be the best, so nothing is marked yet.
+  protected readonly bestRemnant = computed(() => (this.gemsLoading() ? null : bestReward(this.remnant())));
 
   protected readonly rows = computed<RitualRow[]>(() => {
     const s = this.scan();
@@ -145,11 +168,20 @@ export class RewardsOverlayComponent implements OnDestroy {
     // Loaded with the hidden page, so the first reading does not wait for them.
     void allClasses();
     void uniqueArts();
-    this.rewardsReady = fetch('data/runeshape-rewards.json')
+    const gemsReady = fetch('data/gem-catalog.json')
+      .then((r) => (r.ok ? (r.json() as Promise<GemFile>) : null))
+      .then((f) => this.gemFile.set(f?.gems ?? {}))
+      .catch(() => this.gemFile.set({}));
+    const listReady = fetch('data/runeshape-rewards.json')
       .then((r) => (r.ok ? (r.json() as Promise<RewardFile>) : null))
       .then((f) => this.rewards.set(Array.isArray(f?.rewards) ? f.rewards : []))
       .catch(() => this.rewards.set([]));
-    this.unsub = bridge.rewardsScan.onShow((p) => this.onShow(p));
+    this.rewardsReady = Promise.all([listReady, gemsReady]).then(() => undefined);
+    this.subs.push(
+      bridge.rewardsScan.onShow((p) => this.onShow(p)),
+      // Closed: the trade site is not asked for prices nobody will see.
+      bridge.rewardsScan.onClosed(() => void this.shown++),
+    );
     // Reads scan() too: a new error after an error starts its own wait.
     effect((onCleanup) => {
       if (!this.scan() || this.mode() !== 'fail') return;
@@ -159,7 +191,7 @@ export class RewardsOverlayComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.unsub();
+    this.subs.forEach((u) => u());
   }
 
   private onShow(p: RewardsScanPayload): void {
@@ -173,7 +205,68 @@ export class RewardsOverlayComponent implements OnDestroy {
     requestAnimationFrame(() => requestAnimationFrame(() => bridge.rewardsScan.painted()));
     if (p.kind === 'well') void this.readWell(p, my);
     if (p.kind === 'ritual') void this.readRitual(p, my);
-    if (p.kind === 'remnant') void this.rewardsReady.then(() => (my === this.shown ? this.loadPrices(this.rewardPages()) : undefined));
+    if (p.kind === 'remnant') void this.loadRemnant(my);
+  }
+
+  // poe.ninja first: the rows it prices show at once, and its rates turn the gem listings into Divine.
+  private async loadRemnant(my: number): Promise<void> {
+    this.gemsLoading.set(false);
+    await this.rewardsReady;
+    if (my !== this.shown) return;
+    const gems = this.remnant().flatMap((r) => (r.gem ? [r.gem] : []));
+    this.gemsLoading.set(gems.length > 0);
+    try {
+      const league = await this.loadPrices(this.rewardPages());
+      if (league) await this.loadGems(gems, league, my);
+    } finally {
+      if (my === this.shown) this.gemsLoading.set(false);
+    }
+  }
+
+  // One gem at a time: the trade site allows few searches, and the price check needs them too. Closing the overlay stops it.
+  private async loadGems(gems: readonly GemReward[], league: string, my: number): Promise<void> {
+    if (league !== this.gemLeague) {
+      this.gemLeague = league;
+      this.gemAsked.clear();
+      this.gemPrices.set(new Map());
+    }
+    let ids: ReadonlyMap<string, string> | null = null;
+    for (const gem of gems) {
+      const key = gemKey(gem);
+      if (Date.now() - (this.gemAsked.get(key) ?? 0) < GEM_TTL_MS) continue;
+      ids ??= await this.currencyNames();
+      const names = ids;
+      if (my !== this.shown) return;
+      const rows = await this.gemListings(gem, league, my);
+      if (rows === null) continue; // not asked: the next reading tries again
+      const div = gemValue(rows, (id) => (id === 'divine' ? 1 : (this.prices().get(names.get(id) ?? '')?.div ?? null)));
+      if (league !== this.gemLeague) return;
+      this.gemAsked.set(key, Date.now());
+      this.gemPrices.update((m) => new Map(m).set(key, div));
+    }
+  }
+
+  // Trade site currency id → name in lower case, the key of prices().
+  private async currencyNames(): Promise<ReadonlyMap<string, string>> {
+    const r = await bridge.price.data();
+    const groups = (r.ok ? r.data.static : []) as { entries?: { id: string; text?: string }[] }[];
+    return new Map(groups.flatMap((g) => (g.entries ?? []).map((e) => [e.id, (e.text ?? '').toLowerCase()] as const)));
+  }
+
+  private async gemListings(gem: GemReward, league: string, my: number): Promise<GemListing[] | null> {
+    const found = await this.withSlot(() => bridge.price.search(league, gemQuery(gem)), my);
+    if (!found?.ok) return null;
+    if (!found.data.result.length) return [];
+    const rows = await this.withSlot(() => bridge.price.fetch(found.data.result.slice(0, GEM_LISTINGS), found.data.id), my);
+    return rows?.ok ? (rows.data as GemListing[]) : null;
+  }
+
+  // The site says how long to wait for the next slot: waits once, or gives up when it is long.
+  private async withSlot<T>(ask: () => Promise<PriceReply<T>>, my: number): Promise<PriceReply<T> | null> {
+    const first = await ask();
+    if (first.ok || !first.retry || first.retry > GEM_WAIT_S) return first;
+    await new Promise((r) => setTimeout(r, first.retry! * 1000 + 200));
+    return my === this.shown ? ask() : null;
   }
 
   private rewardPages(): string[] {
@@ -211,16 +304,18 @@ export class RewardsOverlayComponent implements OnDestroy {
       .catch(() => ({}));
   }
 
-  private async loadPrices(wanted: string[]): Promise<void> {
+  // The league the prices are of; '' = none loaded.
+  private async loadPrices(wanted: string[]): Promise<string> {
     const my = ++this.seq;
     if (/[?&]demo=/.test(location.hash)) {
       this.exPerDiv.set(DEMO_EX_PER_DIV);
-      return this.prices.set(new Map(DEMO_PRICES.map((l) => [l.name.toLowerCase(), l])));
+      this.prices.set(new Map(DEMO_PRICES.map((l) => [l.name.toLowerCase(), l])));
+      return '';
     }
     this.loading.set(true);
     try {
       const l = await bridge.price.leagues();
-      if (!l.ok || my !== this.seq) return;
+      if (!l.ok || my !== this.seq) return '';
       const chosen = this.cfg.config().price.league;
       const league = chosen && l.data.list.some((x) => x.id === chosen) ? chosen : l.data.suggested;
       // Another league: the old prices would point at the wrong reward until the new ones arrive.
@@ -231,7 +326,7 @@ export class RewardsOverlayComponent implements OnDestroy {
       this.pricesLeague = league;
       const pages = [...new Set(['Currency', ...wanted])];
       const answers = await Promise.all(pages.map((page) => bridge.price.ninja(league, page)));
-      if (my !== this.seq) return;
+      if (my !== this.seq) return '';
       const map = new Map<string, PriceLine>();
       for (const r of answers) {
         if (!r.ok || !r.data) continue;
@@ -239,9 +334,14 @@ export class RewardsOverlayComponent implements OnDestroy {
         for (const line of Object.values(r.data.lines)) addPrice(map, { name: line.name, base: line.base, div: line.value, image: ninjaImage(line.image ?? '') });
       }
       this.prices.set(map);
+      return league;
     } finally {
       if (my === this.seq) this.loading.set(false);
     }
+  }
+
+  protected pending(r: RemnantRow): boolean {
+    return r.gem ? this.gemsLoading() && !this.gemPrices().has(gemKey(r.gem)) : this.loading();
   }
 
   protected left(x: number): number {
