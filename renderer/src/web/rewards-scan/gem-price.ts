@@ -1,9 +1,9 @@
 // Remnant gems ("Skill Level 20: Grim Pillars", "Support: Scouring Flame"): poe.ninja has no page for them, so they are priced
 // by the listings of the trade site. Pure: no Angular.
+import { editDistance } from '../item-check/mod-tiers';
 
 export interface GemReward {
   name: string;
-  support: boolean;
   // null = the game shows no level ("Skill: Grim Pillars").
   level: number | null;
 }
@@ -13,15 +13,43 @@ export interface GemListing {
 }
 
 const MAX_LEVEL = 40;
-// The colon is often read as another sign ("Skill Level 20$ Grim Pillars"), and party portraits over the list add a few before it.
-const GEM = /^(?:.{0,6}\s|\W{0,3})(skill|support)(?:\s+level\s+(\d{1,2}))?\s*[^\p{L}\p{N}\s]\s*(\p{L}.{2,})$/iu;
+const MAX_WRONG = 0.15;
+// Only the other rewards have an amount in front.
+const AMOUNT = /^\W{0,3}(\d{1,2}|[il|t!])\s?[x×]\s/i;
+// The reader takes "l" for 1 or I.
+const LEVEL = /(?:[l1i|]eve[l1i|]|n[ií]ve[l1i|])\W{0,3}(\d{1,2})(?!\d)/i;
+// A number before the first word is a party portrait.
+const LEVEL_LEFT = /level|n[ií]vel|\p{L}{4}.*\d/iu;
 
-export function parseGem(text: string): GemReward | null {
-  const m = GEM.exec(text.trim());
-  if (!m) return null;
-  const level = m[2] ? Number(m[2]) : null;
-  if (level !== null && (level < 1 || level > MAX_LEVEL)) return null;
-  return { support: m[1].toLowerCase() === 'support', level, name: m[3].trim() };
+const letters = (s: string): string => s.toLowerCase().replace(/[^\p{L}]/gu, '');
+
+// Found by the gem's name alone, so the words around it may be in any language and order. names: how the game writes each gem → its English name.
+export function parseGem(text: string, names: ReadonlyMap<string, string>): GemReward | null {
+  if (AMOUNT.test(text)) return null;
+  const words = text.split(/[^\p{L}\p{N}']+/u).map(letters).filter(Boolean);
+  let best: { name: string; wrong: number } | null = null;
+  let tie = false;
+  for (const [shown, name] of names) {
+    const parts = shown.split(' ').map(letters);
+    const size = parts.length;
+    const key = parts.join(' ');
+    const max = Math.floor(key.length * MAX_WRONG);
+    for (let i = 0; i + size <= words.length; i++) {
+      const d = editDistance(words.slice(i, i + size).join(' '), key, max);
+      if (d > max) continue;
+      const wrong = d / key.length;
+      if (!best || wrong < best.wrong) {
+        best = { name, wrong };
+        tie = false;
+      } else if (wrong === best.wrong && name !== best.name) tie = true;
+    }
+  }
+  if (!best || tie) return null;
+  const read = LEVEL.exec(text);
+  // A level that cannot be read leaves the gem out: without it, the price would be of any level.
+  if (!read) return LEVEL_LEFT.test(text) ? null : { name: best.name, level: null };
+  const level = Number(read[1]);
+  return level >= 1 && level <= MAX_LEVEL ? { name: best.name, level } : null;
 }
 
 export const gemKey = (g: GemReward): string => `${g.name.toLowerCase()}|${g.level ?? ''}`;

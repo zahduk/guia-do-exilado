@@ -28,7 +28,8 @@ const LIST = { left: 0.02, right: 0.52, top: 0.12, bottom: 0.66 };
 const NAMES = { left: 0.13, right: 0.51, top: 0.13, bottom: 0.68 };
 const REWARD = /^\W{0,3}(\d{1,2}|[il|t!])\s?[x×]\s+\S{3}/i;
 // Gems have no amount: "Support: Scouring Flame", "Skill Level 20: Grim Pillars" (the colon is often read as another sign).
-const GEM_REWARD = /^(?:.{0,6}\s|\W{0,3})(skill|support)(\s+level\s+\d{1,2})?\s*[^\p{L}\p{N}\s]\s*\p{L}{3}/iu;
+// The Portuguese order is a guess until checked with a Portuguese client.
+const GEM_REWARD = /^(?:.{0,6}\s|\W{0,3})(skill|support|habilidade|refor[cç]o)(\s+(de\s+)?(level|n[ií]vel)\s+\d{1,2})?\s*[^\p{L}\p{N}\s]\s*\p{L}{3}/iu;
 const MIN_REWARDS = 2;
 
 const compact = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');

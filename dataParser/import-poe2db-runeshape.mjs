@@ -35,11 +35,16 @@ const CARD = /<div class="flex-grow-1 ms-2"><div class="d-flex justify-content-b
 
 const byName = new Map();
 const skipped = new Set();
+const gems = new Set();
 let cards = 0;
 for (let m; (m = CARD.exec(html)); ) {
   cards++;
   const cls = (/<a class="([^"]*)"/.exec(m[1]) || [])[1] || '';
   const text = decode(m[1].replace(/<[^>]+>/g, ''));
+  if (cls === 'gemitem') {
+    gems.add(text.replace(/\s*\(Level \d+\)$/, ''));
+    continue;
+  }
   const category = categoryOf(cls, text);
   if (!category) {
     skipped.add(text);
@@ -55,13 +60,14 @@ if (!cards) throw new Error('page layout changed: no combination cards found');
 const rewards = [...byName.values()].map((r) => ({ ...r, qty: [...r.qty].sort((a, b) => a - b) })).sort((a, b) => a.cat.localeCompare(b.cat) || a.name.localeCompare(b.name));
 const today = new Date().toISOString().slice(0, 10);
 const out = {
-  _source: `poe2db.tw/us/Runeshape_Combinations (dados do jogo), lido em ${today} por dataParser/import-poe2db-runeshape.mjs. Só o que o poe.ninja cota (Runes, Currency, UncutGems, Expedition); gemas de habilidade, itens de missão, chaves e únicos aleatórios ficam de fora.`,
+  _source: `poe2db.tw/us/Runeshape_Combinations (dados do jogo), lido em ${today} por dataParser/import-poe2db-runeshape.mjs. Só o que o poe.ninja cota (Runes, Currency, UncutGems, Expedition); as gemas ficam em gems, com preço do trade; itens de missão, chaves e únicos aleatórios ficam de fora.`,
   league: 'Runes of Aldur',
   generated: today,
+  gems: [...gems].sort((a, b) => a.localeCompare(b)),
   rewards,
 };
-const head = JSON.stringify({ ...out, rewards: [] }, null, 1).replace(/\[\]\n}$/, '');
+const head = JSON.stringify({ ...out, gems: '@', rewards: [] }, null, 1).replace('"@"', JSON.stringify(out.gems)).replace(/\[\]\n}$/, '');
 const body = rewards.map((r) => '  ' + JSON.stringify(r)).join(',\n');
 fs.writeFileSync(OUT, head + '[\n' + body + '\n ]\n}\n');
-console.log(`${cards} cards, ${rewards.length} rewards written, ${skipped.size} left out (no poe.ninja price):`);
+console.log(`${cards} cards, ${rewards.length} rewards and ${gems.size} gems written, ${skipped.size} left out (no poe.ninja price):`);
 console.log([...skipped].sort().join(' | '));

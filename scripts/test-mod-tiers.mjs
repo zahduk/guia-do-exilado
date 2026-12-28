@@ -330,19 +330,34 @@ same(rm.bestReward(rrw.slice(0, 1)), null, 'remnant: uma só não ganha destaque
 
 // Gems of the Remnant: no poe.ninja page, so the listings of the trade site price them.
 const gp = await import(web + 'rewards-scan/gem-price.ts');
-same(gp.parseGem('Skill Level 20: Grim Pillars'), { support: false, level: 20, name: 'Grim Pillars' }, 'gema: skill com nível');
-same(gp.parseGem("' Skill Level 20$ Verisium Manifestations"), { support: false, level: 20, name: 'Verisium Manifestations' }, 'gema: dois-pontos lido como cifrão');
-same(gp.parseGem("V' & Skill Level 20: Bitter Dead"), { support: false, level: 20, name: 'Bitter Dead' }, 'gema: retrato do grupo na frente');
-same(gp.parseGem('Support: Scouring Flame'), { support: true, level: null, name: 'Scouring Flame' }, 'gema: suporte');
-same(gp.parseGem('Skill: Powered by Verisium').level, null, 'gema: skill sem nível');
-for (const t of ['1x Uncut Skill Gem (Level 19)', 'Ix Divine Orb', 'Verisium Pile', 'Support Scouring', 'Skill Level 99: Grim Pillars']) same(gp.parseGem(t), null, `gema: "${t}" não é`);
-const catalog = Object.entries(JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/gem-catalog.json'), 'utf8')).gems);
-const gemNames = { skills: new Map(catalog.filter(([, g]) => !g.support).map(([n]) => [n, n])), supports: new Map(catalog.filter(([, g]) => g.support).map(([n]) => [n, n])) };
-const gemRows = rm.remnantRows([L('Support: Scouring Flarne', 0, 200, 9, 9), L('Skill Level 20: Grim Pillars', 0, 100, 9, 9), L('Ix Divine Orb', 0, 300, 9, 9), L('Support: Nothing Like This', 0, 400, 9, 9)], new Map(rewardNames.map((n) => [n, n])), new Map([['divine orb', { div: 1 }]]), gemNames, new Map([['scouring flame|', 0.2]]));
+const listed = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/runeshape-rewards.json'), 'utf8')).gems;
+const gemsPt = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/gem-names-pt.json'), 'utf8'));
+same(listed.length, 29, 'gema: só as da lista do Remnant');
+const gemEn = new Map(listed.map((n) => [n, n]));
+const gemPt = new Map(listed.map((n) => [(gemsPt.names ?? gemsPt.gems ?? gemsPt)[n], n]));
+ok([...gemPt.keys()].every((n) => typeof n === 'string' && n), 'gema: todas têm nome em português');
+const readGem = (t, names = gemEn) => gp.parseGem(t, names);
+same(readGem('Skill Level 20: Grim Pillars'), { name: 'Grim Pillars', level: 20 }, 'gema: skill com nível');
+same(readGem("' Skill Level 20$ Verisium Manifestations"), { name: 'Verisium Manifestations', level: 20 }, 'gema: dois-pontos lido como cifrão');
+same(readGem("V' & Skill Level 20: Bitter Dead"), { name: 'Bitter Dead', level: 20 }, 'gema: retrato do grupo na frente');
+same(readGem("5 & Skill Level 20: Bitter Dead").level, 20, 'gema: número do retrato não é o nível');
+for (const t of ['Skill Leve1 20: Grim Pillars', 'Skill LeveI 20: Grim Pillars', 'Skill 1evel 20: Grim Pillars']) same(readGem(t)?.level, 20, `gema: "${t}" é nível 20`);
+same(readGem('Support: Scouring Flarne'), { name: 'Scouring Flame', level: null }, 'gema: suporte, com letra trocada');
+same(readGem('5 & Support: Scouring Flame'), { name: 'Scouring Flame', level: null }, 'gema: suporte com o número do retrato na frente');
+same(readGem('Skill: Powered by Verisium').level, null, 'gema: skill sem nível');
+for (const t of ['1x Uncut Skill Gem (Level 19)', 'Ix Divine Orb', 'Verisium Pile', 'Support: Nothing Like This', 'Skill Level 99: Grim Pillars', 'Skill Level ZO: Grim Pillars', 'Skill Leve 20: Grim Pillars', 'Skill 20: Grim Pillars', '2x Healing Runes']) same(readGem(t), null, `gema: "${t}" não é`);
+for (const t of ['Habilidade Nível 20: Pilares Funestos', 'Habilidade de Nivel 20: Pilares Funestos', 'Pilares Funestos (Nível 20)', 'PILARES FUNESTOS Nível 20']) same(readGem(t, gemPt), { name: 'Grim Pillars', level: 20 }, `gema em português: ${t}`);
+same(readGem('Reforço: Chama do Expurgo', gemPt), { name: 'Scouring Flame', level: null }, 'gema em português: suporte');
+same(readGem('Reforço: Runas Curativas', gemPt)?.name, 'Healing Runes', 'gema em português: não confunde com as outras Runas');
+for (const [names, word] of [[gemEn, 'Skill Level 20: '], [gemPt, 'Habilidade Nível 20: ']]) for (const [shown, en] of names) same(readGem(word + shown, names), { name: en, level: 20 }, `gema: ${shown}`);
+for (const n of rewardNames) for (const names of [gemEn, gemPt]) same(readGem(n, names), null, `gema: a recompensa ${n} não é`);
+const itemsPt = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/names-pt.json'), 'utf8')).items;
+for (const n of rewardNames) if (itemsPt[n]) same(readGem(itemsPt[n], gemPt), null, `gema em português: a recompensa ${itemsPt[n]} não é`);
+const gemRows = rm.remnantRows([L('Support: Scouring Flarne', 0, 200, 9, 9), L('Skill Level 20: Grim Pillars', 0, 100, 9, 9), L('Ix Divine Orb', 0, 300, 9, 9), L('Support: Nothing Like This', 0, 400, 9, 9)], new Map(rewardNames.map((n) => [n, n])), new Map([['divine orb', { div: 1 }]]), gemEn, new Map([['scouring flame|', 0.2]]));
 same(gemRows.map((r) => [r.name, r.qty, r.div, !!r.gem]), [['Grim Pillars', 1, null, true], ['Scouring Flame', 1, 0.2, true], ['Divine Orb', 1, 1, false]], 'gema: entra na lista com o preço do trade; nome desconhecido fica de fora');
-same(rm.remnantRows([L('Support: Scouring Flame', 0, 0, 9, 9)], new Map(), new Map()), [], 'gema: sem catálogo fica de fora');
-same(gp.gemQuery({ name: 'Grim Pillars', level: 20, support: false }).query.filters.misc_filters, { filters: { gem_level: { min: 20 } } }, 'gema: nível na busca');
-same(gp.gemQuery({ name: 'Scouring Flame', level: null, support: true }).query.filters.misc_filters, undefined, 'gema: suporte sem nível na busca');
+same(rm.remnantRows([L('Support: Scouring Flame', 0, 0, 9, 9)], new Map(), new Map()), [], 'gema: sem a lista fica de fora');
+same(gp.gemQuery({ name: 'Grim Pillars', level: 20 }).query.filters.misc_filters, { filters: { gem_level: { min: 20 } } }, 'gema: nível na busca');
+same(gp.gemQuery({ name: 'Scouring Flame', level: null }).query.filters.misc_filters, undefined, 'gema: suporte sem nível na busca');
 const ask = (amount, currency) => ({ listing: { price: { amount, currency } } });
 const unit = (c) => ({ divine: 1, chaos: 0.04, exalted: 0.0025 })[c] ?? null;
 // Real answer for Scouring Flame (27/12/2026): two baits below eight listings at 5 or 6 Chaos.

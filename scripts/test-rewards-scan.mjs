@@ -77,6 +77,8 @@ same([classifyScreen(fire, 1080).kind, classifyScreen(fire, 1080).lines.length],
 // Real list (27/12/2026) with a single "1x" and the rest gems; the title was not read.
 const gems = ['IX Thaumaturgic Flux (Level 19)', "' Skill Level 20$ Verisium Manifestations", 'Skill Level 20: Grim Pillars', 'Verisium Pile', 'Support: Scouring Flame', 'Skill: Powered by Verisium'].map((t, i) => L(t, 330, 160 + i * 47, 200, 18));
 same([classifyScreen(gems, 1080).kind, classifyScreen(gems, 1080).lines.length], ['remnant', 6], 'Remnant: lista quase só de gemas');
+const gemsPt = ['Habilidade Nível 20: Pilares Funestos', 'Reforço: Chama do Expurgo'].map((t, i) => L(t, 330, 160 + i * 47, 200, 18));
+same(classifyScreen(gemsPt, 1080).kind, 'remnant', 'Remnant: gemas em português');
 same(classifyScreen([L('Support me please', 330, 160, 200, 18), L('Skill issue: lol', 330, 207, 200, 18)], 1080).kind, 'none', 'conversa não é gema');
 const nr = namesRegion(1920, 1080);
 ok(fire.every((l) => l.x > nr.x && l.x + l.w < nr.x + nr.width && l.y > nr.y && l.y + l.h < nr.y + nr.height), 'Remnant: a segunda leitura cobre todos os nomes');

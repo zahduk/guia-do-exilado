@@ -18,6 +18,11 @@ export const DEMO_PRICES: PriceLine[] = [
   { name: "Obern's Bastion", div: 0.003, image: '' },
   { name: 'The Blood Thorn', div: 0.0009, image: '' },
 ];
+// gemKey → Divine.
+export const DEMO_GEMS: [string, number][] = [
+  ['conductive runes|20', 0.006],
+  ['scouring flame|', 0.2],
+];
 
 const W = 1920;
 const H = 1080;

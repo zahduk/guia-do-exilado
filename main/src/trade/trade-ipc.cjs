@@ -24,6 +24,10 @@ async function sendWhisper(text) {
   return sent ? 'sent' : 'failed';
 }
 
+// Prices nobody is waiting for leave these searches free for the price check.
+const BACKGROUND = { reserve: 2 };
+const limits = (opts) => (opts?.background === true ? BACKGROUND : {});
+
 function registerTradeIpc() {
   const priceCall = (fn) => async (_e, ...args) => {
     try {
@@ -53,8 +57,8 @@ function registerTradeIpc() {
   ipcMain.handle('price:leagues', priceCall((force) => shared.trade.leagues(force === true)));
   ipcMain.handle('price:data', priceCall(() => shared.trade.data()));
   ipcMain.handle('price:stats-pt', priceCall(() => shared.trade.statsPt()));
-  ipcMain.handle('price:search', priceCall((league, query) => shared.trade.search(String(league), query)));
-  ipcMain.handle('price:fetch', priceCall((ids, queryId) => shared.trade.fetchListings(ids, String(queryId))));
+  ipcMain.handle('price:search', priceCall((league, query, opts) => shared.trade.search(String(league), query, limits(opts))));
+  ipcMain.handle('price:fetch', priceCall((ids, queryId, opts) => shared.trade.fetchListings(ids, String(queryId), limits(opts))));
   ipcMain.handle('price:travel', priceCall((token, id, queryId) => shared.trade.travelToHideout(token, { id, queryId })));
   ipcMain.handle('price:exchange', priceCall((league, query) => shared.trade.exchange(String(league), query)));
   ipcMain.handle('trade:auth-status', priceCall((force) => tradeAuth.status(force === true)));

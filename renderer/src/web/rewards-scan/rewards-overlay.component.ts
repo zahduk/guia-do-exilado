@@ -10,9 +10,9 @@ import { formatAmount } from '../runes/runes-logic';
 import { closeKey } from '../ui/hotkey-state';
 import { IconComponent } from '../ui/icon.component';
 import { ninjaImage } from '../ui/ninja-image';
-import { DEMO_EX_PER_DIV, DEMO_PRICES } from './rewards-scan-demo';
+import { DEMO_EX_PER_DIV, DEMO_GEMS, DEMO_PRICES } from './rewards-scan-demo';
 import { gemKey, gemQuery, gemValue, type GemListing, type GemReward } from './gem-price';
-import { bestReward, remnantRows, type GemNames, type RemnantRow } from './remnant-match';
+import { bestReward, remnantRows, type RemnantRow } from './remnant-match';
 import { addPrice, failKey, frac, pagesFor, progressSteps, ritualCardBox, ritualRows, wellCenter, type PriceLine, type RitualRow, type StepView } from './rewards-logic';
 import { findUniques, toItems, uniqueArts } from './ritual-art';
 import { narrowByArt } from './well-art';
@@ -40,13 +40,13 @@ const GEM_TTL_MS = 30 * 60 * 1000;
 // Longest wait for a free search slot before a gem is left without a price.
 const GEM_WAIT_S = 15;
 const GEM_LISTINGS = 10;
+const BACKGROUND = { background: true };
+// The site does not know this gem; any other refusal is about every search.
+const BAD_QUERY = 400;
 
 interface RewardFile {
   rewards?: { name: string; cat: string }[];
-}
-
-interface GemFile {
-  gems?: Record<string, { support?: boolean }>;
+  gems?: string[];
 }
 
 interface PriceView {
@@ -81,12 +81,12 @@ export class RewardsOverlayComponent implements OnDestroy {
   private readonly rewards = signal<{ name: string; cat: string }[] | null>(null);
   private readonly prices = signal<Map<string, PriceLine>>(new Map());
   private readonly exPerDiv = signal<number | null>(null);
-  private readonly gemFile = signal<GemFile['gems'] | null>(null);
+  private readonly gems = signal<string[]>([]);
   // gemKey → Divine; null = asked and no price.
   private readonly gemPrices = signal<ReadonlyMap<string, number | null>>(new Map());
   private readonly gemsLoading = signal(false);
   private readonly gemAsked = new Map<string, number>();
-  private gemLeague = '';
+  private gemRun: Promise<void> = Promise.resolve();
   protected readonly loading = signal(false);
   private readonly rewardsReady: Promise<void>;
   private seq = 0;
@@ -114,11 +114,9 @@ export class RewardsOverlayComponent implements OnDestroy {
     this.data.loaded(); // names in Portuguese arrive with the data
     return remnantRows(s.lines, new Map(list.map((r) => [this.name(r.name), r.name])), this.prices(), this.gemNames(), this.gemPrices());
   });
-  private readonly gemNames = computed<GemNames>(() => {
+  private readonly gemNames = computed(() => {
     this.data.loaded();
-    const all = Object.entries(this.gemFile() ?? {});
-    const pick = (support: boolean) => new Map(all.filter(([, g]) => (g.support === true) === support).map(([en]) => [this.name(en), en]));
-    return { skills: pick(false), supports: pick(true) };
+    return new Map(this.gems().map((en) => [this.name(en), en]));
   });
   // While a gem is still being priced it could turn out to be the best, so nothing is marked yet.
   protected readonly bestRemnant = computed(() => (this.gemsLoading() ? null : bestReward(this.remnant())));
@@ -168,15 +166,13 @@ export class RewardsOverlayComponent implements OnDestroy {
     // Loaded with the hidden page, so the first reading does not wait for them.
     void allClasses();
     void uniqueArts();
-    const gemsReady = fetch('data/gem-catalog.json')
-      .then((r) => (r.ok ? (r.json() as Promise<GemFile>) : null))
-      .then((f) => this.gemFile.set(f?.gems ?? {}))
-      .catch(() => this.gemFile.set({}));
-    const listReady = fetch('data/runeshape-rewards.json')
+    this.rewardsReady = fetch('data/runeshape-rewards.json')
       .then((r) => (r.ok ? (r.json() as Promise<RewardFile>) : null))
-      .then((f) => this.rewards.set(Array.isArray(f?.rewards) ? f.rewards : []))
+      .then((f) => {
+        this.gems.set(Array.isArray(f?.gems) ? f.gems : []);
+        this.rewards.set(Array.isArray(f?.rewards) ? f.rewards : []);
+      })
       .catch(() => this.rewards.set([]));
-    this.rewardsReady = Promise.all([listReady, gemsReady]).then(() => undefined);
     this.subs.push(
       bridge.rewardsScan.onShow((p) => this.onShow(p)),
       // Closed: the trade site is not asked for prices nobody will see.
@@ -217,7 +213,10 @@ export class RewardsOverlayComponent implements OnDestroy {
     this.gemsLoading.set(gems.length > 0);
     try {
       const league = await this.loadPrices(this.rewardPages());
-      if (league) await this.loadGems(gems, league, my);
+      if (!league) return;
+      // The search of the reading before this one ends first, and its price is used here.
+      this.gemRun = this.gemRun.then(() => (my === this.shown ? this.loadGems(gems, league, my) : undefined)).catch(() => undefined);
+      await this.gemRun;
     } finally {
       if (my === this.shown) this.gemsLoading.set(false);
     }
@@ -225,22 +224,19 @@ export class RewardsOverlayComponent implements OnDestroy {
 
   // One gem at a time: the trade site allows few searches, and the price check needs them too. Closing the overlay stops it.
   private async loadGems(gems: readonly GemReward[], league: string, my: number): Promise<void> {
-    if (league !== this.gemLeague) {
-      this.gemLeague = league;
-      this.gemAsked.clear();
-      this.gemPrices.set(new Map());
-    }
     let ids: ReadonlyMap<string, string> | null = null;
     for (const gem of gems) {
       const key = gemKey(gem);
       if (Date.now() - (this.gemAsked.get(key) ?? 0) < GEM_TTL_MS) continue;
       ids ??= await this.currencyNames();
       const names = ids;
-      if (my !== this.shown) return;
+      // Without them only listings in Divine would count.
+      if (my !== this.shown || !names.size) return;
       const rows = await this.gemListings(gem, league, my);
-      if (rows === null) continue; // not asked: the next reading tries again
+      if (rows === 'refused') return; // the next reading tries again
+      if (!rows) continue;
       const div = gemValue(rows, (id) => (id === 'divine' ? 1 : (this.prices().get(names.get(id) ?? '')?.div ?? null)));
-      if (league !== this.gemLeague) return;
+      if (league !== this.pricesLeague) return;
       this.gemAsked.set(key, Date.now());
       this.gemPrices.update((m) => new Map(m).set(key, div));
     }
@@ -253,18 +249,18 @@ export class RewardsOverlayComponent implements OnDestroy {
     return new Map(groups.flatMap((g) => (g.entries ?? []).map((e) => [e.id, (e.text ?? '').toLowerCase()] as const)));
   }
 
-  private async gemListings(gem: GemReward, league: string, my: number): Promise<GemListing[] | null> {
-    const found = await this.withSlot(() => bridge.price.search(league, gemQuery(gem)), my);
-    if (!found?.ok) return null;
+  private async gemListings(gem: GemReward, league: string, my: number): Promise<GemListing[] | 'refused' | null> {
+    const found = await this.withSlot(() => bridge.price.search(league, gemQuery(gem), BACKGROUND), my);
+    if (!found?.ok) return found?.status === BAD_QUERY ? null : 'refused';
     if (!found.data.result.length) return [];
-    const rows = await this.withSlot(() => bridge.price.fetch(found.data.result.slice(0, GEM_LISTINGS), found.data.id), my);
-    return rows?.ok ? (rows.data as GemListing[]) : null;
+    const rows = await this.withSlot(() => bridge.price.fetch(found.data.result.slice(0, GEM_LISTINGS), found.data.id, BACKGROUND), my);
+    return rows?.ok ? (rows.data as GemListing[]) : 'refused';
   }
 
-  // The site says how long to wait for the next slot: waits once, or gives up when it is long.
+  // No free slot in the app's own count: waits once, or gives up when it is long. A refusal of the site is never asked again.
   private async withSlot<T>(ask: () => Promise<PriceReply<T>>, my: number): Promise<PriceReply<T> | null> {
     const first = await ask();
-    if (first.ok || !first.retry || first.retry > GEM_WAIT_S) return first;
+    if (first.ok || first.status || !first.retry || first.retry > GEM_WAIT_S) return first;
     await new Promise((r) => setTimeout(r, first.retry! * 1000 + 200));
     return my === this.shown ? ask() : null;
   }
@@ -304,12 +300,13 @@ export class RewardsOverlayComponent implements OnDestroy {
       .catch(() => ({}));
   }
 
-  // The league the prices are of; '' = none loaded.
+  // The league the prices are of; '' = no currency rates.
   private async loadPrices(wanted: string[]): Promise<string> {
     const my = ++this.seq;
     if (/[?&]demo=/.test(location.hash)) {
       this.exPerDiv.set(DEMO_EX_PER_DIV);
       this.prices.set(new Map(DEMO_PRICES.map((l) => [l.name.toLowerCase(), l])));
+      this.gemPrices.set(new Map(DEMO_GEMS));
       return '';
     }
     this.loading.set(true);
@@ -322,6 +319,8 @@ export class RewardsOverlayComponent implements OnDestroy {
       if (league !== this.pricesLeague) {
         this.prices.set(new Map());
         this.exPerDiv.set(null);
+        this.gemAsked.clear();
+        this.gemPrices.set(new Map());
       }
       this.pricesLeague = league;
       const pages = [...new Set(['Currency', ...wanted])];
@@ -334,7 +333,7 @@ export class RewardsOverlayComponent implements OnDestroy {
         for (const line of Object.values(r.data.lines)) addPrice(map, { name: line.name, base: line.base, div: line.value, image: ninjaImage(line.image ?? '') });
       }
       this.prices.set(map);
-      return league;
+      return answers[0].ok && answers[0].data ? league : '';
     } finally {
       if (my === this.seq) this.loading.set(false);
     }

@@ -760,11 +760,13 @@ export interface ExiladoPriceApi {
   openCheck(): void;
   // Before a "try again": a failed load is otherwise repeated from memory for a few minutes.
   forgetFailures(): void;
+  // background: leaves searches free for the price check.
   search(
     league: string,
     query: unknown,
+    opts?: { background: boolean },
   ): Promise<PriceReply<{ id: string; result: string[]; total: number; inexact: boolean }>>;
-  fetch(ids: string[], queryId: string): Promise<PriceReply<unknown[]>>;
+  fetch(ids: string[], queryId: string, opts?: { background: boolean }): Promise<PriceReply<unknown[]>>;
   exchange(
     league: string,
     query: unknown,
