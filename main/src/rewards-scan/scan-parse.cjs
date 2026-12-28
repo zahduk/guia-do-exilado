@@ -27,6 +27,8 @@ const LIST = { left: 0.02, right: 0.52, top: 0.12, bottom: 0.66 };
 // The names of that list alone, without the rune drawings and the scene around the book.
 const NAMES = { left: 0.13, right: 0.51, top: 0.13, bottom: 0.68 };
 const REWARD = /^\W{0,3}(\d{1,2}|[il|t!])\s?[x×]\s+\S{3}/i;
+// Gems have no amount: "Support: Scouring Flame", "Skill Level 20: Grim Pillars" (the colon is often read as another sign).
+const GEM_REWARD = /^(?:.{0,6}\s|\W{0,3})(skill|support)(\s+level\s+\d{1,2})?\s*[^\p{L}\p{N}\s]\s*\p{L}{3}/iu;
 const MIN_REWARDS = 2;
 
 const compact = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -66,7 +68,7 @@ function classifyScreen(lines, imgH, { left = 0, mid = 0 } = {}, onItem = false)
   if (well) return { kind: 'well', header: well, lines: wellLines(list, well, imgH) };
   const inList = list.filter((l) => l.x - left >= LIST.left * imgH && l.x + l.w - left <= LIST.right * imgH && midY(l) >= LIST.top * imgH && midY(l) <= LIST.bottom * imgH);
   const named = list.some((l) => REMNANT_TITLE.test(compact(l.t)) && midX(l) - left < LIST.right * imgH);
-  const rewards = inList.filter((l) => REWARD.test(l.t)).length;
+  const rewards = inList.filter((l) => REWARD.test(l.t) || GEM_REWARD.test(l.t)).length;
   if (rewards >= (named ? 1 : MIN_REWARDS)) return { kind: 'remnant', header: null, lines: inList };
   return { kind: 'none', header: null, lines: [] };
 }

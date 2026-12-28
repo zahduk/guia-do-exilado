@@ -74,6 +74,10 @@ same([rem.kind, rem.lines.length], ['remnant', 3], 'Remnant: a lista da esquerda
 // Real screen (22/12/2026), names only: the title is not read and a gem comes without its level.
 const fire = [["2x Gemcutter's Prism", 355, 164, 180, 15], ["2x Glassblower's Bauble", 334, 211, 202, 16], ["IX Lesser Jeweller's Orb", 338, 259, 198, 18], ['Uncut Spirit Gem', 388, 308, 147, 18], ['2x Orb of Transmutation', 326, 354, 209, 15], ['2x Orb of Augmentation', 330, 401, 204, 20]].map((l) => L(...l));
 same([classifyScreen(fire, 1080).kind, classifyScreen(fire, 1080).lines.length], ['remnant', 6], 'Remnant: tela real');
+// Real list (27/12/2026) with a single "1x" and the rest gems; the title was not read.
+const gems = ['IX Thaumaturgic Flux (Level 19)', "' Skill Level 20$ Verisium Manifestations", 'Skill Level 20: Grim Pillars', 'Verisium Pile', 'Support: Scouring Flame', 'Skill: Powered by Verisium'].map((t, i) => L(t, 330, 160 + i * 47, 200, 18));
+same([classifyScreen(gems, 1080).kind, classifyScreen(gems, 1080).lines.length], ['remnant', 6], 'Remnant: lista quase só de gemas');
+same(classifyScreen([L('Support me please', 330, 160, 200, 18), L('Skill issue: lol', 330, 207, 200, 18)], 1080).kind, 'none', 'conversa não é gema');
 const nr = namesRegion(1920, 1080);
 ok(fire.every((l) => l.x > nr.x && l.x + l.w < nr.x + nr.width && l.y > nr.y && l.y + l.h < nr.y + nr.height), 'Remnant: a segunda leitura cobre todos os nomes');
 same(namesRegion(5120, 2160, 640).x - 640, namesRegion(3840, 2160).x, 'Remnant: ultrawide');

@@ -99,7 +99,10 @@ function hideRewards() {
   state.turn += 1;
   if (!state.visible) return;
   state.visible = false;
-  if (state.win && !state.win.isDestroyed()) state.win.hide();
+  if (!state.win || state.win.isDestroyed()) return;
+  state.win.hide();
+  // The page stops asking the trade site for prices nobody will see.
+  overlays.send(state.win, 'rscan:closed', null);
 }
 
 const isRewardsOpen = () => state.visible;
