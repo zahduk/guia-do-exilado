@@ -17,7 +17,8 @@ function toLines(html) {
     .replace(/&amp;/g, '&')
     .split('\n')
     .map((l) => l.replace(/[ \t]+/g, ' ').trim())
-    .filter(Boolean);
+    // The page shows the quest's id between its kind and its act.
+    .filter((l) => l && !/^Id:/.test(l));
 }
 
 function parse(lines, words) {
@@ -38,7 +39,7 @@ function parse(lines, words) {
 }
 
 async function get(lang) {
-  const res = await fetch(`https://poe2db.tw/${lang}/Quest`, { headers: UA });
+  const res = await fetch(`https://poe2db.tw/${lang === 'pt' ? 'br' : lang}/Quest`, { headers: UA });
   if (!res.ok) throw new Error(lang + ' ' + res.status);
   return toLines(await res.text());
 }
@@ -46,7 +47,7 @@ async function get(lang) {
 const en = parse(await get('us'), { kind: ['Normal', 'Optional'], act: /^(Act \d|Interlude)/, reward: /^Reward:\s*/ });
 await new Promise((r) => setTimeout(r, 800));
 const ptLines = await get('pt');
-const pt = parse(ptLines, { kind: ['Normal', 'Opcional'], act: /^(Ato \d|Interlúdio)/, reward: /^Recompensa:\s*/ });
+const pt = parse(ptLines, { kind: ['Normal', 'Optional'], act: /^(Ato \d|Interlúdio)/, reward: /^Recompensa:\s*/ });
 
 // The two languages are paired by position: refuse to write shifted or missing translations.
 const actNo = (act) => (/(\d+)/.exec(act ?? '') || [])[1] ?? (/(Interlude|Interlúdio)/.test(act ?? '') ? 'I' : '');
@@ -71,7 +72,7 @@ const out = en.map((q, i) => ({
 })).filter((q) => !disabled(q.name));
 fs.writeFileSync(
   path.resolve('renderer/public/data/quests.json'),
-  JSON.stringify({ _source: 'Missões e recompensas de poe2db.tw (/us/Quest e /pt/Quest).', quests: out }, null, 1),
+  JSON.stringify({ _source: 'Missões e recompensas de poe2db.tw (/us/Quest e /br/Quest).', quests: out }, null, 1),
 );
 console.log('missões EN', en.length, 'PT', pt.length);
 for (const q of out.filter((q) => /^Act [1-3]/.test(q.act)).slice(0, 60)) console.log(q.act, '|', q.optional ? 'opc' : '   ', '|', q.name, '→', q.reward ?? '-', '||', q.namePt, '→', q.rewardPt ?? '-');

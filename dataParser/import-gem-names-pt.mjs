@@ -23,7 +23,7 @@ async function page(lang, name) {
     const file = path.join(localDir, `${lang}_${name}.html`);
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
   }
-  const res = await fetch(`https://poe2db.tw/${lang}/${name}`, { headers: UA });
+  const res = await fetch(`https://poe2db.tw/${lang === 'pt' ? 'br' : lang}/${name}`, { headers: UA });
   await sleep(700);
   return res.ok ? res.text() : null;
 }
@@ -48,7 +48,7 @@ for (const name of PAGES) {
     process.exit(1);
   }
   const en = gemLinks(us, 'us');
-  const ptNames = gemLinks(pt, 'pt');
+  const ptNames = gemLinks(pt, 'br');
   let n = 0;
   for (const [slug, enName] of en) {
     const ptName = ptNames.get(slug);
@@ -64,7 +64,7 @@ for (const name of PAGES) {
 const old = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).gems || {} : {};
 const sorted = Object.fromEntries(Object.entries({ ...old, ...gems }).sort(([a], [b]) => a.localeCompare(b)));
 const out = {
-  _source: 'Nomes das gemas em português extraídos de poe2db.tw (/us/ e /pt/), que por sua vez vêm dos dados do jogo.',
+  _source: 'Nomes das gemas em português extraídos de poe2db.tw (/us/ e /br/), que por sua vez vêm dos dados do jogo.',
   gems: sorted,
 };
 fs.writeFileSync(OUT, JSON.stringify(out, null, 1) + '\n');

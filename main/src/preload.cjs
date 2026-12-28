@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('exilado', {
   },
   stashSetup: {
     open: () => ipcRenderer.invoke('stash-setup:open'),
+    state: () => ipcRenderer.invoke('stash-setup:state'),
+    onState: on('stash-setup:state'),
     act: (action) => ipcRenderer.send('stash-setup:act', String(action ?? '')),
     onCard: on('stash-setup:card'),
     size: (w, h) => ipcRenderer.send('stash-setup:size', w, h),

@@ -87,7 +87,7 @@ async function page(lang, slug) {
   const file = path.join(cacheDir, `${lang}_${slug}.html`);
   if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
   await sleep(1500);
-  const res = await fetch(`https://poe2db.tw/${lang}/${slug}`, { headers: { 'User-Agent': UA } });
+  const res = await fetch(`https://poe2db.tw/${lang === 'pt' ? 'br' : lang}/${slug}`, { headers: { 'User-Agent': UA } });
   if (!res.ok) throw new Error(`${lang}/${slug}: HTTP ${res.status}`);
   const html = await res.text();
   fs.writeFileSync(file, html);

@@ -123,10 +123,11 @@ function resizeSetupWindow() {
 }
 
 const fromCard = (e) => alive() && e.sender === shared.setupWin.webContents;
+const fromMain = (e) => !!shared.mainWin && !shared.mainWin.isDestroyed() && e.sender === shared.mainWin.webContents;
 const clampSize = (v, old) => Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(v) || old)));
 
 function registerSetupWindowIpc({ onAct }) {
-  ipcMain.on('stash-setup:act', (e, action) => fromCard(e) && onAct(String(action)));
+  ipcMain.on('stash-setup:act', (e, action) => (fromCard(e) || fromMain(e)) && onAct(String(action)));
   ipcMain.on('stash-setup:drag-start', (e) => fromCard(e) && drag.start());
   ipcMain.on('stash-setup:drag-end', (e) => fromCard(e) && drag.end());
   ipcMain.on('stash-setup:size', (e, width, height) => {

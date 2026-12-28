@@ -75,8 +75,8 @@ function createSetup({ saved, hold, ask, reason, sleep, copy, save, onChange, on
     check = mine;
     phase = 'check';
     problem = null;
-    changed();
     s = { ...s, found: [] };
+    changed();
     const left = () => expected().filter((n) => !s.found.includes(n));
     const release = await hold(mine);
     let error = null;
@@ -94,6 +94,7 @@ function createSetup({ saved, hold, ask, reason, sleep, copy, save, onChange, on
         // Kept at once: closing the card before the last try does not lose it.
         s = { ...s, found: [...s.found, ...r.listed] };
         fresh ||= s.found.length > 0;
+        changed();
       }
     } catch (err) {
       if (check !== mine) return;

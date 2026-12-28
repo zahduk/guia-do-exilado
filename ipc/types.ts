@@ -1974,6 +1974,9 @@ export interface StashSetupCard {
 }
 export interface ExiladoStashSetupApi {
   open(): Promise<{ ok: boolean; error?: 'account' | 'no-game' }>;
+  // The same steps for the Stash Tracker screen; null = no setup under way.
+  state(): Promise<StashSetupCard | null>;
+  onState(cb: (card: StashSetupCard | null) => void): Unsub;
   act(action: StashSetupAction): void;
   onCard(cb: (card: StashSetupCard) => void): Unsub;
   size(width: number, height: number): void;

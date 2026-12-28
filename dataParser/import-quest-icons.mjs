@@ -96,7 +96,7 @@ for (const [name, known] of wanted) {
     }
     withArt.push(name);
     if (!names.items[name]) {
-      const html = await (await get(`https://poe2db.tw/pt/${s}`)).text();
+      const html = await (await get(`https://poe2db.tw/br/${s}`)).text();
       const pt = /<title>([^<]+?) - PoE2DB/.exec(html)?.[1]?.trim();
       if (pt && pt !== name) {
         names.items[name] = pt;

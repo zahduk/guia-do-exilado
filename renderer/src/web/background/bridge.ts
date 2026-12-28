@@ -11,7 +11,7 @@ import { demoWhiteboardApi } from '../whiteboard/whiteboard-demo';
 import { demoContent } from '../submissions/content-demo';
 import { demoMe, demoReminders, demoRequests, demoServices } from '../services/services-demo';
 import { demoPatrimonyProgress, demoPatrimonyState } from '../patrimony/patrimony-demo';
-import { demoSetup } from '../patrimony/stash-setup-demo';
+import { demoSetup, demoSetupState } from '../patrimony/stash-setup-demo';
 import { demoStash } from '../map-check/session-demo';
 import { demoEconomyHistory } from '../economy/economy-demo';
 import { demoRewardsPayload } from '../rewards-scan/rewards-scan-demo';
@@ -453,11 +453,17 @@ function browserFallback(): ExiladoBridge {
     })(),
 
     // --- slot: patrimony ---
-    // Browser test: #/stash-setup-card?demo=1.
+    // Browser test: #/stash-setup-card?demo=1 and #/patrimonio?demo=1&setup=step.
     stashSetup: ((): ExiladoBridge['stashSetup'] => {
       let act: ReturnType<typeof demoSetup> = () => undefined;
+      const step = () => demoSetupState(/[?&]setup=(\w+)/.exec(location.hash)?.[1] ?? '');
       return {
         open: async () => ({ ok: false, error: 'no-game' }),
+        state: async () => step(),
+        onState: (cb) => {
+          if (step()) act = (action) => cb(action === 'close' || action === 'done' ? null : demoSetupState(action === 'fix' ? 'step' : action));
+          return () => undefined;
+        },
         act: (action) => act(action),
         onCard: (cb) => {
           if (/[?&]demo=1/.test(location.hash)) act = demoSetup(cb);

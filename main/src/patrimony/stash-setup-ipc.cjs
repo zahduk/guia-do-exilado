@@ -1,5 +1,6 @@
 'use strict';
 // "Set up stashes" of the Stash Tracker: brings the game to the front and shows the card over it (stash-setup-window.cjs).
+// The Stash Tracker screen shows the same steps, from the same state.
 // The player renames and publishes every tab; the app only copies the name and asks the trade site which tabs are listed.
 const { app, clipboard, ipcMain } = require('electron');
 const shared = require('../app/shared.cjs');
@@ -8,6 +9,7 @@ const { foregroundInfo, gameWindowExists } = require('../app/win32.cjs');
 const { bringGame } = require('../anoints/anoints-ipc.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
 const storeProblem = require('../host-files/store-problem.cjs');
+const overlays = require('../windowing/overlays.cjs');
 const setupWindow = require('../windowing/stash-setup-window.cjs');
 const { listStashes } = require('./patrimony.cjs');
 const { ACTIONS, createSetup } = require('./stash-setup.cjs');
@@ -35,8 +37,13 @@ async function ask(stashes, signal) {
   }
 }
 
+// null = no setup under way.
+const state = () => (setup.isActive() ? setup.view() : null);
+
 function push() {
-  setupWindow.updateSetupCard(setup.isActive() ? setup.view() : null);
+  const now = state();
+  setupWindow.updateSetupCard(now);
+  overlays.send(shared.mainWin, 'stash-setup:state', now);
 }
 
 async function open() {
@@ -66,6 +73,7 @@ function registerStashSetupIpc() {
     onFound: () => void patrimonyIpc.refreshNow(),
   });
   ipcMain.handle('stash-setup:open', () => open());
+  ipcMain.handle('stash-setup:state', () => state());
   setupWindow.registerSetupWindowIpc({ onAct: (action) => ACTIONS.includes(action) && void setup.act(action) });
 }
 

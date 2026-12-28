@@ -24,7 +24,7 @@ for (const b of BOSSES) {
   if (data.monsters[b]) continue;
   const short = b.split(',')[0];
   for (const cand of [b, short, 'The ' + short, short.replace(/^The /, '')]) {
-    const res = await fetch('https://poe2db.tw/pt/' + slug(cand), { headers: UA });
+    const res = await fetch('https://poe2db.tw/br/' + slug(cand), { headers: UA });
     await sleep(450);
     if (!res.ok) continue;
     const m = /<title>([^<]+?) - PoE2DB/.exec(await res.text());

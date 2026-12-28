@@ -196,6 +196,7 @@ export const HELP_EN: HelpSection[] = [
         t: 'p',
         text: 'In the **Stash Tracker**, click **Set up stashes**. A card opens over the game and shows one stash at a time. Copy the name, paste it as the tab name, tick **Public** and go to the next one. At the end, change area and the app checks the stashes. This way the whole stash counts and you do not need to price each item.',
       },
+      { t: 'p', text: 'The **Stash Tracker** shows which stash you are on. Your other public tabs still count.' },
       { t: 'p', text: 'The name puts a fake price on the items, only so the app can find the tab. If someone asks to buy, just ignore it. To sell, use another tab.' },
       { t: 'h', text: 'Waystone panel' },
       {

@@ -196,6 +196,7 @@ export const HELP_PT: HelpSection[] = [
         t: 'p',
         text: 'No **Stash Tracker**, clique em **Configurar baús**. Um cartão abre por cima do jogo e mostra um baú de cada vez. Copie o nome, cole no nome da aba, marque **Pública** e passe para o próximo. No fim, troque de área e o app confere os baús. Assim o baú inteiro é contado e você não precisa pôr preço em cada item.',
       },
+      { t: 'p', text: 'O **Stash Tracker** mostra em qual baú você está. Suas outras abas públicas continuam contando.' },
       { t: 'p', text: 'O nome põe um preço de mentira nos itens, só para o app achar a aba. Se alguém pedir para comprar, é só ignorar. Para vender, use outra aba.' },
       { t: 'h', text: 'Painel do Waystone' },
       {

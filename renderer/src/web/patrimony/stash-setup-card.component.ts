@@ -4,9 +4,7 @@ import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { OverlayHeroComponent } from '../ui/overlay-hero.component';
-
-// One picture per stash, in the order of the card.
-const PICS = ['abyss-preserved-cranium', 'breach-breachstone', 'currency-divine', 'fragments-simulacrum', 'essences-perfect-essence-of-the-body', 'expedition-expedition-logbook', 'fragments-kulemaks-invitation', 'ritual-omen-of-light', 'runes-greater-desert-rune', 'lineagesupportgems-kulemaks-dominion'];
+import { problemText, setupPic } from './stash-setup-view';
 
 // Card over the game that sets up the stashes, one at a time. It never takes focus. Browser test: #/stash-setup-card?demo=1.
 @Component({
@@ -21,14 +19,12 @@ export class StashSetupCardComponent implements AfterViewInit, OnDestroy {
   private i18n = inject(I18n);
 
   protected readonly card = signal<StashSetupCard | null>(null);
-  protected readonly rows = computed(() => (this.card()?.stashes ?? []).map((s, i) => ({ ...s, pic: `icons/ninja/${PICS[i]}.png` })));
+  protected readonly rows = computed(() => (this.card()?.stashes ?? []).map((s, i) => ({ ...s, pic: setupPic(i) })));
   protected readonly cur = computed(() => this.rows()[this.card()?.index ?? 0] ?? null);
   protected readonly missing = computed(() => this.rows().some((s) => !s.status));
   protected readonly problem = computed(() => {
-    const p = this.card()?.problem;
-    if (!p) return '';
-    if (p.code === 'wait') return this.i18n.t('setup.wait', { s: p.retry });
-    return this.i18n.t(p.code === 'login' ? 'setup.login' : 'setup.failed');
+    const p = problemText(this.card()?.problem ?? null);
+    return p ? this.i18n.t(p.key, p.params) : '';
   });
 
   private readonly off = bridge.stashSetup.onCard((c) => this.card.set(c));

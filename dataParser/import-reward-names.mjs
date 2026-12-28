@@ -25,7 +25,7 @@ const data = JSON.parse(fs.readFileSync(file, 'utf8'));
 data.items = data.items || {};
 for (const n of names) {
   if (data.items[n]) continue;
-  const res = await fetch('https://poe2db.tw/pt/' + encodeURIComponent(n.replace(/ /g, '_')).replace(/%27/g, "'"), { headers: UA });
+  const res = await fetch('https://poe2db.tw/br/' + encodeURIComponent(n.replace(/ /g, '_')).replace(/%27/g, "'"), { headers: UA });
   await sleep(500);
   if (!res.ok) continue;
   const m = /<title>([^<]+?) - PoE2DB/.exec(await res.text());

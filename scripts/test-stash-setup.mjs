@@ -1,5 +1,5 @@
 // Usage: npm run test:stash-setup
-// "Set up stashes": the steps, the check after an area change with a fake site, and the card's window on a fake desktop.
+// "Set up stashes": the steps, the check after an area change with a fake site, the list in the Stash Tracker, and the card's window on a fake desktop.
 import { createRequire } from 'node:module';
 import { fakeDesktop, isInside, rect } from './fixtures/fake-desktop.mjs';
 import { collector, requireMain } from './fixtures/test-harness.mjs';
@@ -13,7 +13,7 @@ const { itemsById, listedStashes, rowsOf, trackedNumber } = require('../main/src
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 // `listed`: the stash numbers the site shows; `answers`: one per question, when they change on the way.
 function player({ saved = null, listed = ALL, answers = null, error = null, slow = null } = {}) {
-  const p = { waits: [], asked: [], saved, copied: [], ended: 0, released: 0, changes: 0, listed, error };
+  const p = { waits: [], seen: [], asked: [], saved, copied: [], ended: 0, released: 0, changes: 0, listed, error };
   p.setup = createSetup({
     saved,
     reason: (e) => ({ code: e.retry ? 'wait' : 'error', retry: e.retry ?? 0 }),
@@ -29,7 +29,10 @@ function player({ saved = null, listed = ALL, answers = null, error = null, slow
     sleep: async (ms) => void p.waits.push(ms),
     copy: (text) => void p.copied.push(text),
     save: (s) => (p.saved = structuredClone(s)),
-    onChange: () => p.changes++,
+    onChange: () => {
+      p.changes++;
+      p.seen.push({ phase: p.setup.view().phase, found: p.setup.view().stashes.filter((s) => s.status === 'found').length });
+    },
     onFound: () => p.ended++,
   });
   p.act = (...actions) => actions.reduce((last, a) => p.setup.act(a) ?? last, undefined);
@@ -80,11 +83,14 @@ const times = (n, action) => Array.from({ length: n }, () => action);
   await p.setup.onArea();
   same([p.asked, p.waits], [[[1, 2, 3, 4], [3, 4], [4]], [LISTED_MS, RETRY_MS, RETRY_MS]], 'pergunta de novo só dos que faltam, três vezes no máximo');
   same(p.status()[3], '', 'o que não apareceu fica como não encontrado');
+  same(p.seen.filter((x) => x.phase === 'check').map((x) => x.found), [0, 2, 3, 3], 'cada resposta do site aparece na hora');
   p.act('fix');
   same([p.view().phase, p.view().index], ['step', 3], 'Corrigir vai para ele');
   p.act('skip', ...times(6, 'skip'));
+  p.seen = [];
   await p.act('check');
   same([p.view().phase, p.waits.length, p.asked.at(-1)], ['result', 3, [1, 2, 3]], 'Conferir agora pergunta na hora, uma vez');
+  same(p.seen[0], { phase: 'check', found: 0 }, 'a conferência nova começa do zero');
   p.act('close');
   same([p.ended, p.saved.index], [1, 0], 'fechar no resultado também vale');
 }
@@ -205,6 +211,33 @@ for (const bad of [null, 'x', { v: 2, index: 5 }, { v: 1, index: 99, skipped: [0
   same(['~price 99 waystone-10', ' ~price 99 waystone-3 ', '~price 5 waystone-3', null].map(trackedNumber), [10, 3, 0, 0], 'número do baú pelo nome da aba');
 }
 
+// ---------- The list in the Stash Tracker ----------
+{
+  const { problemText, setupRows, setupText } = await import('../renderer/src/web/patrimony/stash-setup-view.ts');
+  const card = (phase, status = {}, extra = {}) => ({ phase, index: 2, copied: false, problem: null, stashes: ['Abyss', 'Breach', 'Currency', 'Delirium'].map((name, i) => ({ name, code: String(i), status: status[i] ?? '' })), ...extra });
+  const marks = (c) => setupRows(c).map((r) => r.mark);
+  same(marks(card('step')), ['named', 'named', 'now', 'todo'], 'lista: os que já passaram, o da vez e os que faltam');
+  same(marks(card('step', { 0: 'skipped', 2: 'skipped', 3: 'found' })), ['skipped', 'named', 'now', 'found'], 'lista: Não tenho e os já encontrados continuam marcados');
+  same(marks(card('travel', { 1: 'skipped' })), ['named', 'skipped', 'named', 'named'], 'lista: esperando trocar de área');
+  same(marks(card('check', { 0: 'found', 1: 'skipped' })), ['found', 'skipped', 'checking', 'checking'], 'lista: só gira o que falta conferir');
+  same(marks(card('result', { 0: 'found' })), ['found', 'missing', 'missing', 'missing'], 'lista: o que não apareceu');
+  const wait = { problem: { code: 'wait', retry: 30 } };
+  same(marks(card('result', { 0: 'found' }, wait)), ['found', 'unchecked', 'unchecked', 'unchecked'], 'lista: site parou no meio, não diz que falta');
+  ok(setupRows(card('step')).every((r) => /^icons\/ninja\/.+\.png$/.test(r.pic)), 'lista: cada baú com a sua imagem');
+
+  const all = { 0: 'found', 1: 'found', 2: 'found', 3: 'found' };
+  same(setupText(card('step')), { title: { raw: 'Currency' }, sub: { key: 'setup.step', params: { a: 3, b: 4 } } }, 'texto: baú da vez');
+  same(setupText(card('travel')).sub, { key: 'setup.travel.d' }, 'texto: pede para trocar de área');
+  same(setupText(card('travel', {}, wait)).sub, { key: 'setup.wait', params: { s: 30 } }, 'texto: o site pediu para esperar');
+  same(setupText(card('check', { 0: 'found', 1: 'skipped' })), { title: { key: 'setup.checking' }, sub: { key: 'setup.count', params: { a: 1, b: 3 } } }, 'texto: conferindo, sem contar o que ele não tem');
+  same(setupText(card('result', all)), { title: { key: 'setup.count', params: { a: 4, b: 4 } }, sub: { key: 'setup.ready' } }, 'texto: tudo certo');
+  same(setupText(card('result', { ...all, 3: '' })).sub, { key: 'setup.look', params: { name: 'Delirium' } }, 'texto: faltou um, diz qual');
+  same(setupText(card('result', { 0: 'found' })).sub, { key: 'setup.lookN', params: { n: 3 } }, 'texto: faltaram vários');
+  same(setupText(card('result', { 0: 'found' }, wait)).sub, { key: 'setup.wait', params: { s: 30 } }, 'texto: resultado com o site pedindo para esperar');
+  same(setupText(card('result', { 0: 'skipped', 1: 'skipped', 2: 'skipped', 3: 'skipped' })), { title: { key: 'setup.none' }, sub: null }, 'texto: não tem nenhum baú');
+  same([problemText({ code: 'login', retry: 0 }), problemText({ code: 'blocked', retry: 0 }), problemText(null)], [{ key: 'setup.login' }, { key: 'setup.failed' }, null], 'texto: login vencido e outros erros');
+}
+
 // ---------- The card's window ----------
 {
   for (const name of ['ELECTRON_DEV_URL', 'GDE_SNAPSHOT_DIR']) delete process.env[name];
@@ -234,7 +267,11 @@ for (const bad of [null, 'x', { v: 2, index: 5 }, { v: 1, index: 99, skipped: [0
   await other.loadURL('x');
   desk.say(other, 'stash-setup:act', 'done');
   desk.say(shared.setupWin, 'stash-setup:act', 'next');
-  same(acts, ['next'], 'só o próprio cartão manda nele');
+  shared.mainWin = new desk.electron.BrowserWindow({ show: false });
+  desk.say(shared.mainWin, 'stash-setup:act', 'close');
+  desk.say(shared.mainWin, 'stash-setup:size', 90, 90);
+  same(acts, ['next', 'close'], 'só o cartão e o Stash Tracker mandam nele');
+  ok(shared.setupWin.getBounds().width > 90, 'o tamanho é só do cartão');
   const before = shared.setupWin.getBounds();
   desk.say(shared.setupWin, 'stash-setup:size', 412, 480);
   ok(shared.setupWin.getBounds().height > before.height && shared.setupWin.getBounds().x === before.x, 'cresce com a lista sem sair do lugar');
@@ -249,6 +286,48 @@ for (const bad of [null, 'x', { v: 2, index: 5 }, { v: 1, index: 99, skipped: [0
     ok(Math.abs(shared.setupWin.getBounds().x - bar - 906) <= 1, `cartão ao lado do baú em ${width}x1440: ${shared.setupWin.getBounds().x}`);
     card.updateSetupCard(null);
   }
+}
+
+// ---------- The same setup in the card and in the main window ----------
+{
+  const shown = [];
+  const heard = [];
+  const calls = [];
+  const handlers = new Map();
+  const ask = (channel) => handlers.get(channel)({});
+  const setupIpc = requireMain('patrimony/stash-setup-ipc.cjs', {
+    electron: { app: { getPath: () => '' }, clipboard: { writeText: () => undefined }, ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), on: () => undefined } },
+    real: ['app/shared.cjs', 'patrimony/stash-setup.cjs', 'patrimony/tracked-stash.cjs'],
+    stubs: {
+      'app/win32.cjs': { foregroundInfo: () => ({ poeFocused: false }), gameWindowExists: () => true },
+      'windowing/overlays.cjs': { send: (win, channel, card) => win === 'main' && channel === 'stash-setup:state' && heard.push(card) },
+      'app/debug-log.cjs': { dlog: () => undefined },
+      'anoints/anoints-ipc.cjs': { bringGame: async () => (calls.push('jogo'), true) },
+      'host-files/store.cjs': { JsonStore: class { read() { return null; } write() {} } },
+      'host-files/store-problem.cjs': { report: () => undefined },
+      'windowing/stash-setup-window.cjs': { updateSetupCard: (c) => shown.push(c), setSetupGameFocus: () => undefined, registerSetupWindowIpc: ({ onAct }) => (calls.act = onAct) },
+      'patrimony/patrimony.cjs': { listStashes: async ({ stashes }) => ({ listed: stashes, error: null }) },
+      'patrimony/stash-source.cjs': { account: () => 'Eu#1', currentLeague: async () => 'L', stopReason: () => null, takeTurn: () => true, endTurn: () => undefined },
+      'patrimony/patrimony-ipc.cjs': { whenIdle: async () => undefined, refreshNow: () => calls.push('atualizou') },
+    },
+  });
+  const shared = require('../main/src/app/shared.cjs');
+  shared.mainWin = 'main';
+  setupIpc.registerStashSetupIpc();
+  same(await ask('stash-setup:state'), null, 'sem configuração aberta o Stash Tracker fica como sempre');
+  await ask('stash-setup:open');
+  same([heard.at(-1), heard.at(-1).phase], [shown.at(-1), 'step'], 'abriu: o app mostra o mesmo passo do cartão');
+  same(await ask('stash-setup:state'), shown.at(-1), 'tela aberta no meio pega o passo da vez');
+  calls.act('next');
+  same([heard.at(-1).index, shown.at(-1).index], [1, 1], 'os dois andam juntos');
+  await ask('stash-setup:open');
+  same([calls.filter((c) => c === 'jogo').length, heard.at(-1).index], [2, 1], 'Voltar ao jogo traz o jogo e não recomeça');
+  for (let i = 0; i < 9; i++) calls.act('next');
+  calls.act('check');
+  await new Promise((r) => setImmediate(r));
+  same([heard.at(-1).phase, heard.at(-1).stashes.every((s) => s.status === 'found')], ['result', true], 'o resultado chega no app');
+  calls.act('done');
+  same([heard.at(-1), shown.at(-1), calls.at(-1)], [null, null, 'atualizou'], 'Concluir fecha nos dois e atualiza o Stash Tracker');
 }
 
 done();

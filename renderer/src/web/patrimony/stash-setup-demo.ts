@@ -1,9 +1,20 @@
 // Browser test data for #/stash-setup-card?demo=1: the same steps, with Ritual never found at first.
+// The Stash Tracker shows one step at a time: #/patrimonio?demo=1&setup=step (travel, check, result, all).
 import type { StashSetupAction, StashSetupCard } from '../../../../ipc/types';
 
 const NAMES = ['Abyss', 'Breach', 'Currency', 'Delirium', 'Essence', 'Expedition', 'Fragment', 'Ritual', 'Runes', 'Gems'];
 const BAD = 7;
 const CHECK_MS = 2500;
+
+const STEP_INDEX = 2;
+
+export function demoSetupState(kind: string): StashSetupCard | null {
+  const phase = kind === 'all' ? 'result' : (['step', 'travel', 'check', 'result'] as const).find((p) => p === kind);
+  if (!phase) return null;
+  const checked = phase === 'check' || phase === 'result';
+  const stashes = NAMES.map((name, i) => ({ name, code: `~price 99 waystone-${i + 1}`, status: checked && (i !== BAD || kind === 'all') ? ('found' as const) : ('' as const) }));
+  return { phase, index: STEP_INDEX, copied: false, problem: null, stashes };
+}
 
 export function demoSetup(send: (card: StashSetupCard) => void): (action: StashSetupAction) => void {
   let card: StashSetupCard = { phase: 'step', index: 0, copied: false, problem: null, stashes: NAMES.map((name, i) => ({ name, code: `~price 99 waystone-${i + 1}`, status: '' })) };

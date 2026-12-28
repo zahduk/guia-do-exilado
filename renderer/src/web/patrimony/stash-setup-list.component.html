@@ -1,0 +1,49 @@
+<div class="head">
+  <h3>{{ 'setup.title' | t }}</h3>
+  @if (league()) {
+    <span>{{ league() }}</span>
+  }
+</div>
+
+<ul>
+  @for (s of rows(); track s.code) {
+    <li [class]="s.mark">
+      <img [src]="s.pic" alt="" />
+      <b>{{ s.name }}</b>
+      @if (MARK_TEXT[s.mark]; as key) {
+        <span>{{ key | t }}</span>
+      } @else if (s.mark === 'checking') {
+        <i class="spin" role="img" [attr.aria-label]="'setup.checking' | t"></i>
+      } @else if (s.mark === 'named') {
+        <span>✓</span>
+      } @else {
+        <i class="dot"></i>
+      }
+    </li>
+  }
+</ul>
+
+<div class="foot">
+  <div class="say" role="status">
+    <b>{{ title() }}</b>
+    @if (sub()) {
+      <small [class.warn]="card().problem">{{ sub() }}</small>
+    }
+  </div>
+  @if (setupProblem(); as key) {
+    <small class="warn" role="alert">{{ key | t }}</small>
+  }
+  <div class="btns">
+    @if (card().phase !== 'result') {
+      <button class="btn primary" (click)="toGame()">{{ 'setup.toGame' | t }}</button>
+      <button class="link" (click)="act('close')">{{ 'pat.cancel' | t }}</button>
+    } @else {
+      @if (missing() && card().problem) {
+        <button class="btn" (click)="act('check')">{{ 'setup.checkNow' | t }}</button>
+      } @else if (missing()) {
+        <button class="btn" (click)="fix()">{{ 'setup.fixGame' | t }}</button>
+      }
+      <button class="btn primary" (click)="act('done')">{{ 'setup.done' | t }}</button>
+    }
+  </div>
+</div>

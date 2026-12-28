@@ -57,7 +57,7 @@ export function readMapCards(html) {
 
 async function waystonePages() {
   const page = async (lang) => {
-    const res = await fetch(`https://poe2db.tw/${lang}/Waystones`, { headers: { 'User-Agent': 'GuiaDoExilado-import (dados abertos)' } });
+    const res = await fetch(`https://poe2db.tw/${lang === 'pt' ? 'br' : lang}/Waystones`, { headers: { 'User-Agent': 'GuiaDoExilado-import (dados abertos)' } });
     if (!res.ok) throw new Error(`PoE2DB ${lang}: HTTP ${res.status}`);
     return res.text();
   };

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BASE = 'https://poe2db.tw/pt/';
+const BASE = 'https://poe2db.tw/br/';
 const UA = { 'User-Agent': 'guia-do-exilado-data-import (github.com/zahduk/guia-do-exilado)' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -20,8 +20,8 @@ const decode = (s) =>
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .trim();
-// Gem links on category pages are absolute ("/pt/Jagged_Edge").
-const slugToName = (slug) => decodeURIComponent(slug).replace(/^\/pt\//, '').replace(/_/g, ' ').trim();
+// Gem links on category pages are absolute ("/br/Jagged_Edge").
+const slugToName = (slug) => decodeURIComponent(slug).replace(/^\/br\//, '').replace(/_/g, ' ').trim();
 const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f']/g, '').toLowerCase();
 
 // PoE2DB page addresses drop the apostrophe ("Alphas_Howl"); the game name has it, so the key comes from the app's catalogs.
@@ -93,7 +93,7 @@ const uniques = {};
 const uhtml = OFFLINE ? null : await get('Unique_item');
 if (!OFFLINE) await sleep(600);
 if (uhtml) {
-  for (const m of uhtml.matchAll(/href="\/pt\/([^"#?]+)"><span class="uniqueName">([^<]+)<\/span>/g)) {
+  for (const m of uhtml.matchAll(/href="\/br\/([^"#?]+)"><span class="uniqueName">([^<]+)<\/span>/g)) {
     const en = gameName(slugToName(m[1]));
     if (!uniques[en]) uniques[en] = decode(m[2]);
   }
@@ -141,7 +141,7 @@ const file = path.resolve('renderer/public/data/names-pt.json');
 const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 const out = {
   ...old,
-  _source: 'Nomes em português extraídos de poe2db.tw (/pt/), que por sua vez vêm dos dados do jogo.',
+  _source: 'Nomes em português extraídos de poe2db.tw (/br/), que por sua vez vêm dos dados do jogo.',
   classes: { ...old.classes, ...classes },
   bases: { ...rekey(old.bases), ...bases },
   uniques: { ...rekey(old.uniques), ...uniques },

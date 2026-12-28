@@ -1,0 +1,153 @@
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+  h3 {
+    margin: 0;
+    font: 600 var(--fs-md) / 1.1 var(--font-title);
+    color: var(--copper-2);
+  }
+  span {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    text-align: right;
+  }
+}
+
+ul {
+  flex: 1 1 auto;
+  min-height: 9rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 10px 0 8px;
+  border-radius: 8px;
+  &:nth-child(odd) {
+    background: rgba(255, 235, 210, 0.035);
+  }
+  img {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+  }
+  b {
+    flex: 1;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+  }
+  span {
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+  }
+  &.now {
+    background: rgba(201, 138, 82, 0.17);
+    box-shadow: inset 0 0 0 1px rgba(201, 138, 82, 0.4);
+    span {
+      padding: 2px 9px;
+      border: 1px solid rgba(201, 138, 82, 0.5);
+      border-radius: 99px;
+      color: var(--title);
+    }
+  }
+  &.found span,
+  &.named span {
+    color: var(--ok);
+  }
+  &.missing span,
+  &.unchecked span {
+    color: var(--warn);
+  }
+  &.todo,
+  &.skipped {
+    b {
+      color: var(--muted);
+    }
+    img {
+      opacity: 0.55;
+    }
+  }
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  margin: 3px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  opacity: 0.6;
+}
+
+.spin {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--copper-dim);
+  border-top-color: var(--title);
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    &.warn {
+      color: var(--warn);
+    }
+  }
+}
+
+.say b {
+  color: var(--title);
+  font-size: var(--fs-sm);
+}
+
+.btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  .btn {
+    flex: 1;
+    justify-content: center;
+    padding: 10px 8px;
+    font-size: var(--fs-sm);
+  }
+}
+
+.link {
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  &:hover {
+    color: var(--title);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--copper);
+  }
+}

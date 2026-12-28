@@ -1,118 +1,122 @@
 <div class="page">
   <aside class="left">
-    <section class="box side">
-      <div class="bx-h">
-        <h3>{{ 'pat.tabs' | t }}</h3>
-        @if (league()) {
-          <span class="m">{{ league() }}</span>
-        }
-      </div>
-
-      @if (account() && !editAccount()) {
-        <div class="acct">
-          <span class="ok">✓</span> {{ 'pat.account' | t }} <b>{{ account() }}</b>
-          <button class="link" (click)="startEdit()">{{ 'pat.account.change' | t }}</button>
-        </div>
-      } @else {
-        <div class="acct-edit">
-          <label class="xs muted" for="pat-account">{{ 'pat.account.ask' | t }}</label>
-          <div class="row">
-            <input id="pat-account" type="text" [placeholder]="'pat.account.placeholder' | t" [ngModel]="accountDraft()" (ngModelChange)="accountDraft.set($event)" (keydown.enter)="saveAccount()" maxlength="46" />
-            <button class="btn" (click)="saveAccount()" [disabled]="saving()">{{ 'pat.account.save' | t }}</button>
-          </div>
-          @if (accountBad()) {
-            <span class="xs bad">{{ 'pat.account.bad' | t }}</span>
+    @if (setup(); as card) {
+      <app-stash-setup-list class="box side" [card]="card" [league]="league()" />
+    } @else {
+      <section class="box side">
+        <div class="bx-h">
+          <h3>{{ 'pat.tabs' | t }}</h3>
+          @if (league()) {
+            <span class="m">{{ league() }}</span>
           }
         </div>
-      }
 
-      <div class="tabs">
-        @if (tabs().length) {
-          <div class="tb all" [class.sel]="!open()">
-            <button class="pick" (click)="pickTab('')" [attr.aria-pressed]="!open()">
-              <span class="noimg"><app-icon name="chest" [size]="18" /></span>
-              <span class="txt">
-                <span class="nm">{{ 'pat.all' | t }}</span>
-                <span class="sub">{{ countText(countedItems()) }}</span>
-              </span>
-              <span class="v">{{ num(sums().total) }}<img class="cur" src="icons/ninja/currency-divine.png" alt="div" /></span>
-            </button>
+        @if (account() && !editAccount()) {
+          <div class="acct">
+            <span class="ok">✓</span> {{ 'pat.account' | t }} <b>{{ account() }}</b>
+            <button class="link" (click)="startEdit()">{{ 'pat.account.change' | t }}</button>
           </div>
-          @for (t of tabs(); track t.name) {
-            @if ($index === counted().length) {
-              <div class="out-h">{{ 'pat.tab.out' | t }}</div>
-            }
-            <div class="tb" [class.sel]="open()?.name === t.name" [class.out]="!t.on">
-              <button class="pick" (click)="pickTab(t.name)" [attr.aria-pressed]="open()?.name === t.name">
-                @if (t.icon) {
-                  <img [src]="t.icon" alt="" [title]="topTip(t)" loading="lazy" />
-                } @else {
-                  <span class="noimg"><app-icon name="bag" [size]="18" /></span>
-                }
-                <span class="txt">
-                  <span class="nm" [title]="t.name">{{ t.name }}</span>
-                  <span class="sub">{{ countText(t.items) }}@if (t.unpriced) { · {{ 'pat.tab.unpriced' | t: { n: t.unpriced } }} }</span>
-                </span>
-                @if (t.value) {
-                  <span class="v">{{ num(t.value) }}<img class="cur" src="icons/ninja/currency-divine.png" alt="div" /></span>
-                }
-              </button>
-              <button class="eye" #eye (click)="toggleTab(t.name, eye)" [title]="(t.on ? 'pat.tab.hide' : 'pat.tab.show') | t" [attr.aria-label]="((t.on ? 'pat.tab.hide' : 'pat.tab.show') | t) + ': ' + t.name">
-                <app-icon [name]="t.on ? 'eye' : 'eyeOff'" [size]="16" />
-              </button>
-            </div>
-          }
-        } @else if (!state()?.noTabs) {
-          <p class="empty muted">{{ 'pat.empty' | t }}</p>
-        }
-      </div>
-
-      <p class="tip">{{ 'pat.tip' | t }}</p>
-
-      <div class="go">
-        @if (reading()) {
-          <div class="prog">
-            <div class="t">
-              <b>{{ progressTitle() }}</b>
-              @if (progress(); as p) {
-                @if (p.stage !== 'prices' && p.steps) {
-                  <span>{{ (p.stage === 'search' ? 'pat.prog.searches' : 'pat.prog.pages') | t: { a: p.step, b: p.steps } }}</span>
-                }
-              }
-            </div>
-            <div class="bar"><i [style.width.%]="bar()"></i></div>
-            @if (progress(); as p) {
-              @if (p.stage === 'fetch') {
-                <div class="s">
-                  <span>{{ 'pat.prog.items' | t: { a: p.items, b: p.itemsTotal } }}</span>
-                  @if (p.etaS) {
-                    <span>{{ 'pat.prog.eta' | t: { s: p.etaS } }}</span>
-                  }
-                </div>
-              }
-            }
-          </div>
-          <button class="btn" (click)="update()">{{ 'pat.cancel' | t }}</button>
-          <span class="xs muted note">{{ 'pat.readingNote' | t }}</span>
         } @else {
-          <button class="btn" (click)="setUp()" [disabled]="!account() || saving()"><app-icon name="gear" [size]="16" /> {{ 'pat.setup' | t }}</button>
-          @if (setupProblem(); as key) {
-            <span class="xs warn note" role="alert">{{ key | t }}</span>
-          }
-          <button class="btn renew" (click)="update()" [disabled]="!account() || saving() || waitMin() > 0">
-            <app-icon name="reset" [size]="16" />
-            @if (waitMin(); as m) {
-              {{ 'pat.update.wait' | t: { n: m } }}
-            } @else {
-              {{ (checked() ? (checked() === 1 ? 'pat.update.one' : 'pat.update.n') : 'pat.update') | t: { n: checked() } }}
+          <div class="acct-edit">
+            <label class="xs muted" for="pat-account">{{ 'pat.account.ask' | t }}</label>
+            <div class="row">
+              <input id="pat-account" type="text" [placeholder]="'pat.account.placeholder' | t" [ngModel]="accountDraft()" (ngModelChange)="accountDraft.set($event)" (keydown.enter)="saveAccount()" maxlength="46" />
+              <button class="btn" (click)="saveAccount()" [disabled]="saving()">{{ 'pat.account.save' | t }}</button>
+            </div>
+            @if (accountBad()) {
+              <span class="xs bad">{{ 'pat.account.bad' | t }}</span>
             }
-          </button>
-          @if (state()?.saved?.at; as at) {
-            <span class="xs muted note">{{ 'pat.last' | t: { when: when(at) } }}</span>
-          }
+          </div>
         }
-      </div>
-    </section>
+
+        <div class="tabs">
+          @if (tabs().length) {
+            <div class="tb all" [class.sel]="!open()">
+              <button class="pick" (click)="pickTab('')" [attr.aria-pressed]="!open()">
+                <span class="noimg"><app-icon name="chest" [size]="18" /></span>
+                <span class="txt">
+                  <span class="nm">{{ 'pat.all' | t }}</span>
+                  <span class="sub">{{ countText(countedItems()) }}</span>
+                </span>
+                <span class="v">{{ num(sums().total) }}<img class="cur" src="icons/ninja/currency-divine.png" alt="div" /></span>
+              </button>
+            </div>
+            @for (t of tabs(); track t.name) {
+              @if ($index === counted().length) {
+                <div class="out-h">{{ 'pat.tab.out' | t }}</div>
+              }
+              <div class="tb" [class.sel]="open()?.name === t.name" [class.out]="!t.on">
+                <button class="pick" (click)="pickTab(t.name)" [attr.aria-pressed]="open()?.name === t.name">
+                  @if (t.icon) {
+                    <img [src]="t.icon" alt="" [title]="topTip(t)" loading="lazy" />
+                  } @else {
+                    <span class="noimg"><app-icon name="bag" [size]="18" /></span>
+                  }
+                  <span class="txt">
+                    <span class="nm" [title]="t.name">{{ t.name }}</span>
+                    <span class="sub">{{ countText(t.items) }}@if (t.unpriced) { · {{ 'pat.tab.unpriced' | t: { n: t.unpriced } }} }</span>
+                  </span>
+                  @if (t.value) {
+                    <span class="v">{{ num(t.value) }}<img class="cur" src="icons/ninja/currency-divine.png" alt="div" /></span>
+                  }
+                </button>
+                <button class="eye" #eye (click)="toggleTab(t.name, eye)" [title]="(t.on ? 'pat.tab.hide' : 'pat.tab.show') | t" [attr.aria-label]="((t.on ? 'pat.tab.hide' : 'pat.tab.show') | t) + ': ' + t.name">
+                  <app-icon [name]="t.on ? 'eye' : 'eyeOff'" [size]="16" />
+                </button>
+              </div>
+            }
+          } @else if (!state()?.noTabs) {
+            <p class="empty muted">{{ 'pat.empty' | t }}</p>
+          }
+        </div>
+
+        <p class="tip">{{ 'pat.tip' | t }}</p>
+
+        <div class="go">
+          @if (reading()) {
+            <div class="prog">
+              <div class="t">
+                <b>{{ progressTitle() }}</b>
+                @if (progress(); as p) {
+                  @if (p.stage !== 'prices' && p.steps) {
+                    <span>{{ (p.stage === 'search' ? 'pat.prog.searches' : 'pat.prog.pages') | t: { a: p.step, b: p.steps } }}</span>
+                  }
+                }
+              </div>
+              <div class="bar"><i [style.width.%]="bar()"></i></div>
+              @if (progress(); as p) {
+                @if (p.stage === 'fetch') {
+                  <div class="s">
+                    <span>{{ 'pat.prog.items' | t: { a: p.items, b: p.itemsTotal } }}</span>
+                    @if (p.etaS) {
+                      <span>{{ 'pat.prog.eta' | t: { s: p.etaS } }}</span>
+                    }
+                  </div>
+                }
+              }
+            </div>
+            <button class="btn" (click)="update()">{{ 'pat.cancel' | t }}</button>
+            <span class="xs muted note">{{ 'pat.readingNote' | t }}</span>
+          } @else {
+            <button class="btn" (click)="setUp()" [disabled]="!account() || saving()"><app-icon name="gear" [size]="16" /> {{ 'pat.setup' | t }}</button>
+            @if (setupProblem(); as key) {
+              <span class="xs warn note" role="alert">{{ key | t }}</span>
+            }
+            <button class="btn renew" (click)="update()" [disabled]="!account() || saving() || waitMin() > 0">
+              <app-icon name="reset" [size]="16" />
+              @if (waitMin(); as m) {
+                {{ 'pat.update.wait' | t: { n: m } }}
+              } @else {
+                {{ (checked() ? (checked() === 1 ? 'pat.update.one' : 'pat.update.n') : 'pat.update') | t: { n: checked() } }}
+              }
+            </button>
+            @if (state()?.saved?.at; as at) {
+              <span class="xs muted note">{{ 'pat.last' | t: { when: when(at) } }}</span>
+            }
+          }
+        </div>
+      </section>
+    }
   </aside>
 
   <div class="right">
