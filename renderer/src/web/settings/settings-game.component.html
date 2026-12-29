@@ -64,4 +64,19 @@
   </div>
 </div>
 
+<h3 class="set-group">Discord</h3>
+
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'set.discord' | t }}</span>
+    <span class="d">{{ 'set.discord.d' | t }}</span>
+    @if (discordState()) {
+      <span class="d">{{ discordState() | t }}</span>
+    }
+  </div>
+  <div class="set-ctrl">
+    <input type="checkbox" class="toggle" [checked]="state.c().discord.presence" [disabled]="!discord.status().configured" (change)="state.patchBool('discord', 'presence', $event)" />
+  </div>
+</label>
+
 <app-settings-pob />

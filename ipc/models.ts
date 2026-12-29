@@ -223,6 +223,8 @@ export type UltrawideMode = 'auto' | 'never';
 export interface AppConfig {
   version?: number;
   log: { file: string | null; character: string };
+  // --- slot: discord --- (off by default: what it shows is seen by other people)
+  discord: { presence: boolean };
   guide: { style: GuideStyle; autoAdvance: boolean };
   timer: {
     enabled: boolean;
@@ -416,7 +418,13 @@ interface LogSceneEvent {
   time: string | null;
   initial?: boolean;
 }
-export type LogEvent = LogAreaEvent | LogLevelEvent | LogLoginEvent | LogStatusEvent | LogDeathEvent | LogSceneEvent;
+// The game's own AFK, on and off.
+interface LogAwayEvent {
+  type: 'away' | 'back';
+  time: string | null;
+  initial?: boolean;
+}
+export type LogEvent = LogAwayEvent | LogAreaEvent | LogLevelEvent | LogLoginEvent | LogStatusEvent | LogDeathEvent | LogSceneEvent;
 
 export interface EnvInfo {
   focusDetection: boolean;

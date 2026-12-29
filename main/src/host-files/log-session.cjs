@@ -36,7 +36,6 @@ async function resolveLogFile() {
 
 // Deaths and level-ups are left out: the log also has the ones of the party.
 const PLAYED = ['area', 'passive', 'back'];
-const PLAY_ONLY = ['passive', 'away', 'back'];
 function trackPlay(ev) {
   if (ev.initial) return;
   if (PLAYED.includes(ev.type)) play.action(powerMonitor.getSystemIdleTime());
@@ -48,7 +47,8 @@ function createWatcher() {
     // Whispers go only to the trade requests card: chat stays out of the other windows.
     if (ev.type === 'whisper') return void require('../trade/trade-requests-ipc.cjs').onWhisper(ev);
     trackPlay(ev);
-    if (PLAY_ONLY.includes(ev.type)) return;
+    // 'away' and 'back' go on to the page: the Discord profile shows AFK.
+    if (ev.type === 'passive') return;
     if (ev.type === 'area') {
       shared.game.hasArea = true;
       shared.game.atLogin = false;

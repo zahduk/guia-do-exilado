@@ -23,7 +23,9 @@ jobs:
       - run: npm run check:ipc
       - run: npm run test:security
       - run: npm run build
-      - run: npx electron-builder --win --publish never
+      - run: npx electron-builder --win --publish never "-c.extraMetadata.discordAppId=$env:GDE_DISCORD_APP_ID"
+        env:
+          GDE_DISCORD_APP_ID: ${{ vars.GDE_DISCORD_APP_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: guia-do-exilado

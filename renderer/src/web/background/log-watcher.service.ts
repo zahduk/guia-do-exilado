@@ -33,6 +33,11 @@ export class LogWatcherService {
   readonly areaId = signal<string | null>(null);
   readonly areaLevel = signal<number | null>(null);
   readonly areaSeed = signal<string | null>(null);
+  // Login or character selection screen: the area above is the one left behind.
+  readonly atLogin = signal(false);
+  readonly away = signal(false);
+  // The area's name as the game wrote it once it loaded ('' until then): the only source of a hideout's name.
+  readonly sceneName = signal('');
   readonly character = signal<string>('');
   readonly className = signal<string>('');
   readonly level = signal<number | null>(null);
@@ -91,6 +96,9 @@ export class LogWatcherService {
         this.status.set(ev.ok ? 'ok' : ev.error === 'not-found' ? 'not-found' : 'error');
         break;
       case 'area':
+        this.atLogin.set(false);
+        this.away.set(false);
+        this.sceneName.set('');
         this.areaId.set(ev.areaId);
         this.areaLevel.set(ev.areaLevel);
         if (/^g_endgame_town/i.test(ev.areaId)) this.endgameTown = true;
@@ -111,7 +119,13 @@ export class LogWatcherService {
         if (!ev.initial) this.levelUp$.next(ev);
         break;
       case 'scene':
-        if (!ev.initial) this.sceneLoaded$.next();
+        if (ev.initial) break;
+        if (!this.sceneName()) this.sceneName.set(ev.name);
+        this.sceneLoaded$.next();
+        break;
+      case 'away':
+      case 'back':
+        if (!ev.initial) this.away.set(ev.type === 'away');
         break;
       case 'death':
         // Ignores deaths of other characters (party) once we know which one is ours.
@@ -119,6 +133,8 @@ export class LogWatcherService {
         break;
       case 'login':
         this.endgameTown = false;
+        this.atLogin.set(true);
+        this.away.set(false);
         this.newSession(false);
         this.login$.next();
         break;

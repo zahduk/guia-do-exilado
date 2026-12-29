@@ -1,6 +1,6 @@
 # Privacidade / Privacy
 
-O Guia do Exilado não coleta nem envia dados pessoais. Não tem telemetria nem anúncios. O login no site de trade é opcional e serve apenas para o price-check e comparador do POB: o app não vê sua senha, a sessão fica só no seu computador e só é usada com o site oficial de trade.
+O Guia do Exilado não coleta nem envia dados pessoais. Não tem telemetria nem anúncios. O login no site de trade é opcional e serve apenas para o price-check e comparador do POB: o app não vê sua senha, a sessão fica só no seu computador e só é usada com o site oficial de trade. A única informação tirada do log do jogo que pode sair do seu PC é a do Rich Presence do Discord, que vem desligado.
 
 ## Com quem o app conversa
 
@@ -13,6 +13,16 @@ O Guia do Exilado não coleta nem envia dados pessoais. Não tem telemetria nem 
 - **GitHub:** procurar e baixar atualizações (dá para desligar em Configurações → Versão); ler o histórico da guerra dos castelos, só com o Relatório da guerra aberto; e, ao abrir Guias ou Builds, baixar o que os criadores publicaram. Nada é enviado além do nome da liga.
 - **Status da live:** a cada 5 minutos o app lê no GitHub um arquivo que diz se o canal está ao vivo. O pedido não leva nenhum dado seu.
 - **Serviços do Discord (só se você usar a aba Serviços):** veja a seção abaixo.
+- **Discord aberto no seu PC (só se você ligar o Rich Presence):** veja a seção abaixo.
+
+## Rich Presence no Discord (opcional, desligado)
+
+Só acontece se você ligar em Configurações → Integrações → Mostrar no Discord. O app entrega as informações ao programa do Discord aberto no seu computador, e o Discord as mostra no seu perfil.
+
+- **O que sai do seu PC:** o nome do personagem, a classe (e a ascendência), o nível, a área atual (com o ato ou o nível da área, e o nome do esconderijo), se você está AFK no jogo e há quanto tempo a atividade está aparecendo. Na seleção de personagem, aparece só que você está nela. A atividade não tem botões nem links.
+- **Quem vê:** quem pode ver a sua atividade no Discord, conforme as configurações de privacidade do seu Discord. O Discord trata esses dados pela política de privacidade dele.
+- **O que não sai:** o arquivo de log, o chat, os sussurros, os nomes de quem está no grupo e os dados da sua conta do Path of Exile.
+- **Como parar:** desligue a opção (ou feche o jogo ou o app) e a atividade some do seu perfil.
 
 ## Aba Serviços (opcional)
 
@@ -35,7 +45,7 @@ Só para criadores que enviam conteúdo pelo app. Usa o mesmo login e o mesmo se
 
 ---
 
-Guia do Exilado does not collect or send personal data. No telemetry or ads. Signing in to the trade site is optional and is only used for the price check and the PoB comparator: the app never sees your password, and the session stays on your computer and is only used with the official trade site.
+Guia do Exilado does not collect or send personal data. No telemetry or ads. Signing in to the trade site is optional and is only used for the price check and the PoB comparator: the app never sees your password, and the session stays on your computer and is only used with the official trade site. The only information taken from the game log that can leave your PC is what Discord Rich Presence shows, which is off by default.
 
 ## Who the app talks to
 
@@ -47,6 +57,16 @@ Guia do Exilado does not collect or send personal data. No telemetry or ads. Sig
 - **GitHub:** checking for and downloading updates (can be turned off in Settings → Version); reading the castle war history, only while the War report is open; and, when you open Guides or Builds, downloading what creators published. Nothing is sent beyond the league name.
 - **Live status:** every 5 minutes the app reads a file on GitHub that says whether the channel is live. The request carries none of your data.
 - **Services sign-in with Discord (only if you use the Services tab):** see the section below.
+- **The Discord app open on your PC (only if you turn Rich Presence on):** see the section below.
+
+## Discord Rich Presence (optional, off)
+
+This only happens if you turn it on in Settings → Integrations → Show on Discord. The app hands the information to the Discord app open on your computer, and Discord shows it on your profile.
+
+- **What leaves your PC:** the character name, class (and ascendancy), level, current area (with the act or the area level, and the hideout name), whether you are AFK in the game and how long the activity has been showing. On character selection, only that you are there. The activity has no buttons or links.
+- **Who sees it:** whoever can see your activity on Discord, according to your Discord privacy settings. Discord handles this data under its own privacy policy.
+- **What does not leave:** the log file, chat, whispers, the names of party members and your Path of Exile account data.
+- **How to stop:** turn the option off (or close the game or the app) and the activity disappears from your profile.
 
 ## Services tab (optional)
 

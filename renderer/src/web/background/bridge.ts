@@ -65,6 +65,7 @@ function browserFallback(): ExiladoBridge {
     },
     env: { onUpdate: noop, keyCapture: () => undefined },
     sessions: { reveal: () => undefined },
+    discord: { status: async () => ({ configured: false, connected: false }), onStatus: noop, setPresence: () => undefined },
     // Browser test: #/mapas-e-sessoes?demo=1 (Update simulates a reading; &account=0 = no account written).
     sessionStash: ((): ExiladoBridge['sessionStash'] => {
       let state = demoStash();

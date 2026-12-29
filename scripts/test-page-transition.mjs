@@ -19,6 +19,7 @@ installTsHarness({
     './background/bridge': { bridge: {} },
     './background/config.service': token('ConfigService'),
     './background/data.service': token('DataService'),
+    './background/discord-presence.service': token('DiscordPresenceService'),
     './background/log-watcher.service': token('LogWatcherService'),
     './background/obs-app-view.service': token('ObsAppViewService'),
     './background/update.service': token('UpdateService'),

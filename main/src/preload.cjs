@@ -138,6 +138,13 @@ contextBridge.exposeInMainWorld('exilado', {
     gems: () => ipcRenderer.invoke('pob2:gems'),
   },
 
+  // --- slot: discord ---
+  discord: {
+    status: () => ipcRenderer.invoke('discord:status'),
+    onStatus: on('discord:status'),
+    setPresence: (presence) => ipcRenderer.send('discord:presence', presence),
+  },
+
   // Keep the blank lines between slots.
   // --- slot: anoints ---
   anoints: {
