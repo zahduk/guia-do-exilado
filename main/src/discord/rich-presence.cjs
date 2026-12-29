@@ -8,7 +8,8 @@ const TICK_MS = 10_000;
 // Discord refused the application itself (wrong ID): asking again soon changes nothing.
 const REFUSED_WAIT_MS = 5 * 60 * 1000;
 
-const IMAGE_KEY = /^(app_logo|poe2_logo|class_[a-z]{1,24})$/;
+// The two logos, or a class art name ("witch", "blood-mage"); Discord takes up to 32 characters.
+const IMAGE_KEY = /^(?=.{1,32}$)(app_logo|poe2_logo|[a-z]+(-[a-z]+)*)$/;
 // Discord refuses texts shorter than 2 or longer than 128 characters.
 function text(v) {
   if (typeof v !== 'string') return undefined;

@@ -24,11 +24,12 @@ assert.equal(findHero(classes, ''), null);
 const images = classes.flatMap((c) => [c, ...c.ascendancies]).map((c) => classImage(c.en));
 for (const key of images) assert.equal(cleanPresence({ state: 'xx', largeImage: key }).largeImage, key);
 assert.equal(new Set(images).size, images.length);
-assert.equal(classImage('Acolyte of Chayula'), 'class_acolyteofchayula');
+for (const key of images) assert.ok(fs.existsSync(new URL(`../renderer/public/builds/${key}.webp`, import.meta.url)), `falta a arte ${key}.webp`);
+assert.equal(classImage('Acolyte of Chayula'), 'acolyte-of-chayula');
 assert.equal(classImage(''), 'app_logo');
 
 const base = { atLogin: false, away: false, character: 'Fulana', level: 34, className: 'Witch', classLabel: 'Witch', classArt: 'Witch', area: { kind: 'other', name: 'Clearfell', level: 2, act: 1 } };
-assert.deepEqual(buildPresence(base, t), { details: 'discord.level|34 Witch · Fulana', state: 'Clearfell · discord.act|1', largeImage: 'class_witch', largeText: 'Witch', smallImage: 'poe2_logo', smallText: 'Path of Exile 2' });
+assert.deepEqual(buildPresence(base, t), { details: 'discord.level|34 Witch · Fulana', state: 'Clearfell · discord.act|1', largeImage: 'witch', largeText: 'Witch', smallImage: 'poe2_logo', smallText: 'Path of Exile 2' });
 assert.equal(cleanPresence(buildPresence(base, t)).smallImage, 'poe2_logo');
 const state = (area, extra) => buildPresence({ ...base, ...extra, area }, t).state;
 assert.equal(state({ kind: 'map', name: 'Augury', level: 79, act: null }), 'Augury · discord.mapLevel|79');
@@ -45,10 +46,10 @@ assert.ok(!JSON.stringify(login).includes('Fulana'), 'na seleção de personagem
 // --- what may leave the PC ----------------------------------------------------------------------
 
 assert.deepEqual(
-  cleanPresence({ details: 'a'.repeat(200), state: 'x\ny', largeImage: 'https://evil.example/x.png', smallImage: 'class_monk', secret: 'no' }),
-  { details: 'a'.repeat(128), state: 'x y', largeImage: undefined, largeText: undefined, smallImage: 'class_monk', smallText: undefined },
+  cleanPresence({ details: 'a'.repeat(200), state: 'x\ny', largeImage: 'https://evil.example/x.png', smallImage: 'monk', secret: 'no' }),
+  { details: 'a'.repeat(128), state: 'x y', largeImage: undefined, largeText: undefined, smallImage: 'monk', smallText: undefined },
 );
-assert.equal(cleanPresence({ details: 'a', largeImage: 'class_monk' }), null, 'texto curto demais para o Discord');
+assert.equal(cleanPresence({ details: 'a', largeImage: 'monk' }), null, 'texto curto demais para o Discord');
 assert.equal(cleanPresence('texto'), null);
 
 const { sanitizeConfig, sanitizeStoredConfig } = require('../main/src/app/security.cjs');

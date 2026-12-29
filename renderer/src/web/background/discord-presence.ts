@@ -44,8 +44,9 @@ const LOGO = 'app_logo';
 // The game's icon in the corner of the large image.
 const GAME = { smallImage: 'poe2_logo', smallText: 'Path of Exile 2' };
 
+// The same name as the art in renderer/public/builds ("Blood Mage" -> blood-mage): upload those files under it.
 export function classImage(name: string): string {
-  return name ? `class_${name.toLowerCase().replace(/[^a-z]/g, '')}` : LOGO;
+  return name ? name.trim().toLowerCase().replace(/['’]/g, '').replace(/\s+/g, '-') : LOGO;
 }
 
 // "Clearfell · Ato 1", "Augury · Mapa nv. 79".
