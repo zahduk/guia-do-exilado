@@ -264,6 +264,18 @@ function gameWindowExists() {
   }
 }
 
+// The same, leaving PoE1 out: it has the same class.
+function poe2WindowExists() {
+  if (!gameWindowExists()) return gameWindowExists();
+  const a = load();
+  try {
+    if (a.FindWindowW('POEWindowClass', 'Path of Exile 2')) return true;
+    return !/^path of exile\s*$/i.test(readWide(a.GetWindowTextW, a.FindWindowW('POEWindowClass', null)).trim());
+  } catch {
+    return null;
+  }
+}
+
 // Install folder of the open game, from its executable path (the process is only queried, never read): finds installs
 // outside the usual folders. PoE1 (title "Path of Exile", no "2" in the path) is left out.
 function runningGameFolder() {
@@ -731,6 +743,6 @@ function gameWindowBelow(handle) {
   return null;
 }
 
-module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendItemCopy, clipboardSequence,
+module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, poe2WindowExists, sendItemCopy, clipboardSequence,
   clipboardHasFiles,
   disableWindowTransitions, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap, matchGame };

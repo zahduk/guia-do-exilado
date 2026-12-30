@@ -19,6 +19,7 @@ installTsHarness({
     './background/bridge': { bridge: {} },
     './background/config.service': token('ConfigService'),
     './background/data.service': token('DataService'),
+    './background/discord-presence.service': token('DiscordPresenceService'),
     './background/log-watcher.service': token('LogWatcherService'),
     './background/obs-app-view.service': token('ObsAppViewService'),
     './background/update.service': token('UpdateService'),
@@ -32,7 +33,8 @@ installTsHarness({
 // Names this file imports that the harness does not have.
 Object.assign(globalThis.__harnessModules['@angular/core'], {
   ApplicationConfig: null,
-  provideAppInitializer: () => null,
+  Injector: class {},
+  provideAppInitializer: (start) => Object.assign(router, { start }),
   provideBrowserGlobalErrorListeners: () => null,
 });
 await import('../renderer/src/web/app.config.ts');
@@ -84,5 +86,21 @@ for (const [from, to, what] of [
 
 same(await plays('campanha', 'filtro', { motion: 'off' }), false, 'animações desligadas: outra tela abre sem animação');
 same(await plays('campanha', 'filtro', { main: false }), false, 'janelas por cima do jogo não animam');
+
+// Regression: the Discord card brings the map tracker, and one per overlay counted the saved map time again.
+async function opened(hash) {
+  const core = globalThis.__harnessModules['@angular/core'];
+  const created = [];
+  const service = () => new Proxy({}, { get: (_, k) => (k === 'then' ? undefined : () => undefined) });
+  for (const [spec, names] of Object.entries(globalThis.__harnessModules))
+    if (spec.endsWith('.service') || spec.endsWith('-engine.service')) for (const token of Object.values(names)) provide(token, service());
+  provide(core.Injector, { get: (token) => (created.push(token.name), service()) });
+  globalThis.location = { hash };
+  await router.start();
+  return created;
+}
+same(await opened('#/hud'), [], 'overlay não cria o cartão do Discord');
+same(await opened('#/stash-setup-card'), [], 'nem a janela dos baús');
+same(await opened('#/campanha'), ['DiscordPresenceService'], 'só a janela principal cria');
 
 done();

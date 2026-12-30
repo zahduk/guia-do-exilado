@@ -31,6 +31,9 @@ const tradeRequestsIpc = require('../trade/trade-requests-ipc.cjs');
 // --- slot: whiteboard ---
 const { keepToolbarFields } = require('../whiteboard/whiteboard-data.cjs');
 
+// --- slot: discord ---
+const { discordConfigChanged } = require('../discord/discord-ipc.cjs');
+
 // The page waits for its first save: a part that fails must not refuse it and leave the window blank.
 function guarded(part, run) {
   try {
@@ -125,6 +128,8 @@ function registerAppIpc() {
       shared.mainWin.webContents.setZoomFactor(appZoom());
       mainWindow.syncTitleBar();
     }
+    // --- slot: discord ---
+    if (prev?.discord?.presence !== shared.config?.discord?.presence) discordConfigChanged();
     hudWindow.applyHudLock();
     shared.lastEnvKey = '';
     gameFocus.pollEnv();

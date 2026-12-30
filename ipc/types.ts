@@ -33,6 +33,20 @@ export interface UpdateStatus {
   checkedAt?: number;
 }
 
+export interface DiscordStatus {
+  connected: boolean;
+}
+
+// What other people see on the Discord profile; images are asset names of the Discord application.
+export interface DiscordPresence {
+  details?: string;
+  state?: string;
+  largeImage?: string;
+  largeText?: string;
+  smallImage?: string;
+  smallText?: string;
+}
+
 export interface ObsStatus {
   running: boolean;
   port: number;
@@ -853,6 +867,11 @@ export interface ExiladoBridge {
   env: { onUpdate(cb: (env: EnvInfo) => void): Unsub; keyCapture(on: boolean): void };
   // Brings the main window up for the end-of-session card (only once the game is closed).
   sessions: { reveal(): void };
+  discord: {
+    status(): Promise<DiscordStatus>;
+    onStatus(cb: (status: DiscordStatus) => void): Unsub;
+    setPresence(presence: DiscordPresence | null): void;
+  };
   sessionStash: ExiladoSessionStashApi;
   stashSetup: ExiladoStashSetupApi;
   clipboard: { write(text: string): Promise<boolean> };

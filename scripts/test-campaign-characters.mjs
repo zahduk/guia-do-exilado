@@ -1006,5 +1006,18 @@ test('amigo que joga sempre com você: as mortes dele nunca contam, mesmo que el
   assert.deepEqual([duo.who(), dies(duo, 'Zeca', 'Ana')], ['Ana', 1], 'na campanha');
 });
 
+test('cartão do Discord: nome, nível e classe só saem com o Personagem monitorado', () => {
+  const s = open();
+  s.app.login();
+  s.go('g3_1');
+  for (const level of [30, 31, 32, 33]) s.app.level('Zeca', level);
+  assert.equal(s.app.log.sure(), false, 'pode ser um amigo');
+  const tracked = open({ config: { ...defaultConfig(), log: { file: null, character: ' ana ' } } });
+  assert.equal(tracked.app.log.sure(), false, 'monitorado que ainda não apareceu');
+  tracked.app.level('Ana', 40);
+  tracked.app.login();
+  assert.equal(tracked.app.log.sure(), true, 'vale também depois da seleção de personagem');
+});
+
 console.log(errors ? `${errors} de ${checked} falharam` : `campanha por personagem: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);

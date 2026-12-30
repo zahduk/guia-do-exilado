@@ -36,6 +36,8 @@ Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
   quando o site pede para esperar.
 - O login no site de trade é opcional e feito na página oficial. O app não vê sua senha e não faz nada na sua
   conta: só busca itens.
+- O cartão no Discord vem desligado. Ligado, o app passa personagem, classe, nível, área e se você está AFK ao Discord
+  aberto no seu PC, que mostra isso no seu perfil ([PRIVACIDADE.md](PRIVACIDADE.md)).
 
 ## Atualizações
 
@@ -90,6 +92,8 @@ Always from a key press or click of yours, only with PoE2 focused:
   searching when the site asks it to wait.
 - Signing in to the trade site is optional and done on the official page. The app never sees your password and does
   nothing on your account: it only searches for items.
+- The Discord card is off by default. When on, the app hands character, class, level, area and whether you are AFK to
+  the Discord app open on your PC, which shows them on your profile ([PRIVACIDADE.md](PRIVACIDADE.md)).
 
 ## Updates
 

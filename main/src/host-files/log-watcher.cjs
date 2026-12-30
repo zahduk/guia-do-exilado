@@ -37,7 +37,7 @@ const RE_SCENE = /^[^\]]*\] \[SCENE\] Set Source \[(?!\(null\)\]|\(unknown\)\])(
 const RE_PASSIVE = /^[^\]]*\] Successfully (?:un)?allocated passive skill id/;
 // The game's own AFK; other languages are not known yet.
 const RE_AWAY = /^[^\]]*\] : (?:AFK mode is now ON|Modo LDT ativado)/;
-const RE_BACK = /^[^\]]*\] : AFK mode is now OFF/;
+const RE_BACK = /^[^\]]*\] : (?:AFK mode is now OFF|Modo LDT desativado)/;
 
 // Bugged area IDs in PoE2.
 const BUGGED_IDS = { c_g2_9_2_: 'c_g2_9_2', c_g3_16_: 'c_g3_16' };

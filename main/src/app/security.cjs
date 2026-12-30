@@ -156,6 +156,9 @@ function cleanFields(out, before) {
   // --- slot: tradeRequests --- (bad flag keeps the previous one; replies lose control characters)
   if (out.tradeRequests !== undefined) out.tradeRequests = cleanTradeRequests(out.tradeRequests, before.tradeRequests);
 
+  // --- slot: discord --- (shares data with other people: only an explicit true turns it on)
+  if (out.discord !== undefined) out.discord = { presence: isObj(out.discord) && out.discord.presence === true };
+
   // Empty means automatic detection.
   if (isObj(out.window) && out.window.gameTitle !== undefined && out.window.gameTitle !== '' && !isValidGameTitle(out.window.gameTitle)) {
     const old = before.window?.gameTitle;

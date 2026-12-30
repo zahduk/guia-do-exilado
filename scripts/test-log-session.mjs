@@ -325,7 +325,7 @@ await test('controller: only new lines of the player count, never the history, a
   for (const t of timersOf(500)) t.cb();
   await settle();
   assert.deepEqual(fake.played, [900, 'away']);
-  assert.deepEqual(events().filter((e) => ['passive', 'away', 'back'].includes(e.type)), []);
+  assert.deepEqual(events().filter((e) => ['passive', 'away', 'back'].includes(e.type)).map((e) => e.type), ['away', 'back']);
 });
 
 await test('pick dialog: canceled gives null, a chosen file gives its path', async () => {
