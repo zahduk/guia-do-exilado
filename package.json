@@ -329,7 +329,8 @@
     },
     "portable": {
       "artifactName": "${productName}-${version}-portatil.${ext}",
-      "unpackDirName": true
+      "unpackDirName": true,
+      "useZip": true
     },
     "compression": "maximum",
     "electronLanguages": [
