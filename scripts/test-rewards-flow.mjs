@@ -20,10 +20,10 @@ const stub = (id, exports) => {
 };
 
 const GAME = { x: 0, y: 0, width: 3840, height: 2160 };
-// The text of the screen (whole picture) and the answer of the copy, for the next press.
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-rewards-'));
-// What opened since the last look: text reader, hidden page and icons.
+// What happened since the last look: text reader, hidden page and icons opened, picture taken.
 const opened = [];
+// The text of the screen (whole picture) and the answer of the copy, for the next press.
 const game = { lines: [], item: null, cuts: [], shown: [] };
 const picture = (at) => ({
   at,
@@ -33,11 +33,21 @@ const picture = (at) => ({
   resize: (size) => (game.cuts.push(at), picture({ ...at, ...size })),
   toBitmap: () => Object.assign(Buffer.alloc(4), { at }),
 });
+class FakeWindow {
+  webContents = { on: () => undefined, setZoomFactor: () => undefined };
+  constructor() {
+    for (const m of ['setAlwaysOnTop', 'setIgnoreMouseEvents', 'loadURL', 'on', 'setBounds', 'showInactive', 'hide', 'destroy']) this[m] = () => undefined;
+  }
+  isDestroyed() {
+    return false;
+  }
+}
 stub('electron', {
+  BrowserWindow: FakeWindow,
   app: { isPackaged: true, getPath: () => userData },
   ipcMain: { on: () => undefined },
   screen: { screenToDipRect: (_w, r) => r, getDisplayMatching: () => ({ id: 1, scaleFactor: 1, bounds: GAME }) },
-  desktopCapturer: { getSources: async () => [{ display_id: '1', thumbnail: picture(GAME) }] },
+  desktopCapturer: { getSources: async () => (opened.push('foto'), [{ display_id: '1', thumbnail: picture(GAME) }]) },
 });
 stub('app/debug-log.cjs', { dlog: () => undefined });
 stub('app/win32.cjs', { foregroundInfo: () => ({ poeFocused: true }), gameClientRect: () => GAME });
@@ -46,7 +56,7 @@ stub('rewards-scan/ocr.cjs', { recognize: async ({ at }) => ({ ok: true, lines: 
 // Finds one Omen in the first cell of the grid it is given.
 stub('rewards-scan/icon-search.cjs', { findIconsOffThread: async ({ bitmap, grid }) => (bitmap ? { items: [{ name: 'omen of light', cat: 'ritual', score: 0.9, x: grid.x, y: grid.y, size: grid.cell }] } : (opened.push('ícones'), { items: [] })), stopIconWorker: () => undefined });
 stub('rewards-scan/well-copy.cjs', { copyWellItem: async () => game.item });
-stub('rewards-scan/rewards-window.cjs', { showRewards: async (p) => game.shown.push(p), closeCount: () => 0, warmRewards: async () => opened.push('janela'), whenPainted: async () => undefined });
+stub('rewards-scan/rewards-window.cjs', { showRewards: async (p) => game.shown.push(p), closeCount: () => 0, isReady: () => true, warmRewards: async () => opened.push('janela'), whenPainted: async () => undefined });
 const SCAN = ['rewards-scan/rewards-scan.cjs', 'rewards-scan/recent-use.cjs'].map((f) => path.join(main, f));
 const { scanOnce } = require(SCAN[0]);
 
@@ -90,22 +100,30 @@ const openApp = (day) => {
   return scan;
 };
 const ALL = ['texto', 'janela', 'ícones'];
+// The presses above save the date a moment later; it must not land after the file is taken away.
+for (let i = 0; i < 100 && !fs.existsSync(useFile); i++) await new Promise((r) => setTimeout(r, 20));
 fs.rmSync(useFile, { force: true });
 openApp(0);
 same([opened, await savedUse(today)], [ALL, today], 'sem data guardada: o leitor fica pronto e as duas semanas começam agora');
 openApp(13);
 same(opened, ALL, 'treze dias sem usar: ainda fica pronto');
+await openApp(13).scanOnce();
+await savedUse(today + 13 * DAY);
+openApp(20);
+same(opened, ALL, 'com o leitor já pronto, a tecla também conta: quem usa todo dia nunca o perde');
+fs.writeFileSync(useFile, JSON.stringify({ last: today }));
 const late = openApp(15);
 same(opened, [], 'quinze dias sem usar: nada abre antes da tecla');
 game.lines = [title, ...options];
 await late.scanOnce();
-same([opened, game.shown.at(-1).kind], [ALL, 'well'], 'quinze dias sem usar: a tecla abre tudo de uma vez e lê');
+same([opened, game.shown.at(-1).kind], [[...ALL, 'foto'], 'well'], 'quinze dias sem usar: a tecla abre tudo de uma vez, antes da foto, e lê');
 same(await savedUse(today + 15 * DAY), today + 15 * DAY, 'a tecla guarda o dia do uso');
 opened.length = 0;
 await late.scanOnce();
 late.prepareRewardsScan();
-same(opened, [], 'já aberto: não abre de novo');
+same(opened, ['foto'], 'já aberto: não abre de novo');
 late.stopRewardsScan();
+opened.length = 0;
 late.prepareRewardsScan();
 same(opened, ALL, 'fechado e usado há pouco: fica pronto de novo');
 openApp(28);
@@ -113,6 +131,47 @@ same(opened, ALL, 'na próxima vez que o app abre, quem usou tem o leitor pronto
 openApp(3);
 same([opened, await savedUse(today + 3 * DAY)], [ALL, today + 3 * DAY], 'relógio do PC voltou: as duas semanas começam de novo');
 Date.now = realNow;
+
+// --- The same press with the real window, while its page still loads ---
+const sent = [];
+let pageLoaded = () => undefined;
+stub('windowing/overlays.cjs', {
+  overlayUrl: () => '',
+  send: (_win, channel, p) => channel === 'rscan:show' && sent.push(p.step || p.kind),
+  whenOverlayReady: (win) => new Promise((resolve) => (pageLoaded = () => resolve((win.__ready = true)))),
+});
+stub('windowing/zoom.cjs', { menuZoom: () => 1 });
+stub('windowing/game-place.cjs', { gameBounds: () => GAME });
+const WINDOW = path.join(main, 'rewards-scan/rewards-window.cjs');
+const exclusive = require(path.join(main, 'windowing/overlay-exclusive.cjs'));
+const tick = () => new Promise((r) => setTimeout(r, 20));
+const slowPress = async () => {
+  for (const f of [...SCAN, WINDOW]) delete require.cache[f];
+  [opened.length, sent.length] = [0, 0];
+  const scan = require(SCAN[0]);
+  const done = scan.scanOnce();
+  await tick();
+  return { done, rewards: require(WINDOW) };
+};
+{
+  const { done, rewards } = await slowPress();
+  same([opened.includes('foto'), sent, rewards.isRewardsOpen()], [true, [], true], 'página ainda abrindo: a foto é tirada na hora, e a leitura já conta como aberta');
+  pageLoaded();
+  await done;
+  same(sent, ['read', 'well'], 'página pronta: a pílula e depois o resultado');
+  rewards.hideRewards();
+}
+for (const [how, close] of [
+  ['Esc', () => exclusive.closeUnpinned()],
+  ['outro menu', () => exclusive.closeOthers('macros')],
+]) {
+  const { done, rewards } = await slowPress();
+  const swallowed = close();
+  pageLoaded();
+  await done;
+  await tick();
+  same([swallowed || [], sent, rewards.isRewardsOpen()], [[], [], false], `${how} com a página ainda abrindo: cancela a leitura, nada aparece, e o Esc segue para o jogo`);
+}
 fs.rmSync(userData, { recursive: true, force: true });
 
 console.log(errors ? `${errors} erro(s)` : `uma leitura inteira da tela: ${checked} conferências OK`);

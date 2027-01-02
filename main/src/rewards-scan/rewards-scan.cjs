@@ -167,8 +167,15 @@ async function scanOnce() {
     openReader();
     const copy = copyWellItem(shared.config?.hotkeys?.rewardsScan || '');
     // The pill replaces the last result before the picture; it sits above the part that is read (PANEL.top).
-    await showStep('read');
-    await rewardsWindow.whenPainted();
+    const pageReady = rewardsWindow.isReady();
+    const pill = showStep('read');
+    if (pageReady) {
+      await pill;
+      await rewardsWindow.whenPainted();
+    } else {
+      // The page is still loading and has no old result to take away: the picture doesn't wait for it.
+      pill.catch(() => undefined);
+    }
     mark('aviso');
     if (closed()) return dlog('recompensas: fechada antes da foto');
     const img = await captureGame();

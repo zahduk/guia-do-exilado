@@ -11,7 +11,8 @@ const overlayExclusive = require('../windowing/overlay-exclusive.cjs');
 // The page answers in a frame or two; a stuck page must not hold the reading.
 const PAINT_WAIT_MS = 250;
 
-const state = { win: null, visible: false, booting: null, onPainted: null, turn: 0 };
+// wanted = asked for and not closed since, also while the page still loads.
+const state = { win: null, visible: false, wanted: false, booting: null, onPainted: null, turn: 0 };
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -37,14 +38,17 @@ function createWindow() {
   win.on('closed', () => {
     if (state.win === win) state.win = null;
     state.visible = false;
+    state.wanted = false;
   });
   state.win = win;
   return win;
 }
 
+const isReady = () => !!state.win && !!state.win.__ready && !state.win.isDestroyed();
+
 // A key pressed while the page still loads waits for the same load.
 function readyWindow() {
-  if (state.win && state.win.__ready && !state.win.isDestroyed()) return Promise.resolve(state.win);
+  if (isReady()) return Promise.resolve(state.win);
   if (state.booting) return state.booting;
   const win = state.win && !state.win.isDestroyed() ? state.win : createWindow();
   state.booting = overlays
@@ -62,8 +66,10 @@ function area() {
 // turn = closeCount() when the reading started: closed since then, it stays closed.
 async function showRewards(payload, turn = state.turn) {
   if (turn !== state.turn) return false;
+  state.wanted = true;
   const win = await readyWindow();
-  if (!win || turn !== state.turn) return false;
+  if (turn !== state.turn) return false;
+  if (!win) return (state.wanted = false);
   overlayExclusive.closeOthers('rewards');
   win.setBounds(area());
   // Not in namedWindows (it must not count as a menu opening), so it gets the settings here.
@@ -97,6 +103,7 @@ const closeCount = () => state.turn;
 
 function hideRewards() {
   state.turn += 1;
+  state.wanted = false;
   if (!state.visible) return;
   state.visible = false;
   if (!state.win || state.win.isDestroyed()) return;
@@ -105,9 +112,10 @@ function hideRewards() {
   overlays.send(state.win, 'rscan:closed', null);
 }
 
-const isRewardsOpen = () => state.visible;
+const isRewardsOpen = () => state.wanted;
 
-overlayExclusive.registerOverlay('rewards', { isOpen: isRewardsOpen, close: hideRewards });
+// Counts as open even while the page loads: Esc, another menu or leaving the game cancel the reading.
+overlayExclusive.registerOverlay('rewards', { isOpen: isRewardsOpen, close: hideRewards, isShown: () => state.visible });
 
 // The feature was turned off: frees the page (each window is a Chromium process).
 function freeRewards() {
@@ -115,4 +123,4 @@ function freeRewards() {
   if (state.win && !state.win.isDestroyed()) state.win.destroy();
 }
 
-module.exports = { showRewards, hideRewards, freeRewards, isRewardsOpen, closeCount, warmRewards, whenPainted, painted };
+module.exports = { showRewards, hideRewards, freeRewards, isRewardsOpen, closeCount, isReady, warmRewards, whenPainted, painted };
