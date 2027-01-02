@@ -32,14 +32,6 @@ export class StatListComponent {
     return this.state.showHidden() ? all : all.filter((s) => !s.hidden);
   });
 
-  // Row whose cut text is shown whole over the row (only when it does not fit).
-  protected readonly fullAt = signal(-1);
-
-  protected showFull(i: number, ev: Event): void {
-    const tx = (ev.currentTarget as HTMLElement).querySelector('.tx');
-    this.fullAt.set(tx && tx.scrollWidth > tx.clientWidth + 1 ? i : -1);
-  }
-
   protected toggleStat(s: StatFilter): void {
     s.enabled = !s.enabled;
     this.state.touch();
