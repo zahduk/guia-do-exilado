@@ -116,7 +116,7 @@
     </div>
   }
   @if (moreOnSite() && svc.tradeUrl()) {
-    <button class="more-site" (click)="openSite.emit()"><app-icon name="cart" [size]="14" /> {{ 'price.moreOnSite' | t: { n: rate(svc.total()) } }}</button>
+    <button class="more-site" (click)="openSite.emit()"><app-icon name="cart" [size]="14" /> {{ 'price.moreOnSite' | t: { n: rate(svc.total()) + (svc.inexact() ? '+' : '') } }}</button>
   }
 } @else if (svc.busy()) {
   <div class="skel" role="status">

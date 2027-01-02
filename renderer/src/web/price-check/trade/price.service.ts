@@ -58,6 +58,8 @@ export class PriceService {
   readonly bulkPick = signal('');
   readonly listings = signal<ListingRow[]>([]);
   readonly total = signal(0);
+  // The site gave up before reading every listing: the total is a minimum and the cheapest ones may not be in the list.
+  readonly inexact = signal(false);
   readonly bulk = signal<BulkRow[]>([]);
   readonly reference = signal<NinjaRef | null>(null);
   readonly queryId = signal('');
@@ -155,6 +157,7 @@ export class PriceService {
     this.listings.set([]);
     this.bulk.set([]);
     this.total.set(0);
+    this.inexact.set(false);
     this.reference.set(null);
     this.queryId.set('');
     this.searched.set(false);
@@ -374,6 +377,7 @@ export class PriceService {
     this.listings.set([]);
     this.bulk.set([]);
     this.total.set(0);
+    this.inexact.set(false);
     this.reference.set(null);
     this.queryId.set('');
     this.simplified.set(false);
@@ -405,6 +409,7 @@ export class PriceService {
     }
     if (!s.ok) return this.fail(s);
     this.total.set(s.data.total);
+    this.inexact.set(s.data.inexact);
     this.queryId.set(s.data.id);
     const ids = s.data.result;
     // The first two pages go together; the list shows as soon as the first arrives.

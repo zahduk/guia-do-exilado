@@ -16,7 +16,7 @@ export class PriceEstimateComponent {
   protected svc = inject(PriceService);
 
   private readonly isSearch = computed(() => this.state.plan()?.mode === 'search');
-  protected readonly estimate = computed(() => (this.isSearch() ? estimatePrice(this.svc.listings(), this.svc.total()) : null));
+  protected readonly estimate = computed(() => (this.isSearch() ? estimatePrice(this.svc.listings(), this.svc.total(), this.svc.inexact()) : null));
   protected readonly confidence = computed(() => {
     const p = this.state.plan();
     return p && anyOfItsKind(p) ? 'any' : (this.estimate()?.level ?? 'few');

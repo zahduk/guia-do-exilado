@@ -38,7 +38,7 @@
   <div class="matched">
     <span class="m-l">
       @if (p.mode === 'search') {
-        <b>{{ svc.num(svc.total()) }}</b> {{ 'price.listingsN' | t }}
+        <b [title]="svc.inexact() ? ('price.inexact' | t) : ''">{{ svc.num(svc.total()) }}{{ svc.inexact() ? '+' : '' }}</b> {{ 'price.listingsN' | t }}
       } @else {
         {{ 'price.cheapest' | t }}
       }

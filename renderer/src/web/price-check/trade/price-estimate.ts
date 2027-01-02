@@ -37,9 +37,9 @@ function samplePrices(rows: readonly Row[]): number[] {
   return prices.slice(skip, skip + SAMPLE);
 }
 
-function levelOf(n: number, total: number, spread: number): EstimateLevel {
+function levelOf(n: number, total: number, spread: number, inexact: boolean): EstimateLevel {
   if (n < MID.listings) return 'few';
-  if (n >= HIGH.listings && total >= HIGH.total && spread <= HIGH.spread) return 'high';
+  if (!inexact && n >= HIGH.listings && total >= HIGH.total && spread <= HIGH.spread) return 'high';
   return spread <= MID.spread ? 'mid' : 'spread';
 }
 
@@ -50,14 +50,15 @@ function mostlyUnpriced(rows: readonly Row[]): boolean {
 }
 
 // From 4 sellers on, high leaves the dearest quarter out: those are the ones that do not sell.
-export function estimatePrice(rows: readonly Row[], total: number): PriceEstimate | null {
+// inexact = the site did not read every listing, so cheaper ones may be missing: never high confidence.
+export function estimatePrice(rows: readonly Row[], total: number, inexact = false): PriceEstimate | null {
   if (mostlyUnpriced(rows)) return null;
   const prices = samplePrices(rows);
   const n = prices.length;
   if (!n) return null;
   const low = prices[0];
   const high = prices[n < MID.listings ? n - 1 : Math.floor((n - 1) * 0.75)];
-  return { low, mid: prices[(n - 1) >> 1], high, n, level: levelOf(n, total, high / low) };
+  return { low, mid: prices[(n - 1) >> 1], high, n, level: levelOf(n, total, high / low, inexact) };
 }
 
 // A rare or magic item searched with no mod on: the listings are of any item of its kind, so many of them prove nothing about this one.
