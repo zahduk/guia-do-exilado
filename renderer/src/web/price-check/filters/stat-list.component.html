@@ -4,10 +4,7 @@
       @for (s of stats(); track rowKey(s, $index)) {
         <div [class]="'sr k-' + (s.origin ?? s.tag)" [class.off]="!s.enabled" [class.hid]="s.hidden">
           <button class="rt" [class.on]="s.enabled" (click)="toggleStat(s)" [attr.aria-label]="game.filter(s)"></button>
-          <div class="rx" (click)="toggleStat(s)" (mouseenter)="showFull($index, $event)" (mouseleave)="fullAt.set(-1)">
-            @if (fullAt() === $index) {
-              <span class="full" aria-hidden="true">{{ game.filter(s) }}</span>
-            }
+          <div class="rx" (click)="toggleStat(s)">
             <div class="line">
               <div class="r1">
                 <span class="tx" [title]="game.filter(s)">
