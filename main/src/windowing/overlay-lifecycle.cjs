@@ -31,6 +31,10 @@ const liveWindow = require('./live-window.cjs');
 // --- slot: castles ---
 const castlesWindow = require('./castles-window.cjs');
 
+// --- slot: rewards ---
+const rewardsWindow = require('../rewards-scan/rewards-window.cjs');
+const rewardsScan = require('../rewards-scan/rewards-scan.cjs');
+
 // Closed after 3 min without the game (frees ~320 MB for people not playing).
 let overlayCoolTimer = null;
 
@@ -81,6 +85,13 @@ function trackGameForOverlays(inGame) {
 
       // --- slot: treq ---
       if (shared.treqWin && !requestsWindow.isRequestsOpen()) shared.treqWin.destroy();
+
+      // --- slot: rewards ---
+      // The hotkeys prepare them again when the game is back.
+      if (!rewardsWindow.isRewardsOpen()) {
+        rewardsScan.stopRewardsScan();
+        rewardsWindow.freeRewards();
+      }
 
       if (shared.itemWin && !itemWindow.isItemVisible()) shared.itemWin.destroy();
       if (shared.compareWin && !compareWindow.isCompareVisible() && !compareWindow.hasPendingCompare()) shared.compareWin.destroy();

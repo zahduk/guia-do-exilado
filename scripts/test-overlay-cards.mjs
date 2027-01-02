@@ -14,11 +14,14 @@ const desk = fakeDesktop({ monitors: [MONITOR] });
 const { BrowserWindow } = desk.electron;
 const windowing = (name) => `windowing/${name}.cjs`;
 const cards = ['compare-window', 'item-window', 'price-window', 'price-tip', 'price-backdrop', 'requests-window'].map(windowing);
+const rewardsPage = 'rewards-scan/rewards-window.cjs';
+// Text reader and icon search of the F9 key: open or not.
+let reader = false;
 const helpers = ['game-place', 'ultrawide', 'zoom', 'overlays', 'overlay-drag', 'overlay-resize', 'click-outside', 'overlay-show', 'overlay-card'].map(windowing);
 const { trackGameForOverlays } = requireMain(windowing('overlay-lifecycle'), {
   electron: desk.electron,
-  real: ['app/shared.cjs', 'app/constants.cjs', 'character/character-profile.cjs', ...cards, ...helpers],
-  stubs: { 'app/win32.cjs': desk.win32 },
+  real: ['app/shared.cjs', 'app/constants.cjs', 'character/character-profile.cjs', rewardsPage, ...cards, ...helpers],
+  stubs: { 'app/win32.cjs': desk.win32, 'rewards-scan/rewards-scan.cjs': { stopRewardsScan: () => (reader = false) } },
 });
 const shared = require('../main/src/app/shared.cjs');
 const price = require('../main/src/windowing/price-window.cjs');
@@ -26,6 +29,7 @@ const item = require('../main/src/windowing/item-window.cjs');
 const tip = require('../main/src/windowing/price-tip.cjs');
 const compare = require('../main/src/windowing/compare-window.cjs');
 const requests = require('../main/src/windowing/requests-window.cjs');
+const rewards = require('../main/src/rewards-scan/rewards-window.cjs');
 price.registerPriceIpc();
 item.registerItemIpc();
 tip.registerPriceTipIpc();
@@ -271,6 +275,31 @@ desk.plugMonitor([MONITOR, SECOND]);
   ok(seen(shared.priceWin) && backdrop().length === 1 && seen(backdrop()[0]), 'de volta ao jogo: a checagem de preço abre e escurece o jogo de novo');
   price.hidePrice();
   ok(!backdrop()[0].isVisible(), 'fechar o preço: o jogo volta a ficar claro');
+}
+
+// ---------- Out of the game for a while: the F9 rewards reader ----------
+{
+  const outOfGame = async () => {
+    trackGameForOverlays(true);
+    trackGameForOverlays(false);
+    await desk.wait(4 * 60_000, 5000);
+  };
+  await outOfGame();
+  reader = true;
+  void rewards.warmRewards();
+  await desk.wait(600);
+  same(open().length, 1, 'recompensas: a janela fica pronta, escondida');
+  await outOfGame();
+  same([open().length, reader], [0, false], 'recompensas: fora do jogo por mais de 3 minutos a janela e o leitor de texto fecham');
+
+  reader = true;
+  void rewards.showRewards({ kind: 'remnant' });
+  await desk.wait(600);
+  await outOfGame();
+  same([open().length, reader], [1, true], 'recompensas: uma leitura na tela não fecha no meio');
+  rewards.hideRewards();
+  await outOfGame();
+  same([open().length, reader], [0, false], 'recompensas: com a leitura fechada, tudo fecha na próxima saída do jogo');
 }
 
 // ---------- Out of the game for a while with a buyer still waiting ----------
