@@ -79,7 +79,7 @@
     <span class="dot" [class.on]="log.shownStatus() === 'ok'" [class.bad]="log.shownStatus() === 'not-found' || log.shownStatus() === 'error'"></span>
     @switch (log.shownStatus()) {
       @case ('ok') { {{ 'log.watching' | t }} }
-      @case ('not-found') { {{ 'log.notFound' | t }} }
+      @case ('not-found') { <a class="link find" routerLink="/configuracoes" [queryParams]="{ s: 'game' }">{{ 'log.notFound' | t }}</a> }
       @case ('open-game') { {{ 'log.openGame' | t }} }
       @case ('error') { {{ 'log.error' | t }} }
       @default { {{ 'log.waiting' | t }} }

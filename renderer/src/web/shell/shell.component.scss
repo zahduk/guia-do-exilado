@@ -660,6 +660,9 @@
   &.muted {
     color: var(--muted);
   }
+  &.find {
+    color: inherit;
+  }
   &.renew {
     display: inline-flex;
     align-items: center;
