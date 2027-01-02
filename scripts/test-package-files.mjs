@@ -37,6 +37,15 @@ ok(pkg.build.asarUnpack.includes('main/src/shortcuts/key-shield-worker.cjs'), 'a
   ok(!fs.existsSync(target) || fs.readFileSync(target, 'utf8').includes('if (typeof unpackDirName === "string" || !unpackDirName)'), 'electron-builder mudou a regra de unpackDirName: conferir de novo');
 }
 
+// The portable unpacks itself at every launch, with nothing on screen. The usual 7z goes to one folder and is then copied to another:
+// about 13 s on a Windows test machine, against 5 s with useZip, which goes straight to the final one (and makes the file 44 MB bigger).
+{
+  same(pkg.build.portable.useZip, true, 'a portátil abre com a extração rápida');
+  ok(pkg.build.useZip === undefined && pkg.build.nsis.useZip === undefined, 'o instalador continua com o pacote menor');
+  const target = path.join(ROOT, 'node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js');
+  ok(!fs.existsSync(target) || fs.readFileSync(target, 'utf8').includes('if (this.isPortable && options.useZip)'), 'electron-builder mudou o useZip da portátil: medir a abertura de novo');
+}
+
 // The licences go in the package, and NOTICE.md names every library and font.
 {
   for (const f of ['LICENSE', 'NOTICE.md', 'dist/guia-do-exilado/3rdpartylicenses.txt']) ok(files.includes(f), `${f} vai no pacote`);
