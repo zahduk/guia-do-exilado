@@ -873,6 +873,8 @@ export interface ExiladoPriceApi {
   data(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   statsPt(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   openCheck(): void;
+  // Only asks for the window: the sign-in itself belongs to the main window (login, below).
+  openLogin(): void;
   // Before a "try again": a failed load is otherwise repeated from memory for a few minutes.
   forgetFailures(): void;
   // background: leaves searches free for the price check.

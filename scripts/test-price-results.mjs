@@ -285,6 +285,20 @@ const offer = (account, currency, pay, get, more = []) => ({ listing: { indexed:
   same([svc.league(), svc.format(0.5), svc.toDiv('exalted', 50), svc.oilValues()], ['Dawn', '0,5 div', null, {}], 'trocar a liga nas Configurações com o poe.ninja fora: sem preço, em vez do preço da outra liga');
 }
 
+// ---------- The site only answers signed in ----------
+{
+  const site401 = { ok: false, status: 401, error: 'O site de trade pediu login.' };
+  const svc = await open({ answers: { search: () => site401 } });
+  await check(svc);
+  same([svc.error(), svc.errorCode()], ['O site de trade pediu login. Entre na sua conta em Configurações → Preço.', 'login'], 'o site pediu login: a janela de preço sabe que é isso, e mostra o botão Entrar');
+  site.search = () => ({ ok: false, status: 403, code: 'blocked', error: 'Abra a verificação' });
+  await check(svc);
+  same(svc.errorCode(), 'blocked', 'o site pediu a verificação: o botão é o da verificação');
+  site.search = () => ({ ok: false, status: 429, error: 'limite', retry: 12 });
+  await check(svc);
+  same(svc.errorCode(), '', 'limite do site: nenhum dos dois botões');
+}
+
 // ---------- Whisper and hideout ----------
 {
   const token = (id) => listing(id, [1, 'divine'], 'Dono' + id, { fee: 1, hideout_token: 'tok-' + id, whisper: '@Dono oi' });

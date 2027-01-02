@@ -51,7 +51,7 @@ export class PriceService {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly retry = signal(0);
-  // 'blocked': the site's protection asked for a check in the browser.
+  // 'blocked': the site's protection asked for a check in the browser. 'login': the site only answers this signed in.
   readonly errorCode = signal('');
   private readonly lastRequest = signal<LastRequest | null>(null);
   // Pay currency picked in the exchange list; '' = the one of the cheapest offer.
@@ -273,7 +273,7 @@ export class PriceService {
     const key = siteErrorKey(r);
     this.error.set(key ? this.i18n.t(key) : r.error);
     this.retry.set(r.retry ?? 0);
-    this.errorCode.set(r.code ?? '');
+    this.errorCode.set(r.code ?? (r.status === 401 ? 'login' : ''));
   }
 
   // Many listings and few in common currencies: prices are probably fixed in cheap currencies.

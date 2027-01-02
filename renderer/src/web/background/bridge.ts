@@ -580,6 +580,7 @@ function browserFallback(): ExiladoBridge {
       data: async () => ({ ok: false, error: appOnly() }),
       statsPt: async () => ({ ok: false, error: appOnly() }),
       openCheck: () => {},
+      openLogin: () => {},
       forgetFailures: () => {},
       search: async () => ({ ok: false, error: appOnly() }),
       fetch: async () => ({ ok: false, error: appOnly() }),

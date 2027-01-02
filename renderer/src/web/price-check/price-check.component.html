@@ -57,6 +57,8 @@
             }
             @if (svc.errorCode() === 'blocked') {
               <button class="err-b" (click)="state.openCheck()" [title]="'price.verifyHint' | t">{{ 'price.verify' | t }}</button>
+            } @else if (svc.errorCode() === 'login') {
+              <button class="err-b" (click)="state.openLogin()">{{ 'set.price.login.login' | t }}</button>
             }
           </div>
         </div>
