@@ -156,6 +156,11 @@ textarea {
   }
 }
 
+// The browser's own grey is too dark on these fields.
+::placeholder {
+  color: var(--muted);
+}
+
 ::selection {
   background: rgba(227, 154, 91, 0.35);
 }
