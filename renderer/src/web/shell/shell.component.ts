@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -112,6 +112,7 @@ export class ShellComponent {
   // A class instead of :hover: OBS replays the page and has no mouse.
   protected readonly sideOpen = signal(false);
   protected readonly footLabel = computed(() => (this.autoMini() ? 'nav.pin' : 'nav.collapse'));
+  private readonly nav = viewChild<ElementRef<HTMLElement>>('nav');
 
   constructor() {
     // First run: the Help start page opens with the welcome.
@@ -120,6 +121,9 @@ export class ShellComponent {
       if (!cfg.loaded()) return;
       if (!cfg.config().ui.welcomed) void this.router.navigateByUrl('/ajuda');
       welcome.destroy();
+    });
+    afterRenderEffect(() => {
+      if (this.current()) this.showCurrent();
     });
     inject(MotionService).start();
     inject(HudSyncService).init();
@@ -143,6 +147,12 @@ export class ShellComponent {
       unsub();
       unsubCraft();
     });
+  }
+
+  // A screen opened by a link or a card over the game: its entry may be past the edge of the list. Never moves under the mouse.
+  private showCurrent(): void {
+    if (untracked(this.sideOpen)) return;
+    this.nav()?.nativeElement.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
   }
 
   protected toggleSide(): void {

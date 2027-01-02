@@ -1,6 +1,6 @@
 // Usage: npm run test:screens
 // What every screen shares: texts with "1 item", the names inside long texts, tooltips, broken pictures and the side menu
-// with the keyboard.
+// with the keyboard and on a short window.
 import fs from 'node:fs';
 import path from 'node:path';
 import { collector, installTsHarness, provide, ROOT, signal } from './fixtures/test-harness.mjs';
@@ -17,7 +17,7 @@ const templates = fs
   class ConfigService {}
   class DataService {}
   installTsHarness({ virtual: { '../background/config.service': { ConfigService }, '../background/data.service': { DataService } } });
-  Object.assign(globalThis.__harnessModules['@angular/core'], { Pipe: null, PipeTransform: null });
+  Object.assign(globalThis.__harnessModules['@angular/core'], { Pipe: null, PipeTransform: null, afterRenderEffect: () => undefined });
   globalThis.document = { documentElement: {} };
   const ui = signal({ lang: 'pt-BR' });
   provide(ConfigService, { config: () => ({ ui: ui() }) });
@@ -97,7 +97,7 @@ same(
   same(Object.values(CURRENCY_IMAGES).filter((file) => !fs.existsSync(path.join(ROOT, 'renderer', 'public', file))), [], 'Serviços: a imagem das moedas vem com o app');
 }
 
-// ---------- Side menu with the keyboard (shell/shell.component.ts) ----------
+// ---------- Side menu (shell/shell.component.ts) ----------
 {
   // Only this method is used: every other piece of the shell is an empty class.
   const source = fs.readFileSync(path.join(web, 'shell', 'shell.component.ts'), 'utf8');
@@ -111,6 +111,13 @@ same(
     return did;
   };
   same([click(1, true), click(0, true), click(0, false)], [['solta'], ['tela', -1], []], 'menu lateral: o clique solta o foco, Enter leva para a tela, e o botão de fixar fica com ele');
+  const open = (mouseOnMenu) => {
+    const did = [];
+    const nav = { querySelector: (what) => what === '.active' && { scrollIntoView: (how) => did.push(how.block) } };
+    ShellComponent.prototype.showCurrent.call({ sideOpen: () => mouseOnMenu, nav: () => ({ nativeElement: nav }) });
+    return did;
+  };
+  same([open(false), open(true)], [['nearest'], []], 'menu lateral: a lista rola até a tela aberta, menos com o mouse em cima dela');
   const [screen] = /<main [^>]*>/.exec(fs.readFileSync(path.join(web, 'shell', 'shell.component.html'), 'utf8'));
   same([/\btabindex="/.test(screen), screen.includes('(pointerdown)="screen.removeAttribute(\'tabindex\')"')], [false, true], 'clicar na tela não prende o foco nela: Page Down e as setas continuam rolando a lista');
 }

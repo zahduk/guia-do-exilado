@@ -57,6 +57,40 @@
   &:hover::-webkit-scrollbar-thumb {
     background: var(--copper-dim);
   }
+  // The list goes on past that edge: the bar only shows with the mouse here.
+  container-type: scroll-state;
+  scroll-padding-block: 34px;
+  &::before,
+  &::after {
+    content: '';
+    position: sticky;
+    z-index: 2;
+    display: block;
+    height: 30px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-fast);
+  }
+  &::before {
+    top: 0;
+    margin-bottom: -30px;
+    background: linear-gradient(#1f1b17, transparent);
+  }
+  &::after {
+    bottom: 0;
+    margin-top: -30px;
+    background: linear-gradient(transparent, #191613);
+  }
+}
+@container scroll-state(scrollable: top) {
+  .side-nav::before {
+    opacity: 1;
+  }
+}
+@container scroll-state(scrollable: bottom) {
+  .side-nav::after {
+    opacity: 1;
+  }
 }
 
 // Group caption: small copper capitals with a fading line.

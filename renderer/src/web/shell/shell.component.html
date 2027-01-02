@@ -31,7 +31,7 @@
 </header>
 
 <aside class="side" [class.mini]="mini()" [class.auto]="autoMini()" [class.open]="sideOpen()" (mouseenter)="sideOpen.set(true)" (mouseleave)="sideOpen.set(false)" (click)="releaseFocus($event, screen)" [attr.aria-label]="'nav.groups' | t">
-  <nav class="side-nav" [attr.aria-label]="'nav.groups' | t" appSlideInd=".side-item.active" slideAxis="y">
+  <nav #nav class="side-nav" [attr.aria-label]="'nav.groups' | t" appSlideInd=".side-item.active" slideAxis="y">
     @for (g of groups; track g.id) {
       <div class="cap" role="presentation"><span class="cap-t">{{ g.label | t }}</span></div>
       @for (l of g.links; track linkKey(l)) {
