@@ -1,7 +1,9 @@
 // Map (waystone) search of the Regex tab, simulated the way the game searches. Usage: npm run test:map-regex
 // Uses waystones copied from the game (fixtures) plus one built waystone per current mod, in English and Portuguese,
 // and checks that the Ctrl+Alt+C card reads them the same way the search does.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { registerHooks } from 'node:module';
 
@@ -447,6 +449,27 @@ for (const round of [false, true])
 }
 
 for (const id of ['302', '303', '304', '306', '309', '310', '311', '312', '313', '314', '315', '316', '317']) check(current.some((d) => d.id === id && d.ptPatterns?.length), `${id} sem texto em português`);
+
+// The Abyss modifiers are not in the source of import-map-mods.mjs: running it again keeps them, and an empty source changes nothing.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-map-mods-'));
+  const source = path.join(dir, 'data/english/map-info 2.txt');
+  const file = path.join(dir, 'renderer/public/data/map-mods.json');
+  for (const f of [source, file]) fs.mkdirSync(path.dirname(f), { recursive: true });
+  const run = (text) => {
+    fs.writeFileSync(source, text);
+    fs.copyFileSync(path.join(root, 'renderer/public/data/map-mods.json'), file);
+    const { status } = spawnSync(process.execPath, [path.join(root, 'dataParser/import-map-mods.mjs'), dir], { cwd: dir });
+    return { status, mods: JSON.parse(fs.readFileSync(file, 'utf8')).mods };
+  };
+  const abyss = defs.filter((d) => d.type === 'abyss');
+  const again = run('[unknown mod]\ntype = area\nID = 000\n\n[# increased Pack size]\ntype = monsters\nID = 005\n');
+  check(again.status === 0 && ['000', '005', ...abyss.map((m) => m.id)].every((id) => again.mods.some((m) => m.id === id)), `importar de novo: ficaram ${again.mods.map((m) => m.id)}`);
+  check(abyss.length > 0 && JSON.stringify(again.mods.filter((m) => m.type === 'abyss')) === JSON.stringify(abyss), 'importar de novo mudou os modificadores de abismo');
+  const empty = run('');
+  check(empty.status !== 0 && JSON.stringify(empty.mods) === JSON.stringify(defs), `fonte vazia: saída ${empty.status}, ${empty.mods.length} modificadores`);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 
 // 10. Portuguese client: the card translates to the trade site's English (only with the app's trade cache on this PC).
 const tradeDir = process.env.APPDATA && path.join(process.env.APPDATA, 'guia-do-exilado', 'price-data');

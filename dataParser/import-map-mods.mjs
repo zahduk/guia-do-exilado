@@ -35,6 +35,19 @@ for (const raw of text.split(/\r?\n/)) {
   }
 }
 
+if (!byId.size) throw new Error('nenhum modificador lido: lista mantida como estava');
+
+const file = path.resolve('renderer/public/data/map-mods.json');
+// The Portuguese texts come from import-map-mods-pt.mjs: kept by id so running this again does not erase them.
+let prev = null;
+try {
+  prev = JSON.parse(fs.readFileSync(file, 'utf8'));
+} catch {
+  prev = null;
+}
+// The Abyss modifiers (301 to 317) were written by hand, the source does not have them: they stay as they are in the file.
+for (const m of prev?.mods ?? []) if (m.type === 'abyss' && !byId.has(m.id)) byId.set(m.id, m);
+
 // Wordings confirmed on the trade site (Portuguese copies are translated to its English text); not in the source file.
 const EXTRA = {
   // What a liquid emotion adds to a waystone (trade site, enchant stats of 1.0).
@@ -61,17 +74,8 @@ for (const [id, { type, add = [], first = [] }] of Object.entries(EXTRA)) {
   entry.patterns = [...first.filter((p) => !known(p)), ...entry.patterns, ...add.filter((p) => !known(p))];
 }
 
-const file = path.resolve('renderer/public/data/map-mods.json');
-// The Portuguese texts come from import-map-mods-pt.mjs: kept by id so running this again does not erase them.
-let prev = null;
-try {
-  prev = JSON.parse(fs.readFileSync(file, 'utf8'));
-} catch {
-  prev = null;
-}
 const prevPt = new Map((prev?.mods ?? []).filter((m) => m.ptPatterns).map((m) => [m.id, m.ptPatterns]));
 const mods = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id)).map((m) => (prevPt.has(m.id) ? { ...m, ptPatterns: prevPt.get(m.id) } : m));
-if (!mods.length) throw new Error('nenhum modificador lido: lista mantida como estava');
 const out = {
   _source: 'Padrões de modificadores de mapa derivados do Exile-UI (MIT, (c) 2022 Lailloken).',
   ...(prev?._sourcePt ? { _sourcePt: prev._sourcePt } : {}),
