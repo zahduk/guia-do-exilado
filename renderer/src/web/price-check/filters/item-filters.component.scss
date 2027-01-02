@@ -224,9 +224,11 @@
   color: #f4ebde;
 }
 
+// As faded as the mods that are off.
 .fr.off .fl,
 .fb:not(.on) .fl {
-  opacity: 0.5;
+  color: var(--text);
+  opacity: 0.66;
 }
 
 .fr.off .fn,
