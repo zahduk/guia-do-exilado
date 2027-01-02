@@ -32,6 +32,12 @@ test('muitos anúncios próximos: confiança alta', () => {
   assert.equal(estimatePrice(rows(1, 1, 1.1, 1.1, 1.2, 1.2, 1.3, 1.4), 8).level, 'mid', 'poucos no site');
 });
 
+test('o site não leu todos os anúncios: nunca confiança alta', () => {
+  const close = rows(1, 1, 1.1, 1.1, 1.2, 1.2, 1.3, 1.4, 1.5, 1.6);
+  assert.deepEqual([false, true].map((inexact) => estimatePrice(close, 10000, inexact).level), ['high', 'mid']);
+  assert.equal(estimatePrice(rows(1, 2, 4, 7, 12, 20, 40, 80), 10000, true).level, 'spread');
+});
+
 test('preços muito diferentes: confiança baixa, com o motivo certo', () => {
   assert.equal(estimatePrice(rows(1, 2, 4, 7, 12, 20, 40, 80), 300).level, 'spread');
   assert.equal(estimatePrice(rows(1, 1.5, 2.5, 3.5, 4, 5), 300).level, 'mid');

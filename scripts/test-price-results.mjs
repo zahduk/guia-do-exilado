@@ -119,6 +119,15 @@ const values = (svc) => svc.listings().map((r) => svc.normalized(r));
   same([svc.format(1234.6), svc.format(2.5), svc.format(null), svc.parts(undefined).n], ['1,235 div', '2.5 div', '—', '—'], 'em inglês o número usa ponto, e sem valor fica um traço');
 }
 
+// ---------- A list the site did not finish ----------
+{
+  const svc = await open({ answers: { search: () => ({ ok: true, data: { id: 'q1', total: 10000, inexact: true, result: ['a'] } }), fetch: (ids) => ({ ok: true, data: ids.map((id) => listing(id, [1, 'divine'])) }) } });
+  await check(svc);
+  same([svc.total(), svc.inexact()], [10000, true], 'o site não leu todos os anúncios: o app sabe');
+  svc.reset();
+  same([svc.total(), svc.inexact()], [0, false], 'outro item: o aviso do anterior sai');
+}
+
 // ---------- Pages and searches ----------
 {
   const ids = Array.from({ length: 30 }, (_, i) => 'i' + i);

@@ -1844,6 +1844,7 @@ export const PT_BR: Record<string, string> = {
   'price.presetMods': 'Por mods',
   'price.filtersTitle': 'Modificadores do item',
   'price.listingsN': 'anúncios',
+  'price.inexact': 'O site não leu todos os anúncios: pode faltar algum mais barato.',
   'price.interval': 'Intervalo',
   'price.rangeExactHint': 'Busca com o valor exato de cada mod ligado (sem margem).',
   'price.rangeBroad': 'Amplo (-{n}%)',

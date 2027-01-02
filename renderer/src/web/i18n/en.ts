@@ -1850,6 +1850,7 @@ export const EN: Record<string, string> = {
   'price.presetMods': 'By mods',
   'price.filtersTitle': 'Item modifiers',
   'price.listingsN': 'listings',
+  'price.inexact': 'The site did not read every listing: cheaper ones may be missing.',
   'price.interval': 'Range',
   'price.rangeExactHint': 'Searches with the exact value of every enabled mod (no margin).',
   'price.rangeBroad': 'Broad (-{n}%)',
