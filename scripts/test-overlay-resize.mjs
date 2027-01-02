@@ -37,7 +37,7 @@ lazy('windowing/price-tip.cjs', { hideLiveTip: () => undefined, hideTreqTip: () 
 lazy('follow/follow-ipc.cjs', { activeBuild: () => ({ stages: [{ id: '1', skipped: false, groups: [{}] }] }) });
 const mods = Object.fromEntries(names.map((name) => [name, requireMain(windowing(name), app)]));
 const { registerResizeIpc } = requireMain(windowing('overlay-resize'), app);
-const { hudSize } = requireMain(windowing('zoom'), app);
+const { hudSize, overlayZoom } = requireMain(windowing('zoom'), app);
 const { watchScreens } = requireMain(windowing('refit'), app);
 const shared = require('../main/src/app/shared.cjs');
 shared.lastFg = { available: true, poeFocused: true };
@@ -527,6 +527,23 @@ shared.config = freshConfig();
   step(300);
   same(win.getBounds(), top, 'campanha: dois cliques num passo comprido também não mudam o lugar escolhido');
   same([saved.hud.pos.y, saved.hud.posH], [top.y, top.height], 'campanha: e é esse lugar que fica salvo');
+}
+
+// ---------- Short screens: the overlays stop shrinking ----------
+shared.config = freshConfig();
+{
+  const primary = electron.screen.getPrimaryDisplay;
+  const zoomOn = (height, scaleFactor = 1) => {
+    electron.screen.getPrimaryDisplay = () => ({ bounds: rect(0, 0, 1366, height), scaleFactor });
+    return overlayZoom();
+  };
+  const full = zoomOn(1080);
+  same([zoomOn(768), zoomOn(720)], [zoomOn(900), zoomOn(900)], 'tela de 768 ou 720: o texto fica do tamanho de uma tela de 900');
+  ok(near(zoomOn(1440) / full, 1440 / 1080, 0.001), 'tela de 1440: cresce com a tela, como antes');
+  ok(near(zoomOn(720, 1.5), full / 1.5, 0.001), 'tela de 1080 com o Windows em 150%: mesmo tamanho de antes');
+  shared.config.hud.scale = 0.8;
+  ok(near(zoomOn(768), zoomOn(1080) * (900 / 1080), 0.001), 'tela de 768: o tamanho escolhido continua valendo');
+  electron.screen.getPrimaryDisplay = primary;
 }
 
 // ---------- Alarms on the right and notes on the left ----------
