@@ -122,16 +122,18 @@ class BrowserWindow extends EventEmitter {
 }
 
 let handlers;
+let listeners;
 let live;
 let player;
 function openApp(lang = 'pt-BR') {
   for (const file of Object.keys(require.cache)) if (file.startsWith(path.join(ROOT, 'main', 'src'))) delete require.cache[file];
   handlers = {};
+  listeners = {};
   player = new Session();
   const electron = {
     app: { getPath: () => profile },
     net: {},
-    ipcMain: { handle: (channel, fn) => (handlers[channel] = fn), on() {} },
+    ipcMain: { handle: (channel, fn) => (handlers[channel] = fn), on: (channel, fn) => (listeners[channel] = fn) },
     session: { fromPartition: () => player },
     shell: { openExternal: async (url) => void pc.browser.push(url) },
     BrowserWindow,
@@ -387,6 +389,26 @@ same(await canTravel(), false, 'depois de sair: some a viagem ao esconderijo que
 same((await ask('live:state')).searches.map((s) => [s.status, s.reason]), [['paused', 'login']], 'depois de sair: a busca ao vivo pausa');
 await reopenApp();
 same(await signedIn(), false, 'depois de sair: abrir o app de novo não volta a conta');
+
+// ---------- The button on the price card ----------
+{
+  same(await canTravel(), false, 'janela de preço sem conta: o anúncio não tem viagem ao esconderijo');
+  const before = pc.windows.length;
+  listeners['price:open-login']({});
+  await settle();
+  const win = pc.windows.at(-1);
+  same([pc.windows.length, win.url], [before + 1, LOGIN], 'Entrar na janela de preço: abre a página de login do site oficial');
+  await siteSignsIn();
+  win.arrive(`${SITE}/my-account`);
+  await settle();
+  same([win.gone, await canTravel()], [true, true], 'entrou: a janela fecha e tentar de novo já pergunta ao site com a conta');
+  await ask('trade:auth-logout');
+  site.online = false;
+  listeners['price:open-login']({});
+  await settle();
+  same(pc.windows.at(-1).gone, true, 'sem internet: a janela fecha, sem ficar vazia');
+  site.online = true;
+}
 
 // ---------- Sign-in that does not finish ----------
 {

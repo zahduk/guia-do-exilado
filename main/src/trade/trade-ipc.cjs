@@ -28,6 +28,13 @@ async function sendWhisper(text) {
 const BACKGROUND = { reserve: 2 };
 const limits = (opts) => (opts?.background === true ? BACKGROUND : {});
 
+// Signed in, the site answers other listings: the searches made before are dropped.
+async function signIn() {
+  const r = await tradeAuth.login();
+  shared.trade.forgetSearches();
+  return r;
+}
+
 function registerTradeIpc() {
   const priceCall = (fn) => async (_e, ...args) => {
     try {
@@ -44,6 +51,10 @@ function registerTradeIpc() {
       .then(() => checkWindow.openCheck())
       .then((passed) => passed && shared.trade.forgetFailures())
       .catch((err) => dlog('trade: verificação não abriu', { msg: err.message }));
+  });
+  // The price card only asks for the sign-in window and never hears how it ended (see MAIN_WINDOW_ONLY).
+  ipcMain.on('price:open-login', () => {
+    signIn().catch((err) => dlog('trade login: janela não abriu', { msg: err.message }));
   });
   // The player asked to try again: failures kept for a few minutes are dropped first.
   ipcMain.on('price:forget-failures', () => shared.trade.forgetFailures());
@@ -62,14 +73,7 @@ function registerTradeIpc() {
   ipcMain.handle('price:travel', priceCall((token, id, queryId, price) => shared.trade.travelToHideout(token, { id, queryId, price })));
   ipcMain.handle('price:exchange', priceCall((league, query) => shared.trade.exchange(String(league), query)));
   ipcMain.handle('trade:auth-status', priceCall((force) => tradeAuth.status(force === true)));
-  ipcMain.handle(
-    'trade:auth-login',
-    priceCall(async () => {
-      const r = await tradeAuth.login();
-      shared.trade.forgetSearches();
-      return r;
-    }),
-  );
+  ipcMain.handle('trade:auth-login', priceCall(signIn));
   ipcMain.handle(
     'trade:auth-logout',
     priceCall(async () => {

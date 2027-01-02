@@ -402,6 +402,10 @@ export class PriceCheckState {
     bridge.price.openCheck();
   }
 
+  openLogin(): void {
+    bridge.price.openLogin();
+  }
+
   openTrade(): void {
     const url = this.svc.tradeUrl() || this.svc.siteHome();
     if (url) void bridge.files.openExternal(url);

@@ -400,6 +400,7 @@ contextBridge.exposeInMainWorld('exilado', {
     data: () => ipcRenderer.invoke('price:data'),
     statsPt: () => ipcRenderer.invoke('price:stats-pt'),
     openCheck: () => ipcRenderer.send('price:open-check'),
+    openLogin: () => ipcRenderer.send('price:open-login'),
     forgetFailures: () => ipcRenderer.send('price:forget-failures'),
     search: (league, query, opts) => ipcRenderer.invoke('price:search', league, query, opts),
     fetch: (ids, queryId, opts) => ipcRenderer.invoke('price:fetch', ids, queryId, opts),
