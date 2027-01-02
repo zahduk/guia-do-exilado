@@ -23,9 +23,9 @@ const localFile = (url) => {
 };
 // One unique, two cells wide and tall, stands for the app's art list. RGBA at 14 pixels per cell, as the page draws it.
 const drawing = Array.from({ length: 28 * 28 }, (_, k) => [37, 91, 53].map((n) => 60 + ((n * ((k >> 1) % 14) * ((k / 56) | 0)) % 180)).concat(255)).flat();
-globalThis.Image = class { naturalWidth = 212; naturalHeight = 212; async decode() {} };
+globalThis.createImageBitmap = async () => ({ width: 212, height: 212, close() {} });
 globalThis.OffscreenCanvas = class { getContext = () => ({ drawImage() {}, getImageData: () => ({ data: drawing }) }); };
-globalThis.fetch = async (url) => ({ ok: true, json: async () => (url === 'data/unique-icons.json' ? { names: { "obern's bastion": 'obern.webp' } } : localFile(url)) });
+globalThis.fetch = async (url) => ({ ok: true, blob: async () => url, json: async () => (url === 'data/unique-icons.json' ? { names: { "obern's bastion": 'obern.webp' } } : localFile(url)) });
 
 // ---------- poe.ninja ----------
 // In Divine. Rates: how many of each currency a Divine is worth.

@@ -236,20 +236,23 @@ export const toItems = (hits: readonly UniqueHit[], grid: { x: number; y: number
     art: h.art?.url,
   }));
 
+// Chromium shrinks an <img> by this much before drawing it this small: the scores above were measured on that drawing.
+const SHRINK = 4;
+
+// Bitmaps, closed one by one: as <img> the 500 pictures stayed in memory at full size (about 190 MB) while the app was open.
 async function loadArt(name: string, url: string): Promise<UniqueArt[]> {
-  const img = new Image();
-  img.src = url;
   try {
-    await img.decode();
+    const full = await createImageBitmap(await (await fetch(url)).blob());
+    const [w, h] = cellsOf(full.width, full.height);
+    const small = await createImageBitmap(full, { resizeWidth: Math.floor(full.width / SHRINK), resizeHeight: Math.floor(full.height / SHRINK), resizeQuality: 'medium' });
+    full.close();
+    const g = new OffscreenCanvas(w * CELL, h * CELL).getContext('2d', { willReadFrequently: true });
+    g?.drawImage(small, 0, 0, w * CELL, h * CELL);
+    small.close();
+    return g ? uniqueArt(name, url, g.getImageData(0, 0, w * CELL, h * CELL).data, w, h) : [];
   } catch {
     return [];
   }
-  const [w, h] = cellsOf(img.naturalWidth, img.naturalHeight);
-  const g = new OffscreenCanvas(w * CELL, h * CELL).getContext('2d', { willReadFrequently: true });
-  if (!g) return [];
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(img, 0, 0, w * CELL, h * CELL);
-  return uniqueArt(name, url, g.getImageData(0, 0, w * CELL, h * CELL).data, w, h);
 }
 
 const BATCH = 24;
