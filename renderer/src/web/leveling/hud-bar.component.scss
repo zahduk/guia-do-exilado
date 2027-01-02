@@ -4,7 +4,7 @@
 :host {
   display: flex;
   align-items: stretch;
-  min-height: 62px;
+  min-height: 64px;
   font-family: var(--font-body);
   color: #fff;
   text-shadow: 0 1px 2px #000;
@@ -26,8 +26,9 @@
   align-items: center;
   gap: 2px 24px;
   min-width: 0;
-  // The area drops to its own line when the objective needs the whole width.
+  // A long objective wraps beside the destination instead of pushing it to another line.
   &.main {
+    flex-wrap: nowrap;
     gap: 0 18px;
     font-size: 19px;
     font-weight: 600;
@@ -36,6 +37,7 @@
     font-size: 16px;
     font-weight: 500;
     color: #e6dccf;
+    column-gap: 16px;
     &:empty {
       display: none;
     }
@@ -56,9 +58,9 @@
 
 .area {
   @include hud.area;
-  flex: 1 0 auto;
-  max-width: 100%;
-  text-align: right;
+  letter-spacing: 0.02em;
+  padding-right: 12px;
+  border-right: 1px solid rgba(201, 138, 82, 0.35);
 }
 
 .objective {
@@ -93,16 +95,17 @@
   }
 }
 
+// What to do in the step: never cut.
 .note {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  color: #e6dccf;
+  display: block;
+  color: #fff;
   white-space: normal;
 }
 
 .dest {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
   .pin {
     color: #7fb2f0;
   }
@@ -145,20 +148,28 @@
   color: #c9bdad;
 }
 
-.side {
-  flex: none;
+// Hangs under the card, centered on it: the text above gets the whole width.
+.strip {
+  position: absolute;
+  top: 100%;
+  left: 50%;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 5px;
-  padding: 4px 11px;
-  border-left: 1px solid rgba(201, 138, 82, 0.2);
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 84px);
+  margin-top: -1px;
+  padding: 2px 10px 3px;
+  border: 1px solid var(--card-line);
+  border-top: none;
+  border-radius: 0 0 9px 9px;
+  background: #1a1613;
   font-size: 15px;
   white-space: nowrap;
+  transform: translateX(-50%);
 }
 
 .timer {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -177,6 +188,7 @@
 }
 
 .nav {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;

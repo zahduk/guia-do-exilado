@@ -8,10 +8,18 @@
       @let tp = titleParts(s.stepTitle);
       <span class="title"><app-guide-text [text]="tp.pre" [iconSize]="19" /><em><app-guide-text [text]="tp.hl" [iconSize]="19" /></em><app-guide-text [text]="tp.post" [iconSize]="19" /></span>
     </span>
-    <span class="area">{{ s.areaName }}</span>
+    @if (s.destination) {
+      <span class="it dest">
+        <app-icon name="pin" [size]="17" [stroke]="2" class="pin" />
+        <span class="dest-name">{{ s.destination }}</span>
+      </span>
+    }
   </div>
 
   <div class="row sub">
+    @for (n of s.stepNotes; track $index) {
+      <span class="it note"><app-guide-text [text]="n" [iconSize]="16" /></span>
+    }
     @for (b of s.bonuses; track $index) {
       <app-hud-bonus class="it bonus" [bonus]="b" [iconSize]="16" />
     }
@@ -25,15 +33,6 @@
         @if (o.reward.length) {
           <app-reward-line [items]="o.reward" [iconSize]="16" [compact]="!o.league" />
         }
-      </span>
-    }
-    @for (n of s.stepNotes.slice(0, 2); track $index) {
-      <span class="it note"><app-guide-text [text]="n" [iconSize]="16" /></span>
-    }
-    @if (s.destination) {
-      <span class="it dest">
-        <app-icon name="pin" [size]="17" [stroke]="2" class="pin" />
-        <span class="dest-name">{{ s.destination }}</span>
       </span>
     }
     @if (s.vendorTip; as v) {
@@ -57,7 +56,8 @@
   </div>
 </div>
 
-<div class="side">
+<div class="strip">
+  <span class="area">{{ s.areaName }}</span>
   @if (s.timer.enabled) {
     <div class="timer" [class.paused]="s.timer.state !== 'running'" [title]="s.timer.reason">
       <app-icon name="timer" [size]="17" [stroke]="2" />

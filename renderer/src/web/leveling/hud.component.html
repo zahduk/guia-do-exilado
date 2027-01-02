@@ -38,6 +38,9 @@
           <app-guide-text [text]="tp.pre" [iconSize]="19" /><em><app-guide-text [text]="tp.hl" [iconSize]="19" /></em><app-guide-text [text]="tp.post" [iconSize]="19" />
         </span>
       </div>
+      @for (n of s.stepNotes; track $index) {
+        <div class="line note"><app-guide-text [text]="n" [iconSize]="16" /></div>
+      }
       @for (b of s.bonuses; track $index) {
         <app-hud-bonus class="line bonus" [bonus]="b" [iconSize]="17" />
       }

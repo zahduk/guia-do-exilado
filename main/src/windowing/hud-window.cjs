@@ -26,7 +26,7 @@ function clampHudX(x, width, near) {
 }
 
 // Design px of the shortest panel and bar.
-const HUD_DRAWN = { panel: 125, bar: 103 };
+const HUD_DRAWN = { panel: 125, bar: 106 };
 
 function shortestEmpty(height) {
   const drawn = shared.config?.hud?.layout === 'bar' ? HUD_DRAWN.bar : HUD_DRAWN.panel;

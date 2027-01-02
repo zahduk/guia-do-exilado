@@ -13,12 +13,15 @@
 
 .panel {
   position: relative;
+  // Grows upwards, never squeezed by the window.
+  flex: none;
   display: flex;
   flex-direction: column;
   margin-left: 46px;
   min-height: 118px;
   padding: 9px 11px 8px 64px;
-  border: 1px solid #7d5a39;
+  --card-line: #7d5a39;
+  border: 1px solid var(--card-line);
   border-radius: 11px;
   background:
     radial-gradient(190px 150px at 0 50%, rgba(201, 120, 55, 0.2), rgba(201, 120, 55, 0.05) 55%, transparent),
@@ -28,20 +31,20 @@
   font-family: var(--font-body);
   text-shadow: 0 1px 2px #000;
   &.dragging {
-    border-color: #c08a58;
+    --card-line: #c08a58;
   }
-  // The medal is taller than a one-line strip, so the strip leaves room for its name plate.
+  // Room below for the strip with the time and the buttons.
   &.bar {
     display: block;
-    margin: 0 0 25px 40px;
+    margin: 0 0 30px 36px;
     min-height: 0;
-    padding: 0 28px 0 62px;
+    padding: 0 24px 0 54px;
     background:
       radial-gradient(230px 90px at 0 50%, rgba(201, 120, 55, 0.22), rgba(201, 120, 55, 0.05) 55%, transparent),
       #1a1613;
     app-hud-medal {
-      --medal: 88px;
-      left: -40px;
+      --medal: 78px;
+      left: -36px;
     }
     .hclose {
       position: absolute;
@@ -132,6 +135,11 @@ app-hud-medal {
     flex-wrap: wrap;
     font-size: 15.5px;
     color: #f3ebe0;
+  }
+  // What to do in the step: never cut.
+  &.note {
+    display: block;
+    flex: 0 0 100%;
   }
   &.bonus {
     color: #f0c58a;
@@ -226,7 +234,7 @@ app-hud-medal {
   }
 }
 .panel.bar > app-resize-grip.left {
-  left: -43px;
+  left: -39px;
   bottom: -14px;
 }
 

@@ -857,10 +857,10 @@ test('next and previous: the permanent bonuses before the step count as done, an
   assert.deepEqual(got(), before);
 });
 
-test('panel over the game: no step notes in the panel, two in the bar, and the Act 6 bosses are in them', () => {
+test('panel over the game: every step note in the panel and in the bar, and the Act 6 bosses are in them', () => {
   const html = (file) => fs.readFileSync(path.resolve('renderer/src/web/leveling', file), 'utf8');
-  assert.doesNotMatch(html('hud.component.html'), /stepNotes/);
-  assert.match(html('hud-bar.component.html'), /stepNotes\.slice\(0, 2\)/);
+  assert.match(html('hud.component.html'), /of s\.stepNotes;/);
+  assert.match(html('hud-bar.component.html'), /of s\.stepNotes;/);
   assert.match(openHud({ step: 'a6-02' }).shown().stepNotes.slice(0, 2).join(' '), /Asala.*Doryani.*Tavakai/);
   assert.match(enSteps['a6-02'].notes.slice(0, 2).join(' '), /Asala.*Doryani.*Tavakai/);
 });
