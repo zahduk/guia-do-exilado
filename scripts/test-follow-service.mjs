@@ -20,16 +20,21 @@ class I18n {}
 class FollowGemData {}
 const game = { event: () => undefined };
 const screen = { card: null, notices: [], build: null };
+const pob2 = { tree: async () => ({ ok: false }) };
 const bridge = {
   isElectron: true,
   log: { onEvent: (cb) => (game.event = cb), restart: async () => ({ file: 'Client.txt' }) },
   env: { onUpdate: () => undefined },
+  pob2: { tree: (version) => pob2.tree(version) },
   follow: {
     active: async () => ({ ok: true, data: screen.build }),
     onChanged: (cb) => (game.changed = cb),
     onViewed: () => undefined,
     publish: (card) => (screen.card = card),
-    notify: (notice) => screen.notices.push(notice.stageTitle),
+    notify: (notice) => {
+      screen.notices.push(notice.stageTitle);
+      screen.points = notice.addedNodes;
+    },
   },
 };
 installTsHarness({
@@ -52,7 +57,7 @@ installTsHarness({
 // Angular's own signals; the effects run after each event of the game.
 let effects = [];
 const settle = () => effects.forEach((fn) => fn());
-Object.assign(globalThis.__harnessModules['@angular/core'], { Injector: class {}, WritableSignal: null, afterNextRender: () => undefined, signal, computed, linkedSignal, effect: (fn) => effects.push(fn) });
+Object.assign(globalThis.__harnessModules['@angular/core'], { Injector: class {}, WritableSignal: null, afterNextRender: () => undefined, resource: () => ({ hasValue: () => false }), signal, computed, linkedSignal, effect: (fn) => effects.push(fn) });
 const web = '../renderer/src/web/';
 const { LogWatcherService } = await import(web + 'background/log-watcher.service.ts');
 const { FollowService } = await import(web + 'builds/follow/follow.service.ts');
@@ -100,7 +105,23 @@ async function play(titles, steps, follow = {}) {
     settle();
     out.push(screen.card.build.stages[screen.card.current].title);
   }
+  await new Promise(setImmediate);
   return { stages: out, notices: screen.notices };
+}
+
+// The notice counts the new points as the Alt+B card: no ascendancy (4) nor quest reward (9), weapon sets once.
+for (const [data, points] of [[{ nodes: { 1: { id: 1 }, 2: { id: 2 }, 3: { id: 3 }, 4: { id: 4, ascendancy: 'Lich' } } }, 1], [null, 4]]) {
+  const read = [];
+  pob2.tree = async (version) => (read.push(version), data ? { ok: true, data } : { ok: false });
+  const build = buildOf(['Act 1', 'Act 2']);
+  build.stages[0].tree = { version: '0_5', nodes: [1] };
+  build.stages[1].tree = { version: '0_5', nodes: [1, 2, 3, 4, 9], set1: [2], set2: [3] };
+  await start(build);
+  game.event({ type: 'area', areaId: 'g1_1', areaLevel: null, seed: null, initial: false });
+  game.event({ type: 'level', character: 'Brasa', className: 'Witch', level: 3, initial: false });
+  game.event({ type: 'area', areaId: 'g2_1', areaLevel: null, seed: null, initial: false });
+  await new Promise(setImmediate);
+  same([screen.notices, screen.points, read], [['Act 2'], points, ['0_5']], `aviso da etapa: pontos ${data ? 'como no cartão do Alt+B' : 'que vieram na build, sem o PoB2'}`);
 }
 
 // The finished build with its price comes first in the creator's list; on screen it goes after the campaign.
@@ -158,6 +179,47 @@ const PRICED = ['Endgame (50+ div)', 'Act 1', 'Act 2', 'Early maps (Level 65+)',
 {
   const { stages, notices } = await play(PRICED, [['g1_1', 3], [null, 80], ['MapBluff']], { notify: false });
   same([stages.at(-1), notices], ['Level 80+', []], 'com o aviso desligado, só o cartão muda');
+}
+
+{
+  const service = await start(buildOf(['Act 1', 'Level 31+', 'Level 40+']));
+  // Both characters were already played here.
+  service.log.rankOf = () => 1;
+  const heard = [];
+  for (const [character, level] of [['Brasa', 30], ['Cinza', 31], ['Cinza', 40]]) {
+    if (character !== service.log.character()) game.event({ type: 'login' });
+    game.event({ type: 'level', character, className: 'Witch', level, initial: false });
+    settle();
+    heard.push(screen.notices.splice(0));
+  }
+  same(heard, [[], [], ['Level 40+']], 'trocou de personagem: o primeiro nível dele só marca de onde ele parte, e o seguinte volta a avisar');
+}
+
+{
+  const service = await start(buildOf(['Act 1', 'Act 2', 'Act 3', 'Endgame']));
+  const enter = (areaId, areaLevel) => (game.event({ type: 'area', areaId, areaLevel, seed: null, initial: false }), settle());
+  const level = (n) => (game.event({ type: 'level', character: 'Brasa', className: 'Witch', level: n, initial: false }), settle());
+  const shown = () => screen.card.build.stages[screen.card.current].title;
+  enter('g1_1', 1);
+  level(12);
+  enter('g2_1', 15);
+  level(20);
+  screen.notices.length = 0;
+  // The log does not say who logged in until a level-up.
+  game.event({ type: 'login' });
+  enter('MapBluff', 79);
+  same([shown(), screen.notices], ['Act 2', []], 'mapa aberto com o outro personagem não leva o novo para o endgame');
+  game.event({ type: 'login' });
+  enter('g2_town', 15);
+  level(21);
+  enter('g3_1', 28);
+  same([shown(), screen.notices], ['Act 3', ['Act 3']], 'e o novo continua o guia de onde parou');
+  level(50);
+  enter('MapBluff', 65);
+  level(92);
+  service.reachedActs.set({});
+  enter('g_endgame_town', 65);
+  same(shown(), 'Endgame', 'personagem de nível alto na cidade do endgame está no endgame');
 }
 
 // ---------- Following, changing and stopping ----------
@@ -253,6 +315,75 @@ const PRICED = ['Endgame (50+ div)', 'Act 1', 'Act 2', 'Early maps (Level 65+)',
   settle();
   same([service.testNotice(), screen.card.build], [false, null], 'sem build não há aviso para testar');
   mock.timers.reset();
+}
+
+// ---------- "you" only on a stage the character reached ----------
+{
+  const { FollowStagesComponent } = await import(web + 'builds/follow/follow-stages.component.ts');
+  provide(I18n, { t: (key) => key });
+  provide(FollowGemData, { load: () => undefined, icon: () => '' });
+  let service = await start(buildOf(['Mapping (Level 65+)', 'Level 81+']));
+  // What the list on the page marks and the steps of the Alt+B card.
+  const marks = () => {
+    settle();
+    const list = new FollowStagesComponent();
+    Object.assign(list, { stages: () => service.build().stages, starts: service.starts, bases: service.bases, current: service.current, reached: service.reached, level: service.level });
+    return [list.views().map((s) => (s.here ? 'você' : s.done ? 'feita' : '')), screen.card.current, screen.card.here];
+  };
+  game.event({ type: 'area', areaId: 'g1_1', areaLevel: null, seed: null, initial: false });
+  game.event({ type: 'level', character: 'Brasa', className: 'Witch', level: 5, initial: false });
+  same(marks(), [['', ''], 0, -1], 'nível 5 numa build que começa no 65: abre na primeira etapa, sem dizer que você está nela');
+  game.event({ type: 'level', character: 'Brasa', className: 'Witch', level: 65, initial: false });
+  same(marks(), [['você', ''], 0, 0], 'no nível 65 a etapa é a sua');
+  game.event({ type: 'level', character: 'Brasa', className: 'Witch', level: 82, initial: false });
+  same(marks(), [['feita', 'você'], 1, 1], 'no nível 82 a primeira está feita e a segunda é a sua');
+
+  service = await start(buildOf(['Act 1', 'Act 2', 'Act 3']));
+  game.event({ type: 'area', areaId: 'g2_1', areaLevel: 15, seed: null, initial: false });
+  game.event({ type: 'level', character: 'Brasa', className: 'Witch', level: 30, initial: false });
+  game.event({ type: 'area', areaId: 'g2_1', areaLevel: 15, seed: null, initial: false });
+  same(marks()[0], ['feita', 'você', ''], 'nível do ato 3 ainda no ato 2: o ato 3 não aparece como feito');
+  game.event({ type: 'area', areaId: 'g3_1', areaLevel: 28, seed: null, initial: false });
+  same(marks()[0], ['feita', 'feita', 'você'], 'e ao entrar nele o ato 2 fica feito');
+}
+
+// ---------- The Update button, and deleting a site build ----------
+{
+  provide(PobService, { profiles: () => [], setFollowed: () => undefined });
+  provide(I18n, { t: (key) => key });
+  const service = await start(buildOf(['Act 1']));
+  provide(FollowService, service);
+  provide(FollowImportStore, {});
+  const page = new FollowPageComponent();
+  const refreshable = (url) => (service.saved.set(buildOf(['Act 1'], { source: { kind: 'ninja', url } })), page.canRefresh());
+  const live = [
+    'https://maxroll.gg/poe2/build-guides/lich',
+    'https://maxroll.gg/poe2/planner/abc123',
+    'https://mobalytics.gg/poe-2/builds/lich',
+    'https://mobalytics.gg/poe-2/profile/alguem/builds/lich',
+    'https://www.poe-vault.com/poe2/witch/lich/guia',
+    'https://www.poe-vault.com/poe2/tools/build-planner?uid=abc',
+    'https://poe.ninja/poe2/profile/Conta-1234/liga/character/Brasa',
+    'https://poe.ninja/poe2/builds/liga/character/Conta-1234/Brasa',
+  ];
+  same(live.filter((url) => !refreshable(url)), [], 'atualizar: aparece com build do Maxroll, Mobalytics, PoE Vault e personagem do poe.ninja');
+  const fixed = ['', 'https://pobb.in/abc', 'https://poe.ninja/poe2/pob/abc', 'https://poe.ninja/poe2/builds/liga'];
+  same(fixed.filter(refreshable), [], 'atualizar: não aparece com código de PoB guardado num site, nem com outra página do poe.ninja');
+
+  const removed = [];
+  let reply = { ok: true };
+  bridge.follow.removeSiteBuild = async (id) => (removed.push(id), reply);
+  const shown = async (id) => {
+    await service.removeSiteBuild(id);
+    settle();
+    return screen.card.build?.name ?? null;
+  };
+  service.saved.set(buildOf(['Act 1'], { id: 'site' }));
+  same(await shown('outra'), 'Build', 'apagar outra build de site não tira a seguida da tela');
+  reply = { ok: false };
+  same(await shown('site'), 'Build', 'não deu para apagar: a build seguida continua na tela');
+  reply = { ok: true };
+  same([await shown('site'), removed], [null, ['outra', 'site', 'site']], 'apagar a build de site que está sendo seguida tira ela da tela');
 }
 
 // ---------- What the page says after a click ----------

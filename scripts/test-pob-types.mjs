@@ -125,6 +125,32 @@ try {
     const withRunes = must(await worker.traderGenerateQuery({ ...on, includeRunes: true, statWeights: [{ stat: 'TotalEHP', weight: 1 }] }));
     assert.ok(withRunes.mod_weights.some((m) => m.id.startsWith('rune.') && /maximum Life$/.test(m.text)), `${base}: sem as runas de armadura`);
   }
+
+  // An empty off hand is searched for what fits beside the main hand; when nothing does, there is no search.
+  const xml = fs.readFileSync(buildPath, 'utf8');
+  const GIANT = "You can wield Two-Handed Axes, Maces and Swords in one hand";
+  for (const [base, mod, wanted] of [
+    ['Crude Bow', LIFE, 'armour.quiver'],
+    ['Withered Wand', LIFE, 'armour.focus'],
+    ['Wooden Club', LIFE, 'weapon.onemelee'],
+    ['Felled Greatclub', GIANT, 'weapon.onemelee'],
+    ['Felled Greatclub', LIFE, null],
+    ['Ashen Staff', LIFE, null],
+  ]) {
+    const file = path.join(dir, 'off-hand.xml');
+    const main = `<Item id="90">\nRarity: RARE\nTest Thing\n${base}\nImplicits: 0\n${mod}\n</Item>\n<Item id="1">`;
+    fs.writeFileSync(file, xml.replace('<Item id="1">', main).replace('itemId="4" itemPbURL="" name="Weapon 1"', 'itemId="90" itemPbURL="" name="Weapon 1"').replace('itemId="9" itemPbURL="" name="Weapon 2"', 'itemId="0" itemPbURL="" name="Weapon 2"'));
+    const { slots } = must(await worker.traderGetMeta({ ...build, buildPath: file }));
+    const [hand, off] = ['Weapon 1', 'Weapon 2'].map((name) => slots.find((s) => s.slot_name === name));
+    assert.deepEqual([hand.equipped.base_name, off.equipped, off.supported, off.category_query ?? null], [base, undefined, wanted !== null, wanted], `mão secundária vazia com ${base} (${mod})`);
+    if (wanted === 'armour.quiver') assert.equal(must(await worker.traderGenerateQuery({ ...build, buildPath: file, slotName: 'Weapon 2' })).item_category, 'Quiver', 'aljava procurada pelos mods dela');
+  }
+  // Two swords with a jewel socket each: both sockets, still empty, are searched for a jewel.
+  const sword = (id, mod) => `<Item id="${id}">\nRarity: RARE\nTest Thing\nOrnate Longsword\nSockets: J\nImplicits: 0\n${mod}\n</Item>\n`;
+  const twoSwords = path.join(dir, 'two-swords.xml');
+  fs.writeFileSync(twoSwords, xml.replace('<Item id="1">', `${sword(90, GIANT)}${sword(91, LIFE)}<Item id="1">`).replace('itemId="4" itemPbURL="" name="Weapon 1"', 'itemId="90" itemPbURL="" name="Weapon 1"').replace('itemId="9" itemPbURL="" name="Weapon 2"', 'itemId="91" itemPbURL="" name="Weapon 2"'));
+  const sockets = must(await worker.traderGetMeta({ ...build, buildPath: twoSwords })).slots.filter((s) => /^Weapon [12] Jewel Socket 1$/.test(s.slot_name));
+  assert.deepEqual(sockets.map((s) => [s.slot_name, s.supported, s.category_query]), [['Weapon 1 Jewel Socket 1', true, 'jewel'], ['Weapon 2 Jewel Socket 1', true, 'jewel']]);
   console.log('tipos de escudo e bastão (motor real): OK', JSON.stringify(seen), '| ordem:', checkOrder(), '| falha:', checkFailure());
 } catch (err) {
   failed = true;

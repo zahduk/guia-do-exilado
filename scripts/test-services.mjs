@@ -26,6 +26,8 @@ async function test(name, fn) {
 }
 
 const badInput = (fn) => assert.throws(fn, (e) => e instanceof m.ServiceError && e.code === 'bad_input');
+// Free text says why it was refused.
+const badText = (fn) => assert.throws(fn, (e) => e instanceof m.ServiceError && e.code === 'text' && /@/.test(m.errorText('text')));
 const BASE = 'https://guia-servicos.zahduk.workers.dev';
 
 await test('personagem: aceita letras com acento, números e _', () => {
@@ -100,15 +102,15 @@ await test('horário: dias, minutos e fuso obrigatórios pelo app', () => {
 
 const HIDDEN_LINKS = ['discord\u2060.gg/abc', 'dis\u00adcord.gg/abc', 'discord。gg/abc', 'discord．gg/abc', 'loja․com', 'golpe.com™ barato', '[Pagar](discord://-/channels/1/2)', 'steam://run/1'];
 await test('serviço: sem links, comandos ou menções', () => {
-  for (const t of ['veja https://x.y', 'www.site.net', 'entra discord.gg/abc', 'loja.com/item', '/kick Nome', '@Nome oi']) badInput(() => m.validateService(svc({ type: 'other', title: t })));
-  badInput(() => m.validateService(svc({ details: 'http://golpe' })));
-  badInput(() => m.validateService(svc({ needs: 'loja.net' })));
-  badInput(() => m.validateService(bulk({ title: 'compra em site.com' })));
+  for (const t of ['veja https://x.y', 'www.site.net', 'entra discord.gg/abc', 'loja.com/item', '/kick Nome', '@Nome oi', 'Faço rápido.me chama no jogo']) badText(() => m.validateService(svc({ type: 'other', title: t })));
+  badText(() => m.validateService(svc({ details: 'http://golpe' })));
+  badText(() => m.validateService(svc({ needs: 'loja.net' })));
+  badText(() => m.validateService(bulk({ title: 'compra em site.com' })));
   for (const d of ['loja.net', 'meusite.gg agora', 'bit.ly/x', 'bit . ly barato', 'entra no discord .gg/abc', 'discord . gg abc', 'chama @everyone', 'oi @here', 'vendo.shop', 'meusite.pro', 'carry.ai barato', 'loja.de', 't . me/abc', 'T.me/abc', 'MEUSITE.ME', 'site.Me/abc', 'golpe.Shop?x=1', 'golpe.Shop:8080', 'golpe.Top#a']) {
-    badInput(() => m.validateService(svc({ details: d })));
+    badText(() => m.validateService(svc({ details: d })));
   }
   // Invisible characters, look-alike dots and addresses of apps.
-  for (const d of HIDDEN_LINKS) badInput(() => m.validateService(svc({ details: d })));
+  for (const d of HIDDEN_LINKS) badText(() => m.validateService(svc({ details: d })));
   for (const d of ['½ div 🙂', '[PT] Carry', 'Ação às 19h – 23h', 'Feito. Me chama, 1.5 div', 'T15+ e ato 3.', 'Craft.Rápido', 'boss.', 'Mapa T15.Me passa', 'Ato 3 pronto.To online', 'chefe.Prontinho', 'boss.debaixo', 'Craft pronto.Pro mapa eu levo', 'Fechado.Ai te chamo', "I can't. Me and you"]) {
     assert.equal(m.validateService(svc({ details: d })).details, d);
   }
@@ -121,6 +123,41 @@ await test('filtro de links: igual ao do Worker', async () => {
   assert.equal(worker, String(m.LINK_RE));
   const foldedIn = (text) => /const folded = .+;/.exec(text)[0];
   assert.equal(foldedIn(src), foldedIn(fs.readFileSync(new URL('../main/src/services/services-model.cjs', import.meta.url), 'utf8')));
+});
+
+// The Worker is pasted by hand in the dashboard: a category only there would make its listings vanish from the app.
+await test('categorias, moedas e limites: iguais no Worker, no app e na tela', async () => {
+  const fs = await import('node:fs');
+  const constantsOf = (file) => {
+    const src = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    return Object.assign((name) => new RegExp(`const ${name}\\b[^=]*= ([^;]+);`).exec(src)?.[1], { src });
+  };
+  const worker = constantsOf('cloudflare/servicos/worker.js');
+  const screen = (file) => constantsOf('renderer/src/web/services/' + file);
+  const app = constantsOf('main/src/services/services-model.cjs');
+  const view = screen('services-view.ts');
+  const create = screen('services-create.component.ts');
+  const same = (where, valueOf, name, wanted = worker(name)) => assert.ok(wanted && valueOf(name) === wanted, `${where}: ${name} é ${valueOf(name)}, e no Worker é ${wanted}`);
+  for (const [where, valueOf, names] of [
+    ['app', app, ['KINDS', 'SERVICE_TYPES', 'BULK_TYPES', 'ETAS', 'MAX_AMOUNT', 'MAX_QTY']],
+    ['tela', view, ['SERVICE_TYPES', 'BULK_TYPES', 'ETAS', 'MAX_ACTIVE']],
+    ['anunciar', create, ['KINDS', 'MAX_AMOUNT', 'MAX_QTY']],
+    ['meus anúncios', screen('services-mine.component.ts'), ['MAX_LINKS']],
+  ]) {
+    for (const name of names) same(where, valueOf, name);
+  }
+  // The Worker keeps the currencies and their names in one table; the app and the screen, in two.
+  const currencies = worker('CURRENCIES').match(/\w+(?=:)/g);
+  for (const [where, valueOf] of [['app', app], ['tela', view]]) {
+    same(where, valueOf, 'CURRENCIES', `[${currencies.map((c) => `'${c}'`).join(', ')}]`);
+    same(where, valueOf, 'CURRENCY_NAMES', worker('CURRENCIES'));
+  }
+  // Shortest and longest text of each field.
+  const { title, needs, details } = Object.fromEntries([...worker.src.matchAll(/(\w+): cleanText\(input\.\w+, (\d+), (\d+)\)/g)].map(([, field, ...lengths]) => [field, lengths]));
+  assert.ok(app('LIMITS').startsWith(`{ title: [${title.join(', ')}], needs: [${needs.join(', ')}], details: [${details.join(', ')}],`), `app: tamanho dos textos ${app('LIMITS')}`);
+  same('anunciar', create, 'TITLE', `[${title.join(', ')}] as const`);
+  same('anunciar', create, 'NEEDS_MAX', needs[1]);
+  same('anunciar', create, 'DETAILS_MAX', details[1]);
 });
 
 await test('avaliação: 1 a 5 estrelas inteiras', () => {
@@ -232,10 +269,22 @@ await test('resposta: lista suja vira só anúncios válidos', () => {
   assert.equal('price' in s, false);
   assert.equal(s.verified, false);
   assert.deepEqual(s.schedule, SCHED);
-  assert.deepEqual(s.rep, { count: 3, average: null, tier: 'none' });
+  assert.deepEqual(s.rep, { count: 3, average: null, tier: 'none', total: null });
   assert.ok(r.at > 0);
   assert.deepEqual(m.cleanServices('lixo').services, []);
   assert.equal(m.cleanServices({ services: Array.from({ length: 300 }, (_, i) => ({ ...good, id: i + 1 })) }).services.length, 100);
+});
+
+await test('resposta: anúncio cheio de emoji chega inteiro, e o corte nunca deixa meio emoji', () => {
+  const text = (max) => 'a' + '🔥'.repeat(max - 2) + 'z';
+  const sent = { title: text(60), needs: text(80), details: text(300) };
+  const ad = { id: 1, kind: 'service', type: 'boss', ...sent, amount: 2, currency: 'divine', eta: '30m', league: 'Standard', character: 'Brasa', owner: { id: '123', name: text(32) } };
+  const shown = (o) => m.cleanServices({ services: [{ ...ad, ...o }] }).services[0];
+  const { title, needs, details, owner } = shown();
+  assert.deepEqual({ title, needs, details, name: owner.name }, { ...sent, name: text(32) });
+  assert.equal(shown({ title: text(70) }).title, 'a' + '🔥'.repeat(59));
+  const whisper = m.whisperFor({ ...shown(), kind: 'sell', character: 'x'.repeat(23), amount: 1e6 }, 'pt', 100000);
+  assert.ok(whisper.includes(sent.title) && whisper.length <= m.WHISPER_MAX, 'o sussurro leva o título inteiro');
 });
 
 await test('resposta: anúncio em quantidade e horário sujo', () => {
@@ -260,7 +309,7 @@ await test('resposta: me, pedidos e claim', () => {
   assert.equal(me.user.name, 'eu');
   assert.equal(me.links.length, 1);
   assert.deepEqual(me.services, []);
-  assert.deepEqual(me.rep, { count: 0, average: null, tier: 'none' });
+  assert.deepEqual(me.rep, { count: 0, average: null, tier: 'none', total: null });
   assert.throws(() => m.cleanMe({ user: { id: 'abc' } }), (e) => e.code === 'server');
   const reqs = m.cleanRequests({ requests: [{ id: 3, serviceId: null, character: 'Brasa', title: 't', createdAt: 9, canVouch: 1, vouched: true }, { id: 0 }] });
   assert.deepEqual(reqs, [{ id: 3, serviceId: null, character: 'Brasa', title: 't', qty: null, kind: null, createdAt: 9, canVouch: false, vouched: true, ratedSeller: null }]);
@@ -291,7 +340,7 @@ await test('erros: código do servidor ou pelo status, texto nos dois idiomas', 
   setLang('pt-BR');
   assert.equal(pt, 'Abra o jogo para sussurrar.');
   assert.equal(en, 'Open the game to whisper.');
-  for (const c of ['bad_input', 'login', 'banned', 'not_found', 'taken', 'limit', 'full_service', 'full_sell', 'too_soon', 'self', 'already', 'server', 'offline', 'busy', 'failed', 'cancelled']) assert.ok(m.errorText(c).length > 5, c);
+  for (const c of ['bad_input', 'text', 'login', 'banned', 'not_found', 'taken', 'limit', 'full_service', 'full_sell', 'too_soon', 'self', 'already', 'server', 'offline', 'busy', 'failed', 'cancelled']) assert.ok(m.errorText(c).length > 5, c);
 });
 
 await test('lista: categoria, busca e só quem está no horário', async () => {
@@ -329,6 +378,9 @@ await test('lista: categoria, busca e só quem está no horário', async () => {
 
   const rated = (a, average) => ({ ...a, rep: { ...a.rep, average } });
   assert.deepEqual(order([rated(ad(1, allDay, 120, 1), 3.9), ad(2, allDay, 0, 90), rated(ad(3, allDay, 6, 90), 4), rated(ad(4, never, 200, 1), 5)]), [3, 2, 1, 4], 'média abaixo de 4 vai para o fim do seu grupo de horário');
+  const { sortItems } = await import('../renderer/src/web/services/services-view.ts');
+  const stars = [rated(ad(1, allDay, 5, 1), 2.8), ad(2, allDay, 0, 1), rated(ad(3, allDay, 4, 1), 5), rated(ad(4, allDay, 6, 1), 4.9), rated(ad(5, allDay, 0, 1), 1)];
+  assert.deepEqual(sortItems(stars, 'rep', null, now).map((s) => s.id), [4, 1, 3, 5, 2], 'melhor reputação: nível, quantidade de avaliações boas e média, nessa ordem');
   const part = { ...allDay, fromMin: 14 * 60, toMin: 16 * 60 };
   assert.deepEqual(order([ad(1, allDay, 50, 1), ad(2, part, 45, 90)]), [2, 1], 'na mesma faixa, dia todo perde para um horário de verdade');
   assert.deepEqual(order([ad(1, allDay, 50, 90), ad(2, part, 9, 1)]), [1, 2], 'mas a faixa continua valendo mais');
@@ -339,6 +391,58 @@ await test('lista: categoria, busca e só quem está no horário', async () => {
   assert.deepEqual(listRows(shown, now, true).map((r) => [r.s.id, r.group, r.striped]), [[1, { open: true, count: 2 }, true], [2, null, false], [3, { open: false, count: 1 }, true]]);
   assert.deepEqual(listRows(shown, now, false).map((r) => [r.group, r.striped]), [[null, true], [null, false], [null, true]]);
   assert.deepEqual(listRows([], now, true), []);
+});
+
+await test('busca: por palavras, em qualquer ordem, na categoria e nos detalhes', async () => {
+  const { NO_FILTER, filterItems, playersNamed } = await import('../renderer/src/web/services/services-view.ts');
+  const { PT_BR } = await import('../renderer/src/web/i18n/pt-BR.ts');
+  const ad = (id, type, title, details = '') => ({ id, kind: 'service', type, title, details, needs: '', character: 'Brasa', owner: { id: '1', name: 'dono' }, rep: { tier: 'none' }, schedule: null });
+  const ads = [ad(1, 'boss', 'Arbiter of Ash', 'carry completo'), ad(2, 'boss', 'Simulacrum'), ad(3, 'craft', 'Arco com mods bons'), ad(4, 'ascendancy', '4ª Ascensão (Trial of the Sekhemas)')];
+  const ids = (query) => filterItems(ads, { ...NO_FILTER, query }, 0, null, (s) => PT_BR['svc.type.' + s.type]).map((s) => s.id);
+  assert.deepEqual([ids('chefes'), ids('craft'), ids('arbiter carry'), ids('ash arbiter'), ids('sekhemas 4'), ids('ascensao')], [[1, 2], [3], [1], [1], [4], [4]]);
+  assert.deepEqual([ids('arbiter craft'), ids('  ')], [[], [1, 2, 3, 4]]);
+  assert.deepEqual(playersNamed(ads, 'arbiter'), [], 'as sugestões de jogador continuam só pelos nomes');
+});
+
+await test('meus anúncios: o que saiu do ar fica no PC para publicar de novo', async () => {
+  const { notePast, offAir, readPast } = await import('../renderer/src/web/services/services-past.ts');
+  const ad = (id, title, o = {}) => ({ id, kind: 'service', type: 'boss', title, amount: 2, currency: 'divine', qty: null, minQty: null, eta: '30m', needs: 'chaves', schedule: SCHED, details: 'x', character: 'Brasa', league: 'Standard', expiresAt: 1, ...o });
+  const titles = (l) => l.map((a) => a.title);
+  let past = notePast([], '7', [ad(1, 'Arbiter'), ad(2, 'Xesht')]);
+  assert.deepEqual(titles(offAir(past, '7', [ad(1, 'Arbiter'), ad(2, 'Xesht')])), [], 'no ar não aparece');
+  assert.deepEqual(titles(offAir(past, '7', [ad(2, 'Xesht')])), ['Arbiter']);
+  assert.deepEqual(offAir(past, '7', []).map((a) => [a.amount, a.eta, a.needs, a.schedule, a.character])[0], [2, '30m', 'chaves', SCHED, 'Brasa'], 'guarda os campos da janela');
+  assert.deepEqual(offAir(past, '8', []), [], 'de outra conta não aparece');
+  // Posted again with another price: the new one takes its place.
+  past = notePast(past, '7', [ad(9, 'Arbiter', { amount: 3 })]);
+  assert.deepEqual([titles(offAir(past, '7', [ad(9, 'Arbiter')])), past.find((a) => a.title === 'Arbiter').amount], [['Xesht'], 3]);
+  past = notePast(past, '7', Array.from({ length: 20 }, (_, i) => ad(100 + i, 'T' + i)));
+  assert.deepEqual([past.length, offAir(past, '7', []).length], [12, 6]);
+  assert.deepEqual(readPast(JSON.stringify(past)), past);
+  assert.deepEqual([readPast(null), readPast('{'), readPast('{"a":1}'), readPast('[null,{"id":1}]')], [[], [], [], []]);
+});
+
+await test('horário: passa da meia-noite e aparece no fuso de quem olha', async () => {
+  const { inHours, toViewer } = await import('../renderer/src/web/services/services-view.ts');
+  // Monday to Friday, 19:00 to 01:00, in UTC-3.
+  const night = { days: 62, fromMin: 1140, toMin: 60, tz: -180 };
+  // December 2026: the 25th is a Friday. Hour in UTC-3.
+  const at = (day, hour, min) => inHours(night, Date.UTC(2026, 11, day, hour + 3, min));
+  assert.deepEqual([at(25, 18, 59), at(25, 19, 0), at(26, 0, 30), at(26, 1, 1)], [false, true, true, false], 'sexta à noite vai até a madrugada de sábado');
+  assert.deepEqual([at(28, 0, 30), at(28, 19, 0)], [false, true], 'domingo não tem horário: a madrugada de segunda está fora');
+  const from = process.env.TZ;
+  const seen = (tz) => {
+    process.env.TZ = tz;
+    return toViewer(night, Date.UTC(2026, 11, 25));
+  };
+  try {
+    assert.deepEqual(seen('America/Sao_Paulo'), { days: 62, fromMin: 19 * 60, toMin: 60 });
+    assert.deepEqual(seen('Africa/Lagos'), { days: 62, fromMin: 23 * 60, toMin: 5 * 60 }, 'UTC+1: 23:00 às 05:00');
+    assert.deepEqual(seen('Asia/Tokyo'), { days: 62 << 1, fromMin: 7 * 60, toMin: 13 * 60 }, 'UTC+9: já é o dia seguinte');
+  } finally {
+    if (from === undefined) delete process.env.TZ;
+    else process.env.TZ = from;
+  }
 });
 
 await test('filtros: jogador, nível e preço', async () => {
@@ -394,11 +498,22 @@ await test('menos de um minuto: o tempo combina com a frase em volta', async () 
   assert.deepEqual(say(PT_BR, 60_000), ['há 1 min', 'expira em 1 min', 'Avalie daqui a 1 min']);
 });
 
+await test('avaliação: poucas notas ruins não ficam iguais a nenhuma', async () => {
+  const { repText } = await import('../renderer/src/web/services/services-view.ts');
+  const { PT_BR } = await import('../renderer/src/web/i18n/pt-BR.ts');
+  // As the app does: ".one" is the text for one.
+  const t = (key, { n } = {}) => (PT_BR[n === 1 ? key + '.one' : key] ?? PT_BR[key]).replace('{n}', n);
+  const say = (rep) => repText({ t }, m.cleanRep(rep));
+  assert.deepEqual([say({ count: 0, average: null, total: 1 }), say({ count: 0, average: null, total: 2 })], ['1 avaliação, ainda sem média', '2 avaliações, ainda sem média']);
+  assert.deepEqual([say({ count: 0, average: 1, total: 6 }), say({ count: 1, average: null, total: 2 }), say({ count: 5, average: 4.8, total: 5 })], ['0 avaliações boas', '1 avaliação boa', '5 avaliações boas']);
+  assert.deepEqual([say({ count: 0, average: null, total: 0 }), say({ count: 0, average: null })], ['Sem avaliação', 'Sem avaliação'], 'sem nota nenhuma, ou um servidor antigo que não diz');
+});
+
 await test('lista grande do servidor cabe, e resposta sem fim continua recusada', async () => {
   let body = '';
   const headers = { date: 'Thu, 24 Dec 2026 12:00:00 GMT' };
-  const client = requireMain('services/services-client.cjs', { electron: { net: { fetch: async () => new Response(body, { headers }) }, session: {} }, real: ['services/services-model.cjs'] });
-  // 100 listings with every field full, in letters that take 3 bytes.
+  const client = requireMain('services/services-client.cjs', { electron: { net: { fetch: async () => new Response(body, { headers }) }, session: {} }, real: ['services/services-model.cjs', 'app/read-capped.cjs'] });
+  // The longest list, with every field full, in letters that take 3 bytes.
   const full = { id: 123456789, kind: 'service', type: 'ascendancy', title: '€'.repeat(60), needs: '€'.repeat(80), details: '€'.repeat(300), owner: { id: '1'.repeat(20), name: '€'.repeat(80) }, character: '€'.repeat(23), amount: 999999.99, currency: 'exalted', extra: 'x'.repeat(400) };
   body = JSON.stringify({ services: Array(100).fill(full) });
   assert.ok(body.length > 64 * 1024);
@@ -481,7 +596,7 @@ await test('avaliar não tira da mão os anúncios que estão na tela', async ()
   let asked = 0;
   let token = null;
   let recorded = 0;
-  const service = { id: 1, kind: 'service', type: 'boss' };
+  const service = { id: 1, kind: 'service', type: 'boss', expiresAt: Infinity };
   const stubs = {
     electron: { app: { getPath: () => '' }, ipcMain: { handle: (c, f) => (handlers[c] = f), on() {} }, clipboard: { writeText: (t) => copied.push(t) } },
     '../host-files/store.cjs': { JsonStore: class { read() { return null; } write() {} } },
@@ -602,6 +717,12 @@ await test('entrar sem internet: a janela fecha e avisa, em vez de ficar vazia',
 const offline = async () => {
   throw new m.ServiceError('offline');
 };
+// The error class of the handlers opened last: openServices loads the modules again.
+const refuse = (code) => {
+  throw new (require('../main/src/services/services-model.cjs').ServiceError)(code);
+};
+// Every line sent to the game chat.
+const whispers = [];
 // The Services handlers as the app opens them, with a folder of its own and a server that never answers (or answers with `call`).
 function openServices(userData, account, call = offline, BrowserWindow = class {}) {
   const handlers = {};
@@ -616,9 +737,11 @@ function openServices(userData, account, call = offline, BrowserWindow = class {
     real: ['services/services-login.cjs', 'services/services-model.cjs', 'services/vouch-reminders.cjs', 'host-files/store.cjs', 'app/lang.cjs'],
     stubs: {
       'app/shared.cjs': { mainWin: null },
+      'trade/trade-ipc.cjs': { sendWhisper: async (line) => (whispers.push(line), 'sent') },
+      'anoints/anoints-ipc.cjs': { bringGame: async () => true },
       'services/services-client.cjs': {
         BASE_URL: BASE,
-        clockSkew: () => 0,
+        clockSkew: () => account.skew ?? 0,
         getToken: async () => account.token,
         setToken: async (t) => (account.token = t),
         clearToken: async () => (account.token = ''),
@@ -650,6 +773,68 @@ await test('botão Sair sem servidor: o primeiro clique avisa, o segundo sai nes
   assert.deepEqual([first.ok, first.error, account.token], [false, m.errorText('logout'), 'T']);
   const second = await handlers['services:logout']({}, true);
   assert.deepEqual([second.ok, second.data?.loggedIn, account.token], [true, false, '']);
+});
+
+const listed = (id, character, o = {}) => ({ ...svc({ title: 'Carrego Arbiter', ...o }), id, character, owner: { id: String(id), name: character }, expiresAt: Date.now() + 60 * 60 * 1000 });
+
+await test('relógio do PC adiantado: os seus anúncios acabam na hora certa, como na lista', async () => {
+  const skew = -3 * 60 * 60 * 1000;
+  const ad = { ...listed(1, 'AnaBoss'), expiresAt: Date.now() + skew + 2 * 60 * 60 * 1000 };
+  const server = async (_method, p) => (p === '/v1/me' ? { loggedIn: true, user: { id: '1', name: 'Ana' }, links: [], services: [ad] } : { services: [ad] });
+  const handlers = openServices(fs.mkdtempSync(path.join(userData, 'conta-')), { token: 'T', skew }, server);
+  const list = (await handlers['services:list']({}, 'Standard', 'service', false)).data;
+  const mine = (await handlers['services:me']({})).data;
+  assert.deepEqual([list, mine].map((r) => Math.round((r.services[0].expiresAt - Date.now()) / 60_000)), [120, 120]);
+});
+
+await test('publicar não deu certo: os anúncios que estão na tela continuam respondendo', async () => {
+  let refusal;
+  let read = 0;
+  const server = async (method) => {
+    if (method === 'POST') refuse(refusal);
+    return ++read, { services: [listed(1, 'AnaBoss')] };
+  };
+  const handlers = openServices(fs.mkdtempSync(path.join(userData, 'conta-')), { token: '' }, server);
+  const list = () => handlers['services:list']({}, 'Standard', 'service', false);
+  await list();
+  for (refusal of ['offline', 'limit']) {
+    assert.equal((await handlers['services:create']({}, svc())).code, refusal);
+    whispers.length = 0;
+    assert.deepEqual([(await handlers['services:request']({}, 1, 'whisper')).error, whispers.length], [undefined, 1], refusal);
+  }
+  await list();
+  assert.equal(read, 2, 'a próxima lista vem do servidor: o anúncio pode ter entrado');
+});
+
+await test('comprar em quantidade: o sussurro vai para o vendedor da linha clicada, e a quantidade entra no pedido', async () => {
+  const sale = (id, character, title) => listed(id, character, bulk({ title, amount: 0.5, minQty: 10 }));
+  const saved = [];
+  const server = async (method, route, { body } = {}) => {
+    if (method === 'GET') return { services: [sale(1, 'CaioVende', 'Djinn Barya'), sale(2, 'AnaBoss', 'Heavy Belt')] };
+    saved.push([route, body]);
+    return { request: { id: 7, serviceId: body.serviceId, character: 'AnaBoss', title: 'Heavy Belt', qty: body.qty, createdAt: Date.now() } };
+  };
+  const handlers = openServices(fs.mkdtempSync(path.join(userData, 'conta-')), { token: 'T' }, server);
+  await handlers['services:list']({}, 'Standard', 'sell', false);
+  whispers.length = 0;
+  assert.deepEqual((await handlers['services:request']({}, 2, 'whisper', 20)).data, { sent: true, copied: false, recorded: true });
+  assert.deepEqual(whispers, ['@AnaBoss Olá, quero comprar 20x Heavy Belt por 10 Exalted (Guia do Exilado).']);
+  assert.deepEqual(saved, [['/v1/requests', { serviceId: 2, qty: 20 }]]);
+});
+
+await test('anúncio que expirou com a lista aberta: o app não manda nem copia o sussurro', async () => {
+  const HOUR = 60 * 60 * 1000;
+  const account = { token: '' };
+  const handlers = openServices(fs.mkdtempSync(path.join(userData, 'conta-')), account, async () => ({ services: [{ ...listed(1, 'AnaBoss'), expiresAt: Date.now() + 2 * HOUR }, { ...listed(2, 'BiaBoss'), expiresAt: Date.now() - 1000 }] }));
+  const ask = async (id, mode) => (await handlers['services:request']({}, id, mode)).code;
+  const expiry = async () => (await handlers['services:list']({}, 'Standard', 'service', true)).data.services.map((s) => Math.round((s.expiresAt - Date.now()) / HOUR));
+  await expiry();
+  whispers.length = 0;
+  assert.deepEqual([await ask(2, 'whisper'), await ask(2, 'copy'), whispers.length], ['not_found', 'not_found', 0]);
+  assert.deepEqual([await ask(1, 'whisper'), whispers.length], [undefined, 1]);
+  // This computer is 5 hours ahead of the server: its ads must not look expired.
+  account.skew = -5 * HOUR;
+  assert.deepEqual([await expiry(), await ask(2, 'whisper')], [[7, 5], undefined], 'vale o relógio do servidor');
 });
 
 await test('já avaliou o vendedor: o histórico e os lembretes não pedem outra nota que o servidor recusaria', async () => {
@@ -690,6 +875,27 @@ await test('já avaliou o vendedor: o histórico e os lembretes não pedem outra
   assert.deepEqual(await answers({ tells: false, ...history }), { waiting: [3, 4], history: [3, 4], sent: both });
 });
 
+await test('"já avaliado" no cartão de lembrete: se foi outra compra do mesmo vendedor, dá para avaliar esta no dia seguinte', async () => {
+  // The ratings went in on Discord. `server`: what the history says of the purchase still on the card.
+  const nextDay = async (server) => {
+    const purchase = { id: 1, character: 'Brasa', title: 't', createdAt: Date.now() - 2 * 60 * 60 * 1000, canVouch: true, vouched: false };
+    const answers = async (method) => (method === 'POST' ? refuse('already') : { requests: [purchase] });
+    const handlers = openServices(fs.mkdtempSync(path.join(userData, 'conta-')), { token: 'T' }, answers);
+    const waiting = () => handlers['services:reminders']({}).length;
+    await handlers['services:requests']({});
+    assert.equal(waiting(), 1);
+    Object.assign(purchase, server);
+    assert.equal((await handlers['services:reminder-rate']({}, 1, 5, '')).code, 'already');
+    assert.equal(waiting(), 0, 'o cartão recusado sai da tela');
+    Object.assign(purchase, 'ratedSeller' in server && { ratedSeller: false });
+    await handlers['services:requests']({});
+    return waiting();
+  };
+  assert.equal(await nextDay({ ratedSeller: true }), 1, 'avaliou outro personagem do vendedor');
+  assert.equal(await nextDay({ ratedSeller: true, vouched: true }), 0, 'avaliou esta mesma compra');
+  assert.equal(await nextDay({}), 0, 'servidor antigo, que não diz por que recusou');
+});
+
 await test('a ação deu certo e só a leitura da conta depois dela falhou: não é erro, e tentar de novo não repete', async () => {
   class Discord {
     constructor() {
@@ -722,7 +928,8 @@ await test('a ação deu certo e só a leitura da conta depois dela falhou: não
     return out;
   };
   assert.deepEqual(await run(), actions.map(([name]) => [name, true]));
-  assert.equal(sent.length, actions.length);
+  const routes = ['POST /oauth/claim', 'POST /v1/links', 'POST /v1/services', 'POST /v1/services/5/renew', 'DELETE /v1/services/5', 'DELETE /v1/links/1', 'POST /v1/vouches'];
+  assert.deepEqual(sent, routes, 'cada botão chama só o seu caminho');
   up = false;
   assert.deepEqual(await run(), actions.map(([name]) => [name, false]), 'a ação que não chegou ao servidor continua sendo erro');
 });
@@ -744,7 +951,7 @@ await test('conta no computador: vale depois de reabrir, some quando o servidor 
     jar.value = jar.disk;
     const fetch = async (_url, { headers }) => (sent.push(headers.authorization ?? ''), server());
     const electron = { net: { fetch }, session: { fromPartition: () => ({ cookies, clearStorageData: async () => (jar.value = '') }) } };
-    return loadFresh('services/services-client.cjs', { electron, real: ['services/services-model.cjs'] });
+    return loadFresh('services/services-client.cjs', { electron, real: ['services/services-model.cjs', 'app/read-capped.cjs'] });
   };
   const answers = (status, body) => (server = async () => new Response(JSON.stringify(body), { status }));
   const me = (client) => client.call('GET', '/v1/me', { auth: true }).then(() => 'ok', (e) => e.code);

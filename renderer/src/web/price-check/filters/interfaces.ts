@@ -52,6 +52,8 @@ export interface StatFilter {
   enabled: boolean;
   min: number | null;
   max: number | null;
+  // The player typed in one of the two: exact/broad, the quality and a catalyst leave them alone.
+  edited?: boolean;
   orig?: number;
   option?: number | string;
   editor?: string;
@@ -157,9 +159,9 @@ export interface PricePlan {
   bulk: { id: string; text: string; image: string; group: string; stack: number; minStock: boolean } | null;
   filters: ItemFilterState;
   stats: StatFilter[];
-  // `augCategory` is the equipment type for the rune editor.
+  // `augCategory`: the equipment types whose runes fit this item.
   sockets: { total: number };
-  augCategory: string | null;
+  augCategory: string[] | null;
   candidates: string[];
   // null = the item's own.
   simQuality: number | null;

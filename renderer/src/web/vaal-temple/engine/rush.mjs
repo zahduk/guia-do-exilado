@@ -9,7 +9,7 @@ import {
   atziriDoor as door,
   royalAtRisk,
   canExtendFrom,
-  connects,
+  holds,
   eligible,
   lootValue,
   rewardValue,
@@ -37,7 +37,7 @@ function distances(board, costs, start, forward = false) {
     const i = queue[h]
     for (const j of adj[i]) {
       const d = distance[i] + costs[j]
-      if (d >= distance[j] || (board[i] && board[j] && !connects(board[i], board[j], i, j))) continue
+      if (d >= distance[j] || (board[i] && board[j] && !holds(board[i], board[j], i, j))) continue
       const from = board[forward ? i : j]
       if (from && !board[forward ? j : i] && !canExtendFrom(from)) continue
       distance[j] = d

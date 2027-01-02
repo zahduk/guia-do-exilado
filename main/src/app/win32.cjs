@@ -77,6 +77,9 @@ function load() {
   return api;
 }
 
+/** Goes with every key the app sends, so the key shield tells them from the player's. */
+const OWN_KEY_MARK = 0x67646521;
+
 /** Presses/releases a key sending the virtual code AND the scancode (like a real keyboard). */
 function kb(a, vk, flags) {
   let scan = 0;
@@ -85,7 +88,7 @@ function kb(a, vk, flags) {
   } catch {
     scan = 0;
   }
-  a.keybd_event(vk, scan, flags, 0);
+  a.keybd_event(vk, scan, flags, OWN_KEY_MARK);
 }
 
 // An Alt let go with no other key seen since it went down (the hotkey's letter never reaches the game) opens the
@@ -520,22 +523,30 @@ function restoreForeground(hwnd) {
   }
 }
 
+// A modifier the player still holds, from the hotkey or while clicking a card or a menu row, goes up first, or the game gets
+// Alt+Enter / Ctrl+Alt+V. True = one was down.
+function liftHeld(a, vks) {
+  const down = vks.filter((vk) => isKeyDown(vk));
+  for (const vk of down) liftKey(a, vk);
+  return down.length > 0;
+}
+
 // CHAT MACRO: Enter, Ctrl+V, Enter. One player key = one message, only with PoE2 in front.
 // Resolves false when canSend says no after the wait (game no longer in front): nothing typed then.
-async function sendChatPaste(heldAccelerator = '', canSend = () => true) {
+async function sendChatPaste(canSend = () => true) {
   const a = load();
   if (!a) return false;
   const VK_RETURN = 0x0d;
   const VK_CONTROL = 0x11;
   const VK_V = 0x56;
   const KEYUP = 0x0002;
-  // The hotkey's own modifiers may still be held: release them first, or the game gets Alt+Enter / Ctrl+Alt+V.
-  const down = modifiersOf(heldAccelerator).map((m) => MOD_VK[m]).filter((vk) => isKeyDown(vk));
-  for (const vk of down) liftKey(a, vk);
+  const modifiers = [VK_SHIFT, VK_CONTROL, VK_ALT];
   // Same as the item copy: keys sent in the instant a modifier goes up could be lost by the game.
-  if (down.length) {
+  if (liftHeld(a, modifiers)) {
     await new Promise((r) => setTimeout(r, MOD_SETTLE_MS));
     if (!canSend()) return false;
+    // Windows repeats a held key: it may be down again.
+    liftHeld(a, modifiers);
   }
   kb(a, VK_RETURN, 0);
   kb(a, VK_RETURN, KEYUP);
@@ -620,8 +631,17 @@ function mouseKey(a, vk) {
   return vk === VK_LBUTTON ? VK_RBUTTON : VK_LBUTTON;
 }
 
-// Only reads the key state; the game still receives the key.
-function isKeyDown(vk) {
+// The key shield (shortcuts/key-shield.cjs) hides the repeats of a hotkey's letter from Windows too: it says which one the player holds.
+let shielded = () => false;
+function setShieldedKeys(isShielded) {
+  shielded = isShielded;
+}
+
+// Also true for a letter held back by the shield, even after the app faked its release.
+const isKeyDown = (vk) => shielded(vk) || windowsKeyDown(vk);
+
+// Only reads the key state.
+function windowsKeyDown(vk) {
   const a = load();
   if (!a) return false;
   try {
@@ -641,11 +661,17 @@ function sendKeyTap(vk) {
 }
 
 // Only after the player picks a search in the quick menu: one choice = one key pair.
-function sendCtrlTap(vk) {
+// Alt and Shift are lifted as in sendChatPaste.
+async function sendCtrlTap(vk, canSend = () => true) {
   const a = load();
   if (!a) return false;
   const VK_CONTROL = 0x11;
   const KEYUP = 0x0002;
+  if (liftHeld(a, [VK_SHIFT, VK_ALT])) {
+    await new Promise((r) => setTimeout(r, MOD_SETTLE_MS));
+    if (!canSend()) return false;
+    liftHeld(a, [VK_SHIFT, VK_ALT]);
+  }
   kb(a, VK_CONTROL, 0);
   kb(a, vk, 0);
   kb(a, vk, KEYUP);
@@ -745,4 +771,4 @@ function gameWindowBelow(handle) {
 
 module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, poe2WindowExists, sendItemCopy, clipboardSequence,
   clipboardHasFiles,
-  disableWindowTransitions, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap, matchGame };
+  disableWindowTransitions, sendChatPaste, isKeyDown, windowsKeyDown, setShieldedKeys, OWN_KEY_MARK, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap, matchGame };

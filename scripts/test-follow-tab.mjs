@@ -104,7 +104,7 @@ mock.timers.tick(8_000);
   same([data.pob.profileId, fs.readFileSync(data.pob.xmlPath, 'utf8')], [data.id, pob(STAGES)], 'código do PoB colado: o arquivo que o Upgrader abre é o mesmo PoB');
 
   const strangers = [{ sender: {}, senderFrame: frame }, { sender: shared.mainWin.webContents, senderFrame: {} }];
-  const calls = [['follow:import', code(pob(['X']))], ['follow:refresh'], ['follow:stage-level', '1', 5], ['follow:stage-skip', '1', true], ['follow:from-profile', 'x'], ['follow:stop']];
+  const calls = [['follow:import', code(pob(['X']))], ['follow:refresh'], ['follow:stage-level', '1', 5], ['follow:stage-skip', '1', true], ['follow:from-profile', 'x'], ['follow:site-builds'], ['follow:site-build', 'x'], ['follow:remove-site-build', 'x'], ['follow:stop']];
   const refused = [];
   for (const from of strangers) for (const [channel, ...args] of calls) refused.push((await handlers[channel](from, ...args))?.ok ?? null);
   same([[...new Set(refused)], marks((await ask('follow:active')).data)], [[false, null], marks(data)], 'só a janela principal troca, muda ou para a build');
@@ -282,6 +282,18 @@ mock.timers.tick(8_000);
   const codes = [(await ask('follow:stage-level', '1', 40)).code, (await ask('follow:stage-skip', '1', false)).code, (await ask('follow:import', NINJA)).code];
   held.mock.restore();
   same(codes, ['not-saved', 'not-saved', 'not-saved'], 'arquivo da build preso: diz que não gravou, e não que o link está errado');
+
+  const PLANNER = 'https://maxroll.gg/poe2/planner/abc12345';
+  const planner = (...nodes) => JSON.stringify({ name: 'Guia', data: JSON.stringify({ items: {}, profiles: [{ name: 'Mapas', ascendancy: 'Witch3', passives: { variants: [{ name: 'Mapas', history: nodes }] } }] }) });
+  sites['https://planners.maxroll.gg/profiles/poe2/abc12345'] = planner(10, 20);
+  await ask('follow:import', PLANNER);
+  await ask('follow:stage-level', '1.1', 65);
+  mock.timers.tick(30_000);
+  const guide = await ask('follow:refresh');
+  sites['https://planners.maxroll.gg/profiles/poe2/abc12345'] = planner(10, 20, 30);
+  mock.timers.tick(30_000);
+  const edited = await ask('follow:refresh');
+  same([guide.data?.changed, edited.data?.changed, edited.data?.build.stages[0].tree.nodes, edited.data?.build.stages[0].userLevel], [false, true, [10, 20, 30], 65], 'atualizar um guia do Maxroll: diz se mudou e guarda o nível digitado');
 }
 
 // ---------- Change build > saved builds ----------
@@ -297,6 +309,17 @@ mock.timers.tick(8_000);
   const codes = [];
   for (const id of ['p2', 'character', 'nada']) codes.push((await ask('follow:from-profile', id)).code);
   same([codes, saved.follow.activeId], [['invalid', 'invalid', 'not-found'], first.id], 'arquivo que não é build, o próprio personagem ou uma apagada da lista: a seguida continua');
+
+  // The Maxroll guide followed before has no PoB: it is in the list, and comes back without the site.
+  const listed = async () => (await ask('follow:site-builds')).data;
+  const [guide, ...others] = await listed();
+  same([guide.name, guide.ascendancy, guide.kind, others], ['Guia', 'Lich', 'maxroll', []], 'builds salvas: a do site, que não tem PoB, também aparece');
+  requests = 0;
+  const { data: back } = await ask('follow:site-build', guide.id);
+  same([back.id, back.stages[0].userLevel, saved.follow.activeId, requests], [guide.id, 65, guide.id, 0], 'build de site escolhida: volta com o nível digitado, sem ir ao site');
+  same([(await ask('follow:site-build', first.id)).code, (await ask('follow:remove-site-build', first.id)).code], ['not-found', 'not-found'], 'a build com PoB não é escolhida nem apagada por este caminho');
+  await ask('follow:remove-site-build', guide.id);
+  same([await listed(), saved.follow.activeId, (await ask('follow:active')).data], [[], '', null], 'apagar a build de site seguida: sai da lista e o app para de seguir');
 }
 
 // ---------- Files that are gone, busy or damaged ----------

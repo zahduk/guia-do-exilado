@@ -81,6 +81,9 @@
             <strong class="at">{{ a.state === 'ringing' ? ('tools.done' | t) : alarmTime(a) }}</strong>
             <span class="ab">
               @if (a.state === 'ringing') {
+                @if (!a.at) {
+                  <button class="ib bx" (click)="tools.restartAlarm(a.id)" [title]="'tools.restart' | t" [attr.aria-label]="'tools.restart' | t"><app-icon name="undo" [size]="16" /></button>
+                }
                 <button class="btn small" (click)="tools.snoozeAlarm(a.id)"><app-icon name="clock" [size]="14" /> {{ 'widget.snooze' | t }}</button>
                 <button class="btn small primary" (click)="tools.removeAlarm(a.id)"><app-icon name="check" [size]="14" /> {{ 'widget.dismiss' | t }}</button>
               } @else {

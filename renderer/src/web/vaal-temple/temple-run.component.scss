@@ -13,7 +13,10 @@
   z-index: 2;
 }
 // It stays over the medallions: dimmed, never see-through.
-.btn.stay:disabled {
+.stay .btn {
+  background-color: var(--panel-2);
+}
+.stay .btn:disabled {
   opacity: 1;
   filter: brightness(0.55);
 }

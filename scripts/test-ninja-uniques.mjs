@@ -1,6 +1,7 @@
 // Usage: npm run test:ninja-uniques
 import assert from 'node:assert/strict';
 import Module, { createRequire } from 'node:module';
+import { NINJA_UNIQUES } from './fixtures/ninja-types.mjs';
 
 const require = createRequire(import.meta.url);
 const electron = { net: {}, app: { getPath: () => '' }, session: {}, BrowserWindow: class {} };
@@ -25,6 +26,8 @@ const client = (answer) => {
   const t = Object.create(TradeClient.prototype);
   t.prices = new Map();
   t.watchPrices = () => {};
+  t.logs = [];
+  t.log = (...args) => t.logs.push(args);
   t.urls = [];
   t.http = async (url) => {
     t.urls.push(url);
@@ -71,10 +74,19 @@ await test('únicos vêm da página de anúncios e cada base é uma linha', asyn
   assert.equal(r.rates.exalted, 150);
 });
 
-await test('categoria sem anúncios na liga (404) vem vazia, sem erro', async () => {
+await test('toda categoria de únicos do poe.ninja abre com os preços, relíquias também', async () => {
+  for (const type of NINJA_UNIQUES) {
+    const t = client(PAGE);
+    assert.equal(Object.keys((await t.ninja('Conquerors of Wraeclast', type))?.lines ?? {}).length, 2, type);
+    assert.equal(new URL(t.urls[0]).searchParams.get('type'), type);
+  }
+});
+
+await test('404 do poe.ninja vem vazio, sem erro, e fica no log', async () => {
   const t = client(new TradeError('404', { status: 404 }));
-  const r = await t.ninja('Conquerors of Wraeclast', 'UniqueRelics');
+  const r = await t.ninja('Conquerors of Wraeclast', 'UniqueJewels');
   assert.deepEqual(r.lines, {});
+  assert.deepEqual(t.logs.map(([, info]) => info), [{ league: 'Conquerors of Wraeclast', type: 'UniqueJewels' }]);
 });
 
 await test('outro erro do site continua sendo erro', async () => {
@@ -163,6 +175,59 @@ await test('sem internet: o aviso fala do poe.ninja, não do site de trade', asy
   const t = Object.create(TradeClient.prototype);
   Object.assign(t, { hostBlockedUntil: new Map(), gates: {}, userAgent: () => 'x', log: () => {} });
   await assert.rejects(() => t.http('https://poe.ninja/x'), /poe\.ninja/);
+});
+
+// ---------- A search in Economy asks for every category at once ----------
+const ALL = ['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'UniqueWeapons', 'UniqueArmours', 'UniqueJewels'];
+// The real request, with `answer(url)` in place of the internet. → what went out and how many were open together at most.
+async function askAll(answer) {
+  const seen = { sent: 0, open: 0, most: 0 };
+  electron.net.fetch = async (url) => {
+    seen.sent++;
+    seen.most = Math.max(seen.most, ++seen.open);
+    await new Promise((r) => setTimeout(r, 1));
+    seen.open--;
+    return answer(url);
+  };
+  const t = Object.create(TradeClient.prototype);
+  Object.assign(t, { prices: new Map(), watchPrices: () => {}, hostBlockedUntil: new Map(), gates: {}, userAgent: () => 'x', log: () => {} });
+  const results = await Promise.allSettled(ALL.map((type) => t.ninja('Standard', type)));
+  return { ...seen, results, failed: results.filter((r) => r.status === 'rejected').length };
+}
+
+await test('todas as categorias de uma vez: no máximo 4 páginas abertas no poe.ninja, e todas chegam', async () => {
+  // Quoted in Exalted: every page also waits for the Currency one, which must not hold a place it needs.
+  const r = await askAll(() => Response.json(STANDARD));
+  assert.deepEqual([r.most, r.sent, r.failed], [4, ALL.length, 0]);
+});
+
+await test('poe.ninja diz que foram pedidos demais: as páginas da fila não saem', async () => {
+  const r = await askAll(() => new Response('{}', { status: 429, headers: { 'retry-after': '60' } }));
+  assert.deepEqual([r.sent, r.failed], [4, ALL.length]);
+  assert.match(r.results.at(-1).reason.message, /60 s/);
+});
+
+await test('poe.ninja não responde: a fila não espera tudo de novo, e uma falha rápida não derruba as outras', async () => {
+  const now = Date.now;
+  let ms = 0;
+  Date.now = () => now() + ms;
+  try {
+    const slow = await askAll(() => {
+      ms += 15_000;
+      throw new Error('timeout');
+    });
+    assert.deepEqual([slow.sent, slow.failed], [4, ALL.length]);
+  } finally {
+    Date.now = now;
+  }
+  let first = true;
+  const quick = await askAll(() => {
+    if (!first) return Response.json(STANDARD);
+    first = false;
+    throw new Error('ECONNRESET');
+  });
+  assert.equal(quick.sent, ALL.length);
+  assert.equal((await askAll(() => Response.json(STANDARD))).failed, 0, 'depois da falha tudo volta ao normal');
 });
 
 console.log(errors ? `${errors} de ${checked} testes falharam.` : `únicos do poe.ninja: ${checked} testes OK`);

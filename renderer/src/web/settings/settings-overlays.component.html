@@ -87,8 +87,8 @@
         <div class="set-row">
           <div class="set-label"><span class="t">{{ 'settings.hudOpacity' | t }}</span></div>
           <div class="set-ctrl">
-            <input type="range" min="0.4" max="1" step="0.02" [value]="state.c().hud.opacity" [attr.aria-label]="'settings.hudOpacity' | t" (input)="setOpacity($any($event.target).value)" />
-            <span class="val">{{ (state.c().hud.opacity * 100).toFixed(0) }}%</span>
+            <input type="range" min="0.4" max="1" step="0.02" [value]="state.c().hud.opacity" [attr.aria-label]="'settings.hudOpacity' | t" (input)="hudSync.setOpacity($any($event.target).value, false)" (change)="hudSync.setOpacity($any($event.target).value, true)" />
+            <span class="val">{{ (hudSync.opacity() * 100).toFixed(0) }}%</span>
           </div>
         </div>
         <ng-container *ngTemplateOutlet="sizeRow; context: { $implicit: 'hud' }" />
@@ -102,7 +102,7 @@
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.item }" />
   @if (isOpen('item')) {
     <div class="ov-body">
-      <label class="set-row">
+      <label class="set-row" data-sr-words="caps lock capslock">
         <div class="set-label">
           <span class="t">{{ 'settings.itemInfoEnabled' | t }}</span>
         </div>
@@ -225,13 +225,17 @@
         <div class="set-label">
           <span class="t">{{ 'wb.set.show' | t }}</span>
           <span class="d">{{ 'wb.set.show.d' | t }}</span>
-          @if (!state.c().hotkeys.whiteboard) {
-            <span class="d">{{ 'wb.set.noKey' | t }}</span>
-          }
         </div>
         <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().whiteboard.enabled" (change)="wa.setEnabled($event)" /></div>
       </label>
       <div class="sub" [class.off]="!state.c().whiteboard.enabled">
+        <div class="set-row">
+          <div class="set-label">
+            <span class="t">{{ 'wb.set.key' | t }}</span>
+            <span class="d">{{ 'wb.set.key.d' | t }}</span>
+          </div>
+          <div class="set-ctrl"><app-hotkey-field name="whiteboard" [label]="'wb.set.key' | t" /></div>
+        </div>
         <div class="set-row">
           <div class="set-label">
             <span class="t">{{ 'set.ov.pos' | t }}</span>
@@ -356,7 +360,7 @@
       <div class="sub" [class.off]="!state.c().follow.enabled">
         <ng-container *ngTemplateOutlet="sizeRow; context: { $implicit: 'follow' }" />
         <ng-container *ngTemplateOutlet="posRow; context: { $implicit: 'follow' }" />
-        <label class="set-row">
+        <label class="set-row" data-sr-words="notificação notificações notification">
           <div class="set-label">
             <span class="t">{{ 'set.follow.notify' | t }}</span>
             <span class="d">{{ 'set.follow.notify.d' | t }}</span>
@@ -402,7 +406,7 @@
       <div class="sub" [class.off]="!state.c().tradeRequests.card">
         <ng-container *ngTemplateOutlet="sizeRow; context: { $implicit: 'treq' }" />
       </div>
-      <label class="set-row">
+      <label class="set-row" data-sr-words="notificação notificações notification">
         <div class="set-label">
           <span class="t">{{ 'treq.set.notify' | t }}</span>
         </div>
@@ -458,14 +462,14 @@
       <div class="sub" [class.off]="!state.c().castles.card">
         <ng-container *ngTemplateOutlet="sizeRow; context: { $implicit: 'castles' }" />
       </div>
-      <label class="set-row">
+      <label class="set-row" data-sr-words="notificação notificações notification">
         <div class="set-label">
           <span class="t">{{ 'castles.set.notifyAttack' | t }}</span>
           <span class="d">{{ 'castles.set.notifyAttack.d' | t }}</span>
         </div>
         <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().castles.notifyAttack" (change)="state.patchBool('castles', 'notifyAttack', $event)" /></div>
       </label>
-      <label class="set-row">
+      <label class="set-row" data-sr-words="notificação notificações notification">
         <div class="set-label">
           <span class="t">{{ 'castles.set.notifyLost' | t }}</span>
           <span class="d">{{ 'castles.set.notifyLost.d' | t }}</span>

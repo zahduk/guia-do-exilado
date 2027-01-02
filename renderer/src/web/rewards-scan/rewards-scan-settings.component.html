@@ -19,6 +19,8 @@
             <span class="t">{{ 'rscan.set.key' | t }}</span>
             @if (refused()) {
               <span class="d warn" role="note">{{ 'help.hk.refused' | t }}</span>
+            } @else if (noKey()) {
+              <span class="d warn" role="note">{{ 'rscan.set.noKey' | t }}</span>
             }
           </div>
           <div class="set-ctrl"><app-hotkey-field name="rewardsScan" [label]="'rscan.set.key' | t" /></div>

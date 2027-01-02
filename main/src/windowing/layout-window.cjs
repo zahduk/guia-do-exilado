@@ -5,11 +5,11 @@ const { foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
-const { applyZoom, kindZoom } = require('./zoom.cjs');
+const { applyZoom } = require('./zoom.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
-const { createCardResize } = require('./overlay-resize.cjs');
+const { createOverlayCard } = require('./overlay-card.cjs');
 const { uiWorkArea } = require('./game-place.cjs');
 
 // Content size in page pixels; the window is this times the zoom.
@@ -45,18 +45,16 @@ function createLayoutWindow() {
   });
 }
 
-function windowSize() {
-  const z = kindZoom('layouts');
-  return { width: Math.round(layoutState.width * z), height: Math.round(layoutState.height * z) };
-}
-
-function placeLayoutWindow() {
-  const { width, height } = windowSize();
-  const saved = overlayDrag.savedPos('layouts');
-  if (saved) return shared.layoutWin.setBounds(overlayDrag.clampToScreen(saved.x, saved.y, width, height));
-  const ui = uiWorkArea(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()));
-  shared.layoutWin.setBounds(overlayDrag.clampToScreen(ui.x + ui.width - width - EDGE, ui.y + EDGE * 4, width, height));
-}
+const { windowSize, place: placeLayoutWindow, resize, drag, setPageSize } = createOverlayCard('layouts', {
+  getWin: () => shared.layoutWin,
+  state: layoutState,
+  min: MIN_SIZE,
+  max: MAX_SIZE,
+  firstPlace: ({ width, height }) => {
+    const ui = uiWorkArea(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()));
+    shared.layoutWin.setBounds(overlayDrag.clampToScreen(ui.x + ui.width - width - EDGE, ui.y + EDGE * 4, width, height));
+  },
+});
 
 function currentArea() {
   const a = shared.game?.area;
@@ -106,16 +104,6 @@ function onAreaChanged() {
   if (layoutState.visible) overlays.send(shared.layoutWin, 'layouts:area', currentArea());
 }
 
-const savePlace = (b) => overlayDrag.savePos('layouts', b);
-const resize = createCardResize('layouts', { getWin: () => shared.layoutWin, size: windowSize, onResized: savePlace });
-const drag = overlayDrag.createWindowDrag({
-  getWin: () => shared.layoutWin,
-  onMoved: (b) => {
-    savePlace(b);
-    resize.sendSide();
-  },
-});
-
 // Pinned: only × or the key close it.
 function isLayoutsPinned() {
   return overlayDrag.isPinnedCfg('layouts');
@@ -123,16 +111,7 @@ function isLayoutsPinned() {
 
 function registerLayoutIpc() {
   ipcMain.on('layouts:close', () => closeLayouts());
-  ipcMain.on('layouts:size', (_e, width, height) => {
-    layoutState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || layoutState.width)));
-    layoutState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || layoutState.height)));
-    if (!shared.layoutWin || shared.layoutWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
-    if (layoutState.visible) placeLayoutWindow();
-    else {
-      const b = shared.layoutWin.getBounds();
-      shared.layoutWin.setBounds({ x: b.x, y: b.y, ...windowSize() });
-    }
-  });
+  ipcMain.on('layouts:size', (_e, width, height) => setPageSize(width, height));
   ipcMain.on('layouts:drag-start', () => drag.start());
   ipcMain.on('layouts:drag-end', () => drag.end());
   ipcMain.on('layouts:pin', (_e, on) => overlayDrag.setPinned('layouts', on));

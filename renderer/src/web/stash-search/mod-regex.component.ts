@@ -54,8 +54,6 @@ export class ModRegexComponent {
   private trade = inject(ModTradeService);
   private regexState = inject(RegexState, { optional: true });
 
-  protected readonly attrs = ATTRS;
-
   constructor() {
     void this.trade.load();
     // Only a saved search opened to edit brings its name; after a save here the suggestion shows again.

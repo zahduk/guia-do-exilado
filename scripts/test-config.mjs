@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { collector, installTsHarness, requireMain } from './fixtures/test-harness.mjs';
+import { ROOT, collector, installTsHarness, requireMain } from './fixtures/test-harness.mjs';
 
 const { ok, same, fail, throwsNot, done } = collector('config');
 const require = createRequire(import.meta.url);
 
 // ---------- JsonStore (main/src/host-files/store.cjs) ----------
-const { JsonStore } = require('../main/src/host-files/store.cjs');
+const { JsonStore, replaceOnDisk } = require('../main/src/host-files/store.cjs');
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-config-'));
 const newStore = (name = 'config') => {
   const problems = [];
@@ -159,6 +159,25 @@ for (const step of ['writeFileSync', 'renameSync']) {
   fs[step] = heldFor(2, real);
   same([filter, follow.saveBuild({ format: FOLLOW_FORMAT, id: 'b1', stages: [{ id: 's1' }] })], [true, true], `filtro e build seguida: arquivo preso por um instante grava mesmo assim (${step})`);
   fs[step] = real;
+}
+// Held for good: the file stays as it was, and the unfinished copy does not stay behind.
+for (const step of ['writeFileSync', 'renameSync']) {
+  const { dir } = newStore();
+  const file = path.join(dir, 'build.xml');
+  fs.writeFileSync(file, 'antes');
+  const real = fs[step];
+  fs[step] = (target, ...rest) => {
+    if (step === 'writeFileSync') real(target, 'met');
+    return heldFor(1, real)(target, ...rest);
+  };
+  let error;
+  try {
+    replaceOnDisk(file, file + '.tmp', 'depois');
+  } catch (err) {
+    error = err.code;
+  }
+  fs[step] = real;
+  same([error, fs.readFileSync(file, 'utf8'), fs.readdirSync(dir)], ['EPERM', 'antes', ['build.xml']], `arquivo preso de vez: fica o de antes, sem cópia pela metade (${step})`);
 }
 Atomics.wait = wait;
 
@@ -464,7 +483,7 @@ const fakeBridge = {
 };
 installTsHarness({ virtual: { './bridge': { bridge: fakeBridge } }, only: { './bridge': ['background/config.service.ts'] } });
 const { ConfigService } = await import('../renderer/src/web/background/config.service.ts');
-const { osLang } = await import('../renderer/src/web/background/default-names.ts');
+const { osLang, seedTexts } = await import('../renderer/src/web/background/default-names.ts');
 
 const DEFAULTS = new ConfigService().config();
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -498,6 +517,17 @@ function wellFormed(cfg, label) {
 
 same(Object.keys(DEFAULTS.hotkeys).length > 20, true, 'defaults: lista de atalhos carregada');
 ok(DEFAULTS.hotkeys.omnikey === 'Capslock', 'defaults: omnikey no Caps Lock');
+{
+  // A setting that no other file names does nothing: whoever changes it would think that it works.
+  const codeIn = (dir) =>
+    fs
+      .readdirSync(path.join(ROOT, dir), { recursive: true })
+      .filter((f) => /\.(ts|html|cjs)$/.test(f) && !/config\.service\.ts$|i18n/.test(f))
+      .map((f) => fs.readFileSync(path.join(ROOT, dir, f), 'utf8'));
+  const words = new Set([...codeIn('renderer/src/web'), ...codeIn('main/src')].join('\n').match(/[\w-]+/g));
+  const keysOf = (v) => (isObj(v) ? Object.entries(v).flatMap(([k, inner]) => [k, ...keysOf(inner)]) : []);
+  same(keysOf(DEFAULTS).filter((k) => !words.has(k)), [], 'defaults: toda configuração é usada por alguma parte do app');
+}
 
 // Same key twice inside the global group would make one of them never work.
 const globalDupes = (hk) => {
@@ -735,7 +765,7 @@ for (const [label, patch, pick, want] of [
   ['macros.items número', { macros: { items: 3 } }, (c) => typeOf(c.macros.items), 'array'],
   ['pob.profiles texto', { pob: { profiles: 'x' } }, (c) => typeOf(c.pob.profiles), 'array'],
   ['hud.opacity texto', { hud: { opacity: '0.5' } }, (c) => typeOf(c.hud.opacity), 'number'],
-  ['price.statRange texto', { price: { statRange: 'dez' } }, (c) => typeOf(c.price.statRange), 'number'],
+  ['sessions.idleMin texto', { sessions: { idleMin: 'dez' } }, (c) => typeOf(c.sessions.idleMin), 'number'],
   ['obs.port texto', { obs: { port: 'abc' } }, (c) => c.obs.port, 47631],
   ['timer.enabled texto', { timer: { enabled: 'sim' } }, (c) => typeOf(c.timer.enabled), 'boolean'],
   ['hotkeys.hideout número', { hotkeys: { hideout: 5 } }, (c) => typeOf(c.hotkeys.hideout), 'string'],
@@ -811,6 +841,52 @@ for (const port of [70000, -5, 0, 80, 3.5]) {
     const saved = (from) => ({ version: 22, ui: { lang: 'pt-BR', gameNames }, regex: from ? { seeded: true, saved: [{ id: 'seed-res', name: 'x', category: 'Vendedor', variants: OLD_RES[from] }] } : { seeded: false, saved: [] } });
     for (const from of [null, 'en', 'pt']) ok(finds((await load(saved(from))).svc, gameNames, TWO), `resistências elementais (${gameNames}${from ? `, salva em ${from}` : ''}): acha o mod de duas resistências`);
   }
+
+  // Main switches the game language by itself on the first Portuguese item copied, and F6 pastes what main has saved.
+  const detected = (await load(null)).svc;
+  const saves = bridgeState.sets.length;
+  bridgeState.listeners[0]({ ...detected.config(), ui: { ...detected.config().ui, gameNames: 'pt' } });
+  ok(finds(detected, 'pt'), 'jogo em português descoberto sozinho: as buscas prontas mudam na hora');
+  same([bridgeState.sets.length, bridgeState.sets.at(-1)?.regex.saved], [saves + 1, detected.config().regex.saved], 'e a config salva, que o F6 usa, também muda');
+  bridgeState.listeners[0](detected.config());
+  same(bridgeState.sets.length, saves + 1, 'depois disso, outra mudança não grava de novo');
+}
+
+// Vendor searches saved with their choices follow the game language too, with the text Create or the ready-made list gives.
+{
+  const { VENDOR_GROUPS, buildVendorRegex } = await import('../renderer/src/web/stash-search/vendor-regex.ts');
+  const { REGEX_LIBRARY } = await import('../renderer/src/web/stash-search/regex-library.ts');
+  const none = { classes: [], options: [], modMode: 'any', moveSpeed: 0, minItemLevel: 0, maxReqLevel: 0 };
+  const build = (sel, lang) => buildVendorRegex({ ...sel, classes: new Set(sel.classes), options: new Set(sel.options), lang }).text;
+  const boots = { ...none, classes: ['boots'], options: ['rarity:rare', 'defmods:life'], modMode: 'all', moveSpeed: 20 };
+  const many = { ...none, options: VENDOR_GROUPS.filter((g) => ['skills', 'speed'].includes(g.id)).flatMap((g) => g.options.map((o) => `${g.id}:${o.id}`)) };
+  const ready = REGEX_LIBRARY.find((e) => e.id === 'lib-ms');
+  const item = (id, text, sel, kind) => ({ id, name: id, category: 'Vendedor', variants: [text], fav: id === 'criada', sel, kind });
+  // "Resistances" ticked and then hidden by the class: Create keeps the choice and leaves it out of the text.
+  const hidden = { ...none, classes: ['wands'], options: ['damage:spelldmg', 'res:fire'] };
+  const saved = (lang) => [
+    item('criada', build(boots, lang), boots),
+    item('pronta', lang === 'pt' ? ready.textPt : ready.text, { ...none, classes: ['boots'], moveSpeed: 10 }),
+    item('escondida', build({ ...hidden, options: ['damage:spelldmg'] }, lang), hidden),
+    item('longa', build(many, 'en'), many),
+    item('mudada', '"s: boo" "y: r" "minha"', boots),
+    item('escrita', '"s: boo" "y: r"'),
+    item('incompleta', '"s: boo" "y: m"', { modMode: 'any' }),
+    item('tábua', '"s: tab"', { cls: 'tablet', bases: [], attr: '', rarity: [], mods: {}, mode: 'all', minUses: 0, minItemLevel: 0 }, 'tablet'),
+  ];
+  ok(build(many, 'en').length <= 250 && build(many, 'pt').length > 250, 'a busca longa só passa do limite em português');
+  const start = { version: 24, ui: { lang: 'pt-BR', gameNames: 'en' }, regex: { seeded: true, saved: saved('en') } };
+  const { svc, sets } = await load(start);
+  const got = () => JSON.parse(JSON.stringify(svc.config().regex.saved));
+  const want = (lang) => JSON.parse(JSON.stringify(saved(lang)));
+  same(got(), want('en'), 'jogo em inglês: buscas salvas em inglês ficam como estão');
+  svc.patch('ui', { gameNames: 'pt' });
+  same(got(), want('pt'), 'jogo em português: a criada e a pronta mudam; a longa demais e as escritas à mão ficam');
+  svc.patch('ui', { gameNames: 'en' });
+  same(got(), want('en'), 'e voltam com o jogo em inglês');
+  bridgeState.listeners[0]({ ...svc.config(), ui: { ...svc.config().ui, gameNames: 'pt' } });
+  same([got(), JSON.parse(JSON.stringify(sets.at(-1).regex.saved))], [want('pt'), want('pt')], 'jogo em português descoberto sozinho: mudam e ficam salvas');
+  same(JSON.parse(JSON.stringify((await load({ ...start, ui: { ...start.ui, gameNames: 'pt' } })).cfg.regex.saved)), want('pt'), 'salvas em inglês antes da troca: mudam ao abrir o app');
 }
 
 // Changes pushed by main go through the defaults too.
@@ -822,6 +898,20 @@ for (const port of [70000, -5, 0, 80, 3.5]) {
   same(svc.config().hotkeys, DEFAULTS.hotkeys, 'onChanged: atalhos nulos voltam ao padrão');
   listener({});
   ok(isObj(svc.config().hud), 'onChanged: config vazia não quebra');
+}
+
+// Regression: the names went to Portuguese by themselves (main saw the game in Portuguese) and the ready-made searches stayed in English.
+{
+  const { svc } = await load({ version: 18, ui: { lang: 'pt-BR', gameNames: 'en' }, regex: { seeded: false, saved: [] } });
+  const life = () => svc.config().regex.saved.find((s) => s.id === 'seed-life')?.variants;
+  const english = life();
+  bridgeState.sets.length = 0;
+  bridgeState.listeners[0]({ ...structuredClone(svc.config()), price: { league: 'X' } });
+  same(bridgeState.sets.length, 0, 'config de outra janela: nada a gravar');
+  bridgeState.listeners[0]({ ...structuredClone(svc.config()), ui: { lang: 'pt-BR', gameNames: 'pt' } });
+  same(life(), seedTexts('seed-life', 'pt'), 'jogo visto em português: buscas prontas em português');
+  ok(JSON.stringify(life()) !== JSON.stringify(english), 'jogo visto em português: a busca mudou');
+  same(bridgeState.sets.at(-1)?.regex.saved, svc.config().regex.saved, 'jogo visto em português: as buscas novas são gravadas');
 }
 
 // update()/patch(): a language change translates only the original names.
@@ -885,10 +975,26 @@ same(handlers.get('config:get')(), before, 'ipc: config:get devolve a config atu
   same(how, ['save', 'write'], 'ipc: a gravação não segura os cliques, e só com o app fechando ela é feita na hora');
   ok(!calls.some(([m, f]) => m === 'shortcuts/hotkeys.cjs' && f === 'registerHotkeys'), 'ipc: atalhos iguais não registram de novo');
 }
+// Each window over the game keeps the place and the pin of the main process: the page only knows older ones.
+for (const name of ['layouts', 'gems', 'tree', 'runes', 'follow', 'live', 'castles', 'tradeRequests']) {
+  const own = { pos: { x: 7, y: 8 }, pinned: true, ...(name === 'tree' && { scale: 2 }), ...(name === 'follow' && { activeId: 'b1' }) };
+  shared.config = { ...shared.config, [name]: { ...own, enabled: true } };
+  await setCfg({ sender }, { ...shared.config, [name]: { enabled: false, pos: null, pinned: false, scale: 1, activeId: '' } });
+  const { enabled, ...rest } = shared.config[name];
+  same([enabled, rest], [false, { ...rest, ...own }], `ipc: ${name} fica onde o jogador deixou`);
+}
+shared.config = structuredClone(writes[0]);
 {
   calls.length = 0;
   await setCfg({ sender }, { ...shared.config, hotkeys: { hideout: 'F9' } });
   ok(calls.some(([m, f]) => m === 'shortcuts/hotkeys.cjs' && f === 'registerHotkeys'), 'ipc: atalho mudado registra de novo');
+}
+// The page sends its whole copy back, and it can be older than the last drag.
+for (const kind of ['layouts', 'gems', 'tree', 'runes', 'follow', 'live', 'castles', 'tradeRequests']) {
+  shared.config = { [kind]: { pos: { x: 700, y: 80 }, pinned: true, enabled: true } };
+  await setCfg({ sender }, { [kind]: { pos: { x: 1, y: 2 }, pinned: false, enabled: false } });
+  const { pos, pinned, enabled } = shared.config[kind];
+  same([pos, pinned, enabled], [{ x: 700, y: 80 }, true, false], `ipc: mudar uma opção de ${kind} não desfaz o lugar nem o alfinete`);
 }
 for (const [label, next] of [
   ['hud texto', { hud: 'x' }],
@@ -948,12 +1054,34 @@ for (const [label, next] of [
   await set({ sender: {} }, { ...base, guide: { autoAdvance: false } }, base);
   same([shared.config.price.showSeller, shared.config.guide.autoAdvance], [true, false], 'duas janelas ao mesmo tempo: ficam as duas mudanças');
   same(told[1], 'todas', 'duas janelas ao mesmo tempo: quem gravou por último também recebe a config');
+  // Regression: a refused log file stayed on the page that asked for it.
+  await set({ sender }, { ...shared.config, log: { file: 'D:\\logs\\Client - Copia.txt', character: '' } });
+  same([shared.config.log.file, told[2]], [null, 'todas'], 'arquivo de registro recusado: a janela que pediu recebe a config de volta');
   await set({ sender }, { ...base, price: { showSeller: false, league: 'B' } });
   same(shared.config.price, { showSeller: false, league: 'B' }, 'sem a config de partida: grava o que veio');
   const { svc } = await load({ ...DEFAULTS, regex: { ...DEFAULTS.regex, seeded: true } });
   const before = svc.config();
   svc.patch('price', { showSeller: true });
   same(bridgeState.base, before, 'patch manda a config de partida');
+}
+
+// The game was seen in Portuguese (copied item or log): the names change once, never against the player's choice.
+{
+  const said = [];
+  const write = [];
+  const { gameIsPortuguese } = requireMain('app/game-lang.cjs', { electron, real: ['app/shared.cjs'], stubs: { 'windowing/overlays.cjs': { broadcastConfig: () => said.push(1) } }, calls: [] });
+  shared.configStore = { write: (c) => write.push(structuredClone(c)) };
+  const after = (ui) => {
+    shared.config = { ui };
+    gameIsPortuguese();
+    return shared.config.ui.gameNames;
+  };
+  same(after({ lang: 'pt-BR', gameNames: 'en' }), 'pt', 'jogo em português: nomes em português');
+  same([said.length, write.length], [1, 1], 'jogo em português: grava e avisa as janelas');
+  same(after({ lang: 'pt-BR', gameNames: 'pt' }), 'pt', 'já em português');
+  same(after({ lang: 'en', gameNames: 'en', gameNamesManual: true }), 'en', 'escolhido à mão: não muda');
+  same(after({ gameNames: 'en' }), 'en', 'antes da primeira tela: não muda');
+  same([said.length, write.length], [1, 1], 'sem mudança: nada gravado');
 }
 
 fs.rmSync(tmpRoot, { recursive: true, force: true });

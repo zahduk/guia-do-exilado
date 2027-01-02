@@ -37,6 +37,14 @@ for (const raw of text.split(/\r?\n/)) {
 
 // Wordings confirmed on the trade site (Portuguese copies are translated to its English text); not in the source file.
 const EXTRA = {
+  // What a liquid emotion adds to a waystone (trade site, enchant stats of 1.0).
+  '002': { add: [['# increased Rarity of Items found in Map']] },
+  '005': { add: [['# increased Pack Size in Map']] },
+  '008': { add: [['Map has # increased Magic Monsters']] },
+  '203': { add: [['# increased Tablets found in Area']] },
+  '205': { add: [['Rare Monsters have a # Surpassing chance to have an additional Modifier']] },
+  '206': { add: [['Unique Monsters have # additional Rare Modifier']] },
+  '207': { type: 'monsters', add: [['Map has # increased number of Rare Monsters']] },
   '303': { add: [['Abysses in Map spawn # increased Monsters']] },
   '304': { add: [['# additional Rare Monsters are spawned from Abysses in Map', 'Map is overrun by the Abyssal', 'Map contains # additional Abysses']] },
   '306': { add: [['Area contains an additional Incubator Queen'], ['Map contains an additional Incubator Queen']] },
@@ -45,7 +53,8 @@ const EXTRA = {
   '315': { add: [['Monsters inflict # Grasping Vine on Hit']] },
   '316': { first: [['Players are Marked for Death for # seconds', 'after killing a Rare or Unique monster']] },
 };
-for (const [id, { add = [], first = [] }] of Object.entries(EXTRA)) {
+for (const [id, { type, add = [], first = [] }] of Object.entries(EXTRA)) {
+  if (type && !byId.has(id)) byId.set(id, { id, type, patterns: [] });
   const entry = byId.get(id);
   if (!entry) continue;
   const known = (p) => entry.patterns.some((x) => x.join('|') === p.join('|'));

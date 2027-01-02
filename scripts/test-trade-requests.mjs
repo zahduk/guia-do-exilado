@@ -308,7 +308,7 @@ await test('search follows the whisper: a listing with no price is asked as unpr
   const seen = (text) => parseTradeMessage(text);
   await reqItem.readRequestItem({ trade, req: seen('Hi, I would like to buy your Grim Reach, Warmonger Bow listed for 1 exalted in Standard (stash tab "~price 1 exalted"; position: left 22, top 17)'), account: 'Seller#1234' });
   await reqItem.readRequestItem({ trade, req: seen('Hi, I would like to buy your Grim Reach, Warmonger Bow in Standard (stash tab "Arcos"; position: left 22, top 17)'), account: 'Seller#1234' });
-  assert.deepEqual(asked, [undefined, 'unpriced']);
+  assert.deepEqual([...new Set(asked)], [undefined, 'unpriced']);
 });
 
 await test('search type: magic items, coins and Portuguese names give the English base', () => {
@@ -357,6 +357,53 @@ await test('reading: one search and one fetch, with slots kept for Ctrl+D', asyn
   assert.equal(trade.calls[0][1], 'Standard');
   assert.ok(trade.calls[0][2].reserve >= 1);
   assert.equal(trade.calls[0][2].anonRetry, false);
+});
+
+// A seller with many rings of one base, cheapest first, as the site answers a search.
+function manyRings(rings) {
+  const calls = { searches: 0, fetches: 0 };
+  const all = rings.map(({ left, amount, currency = 'exalted' }) => ({ id: `r${left}`, price: { amount, currency }, item: { name: `Anel ${left}`, typeLine: 'Sapphire Ring' }, listing: { stash: { name: 'aneis', x: left - 1, y: 0 } } }));
+  const search = async (_l, { query }) => {
+    calls.searches++;
+    const { price, sale_type: sale } = query.filters.trade_filters.filters;
+    if (price && !['exalted', 'divine'].includes(price.option)) throw new Error('Invalid price option');
+    const hit = (r) => !sale && (!price || (r.price.currency === price.option && r.price.amount >= price.min && r.price.amount <= price.max));
+    return { id: 'Q', result: all.filter(hit).map((r) => r.id) };
+  };
+  const fetchListings = async (ids) => (calls.fetches++, assert.ok(ids.length <= 10), ids.map((id) => all.find((r) => r.id === id)));
+  return { calls, search, fetchListings };
+}
+const askRing = (left, price) => parseTradeMessage(`Hi, I would like to buy your Anel ${left}, Sapphire Ring listed for ${price} in Standard (stash tab "aneis"; position: left ${left}, top 1)`);
+
+await test('reading: the item is found among many of the same base', async () => {
+  const rings = Array.from({ length: 25 }, (_, i) => ({ left: i + 1, amount: i + 1 }));
+  for (const { left, amount } of rings) {
+    const trade = manyRings(rings);
+    const res = await reqItem.readRequestItem({ trade, req: askRing(left, `${amount} exalted`), account: 'Seller#1234' });
+    assert.deepEqual([res.item?.name, trade.calls], [`Anel ${left}`, { searches: 1, fetches: 1 }]);
+  }
+  const same = manyRings(rings.slice(0, 18).map((r) => ({ ...r, amount: 5 })));
+  const last = await reqItem.readRequestItem({ trade: same, req: askRing(18, '5 exalted'), account: 'Seller#1234' });
+  assert.deepEqual([last.item?.name, same.calls], ['Anel 18', { searches: 1, fetches: 2 }], 'all at one price: the second page too');
+});
+
+await test('reading: a new price, or a currency the site has no filter for, still finds the item', async () => {
+  const rings = [{ left: 1, amount: 3 }, { left: 2, amount: 9 }];
+  for (const [price, searches] of [['5 exalted', 2], ['5 mystery-coin', 1], ['5 Exalted Orb', 1]]) {
+    const trade = manyRings(rings);
+    const res = await reqItem.readRequestItem({ trade, req: askRing(2, price), account: 'Seller#1234' });
+    assert.deepEqual([res.item?.name, trade.calls.searches], ['Anel 2', searches], price);
+  }
+});
+
+await test('reading: never another item of the tab while there is more to read', async () => {
+  // The first page has only one of this tab, and it is not the one asked for.
+  const rings = Array.from({ length: 12 }, (_, i) => ({ left: i + 1, amount: 5 }));
+  const trade = manyRings(rings);
+  const read = trade.fetchListings;
+  trade.fetchListings = async (ids) => (await read(ids)).map((r) => (Number(r.id.slice(1)) > 1 && Number(r.id.slice(1)) < 11 ? { ...r, listing: { stash: { name: 'outra', x: 0, y: 0 } } } : r));
+  const res = await reqItem.readRequestItem({ trade, req: { ...askRing(12, '5 exalted'), item: 'Sapphire Ring' }, account: 'Seller#1234' });
+  assert.equal(res.item?.name, 'Anel 12');
 });
 
 await test('reading: a Portuguese name of two bases tries the second one', async () => {
@@ -457,6 +504,28 @@ await test('hover box of the live search list: the same item, with nothing missi
   const { found } = (await handlers['live:state']({})).data;
   live.stopTradeLive();
   assert.deepEqual(partsSeen(found[0].item), { box: toTip(SITE_ITEM), extra: [] });
+});
+
+await test('our own Services and Market whispers open the request card too', () => {
+  const m = require('../main/src/services/services-model.cjs');
+  const lines = [
+    [m.buildWhisper('Ana', 'Carry por fora (tudo)', 'pt', 1.5, 'divine'), 'Carry por fora (tudo)', { amount: 1.5, currency: 'Divine' }],
+    [m.buildWhisper('Ana', 'Xesht for you', 'en', 2, 'divine'), 'Xesht for you', { amount: 2, currency: 'Divine' }],
+    [m.buildWhisper('Ana', 'Atlas', 'pt', 0, 'divine'), 'Atlas', null],
+    [m.buildBulkWhisper('Ana', 'sell', 'Waystone (Tier 15)', 20, 2, 'exalted', 'pt'), '20x Waystone (Tier 15)', { amount: 40, currency: 'Exalted' }],
+    [m.buildBulkWhisper('Ana', 'sell', 'T15 for gold', 20, 0.15, 'chaos', 'en'), '20x T15 for gold', { amount: 3, currency: 'Chaos' }],
+    // The Discord bot's button and command (cloudflare/servicos/worker.js).
+    ['@Ana Olá, quero contratar seu serviço "Carry "Arbiter"" por 1.5 Divine (Guia do Exilado).', 'Carry "Arbiter"', { amount: 1.5, currency: 'Divine' }],
+    ['@Ana Olá! Quero o seu serviço "Arbiter" (5 Divine).', 'Arbiter', { amount: 5, currency: 'Divine' }],
+    ['@Ana Hi! I would like your service "Arbiter" (5 Divine).', 'Arbiter', { amount: 5, currency: 'Divine' }],
+  ];
+  for (const [line, item, price] of lines) {
+    const t = parseTradeMessage(line.replace(/^@Ana /, ''));
+    assert.deepEqual([t?.kind, t?.item, t?.price, t?.league], ['bulk', item, price, ''], line);
+  }
+  const more = parseTradeMessage(lines[0][0].replace(/^@Ana /, '') + ' pode agora?');
+  assert.deepEqual([more.item, more.note], ['Carry por fora (tudo)', 'pode agora?']);
+  assert.equal(parseTradeMessage('Olá, quero comprar uma coisa'), null);
 });
 
 await test('cache: one load per request, errors kept, gone requests dropped', async () => {

@@ -5,10 +5,12 @@ import { IconComponent } from '../ui/icon.component';
 import { SelectComponent, SelectOption } from '../ui/select.component';
 import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
 import { LootfilterAuthorComponent } from './lootfilter-author.component';
+import { LootfilterBringComponent } from './lootfilter-bring.component';
 import { LootfilterChangesComponent } from './lootfilter-changes.component';
 import { LootfilterHelpComponent } from './lootfilter-help.component';
 import { LootfilterSearchComponent } from './lootfilter-search.component';
 import { LootfilterTiersComponent } from './lootfilter-tiers.component';
+import { appliedWords } from './lootfilter-text';
 import { FilterScreen, LootfilterState, TierShow } from './lootfilter.state';
 
 interface Tab {
@@ -34,7 +36,7 @@ const strictnessName = (code: string): string => {
 
 @Component({
   selector: 'app-lootfilter',
-  imports: [BusyDirective, TPipe, IconComponent, SelectComponent, SlideIndicatorDirective, LootfilterTiersComponent, LootfilterSearchComponent, LootfilterChangesComponent, LootfilterHelpComponent, LootfilterAuthorComponent],
+  imports: [BusyDirective, TPipe, IconComponent, SelectComponent, SlideIndicatorDirective, LootfilterTiersComponent, LootfilterSearchComponent, LootfilterBringComponent, LootfilterChangesComponent, LootfilterHelpComponent, LootfilterAuthorComponent],
   providers: [LootfilterState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './lootfilter.component.html',
@@ -65,7 +67,7 @@ export class LootfilterComponent implements OnInit {
 
   protected readonly toApply = computed(() => {
     const st = this.state.status();
-    return st?.pending ? st.changes : 0;
+    return st?.pending || st?.inGame === 'other' || st?.inGame === 'original' ? st.changes : 0;
   });
 
   // The first item of the category that has a picture.
@@ -87,8 +89,8 @@ export class LootfilterComponent implements OnInit {
   protected readonly appliedText = computed(() => {
     const st = this.state.status();
     const version = st?.online.find((f) => f.file === st.active?.file)?.version;
-    const time = st?.appliedAt && new Date(st.appliedAt).toLocaleTimeString(this.i18n.locale(), { hour: '2-digit', minute: '2-digit' });
-    return [version, time ? this.i18n.t('lf.appliedAt', { time }) : this.i18n.t('lf.neverApplied')].filter(Boolean).join(' · ');
+    const applied = st?.appliedAt ? appliedWords(st.appliedAt, new Date(), this.i18n.locale()) : null;
+    return [version, applied ? this.i18n.t(applied.key, applied.params) : this.i18n.t('lf.neverApplied')].filter(Boolean).join(' · ');
   });
 
   // Strictness and style come from the filter header; changing them stays on FilterBlade.

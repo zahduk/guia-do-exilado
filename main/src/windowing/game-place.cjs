@@ -45,6 +45,12 @@ function gameBounds() {
   }
 }
 
+// Where the overlays the player never moved start: the monitor the game is on, or the main one without the game.
+function gameDisplay() {
+  const game = gameBounds();
+  return game ? screen.getDisplayMatching(game) : screen.getPrimaryDisplay();
+}
+
 // Where the game draws: without the black bars of a screen wider than 21:9 (Settings > Overlays).
 function uiArea(rect) {
   return uiRect(rect, ultrawideMode(shared.config));
@@ -80,4 +86,4 @@ function placeOnGame(win, opts = {}) {
   return !!game;
 }
 
-Object.assign(exports, { placeOnGame, gameBounds, besidePanel, uiArea, uiWorkArea });
+Object.assign(exports, { placeOnGame, gameBounds, gameDisplay, besidePanel, uiArea, uiWorkArea });

@@ -40,6 +40,9 @@ const isPlain = (block) => block.enabled && !block.hasContinue && block.conditio
 
 const isSituational = (block) => !!block.tag && block.conditions.some((c) => SITUATIONS.has(c.key));
 
+// Written by hand or as an extra rule in the filter's site: it has no place in the tab, so the player would never see it.
+const isOwnRule = (block) => !block.tag && valuesOf(block, 'BaseType').length > 0;
+
 // Prepared once per rule: every tier is compared with every earlier rule, on each change the player makes.
 function ruleOf(block, position) {
   const lists = block.conditions.filter((c) => c.key === 'BaseType' && c.op !== '!=');
@@ -75,10 +78,10 @@ function overridesFor(blocks) {
   return blocks.map((block) => {
     const bases = [...new Set(valuesOf(block, 'BaseType'))];
     const found = [];
-    for (const rule of bases.length ? earlier : []) {
-      const { type, tier } = rule.block.tag;
+    for (const rule of bases.length && block.tag ? earlier : []) {
+      const { type, tier } = rule.block.tag ?? { type: '', tier: '' };
       // Same `$type`: a ladder the player sees side by side (gold piles), not a surprise.
-      if (type === block.tag?.type) continue;
+      if (type === block.tag.type) continue;
       const matching = bases.filter(rule.takes);
       if (!matching.length || !sameClass(rule.block, block) || !canMeet(rule.block, block)) continue;
       const taken = matching.filter((base) => !neverReached(plain, rule, block, base));
@@ -87,7 +90,7 @@ function overridesFor(blocks) {
     if (isPlain(block)) {
       const rule = ruleOf(block, plain.length);
       plain.push(rule);
-      if (isSituational(block)) earlier.push(rule);
+      if (isSituational(block) || isOwnRule(block)) earlier.push(rule);
     }
     return found;
   });

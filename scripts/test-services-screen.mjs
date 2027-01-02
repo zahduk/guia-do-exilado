@@ -50,17 +50,20 @@ const bridge = {
 installTsHarness({ virtual: { '../background/config.service': { ConfigService }, '../background/bridge': { bridge }, '../i18n/i18n': { I18n, TPipe: null } } });
 const { flush, signal } = useAngularSignals();
 class ElementRef {}
+class Injector {}
 let onRender = () => undefined;
-Object.assign(globalThis.__harnessModules['@angular/core'], { ElementRef, HostListener: null, Directive: null, Injector: null, afterNextRender: (fn) => onRender(fn), model: () => null });
+Object.assign(globalThis.__harnessModules['@angular/core'], { ElementRef, HostListener: null, Directive: null, Injector, afterNextRender: (fn) => onRender(fn), model: () => null });
 provide(ConfigService, { config: () => ({ price: { league: '' } }) });
-provide(I18n, { t: (k) => k });
+provide(I18n, { t: (k) => k, lang: () => 'pt-BR' });
 provide(ElementRef, {});
+provide(Injector, {});
 const { ServicesState } = await import('../renderer/src/web/services/services.state.ts');
 const { ServicesCreateComponent } = await import('../renderer/src/web/services/services-create.component.ts');
 const { PT_BR } = await import('../renderer/src/web/i18n/pt-BR.ts');
 const { EN } = await import('../renderer/src/web/i18n/en.ts');
 const { ServicesMarketComponent } = await import('../renderer/src/web/services/services-market.component.ts');
-const { ServicesChoices } = await import('../renderer/src/web/services/services-table.ts');
+const { ServicesChoices, listingsTable } = await import('../renderer/src/web/services/services-table.ts');
+const { ServicesFiltersComponent } = await import('../renderer/src/web/services/services-filters.component.ts');
 const { ServicesRequestsComponent } = await import('../renderer/src/web/services/services-requests.component.ts');
 const { VouchRemindersService } = await import('../renderer/src/web/services/vouch-reminders.service.ts');
 
@@ -283,6 +286,12 @@ function typeIn(run, label, text, source = page) {
     return server.published.map((d) => (kind === 'sell' ? [d.amount, d.qty, d.minQty] : d.amount));
   };
   const price = (text) => publish('service', { 'svc.new.price': text });
+  const timeZone = process.env.TZ;
+  process.env.TZ = 'America/Sao_Paulo';
+  await price('1');
+  same(server.published.map((d) => [d.fromMin, d.toMin, d.tz]), [[19 * 60, 23 * 60, -180]], 'criar anúncio: o horário vai com o fuso do PC, UTC-3 no Brasil');
+  if (timeZone === undefined) delete process.env.TZ;
+  else process.env.TZ = timeZone;
   // Regression: "0.5" was published as 5, and 1.500 units as 500.
   for (const [text, want] of [['0.5', 0.5], ['0,5', 0.5], ['1.25', 1.25], ['1,25', 1.25], ['12', 12]]) same(await price(text), [want], `criar anúncio: preço ${text}`);
   for (const text of ['1.500', '1.5.0', '0', '', 'dez', '-1', '1e3']) same(await price(text), [], `criar anúncio: preço "${text}" não é publicado como outro número`);
@@ -296,11 +305,56 @@ function typeIn(run, label, text, source = page) {
   for (const qty of ['1.5', '15.00', '0', 'mil']) same(await sale(qty, '1'), [], `criar anúncio: quantidade "${qty}" não é publicada como outro número`);
 }
 
+// --- League of the new listing
+{
+  const OLD = { id: 7, character: 'AnaVelha', league: 'Rise of the Abyssal', verified: true };
+  const HARDCORE = { id: 8, character: 'AnaHC', league: 'Hardcore', verified: true };
+  const NOW = { id: 9, character: 'AnaBoss', league: 'Standard', verified: true };
+  const { state, win, run } = await openCreate();
+  const LEAGUES = ['Standard', 'Hardcore'].map((id) => ({ value: id, label: id }));
+  const show = (links, league, leagues = LEAGUES) => {
+    state.me.set({ ...ME, links });
+    state.leagues.set(leagues);
+    state.league.set(league);
+    flush();
+    return [win.linkId(), win.leagueWarning?.()?.key];
+  };
+  const [select] = /<app-select [^>]*linkOptions[^>]*>/.exec(page);
+  const pick = (id) => (run(attr(select, '(valueChange)'), String(id)), flush());
+  const [GONE, OTHER] = ['svc.new.league.gone', 'svc.new.league.other'];
+
+  same([show([OLD, HARDCORE, NOW], '', []), show([OLD, HARDCORE, NOW], 'Standard')], [[7, null], [9, null]], 'criar anúncio: começa no personagem da liga da tela, e não no mais antigo');
+  same(show([OLD, HARDCORE, NOW], 'Hardcore'), [8, null], 'criar anúncio: trocar a liga da tela troca o personagem');
+  same(show([OLD, { ...NOW, league: 'standard' }], 'Standard'), [9, null], 'criar anúncio: liga digitada em minúsculas no Discord é a mesma');
+  pick(9);
+  same(show([OLD, HARDCORE, NOW], 'Hardcore'), [9, OTHER], 'criar anúncio: o personagem escolhido fica, com o aviso de que é outra liga');
+  pick(7);
+  same(show([OLD, HARDCORE, NOW], 'Standard'), [7, GONE], 'criar anúncio: liga que acabou, avisa que ninguém vai ver');
+  same([win.leagueWarning?.()?.league, ...[PT_BR, EN].flatMap((text) => [GONE, OTHER].map((key) => !!text[key]?.includes('{league}')))], [OLD.league, true, true, true, true], 'criar anúncio: o aviso diz qual é a liga');
+  same(show([OLD, HARDCORE], 'Standard'), [7, GONE], 'criar anúncio: sem personagem na liga da tela, também avisa');
+  same([show([HARDCORE], 'Standard'), show([HARDCORE], 'Standard', [])], [[8, OTHER], [8, OTHER]], 'criar anúncio: sem a lista de ligas, não diz que a liga acabou');
+  const again = (character) => {
+    state.creatingFrom.set({ id: 1, kind: 'service', type: 'boss', title: 'Carrego Arbiter', character });
+    const from = new ServicesCreateComponent();
+    state.creatingFrom.set(null);
+    return from.linkId();
+  };
+  show([OLD, HARDCORE, NOW], 'Standard');
+  same([again('AnaHC'), again('AnaVelha')], [8, 9], 'publicar de novo: com o mesmo personagem, menos quando a liga dele já acabou');
+  show([HARDCORE], 'Standard', []);
+  win.title.set('Carrego Arbiter');
+  await win.publish();
+  same(server.published.map((d) => d.linkId), [8], 'criar anúncio: o aviso não impede de publicar');
+
+  const [, card] = /class="muted small char">([^]*?)<\/p>/.exec(html('services-mine'));
+  same(card.replace(/\{\{(.*?)\}\}/g, (_, expression) => evaluate({ s: { character: 'AnaBoss', league: 'Standard' } }, expression)).trim(), 'AnaBoss · Standard', 'meus anúncios: cada anúncio mostra a liga');
+}
+
 // --- Buying in bulk, through the ad's own detail
 {
   const market = html('services-market');
   const box = market.slice(market.indexOf('class="neg"'));
-  const ad = { id: 9, kind: 'sell', title: 'Waystone', amount: 2, currency: 'exalted', qty: 2000, minQty: 200 };
+  const ad = { id: 9, kind: 'sell', title: 'Waystone', amount: 2, currency: 'exalted', qty: 2000, minQty: 200, expiresAt: Infinity };
   const [whisper] = /<button class="btn small buy" \[disabled\][^>]*>/.exec(box);
   const [all] = /<button [^>]*>\{\{ 'svc\.deal\.all'/.exec(box);
   const buy = async (act) => {
@@ -350,6 +404,24 @@ for (const up of [true, false]) {
     win.close();
     same(closed, [false], 'criar anúncio: e volta a fechar no Cancelar');
   }
+}
+
+// --- Price filter
+{
+  const state = await open();
+  provide(ServicesState, state);
+  const win = new ServicesFiltersComponent();
+  win.table.set(listingsTable(state, new ServicesChoices(), 'service'));
+  const says = (currency, rates) => {
+    state.rates.set(rates);
+    win.table().patch({ currency });
+    return win.priceHint();
+  };
+  // The first days of a league: poe.ninja has no price of the Divine yet, and the app only knows that 1 Divine is 1 Divine.
+  const early = { divine: 1, exalted: undefined, chaos: undefined, mirror: undefined };
+  const known = { ...early, exalted: 1 / 300, chaos: 1 / 25 };
+  same([says('exalted', null), says('exalted', early), says('divine', early), says('mirror', known)], Array(4).fill('svc.filter.sameCur'), 'filtro de preço: sem ter como comparar, diz que só mostra anúncios na mesma moeda');
+  same([says('exalted', known), says('divine', known)], Array(2).fill('svc.filter.anyCur'), 'filtro de preço: com cotação, diz que vale para qualquer moeda');
 }
 
 // --- History

@@ -1,5 +1,6 @@
 // Usage: npm run test:craft-min-level
 // Craft simulator: what Ancient bones and Perfect orbs can roll. The minimum level picks the better tiers and never takes a whole kind of modifier away.
+import fs from 'node:fs';
 import { collector } from './fixtures/test-harness.mjs';
 import { E } from './fixtures/craft-engine.mjs';
 
@@ -62,5 +63,15 @@ same(seen(lands({ ...item(), ilvl: 45 }, 'exalt:perfect')), ['craft.err.ilvlLow'
 const low = (id, it) => E.apply({ ...item(), ilvl: 34, ...it }, ring, orb(id), [], rnd);
 same(['transmute:greater', 'augment:greater', 'regal:greater', 'chaos:greater'].map((id, i) => low(id, [{ rarity: 'normal' }, { rarity: 'magic' }, { rarity: 'magic' }, { mods: [withMod('forca-1')] }][i]).params?.n), [44, 44, 35, 35], 'Greater: cada moeda diz o nível que pede');
 same(low('exalt:perfect', { mods: [withMod('forca-1'), { ...withMod('luz-8'), uid: 2 }] }).key, 'craft.err.noPool', 'sem nenhum tipo sobrando, o motivo não é o nível do item');
+
+// The letter on each bone's picture, with the names the game uses in Portuguese.
+const names = JSON.parse(fs.readFileSync(new URL('../renderer/public/data/names-pt.json', import.meta.url), 'utf8'));
+const pt = Object.assign({}, ...Object.values(names).filter((v) => v && typeof v === 'object'));
+for (const group of ['weapon', 'armour', 'jewellery']) {
+  const bones = E.boneMaterials({ ...ring, group, kind: '' }).map((b) => b.name);
+  ok(bones.length === 3 && bones.every((b) => pt[b]), `${group}: os três ossos têm nome em português`);
+  same(bones.map((b) => E.boneWord(pt[b], b)[0]), ['R', 'C', 'A'], `${group}: letras em português`);
+  same(bones.map((b) => E.boneWord(b, b)[0]), ['G', 'P', 'A'], `${group}: letras em inglês`);
+}
 
 done();

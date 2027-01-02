@@ -12,18 +12,20 @@ import { GemChainComponent } from './gem-chain.component';
 import { DEMO_BUILD, DEMO_GEMS } from './gems-demo';
 import {
   buildSearches,
+  catalogGem,
   copiedToEnglish,
   cutGroups,
   findGem,
   gameGemName,
+  gemIcon,
   gemTypeOf,
   gemsOfType,
   groupGemNames,
   initialSet,
   matchRank,
+  plainKeys,
   reverseNames,
   stepSet,
-  stripTier,
   type GemType,
   type GroupLike,
 } from './gem-logic';
@@ -107,7 +109,7 @@ export class GemsOverlayComponent implements AfterViewInit, OnDestroy {
   protected readonly mode = computed(() => this.payload()?.mode ?? 'gem');
   private readonly uncutType = computed<GemType>(() => this.payload()?.uncut?.type ?? 'skill');
 
-  private readonly infoOf = (name: string): Pob2GemInfo | null => this.info()?.[name] ?? null;
+  private readonly infoOf = (name: string): Pob2GemInfo | null => catalogGem(this.info() ?? {}, name) ?? null;
   private readonly nameMode = computed(() => this.data.namesMode());
 
   private readonly candidates = computed(() => {
@@ -192,11 +194,11 @@ export class GemsOverlayComponent implements AfterViewInit, OnDestroy {
     void this.itemIcons.load();
     fetch('data/gem-names-pt.json')
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { gems?: Record<string, string> } | null) => this.ptByEn.set(j?.gems ?? {}))
+      .then((j: { gems?: Record<string, string> } | null) => this.ptByEn.set(plainKeys(j?.gems ?? {})))
       .catch(() => undefined);
     fetch('data/gem-icons.json')
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { names?: Record<string, string> } | null) => this.icons.set(j?.names ?? {}))
+      .then((j: { names?: Record<string, string> } | null) => this.icons.set(plainKeys(j?.names ?? {})))
       .catch(() => undefined);
     this.subs.push(
       bridge.gems.onShow((p) => void this.show(p)),
@@ -284,8 +286,7 @@ export class GemsOverlayComponent implements AfterViewInit, OnDestroy {
   }
 
   private iconOf(en: string): string {
-    const icons = this.icons();
-    return icons[en.toLowerCase()] ?? icons[stripTier(en).toLowerCase()] ?? '';
+    return gemIcon(this.icons(), en);
   }
 
   private groupView(g: GroupLike, index: number, isHit: (name: string) => boolean, searchNames: string[]): GroupView {

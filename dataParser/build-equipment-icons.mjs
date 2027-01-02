@@ -1,6 +1,7 @@
 // Usage: npm run icons:equipment (pages cached in dataParser/.cache-poe2db/; the Craft classes come from npm run icons:bases)
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkHost, downloadImage } from './lib/safe-download.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const cacheDir = path.join(import.meta.dirname, '.cache-poe2db');
@@ -77,13 +78,10 @@ function bases(html, slug) {
 
 // Same file naming as localImage() in import-poe2db-craft.mjs, so both scripts share icons/bases/.
 // Only pictures from PoE2DB over https land in the app (the page could point anywhere).
+const IMAGE_HOSTS = ['poe2db.tw'];
 const IMAGE_FILE = /^[A-Za-z0-9_-]+\.(webp|png)$/;
-function checkHost(url) {
-  const u = new URL(url);
-  if (u.protocol !== 'https:' || !/(^|\.)poe2db\.tw$/.test(u.hostname)) throw new Error('imagem fora do PoE2DB: ' + u.hostname);
-}
 async function localImage(url) {
-  checkHost(url);
+  checkHost(url, IMAGE_HOSTS); // also for a file saved before
   const file = url.split('/').pop().replace(/[^A-Za-z0-9._-]/g, '_');
   if (!IMAGE_FILE.test(file)) throw new Error('arquivo que não é imagem: ' + file);
   const dest = path.join(imgDir, file);
@@ -91,14 +89,7 @@ async function localImage(url) {
   if (!fs.existsSync(dest) || fs.statSync(dest).size < 100) {
     fs.mkdirSync(imgDir, { recursive: true });
     await sleep(150);
-    const res = await fetch(url, { headers: { 'User-Agent': UA } });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    // fetch follows redirects: the final address must pass the same check.
-    checkHost(res.url);
-    const buf = Buffer.from(await res.arrayBuffer());
-    const webp = buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP';
-    const png = buf.subarray(1, 4).toString('latin1') === 'PNG';
-    if (!webp && !png) throw new Error('conteúdo que não é imagem: ' + file);
+    const buf = await downloadImage(url, { hosts: IMAGE_HOSTS, headers: { 'User-Agent': UA } });
     fs.writeFileSync(dest, buf);
     added = buf.length;
   }

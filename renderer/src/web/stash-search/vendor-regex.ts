@@ -37,9 +37,9 @@ export const LEGACY_CLASS_PATTERNS: Record<string, string> = {
   // Hit "Concede Habilidade: Malícia".
   'de: r': 'ridade: r',
   'de: m': 'ridade: m.g',
+  'de: n': 'ridade: n',
   // Hit "Raridade: Moeda".
   'ridade: m': 'ridade: m.g',
-  'de: n': 'ridade: n',
   // Missed Targes ("Tarjas"); the three 1.0 shield classes now have patterns of their own.
   'm: esc': 'm: (esc|tarj)',
   // Hit "Critical Spell Damage Bonus" and "taken from Mana before Life".
@@ -136,6 +136,18 @@ export const LEGACY_CLASS_PATTERNS: Record<string, string> = {
   '% to fire.*res': '^\\+\\d+% to fire.*res',
   '% to (fire and )?cold': '^\\+\\d+% to (fire and )?cold',
   '% to (.* and )?light': '^\\+\\d+% to (.* and )?light',
+  // Five or more of them together passed the 250 characters.
+  '\\+\\d+ ao n.vel de todas as habilidades': '^\\+\\d+ .*as as hab',
+  '\\+\\d+ ao n.vel de todas as habilidades de magia$': '^\\+.*de magia$',
+  '\\+\\d+ ao n.vel de todas as habilidades de magia de fogo$': '^\\+\\d+ .*gia de fogo$',
+  '\\+\\d+ ao n.vel de todas as habilidades de magia de frio$': '^\\+.*gia de frio$',
+  '\\+\\d+ ao n.vel de todas as habilidades de magia el.trica$': '^\\+.*gia el.trica$',
+  '\\+\\d+ ao n.vel de todas as habilidades de magia de caos$': '^\\+.*gia de caos$',
+  '\\+\\d+ ao n.vel de todas as habilidades de magias f.sicas$': '^\\+.*gias f.sicas$',
+  '\\+\\d+ ao n.vel de todas as habilidades corpo a corpo$': '^\\+.*des corpo a corpo$',
+  '\\+\\d+ ao n.vel de todas as habilidades de proj.til$': '^\\+.*de proj.til$',
+  '\\+\\d+ ao n.vel de todas as habilidades de lacaio$': '^\\+.*de lacaio$',
+  '\\+\\d+ ao n.vel de todas as habilidades de armadilha$': '^\\+.*armadilha$',
 };
 
 // The same for the ones with a number: hit "Monsters have 14% increased Attack, Cast and Movement Speed" of waystones.
@@ -310,17 +322,17 @@ export const VENDOR_GROUPS: VendorGroup[] = [
     en: '+# to level of skills',
     pt: '+# nível de habilidades',
     options: [
-      o('anyskill', 'Any skills', 'Qualquer habilidade', '^\\+.*level of.*ills$', '\\+\\d+ ao n.vel de todas as habilidades'),
-      o('spell', 'All spell skills', 'Todas as habilidades de magia', '^\\+.*all sp.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de magia$'),
-      o('fire', 'Fire spell skills', 'Habilidades de magia de fogo', '^\\+.*re sp.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de magia de fogo$'),
-      o('cold', 'Cold spell skills', 'Habilidades de magia de frio', '^\\+.*ld sp.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de magia de frio$'),
-      o('light', 'Lightning spell skills', 'Habilidades de magia elétrica', '^\\+.*ng sp.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de magia el.trica$'),
-      o('chaos', 'Chaos spell skills', 'Habilidades de magia de caos', '^\\+.*os sp.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de magia de caos$'),
-      o('phys', 'Physical spell skills', 'Habilidades de magias físicas', '^\\+.*al sp.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de magias f.sicas$'),
-      o('melee', 'Melee skills', 'Habilidades corpo a corpo', '^\\+.*ee sk.*ls$', '\\+\\d+ ao n.vel de todas as habilidades corpo a corpo$'),
-      o('proj', 'Projectile skills', 'Habilidades de projétil', '^\\+.*ile sk.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de proj.til$'),
-      o('minion', 'Minion skills', 'Habilidades de lacaio', '^\\+.*ion sk.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de lacaio$'),
-      o('trap', 'Trap skills', 'Habilidades de armadilha', '^\\+.*ap sk.*ls$', '\\+\\d+ ao n.vel de todas as habilidades de armadilha$'),
+      o('anyskill', 'Any skills', 'Qualquer habilidade', '^\\+.*level of.*ills$', '^\\+\\d+ .*as as hab'),
+      o('spell', 'All spell skills', 'Todas as habilidades de magia', '^\\+.*all sp.*ls$', '^\\+.*de magia$'),
+      o('fire', 'Fire spell skills', 'Habilidades de magia de fogo', '^\\+.*re sp.*ls$', '^\\+\\d+ .*gia de fogo$'),
+      o('cold', 'Cold spell skills', 'Habilidades de magia de frio', '^\\+.*ld sp.*ls$', '^\\+.*gia de frio$'),
+      o('light', 'Lightning spell skills', 'Habilidades de magia elétrica', '^\\+.*ng sp.*ls$', '^\\+.*gia el.trica$'),
+      o('chaos', 'Chaos spell skills', 'Habilidades de magia de caos', '^\\+.*os sp.*ls$', '^\\+.*gia de caos$'),
+      o('phys', 'Physical spell skills', 'Habilidades de magias físicas', '^\\+.*al sp.*ls$', '^\\+.*gias f.sicas$'),
+      o('melee', 'Melee skills', 'Habilidades corpo a corpo', '^\\+.*ee sk.*ls$', '^\\+.*des corpo a corpo$'),
+      o('proj', 'Projectile skills', 'Habilidades de projétil', '^\\+.*ile sk.*ls$', '^\\+.*de proj.til$'),
+      o('minion', 'Minion skills', 'Habilidades de lacaio', '^\\+.*ion sk.*ls$', '^\\+.*de lacaio$'),
+      o('trap', 'Trap skills', 'Habilidades de armadilha', '^\\+.*ap sk.*ls$', '^\\+.*armadilha$'),
     ],
   },
   {
@@ -359,16 +371,16 @@ const ALLOWED: Record<string, string[]> = {
   'defmods:mana': [...ARM, ...SH, 'foci', ...JEW, ...SPELLW],
   'defmods:esmod': [...ARM, ...SH, 'foci', 'amulets'],
   'defmods:spirit': ['body', 'amulets', 'sceptres', 'spears'],
-  'other:rarity': [...ARM, 'amulets', 'rings'],
+  'other:rarity': [...ARM, ...JEW, 'swords1'],
   'damage:flatphys': [...ALLW, 'gloves', 'quivers', 'rings'],
-  'damage:flatele': [...ALLW, 'gloves', 'quivers', 'rings'],
+  'damage:flatele': [...ALLW, 'gloves', 'quivers', 'rings', 'belts'],
   'damage:flatfire': [...ALLW, 'gloves', 'quivers', 'rings'],
   'damage:flatcold': [...ALLW, 'gloves', 'quivers', 'rings'],
-  'damage:flatlight': [...ALLW, 'gloves', 'quivers', 'rings'],
+  'damage:flatlight': [...ALLW, 'gloves', 'quivers', 'rings', 'belts'],
   'damage:incphys': [...ATTACKW],
   'damage:spelldmg': [...SPELLW, 'foci', 'amulets'],
   'speed:aspd': [...ATTACKW, 'gloves', 'quivers'],
-  'speed:cspd': [...SPELLW, 'foci', 'rings', 'amulets'],
+  'speed:cspd': [...SPELLW, 'foci', ...JEW],
   'speed:crit': [...ALLW, 'quivers', 'amulets', 'foci', 'helmets', 'gloves'],
   'skills:anyskill': [...ALLW, 'foci', 'amulets', 'helmets', 'gloves', 'quivers'],
   'skills:spell': [...SPELLW, 'foci', 'amulets'],
@@ -425,6 +437,15 @@ export interface VendorSelection {
   lang?: RegexLang;
 }
 
+export const HAS_LEVEL: Record<RegexLang, string> = { en: 'm level:|s: level', pt: 'l do item:|r: n.vel' };
+
+// Items without a requirement have no such line, so the higher levels are hidden. Alone, the item level (or, on gems and runes, the requirement) keeps currency out.
+export function maxReqTerms(n: number, lang: RegexLang, alone: boolean): string[] {
+  const above = atLeast(Math.min(n, 98) + 1);
+  const term = lang === 'pt' ? `!r: n.vel ${above}` : `!s: level ${above}`;
+  return alone ? [HAS_LEVEL[lang], term] : [term];
+}
+
 const MOD_GROUPS = new Set(['res', 'defmods', 'damage', 'speed', 'skills', 'attr', 'other']);
 
 export function buildVendorRegex(sel: VendorSelection): { terms: string[]; text: string; over: boolean } {
@@ -450,7 +471,7 @@ export function buildVendorRegex(sel: VendorSelection): { terms: string[]; text:
   }
   if (modPieces.length) terms.push(modPieces.join('|'));
   if (sel.minItemLevel > 0) terms.push(pt ? `do item: ${atLeast(sel.minItemLevel)}` : `m level: ${atLeast(sel.minItemLevel)}`);
-  if (sel.maxReqLevel > 0) terms.push(pt ? `r: n.vel ${atMost(sel.maxReqLevel)}\\b` : `s: level ${atMost(sel.maxReqLevel)}\\b`);
+  if (sel.maxReqLevel > 0) terms.push(...maxReqTerms(sel.maxReqLevel, lang, !terms.length));
 
   const text = terms.map((t) => `"${t}"`).join(' ');
   return { terms, text, over: text.length > SEARCH_LIMIT };

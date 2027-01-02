@@ -136,7 +136,7 @@ export const REGEX_LIBRARY: LibraryEntry[] = [
     { name: '+ level of spell skills', desc: '"+# to Level of all Spell Skills" and per-element spell skills.' },
     { mods: ['skills:spell', 'skills:fire', 'skills:cold', 'skills:light', 'skills:chaos', 'skills:phys'] },
     undefined,
-    // The six generator patterns side by side pass the 250-character limit in Portuguese; same tokens, shared prefix.
+    // Same tokens as the six generator patterns, with a shared prefix.
     '"\\+\\d+ ao n.vel de todas as habilidades de magia( de fogo| de frio| de caos| el.trica|s f.sicas)?$"',
   ),
   weapon('lib-bow', 'bows', 'Arco (Bow)', 'Bow'),

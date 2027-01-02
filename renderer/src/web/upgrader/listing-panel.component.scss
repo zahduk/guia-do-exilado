@@ -15,6 +15,12 @@
   }
 }
 
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
 .btn {
   justify-content: center;
   font-size: var(--fs-sm);

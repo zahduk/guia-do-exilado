@@ -116,6 +116,25 @@ same(zl.asTurn({ r: 2.5, f: 1 }), { r: 0, f: false }, 'só inteiro e true contam
   same(view.tiles()[1].turn, '', 'o outro desenho da área fica como estava');
   press('restore');
   same([entrance(), config().layouts.turns], [[1, 2], {}], 'Restaurar volta ao desenho original');
+
+  // The chosen drawing: each opening of the panel is a new view.
+  const disk = new Map();
+  globalThis.localStorage = { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => void disk.set(k, String(v)) };
+  const open = (seed, remember = true) => {
+    const v = new ZoneLayoutsViewComponent();
+    v.areaId.set('G1_5');
+    v.seed.set(seed);
+    v.remember.set(remember);
+    return { path: () => v.path(), back: () => v.back(), pick: (id) => v.pick(v.tiles().find((t) => t.id === id)) };
+  };
+  open('111').pick('2');
+  open('333').pick('1');
+  same([open('111').path(), open('333').path(), open('222').path()], [['2'], ['1'], []], 'o desenho escolhido volta no mesmo mapa, e outra cópia da área abre com todos');
+  open('111').back();
+  same([open('111').path(), open('333').path()], [[], ['1']], 'Voltar esquece a escolha só daquele mapa');
+  const dialog = open('444', false);
+  dialog.pick('2');
+  same([dialog.path(), open('444').path()], [['2'], []], 'na tela Campanha a escolha vale enquanto a janela está aberta');
 }
 
 // --- the title of the Alt+L window ---

@@ -96,28 +96,38 @@ function byTotal(a: PatrimonyItem, b: PatrimonyItem): number {
 // Covers the rounding of the saved values.
 const SAME_DIV = 0.02;
 
+export type ChartPoint = Pick<PatrimonyPoint, 'at' | 'div' | 'missed'>;
+
 // Every point counted with the tabs that are in the total now, so leaving a tab out never looks like a loss.
 // Old points only have a total: they stay while it was made with those same tabs.
-export function valueHistory(history: readonly PatrimonyPoint[], off: readonly string[]): { at: number; div: number }[] {
+export function valueHistory(history: readonly PatrimonyPoint[], off: readonly string[]): ChartPoint[] {
   const skip = new Set(off);
-  const all = history.map((p) => ({ at: p.at, div: p.tabs ? p.tabs.reduce((sum, [tab, div]) => (skip.has(tab) ? sum : sum + div), 0) : p.div }));
+  const all = history.map((p) => ({ at: p.at, div: p.tabs ? p.tabs.reduce((sum, [tab, div]) => (skip.has(tab) ? sum : sum + div), 0) : p.div, ...(p.missed ? { missed: p.missed } : {}) }));
   const first = history.findIndex((p) => p.tabs);
-  if (first < 0 || Math.abs(all[first].div - history[first].div) <= SAME_DIV) return all;
-  return all.slice(first);
+  if (first < 0 || Math.abs(all[first].div - history[first].div) <= SAME_DIV) return comparable(all);
+  return comparable(all.slice(first));
+}
+
+// Next to a full reading, one that left out items with a price would look like a loss.
+function comparable(points: ChartPoint[]): ChartPoint[] {
+  const full = points.filter((p) => !p.missed);
+  return full.length ? full : points;
 }
 
 // Change since the previous update. Null when the reading on screen gave no point (incomplete or over the limit): its total is not the last one here.
-export function valueDelta(values: readonly { at: number; div: number }[], readingAt: number): { div: number; at: number } | null {
+// Null too when one of the two left out items with a price: they would look sold, or bought.
+export function valueDelta(values: readonly ChartPoint[], readingAt: number): { div: number; at: number } | null {
   if (values.length < 2) return null;
   const last = values[values.length - 1];
   const prev = values[values.length - 2];
-  if (last.at !== readingAt) return null;
+  if (last.at !== readingAt || last.missed || prev.missed) return null;
   // Rounded as shown, so a tiny change is not a coloured "-0.0".
   return { div: Math.round((last.div - prev.div) * 10) / 10 || 0, at: prev.at };
 }
 
 // Text key shown where the chart would be.
 export function chartNote(s: { history: readonly PatrimonyPoint[]; capped: boolean }): string {
+  if (s.history.at(-1)?.missed) return 'pat.chart.capped';
   if (s.history.length > 1) return 'pat.chart.none';
   return s.capped ? 'pat.chart.capped' : 'pat.chart.first';
 }
@@ -129,6 +139,11 @@ export function sparkPoints(values: readonly number[], w = 400, h = CHART_H, pad
   const min = Math.min(...values);
   const span = Math.max(...values) - min || 1;
   return values.map((v, i) => `${Math.round((i / (values.length - 1)) * w)},${Math.round(h - pad - ((v - min) / span) * (h - 2 * pad))}`).join(' ');
+}
+
+// Which of `count` points is nearest to a horizontal position (0 = left end, 1 = right end).
+export function nearestPoint(count: number, at: number): number {
+  return Math.min(count - 1, Math.max(0, Math.round(at * (count - 1))));
 }
 
 // A type filter whose items all went away (tab unchecked, no unpriced left) falls back to all.

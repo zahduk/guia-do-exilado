@@ -1,6 +1,7 @@
-import type { BulkCategory, ServiceCategory, ServiceCurrency, ServiceEta, ServiceItem, ServiceKind, ServiceRepTier, ServiceRequest, ServiceSchedule } from '../background/bridge';
+import type { BulkCategory, ServiceCategory, ServiceCurrency, ServiceEta, ServiceItem, ServiceKind, ServiceRep, ServiceRepTier, ServiceRequest, ServiceSchedule } from '../background/bridge';
 import { plainText } from '../background/plain-text';
 import type { I18n } from '../i18n/i18n';
+import { numberText } from '../ui/number-text';
 
 export type ServicesView = 'services' | 'market' | 'mine' | 'history';
 export const VIEWS: readonly ServicesView[] = ['services', 'market', 'mine', 'history'];
@@ -91,7 +92,7 @@ export function span(i18n: I18n, ms: number): string {
 export function fmtAmount(n: number, lang: string, short = false): string {
   // A table column fits up to 99,999.99.
   const compact = short && n >= 1e5 ? ({ notation: 'compact' } as const) : {};
-  return (Math.round(n * 100) / 100).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR', { maximumFractionDigits: 2, ...compact });
+  return numberText(Math.round(n * 100) / 100, lang === 'en' ? 'en-US' : 'pt-BR', { maximumFractionDigits: 2, ...compact });
 }
 
 // "1500", "1.500" or "1,500".
@@ -153,14 +154,22 @@ export function hoursText(i18n: I18n, h: ViewerHours): string {
   return `${daysText(i18n, h.days)} · ${time}`;
 }
 
-// Value of one of each currency in Divine (poe.ninja). Without it: Chaos < Exalted < Divine < Mirror, then the amount.
-export type DivRates = Partial<Record<ServiceCurrency, number>>;
-const CURRENCY_RANK: Record<ServiceCurrency, number> = { chaos: 0, exalted: 1, divine: 2, mirror: 3 };
+// A few bad ratings have no average yet, and must not look like none.
+export function repText(i18n: Pick<I18n, 't'>, { count, average, total }: ServiceRep): string {
+  if (count || average !== null) return i18n.t(count === 1 ? 'svc.rep.n1' : 'svc.rep.n', { n: count });
+  return total ? i18n.t('svc.rep.few', { n: total }) : i18n.t('svc.rep.none');
+}
 
-export function priceCompare(rates: DivRates | null, items: readonly ServiceItem[]): (a: ServiceItem, b: ServiceItem) => number {
-  const r = rates && items.every((s) => (rates[s.currency] ?? 0) > 0) ? rates : null;
-  if (r) return (a, b) => a.amount * r[a.currency]! - b.amount * r[b.currency]!;
-  return (a, b) => CURRENCY_RANK[a.currency] - CURRENCY_RANK[b.currency] || a.amount - b.amount;
+// Value of one of each currency in Divine (poe.ninja).
+export type DivRates = Partial<Record<ServiceCurrency, number>>;
+// Place of a currency with no value yet, before (< 0) or after the ones that have it: Exalted < Chaos < Divine < Mirror.
+const UNPRICED_PLACE: Record<ServiceCurrency, number> = { exalted: -2, chaos: -1, divine: 0, mirror: 1 };
+
+export function priceCompare(rates: DivRates | null): (a: ServiceItem, b: ServiceItem) => number {
+  const rate = (s: ServiceItem) => rates?.[s.currency] ?? 0;
+  const place = (s: ServiceItem) => (rate(s) > 0 ? 0 : UNPRICED_PLACE[s.currency]);
+  const value = (s: ServiceItem) => s.amount * (rate(s) || 1);
+  return (a, b) => place(a) - place(b) || value(a) - value(b);
 }
 
 // Tier first, then the number of good vouches and the average.
@@ -191,7 +200,7 @@ export type SortBy = 'best' | 'rep' | 'price' | 'new' | 'qty';
 
 export function sortItems(items: readonly ServiceItem[], by: SortBy, rates: DivRates | null, now: number): ServiceItem[] {
   if (by === 'best') return recommended(items, now);
-  if (by === 'price') return [...items].sort(priceCompare(rates, items));
+  if (by === 'price') return [...items].sort(priceCompare(rates));
   if (by === 'new') return [...items].sort((a, b) => b.createdAt - a.createdAt);
   if (by === 'qty') return [...items].sort((a, b) => (b.qty ?? 0) - (a.qty ?? 0));
   return [...items].sort(repCompare);
@@ -239,21 +248,25 @@ export interface ListFilter {
 
 export const NO_FILTER: ListFilter = { type: '', query: '', nowOnly: false, tiers: [], player: null, max: 0, currency: 'divine' };
 
-export function filterItems(items: readonly ServiceItem[], f: ListFilter, now: number, rates: DivRates | null): ServiceItem[] {
-  const q = plainText(f.query.trim());
+// `typeName` gives the category as the screen shows it.
+export function filterItems(items: readonly ServiceItem[], f: ListFilter, now: number, rates: DivRates | null, typeName: (s: ServiceItem) => string = () => ''): ServiceItem[] {
+  const words = plainText(f.query).split(/\s+/).filter(Boolean);
   return items.filter(
     (s) =>
       (!f.type || s.type === f.type) &&
       (!f.player || s.owner.id === f.player.id) &&
       (!f.tiers.length || f.tiers.includes(s.rep.tier)) &&
-      matches(s, q) &&
+      matches(s, words, typeName) &&
       withinPrice(s, f, rates) &&
       (!f.nowOnly || inHours(s.schedule, now)),
   );
 }
 
-function matches(s: ServiceItem, q: string): boolean {
-  return !q || plainText(`${s.title} ${s.character} ${s.owner.name}`).includes(q);
+// Every word, in any order and any part of the ad.
+function matches(s: ServiceItem, words: string[], typeName: (s: ServiceItem) => string): boolean {
+  if (!words.length) return true;
+  const text = plainText([s.title, s.character, s.owner.name, typeName(s), s.details, s.needs].join(' '));
+  return words.every((w) => text.includes(w));
 }
 
 // Without both rates only the same currency can be compared.
@@ -266,8 +279,8 @@ function withinPrice(s: ServiceItem, f: ListFilter, rates: DivRates | null): boo
 }
 
 // How many listings each tier would show with the other filters on.
-export function tierCounts(items: readonly ServiceItem[], f: ListFilter, now: number, rates: DivRates | null): Record<ServiceRepTier, number> {
-  const rest = filterItems(items, { ...f, tiers: [] }, now, rates);
+export function tierCounts(items: readonly ServiceItem[], f: ListFilter, now: number, rates: DivRates | null, typeName?: (s: ServiceItem) => string): Record<ServiceRepTier, number> {
+  const rest = filterItems(items, { ...f, tiers: [] }, now, rates, typeName);
   const count = (tier: ServiceRepTier) => rest.filter((s) => s.rep.tier === tier).length;
   return { platinum: count('platinum'), gold: count('gold'), silver: count('silver'), bronze: count('bronze'), none: count('none') };
 }

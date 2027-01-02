@@ -26,7 +26,7 @@ export class EconomyFlipItemComponent {
   private i18n = inject(I18n);
 
   protected readonly item = computed(() => this.h.byId().get(this.id()) ?? null);
-  protected readonly loops = computed(() => (this.h.summary()?.loops ?? []).filter((l) => l.steps.includes(this.id())).slice(0, MAX_LOOPS));
+  protected readonly loops = computed(() => this.h.loops().filter((l) => l.steps.includes(this.id())).slice(0, MAX_LOOPS));
   protected readonly series = computed(() => {
     const week = this.item()?.s.slice(-WEEK_BLOCKS) ?? [];
     return week.filter((v) => v !== null).length > 1 ? week : [];

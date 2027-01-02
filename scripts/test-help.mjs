@@ -36,7 +36,7 @@ same(tx.helpSegments('Press [[k:Ctrl+F]] then [[hk:regexMenu]].'), [
 ], 'teclas fixas e do jogador');
 same(tx.helpSegments(''), [], 'texto vazio');
 same(tx.plain('**A** [[k:Esc]] [[hk:omnikey]]', (id) => id.toUpperCase()), 'A Esc OMNIKEY', 'texto puro para a pesquisa');
-same(tx.blockText({ t: 'goto', label: 'X', route: '/x' }), '', 'botão não entra na pesquisa');
+same(tx.blockTexts({ t: 'goto', label: 'X', route: '/x' }), [], 'botão não entra na pesquisa');
 
 // Key state follows the feature switches.
 const cfg = {
@@ -50,6 +50,12 @@ same(hk.hotkeyState(cfg, 'priceCheck').state, 'off', 'preço desligado');
 same(hk.hotkeyState(cfg, 'zoneLayouts').state, 'unset', 'tecla vazia');
 same(hk.hotkeyState(cfg, 'next'), { keys: 'F2', state: 'on' }, 'tecla comum');
 same(hk.hotkeyState({ ...cfg, itemInfo: { enabled: true, omnikey: false } }, 'omnikey').state, 'off', 'omnikey desligada');
+{
+  const omnikey = (itemInfo, mapInfo, gems, on = true) =>
+    hk.hotkeyState({ ...cfg, itemInfo: { enabled: itemInfo, omnikey: on }, mapInfo: { enabled: mapInfo }, gems: { enabled: gems } }, 'omnikey').state;
+  same([omnikey(true, false, false), omnikey(false, true, false), omnikey(false, false, true)], ['on', 'on', 'on'], 'omnikey: ligada enquanto abre o card do item, a waystone ou as gemas da build');
+  same([omnikey(false, false, false), omnikey(true, true, true, false)], ['off', 'off'], 'omnikey: desligada sem nada para abrir, ou pela chave dela');
+}
 {
   const guide = (escMenu) => ({ hotkeys: { guideHold: 'Escape', openGuide: '' }, window: { escMenu } });
   same(hk.hotkeyState(guide(true), 'guideHold'), { keys: 'Escape', state: 'on' }, 'segurar para abrir o Guia: ligado');
@@ -71,7 +77,7 @@ for (const [lang, list] of [['pt', HELP_PT], ['en', HELP_EN]]) {
     const other = (lang === 'pt' ? HELP_EN : HELP_PT).find((x) => x.id === s.id);
     same(s.blocks.map((b) => b.t), other?.blocks.map((b) => b.t), `${lang}/${s.id}: blocos diferentes entre os idiomas`);
     ok(icons.includes(`${s.icon}:`) || icons.includes(`'${s.icon}'`), `${lang}/${s.id}: ícone ${s.icon} não existe`);
-    const texts = [s.title, s.intro, ...s.blocks.map(tx.blockText)];
+    const texts = [s.title, s.intro, ...s.blocks.flatMap(tx.blockTexts)];
     for (const b of s.blocks) {
       if (b.t === 'goto') ok(routes.has(b.route.slice(1).split('?')[0]), `${lang}/${s.id}: rota ${b.route} não existe`);
       if (b.t === 'demo') ok(demos.includes(b.demo), `${lang}/${s.id}: demo ${b.demo}`);
@@ -83,6 +89,10 @@ for (const [lang, list] of [['pt', HELP_PT], ['en', HELP_EN]]) {
       for (const m of t.matchAll(/\[\[hk:([^\]]+)\]\]/g)) ok(hotkeyIds.has(m[1]), `${lang}/${s.id}: atalho ${m[1]} não existe`);
     }
   }
+}
+
+for (const [lang, list] of [['pt', HELP_PT], ['en', HELP_EN]]) {
+  ok(list.some((s) => s.blocks.some((b) => b.t === 'goto' && b.route === '/patrimonio')), `${lang}: a Ajuda explica e abre o Stash Tracker`);
 }
 
 // Start page: every key of the config shows once, and its short name exists in both languages.
@@ -200,6 +210,34 @@ for (const [q, want] of [
     ok(hits.every((h) => h.title && h.snippet), `${lang}: "${q}" com título e frase`);
   }
 }
+// A question in the player's own words finds the entry that answers it, first or near the top.
+for (const [run, q, want, top] of [
+  [search, 'trocar tecla', '/ajuda?v=keys', 1],
+  [search, 'preço do item', 'preco', 3],
+  [search, 'overlay não aparece', 'overlay', 1],
+  [search, 'não aparece no jogo', 'overlay', 1],
+  [search, 'jogo travando', 'freeze', 1],
+  [search, 'importar personagem', '/meu-personagem', 1],
+  [search, 'seguir build', 'guias', 1],
+  [search, 'árvore passiva', 'classes', 1],
+  [search, 'filtro de loot', '/filtro', 1],
+  [search, 'pedra-guia', 'mapas', 1],
+  [search, 'letra', 'configuracoes', 1],
+  [search, 'respec', 'classes', 1],
+  [search, 'resistencia caos', 'defences', 1],
+  [search, 'como contratar alguém', 'servicos', 3],
+  [searchEn, 'change key', '/ajuda?v=keys', 1],
+  [searchEn, 'price of item', 'preco', 3],
+  [searchEn, 'overlay not showing', 'overlay', 1],
+  [searchEn, 'import character', '/meu-personagem', 1],
+  [searchEn, 'follow build', 'guias', 3],
+  [searchEn, 'game freezing', 'freeze', 1],
+]) {
+  const at = run(q).findIndex((h) => [h.route, h.key, h.flow, h.topic].includes(want));
+  ok(at >= 0 && at < top, `"${q}" acha ${want} entre os ${top} primeiros (${run(q).map((h) => h.title).join(', ')})`);
+}
+same(search('tesoura do dragão'), [], 'palavras que não existem não acham nada');
+ok(search('não aparece no jogo').length <= 8, 'pergunta comum não vira uma lista enorme');
 for (const list of [HELP_PT, HELP_EN]) {
   const text = (id) => JSON.stringify(list.find((s) => s.id === id));
   ok(!/colar o Regex|pasting the Regex/.test(text('regex')), 'Regex: a dica cita só opções que existem');
@@ -228,12 +266,12 @@ for (const [lang, d] of [['pt', rawDict('pt-BR.ts')], ['en', rawDict('en.ts')]])
   for (const k of ['craft.actions']) ok(!/\(s\)/.test(d[k] ?? ''), `${lang}: ${k} com (s)`);
   for (const k of ['craft.action', 'help.hk.movedTo', 'help.hk.movedNone', 'tools.removeSure', 'help.st.log', 'help.st.logWait', 'help.st.noLog', 'log.error']) ok(!!d[k], `${lang}: falta ${k}`);
   ok(/Upgrader/.test(d['pob.up.fromItem.noBuild'] ?? ''), `${lang}: item sem personagem aponta para o Upgrader`);
-  ok(/Comece aqui|Start here/.test(d['wb.set.noKey'] ?? ''), `${lang}: Lousa aponta para Comece aqui`);
 }
+ok(/<app-hotkey-field name="whiteboard"/.test(src('web/settings/settings-overlays.component.html')), 'Lousa, que vem sem tecla: dá para escolher a tecla nas configurações dela');
 
 // Regression: with the game closed the Start here badge said "not found" and the footer said "following the game".
 const { shownLogStatus } = await import(web + 'background/log-status.ts');
-same([['ok', false], ['ok', true], ['ok', undefined], ['not-found', true], ['error', true], ['waiting', true]].map(([s, gone]) => shownLogStatus(s, gone)), ['ok', 'waiting', 'ok', 'not-found', 'error', 'waiting'], 'rodapé com o jogo fechado');
+same([['ok', false], ['ok', true], ['ok', undefined], ['not-found', true], ['error', true], ['waiting', true]].map(([s, gone]) => shownLogStatus(s, gone)), ['ok', 'waiting', 'ok', 'open-game', 'error', 'waiting'], 'rodapé com o jogo fechado');
 
 console.log(errors ? `${errors} erro(s) em ${checked} verificações` : `Ajuda OK (${checked} verificações)`);
 process.exit(errors ? 1 : 0);

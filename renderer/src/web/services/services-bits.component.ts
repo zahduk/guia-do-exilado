@@ -4,7 +4,7 @@ import { IconsService } from '../background/icons.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { ServicesState } from './services.state';
-import { CURRENCY_IMAGES, CURRENCY_NAMES, STARS, TYPE_ICONS, TYPE_IMAGES, WEEK, dayOn, fmtAmount, hoursText, inHours, toViewer } from './services-view';
+import { CURRENCY_IMAGES, CURRENCY_NAMES, STARS, TYPE_ICONS, TYPE_IMAGES, WEEK, dayOn, fmtAmount, hoursText, inHours, repText, toViewer } from './services-view';
 
 // Number with the game picture of the currency next to it.
 @Component({
@@ -41,7 +41,7 @@ export class SvcPriceComponent {
     @if (rep().average !== null) {
       <b>{{ avg() }}</b>
     }
-    <small>{{ 'svc.rep.count' | t: { n: rep().count } }}</small>
+    <small>{{ text() }}</small>
   </span>`,
   styleUrl: './services-bits.scss',
 })
@@ -50,6 +50,7 @@ export class SvcRepComponent {
   readonly rep = input.required<ServiceRep>();
   protected readonly stars = STARS;
   protected readonly avg = computed(() => fmtAmount(this.rep().average ?? 0, this.i18n.lang()));
+  protected readonly text = computed(() => repText(this.i18n, this.rep()));
 }
 
 // Picture of a listing: the item itself when its name is known, or its category (titles are free text).
@@ -109,7 +110,7 @@ export class SvcTierComponent {
         @if (s().rep.average !== null) {
           <b>★ {{ avg() }}</b> ·
         }
-        {{ (s().rep.count === 1 ? 'svc.rep.n1' : s().rep.count || s().rep.average !== null ? 'svc.rep.n' : 'svc.rep.none') | t: { n: s().rep.count } }}
+        {{ text() }}
       </span>
     }
   </div>`,
@@ -125,6 +126,7 @@ export class SvcWhoComponent {
   readonly pick = output<void>();
   protected readonly discord = computed(() => `${this.i18n.t('svc.discord')}: ${this.s().owner.name}`);
   protected readonly avg = computed(() => fmtAmount(this.s().rep.average ?? 0, this.i18n.lang()));
+  protected readonly text = computed(() => repText(this.i18n, this.s().rep));
 }
 
 // "In hours now" / "Outside hours", worked out in the viewer's clock; never "online".

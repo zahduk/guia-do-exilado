@@ -62,7 +62,7 @@ export function applyMark(src: CraftItem, mat: Material, target?: number): Apply
 const nextTier = (row: CraftRow, rows: CraftRow[]): CraftRow | undefined => rows.filter((r) => variantKey(r) === variantKey(row) && r.lvl > row.lvl).sort((a, b) => a.lvl - b.lvl)[0];
 
 // What one mark can become, given what is on the item without the marks.
-export function markRows(item: CraftItem, data: CraftClassData, m: CraftMod): CraftRow[] {
+function markRows(item: CraftItem, data: CraftClassData, m: CraftMod): CraftRow[] {
   const fams = famsOf(item);
   const ok = (r: CraftRow): boolean => r.gen === m.row.gen && r.lvl <= item.ilvl && !fams.has(r.fam) && r.w > 0;
   if (m.mark?.vial) return sourceRows(data, 'bloodmark').filter((r) => r.vials?.includes(m.mark!.vial!) && ok(r));

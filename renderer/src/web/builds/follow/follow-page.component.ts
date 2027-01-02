@@ -9,13 +9,14 @@ import { FollowHowDialogComponent } from './follow-how-dialog.component';
 import { FollowHowtoComponent } from './follow-howto.component';
 import { FollowImportComponent } from './follow-import.component';
 import { FollowImportStore } from './follow-import.store';
+import { isLiveLink } from './follow-link';
 import { FollowNotesComponent } from './follow-notes.component';
+import { sharesTree } from './follow-stage';
 import { FollowStagesComponent } from './follow-stages.component';
 import { FollowSwapDialogComponent } from './follow-swap-dialog.component';
 import { FollowTreeComponent } from './follow-tree.component';
 import { SavedBuildsComponent } from './saved-builds.component';
 import { FollowService } from './follow.service';
-import { isNinjaCharacter } from './ninja-link';
 
 type Popup = 'how' | 'change' | null;
 
@@ -45,6 +46,7 @@ export class FollowPageComponent {
   protected readonly selected = computed(() => Math.max(0, this.follow.viewed()));
   protected readonly stage = computed(() => this.build()?.stages[this.selected()] ?? null);
   protected readonly prev = computed(() => this.build()?.stages[this.follow.bases()[this.selected()]] ?? null);
+  protected readonly sharedTree = computed(() => sharesTree(this.build()?.stages ?? [], this.selected(), this.follow.bases()[this.selected()] ?? -1, this.follow.starts()[this.selected()] ?? null));
   protected readonly stageTitle = computed(() => this.stage()?.title.trim() || this.i18n.t('follow.stage.n', { n: this.selected() + 1 }));
   protected readonly hasGems = computed(() => !!this.stage()?.groups.some((g) => g.gems.length));
   protected readonly hasTree = computed(() => !!this.stage()?.tree?.nodes.length);
@@ -67,10 +69,8 @@ export class FollowPageComponent {
       .join(' · ');
   });
 
-  protected readonly canRefresh = computed(() => {
-    const src = this.build()?.source;
-    return src?.kind === 'ninja' && isNinjaCharacter(src.url);
-  });
+  protected readonly canRefresh = computed(() => isLiveLink(this.build()?.source.url ?? ''));
+  protected readonly site = computed(() => ({ src: this.i18n.t('follow.src.' + (this.build()?.source.kind ?? 'ninja')) }));
 
   protected readonly imported = computed(() => {
     const b = this.build();

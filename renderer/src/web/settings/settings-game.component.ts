@@ -42,12 +42,19 @@ export class SettingsGameComponent {
   }
 
   protected setLogFile(file: string | null): void {
+    this.refused.set({ problem: '', log: null });
     this.cfg.patch('log', { file });
   }
 
+  // Why the file just chosen was not taken ('' = nothing refused); it no longer matters once another log is connected.
+  private readonly refused = signal<{ problem: '' | 'name' | 'network'; log: string | null }>({ problem: '', log: null });
+  protected readonly logProblem = computed(() => (this.refused().log === this.log.file() ? this.refused().problem : ''));
+
   protected async pickLog(): Promise<void> {
-    const f = await bridge.log.pick();
-    if (f) this.setLogFile(f);
+    const picked = await bridge.log.pick();
+    if (!picked) return;
+    this.refused.set({ problem: picked.problem, log: this.log.file() });
+    if (!picked.problem) this.setLogFile(picked.file);
   }
 
   protected async restartLog(): Promise<void> {

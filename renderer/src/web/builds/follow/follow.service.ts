@@ -1,11 +1,13 @@
 import { Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
-import { bridge, type FollowCardState, type FollowNotice, type FollowReply } from '../../background/bridge';
+import { bridge, type FollowCardState, type FollowNotice, type FollowReply, type FollowSiteBuild } from '../../background/bridge';
 import { ConfigService } from '../../background/config.service';
 import { DataService } from '../../background/data.service';
 import { PobService } from '../../background/pob.service';
+import { outOfPlace } from '../../background/character-pick';
 import { LogWatcherService } from '../../background/log-watcher.service';
-import type { FollowBuild } from '../../background/models';
-import { actStarts, areaAct, currentStageIndex, diffStages, enteredStage, nextStageStart, noticeGroups, previousStageIndex, progressionOrder, stageStart, type StageProgress } from './follow-stage';
+import type { FollowBuild, LogAreaEvent } from '../../background/models';
+import { treePoints } from './card/follow-card-view';
+import { actStarts, anyReached, areaAct, currentStageIndex, diffStages, enteredStage, nextStageStart, noticeGroups, previousStageIndex, progressionOrder, stageStart, type StageProgress } from './follow-stage';
 
 // The followed build lives in the main window (the level only reaches it); the Alt+B card and the notice get what it publishes.
 // Its PoB, when it has one, joins the saved builds and is marked there as the followed one.
@@ -55,6 +57,8 @@ export class FollowService {
     const b = this.build();
     return b ? currentStageIndex(b.stages, this.progress(), this.acts(), this.saved()?.stages) : -1;
   });
+  // The character is in the current stage (a build that starts at 65 has none before that).
+  readonly reached = computed(() => anyReached(this.saved()?.stages ?? [], this.progress(), this.acts()));
   // Its own signal: a plain function as the source would run the reset on every save, even with the same text.
   private readonly viewedReset = computed(() => `${this.build()?.id}:${this.build()?.importedAt}:${this.current()}`);
   // Stage on screen in Minha build, Alt+B and Alt+T alike: a pick (tab or Q/E) holds until the level moves to another stage.
@@ -103,7 +107,7 @@ export class FollowService {
       level,
       starts: kept.map(({ i }) => all[i] ?? null),
       bases: stages.map((_, i) => previousStageIndex(stages, i, this.acts())),
-      here,
+      here: this.reached() ? here : -1,
     };
   }
 
@@ -119,7 +123,7 @@ export class FollowService {
       if (!b && kept) this.syncSaved(null);
     });
     this.log.levelUp$.subscribe((ev) => this.onLevelUp(ev.level, ev.character));
-    this.log.area$.subscribe((ev) => this.onArea(ev.areaId, !ev.initial));
+    this.log.area$.subscribe((ev) => this.onArea(ev));
     // Q/E on the card count only the stages not skipped.
     bridge.follow.onViewed((index) => {
       const kept = (this.build()?.stages ?? []).map((s, i) => ({ s, i })).filter(({ s }) => !s.skipped);
@@ -160,6 +164,24 @@ export class FollowService {
     return r;
   }
 
+  // Saved builds that came without a PoB (site guides).
+  async siteBuilds(): Promise<FollowSiteBuild[]> {
+    const r = await bridge.follow.siteBuilds();
+    return r.ok ? r.data : [];
+  }
+
+  async followSiteBuild(id: string): Promise<FollowReply<FollowBuild>> {
+    const r = await bridge.follow.useSiteBuild(id);
+    if (r.ok) this.saved.set(r.data);
+    return r;
+  }
+
+  async removeSiteBuild(id: string): Promise<void> {
+    const followed = this.build()?.id === id;
+    const r = await bridge.follow.removeSiteBuild(id);
+    if (r.ok && followed) this.saved.set(null);
+  }
+
   // Deleting the followed build's PoB also stops following it.
   async removeProfile(profileId: string): Promise<void> {
     const followed = this.build()?.pob?.profileId === profileId;
@@ -175,7 +197,7 @@ export class FollowService {
     return r;
   }
 
-  // Update button: the poe.ninja character read again.
+  // Update button: the build read again from its link.
   async refresh(): Promise<FollowReply<{ build: FollowBuild; changed: boolean }>> {
     const r = await bridge.follow.refresh();
     if (r.ok) this.saved.set(r.data.build);
@@ -216,7 +238,7 @@ export class FollowService {
     const later = b.stages.findIndex((s, i) => i > cur && !s.skipped);
     const idx = (this.bases()[cur] >= 0 || later < 0) ? cur : later;
     const level = this.starts()[idx] ?? this.level() ?? 1;
-    setTimeout(() => bridge.follow.notify(this.noticeFor(b, idx, level)), TEST_DELAY_MS);
+    setTimeout(() => void this.notify(b, idx, level), TEST_DELAY_MS);
     return true;
   }
 
@@ -244,14 +266,16 @@ export class FollowService {
   }
 
   // Entering a later act, the interludes or the endgame (maps, endgame town) moves act and endgame stages.
-  private onArea(areaId: string, live: boolean): void {
+  private onArea({ areaId, areaLevel, initial }: LogAreaEvent): void {
     const act = areaAct(areaId);
     const character = this.log.character();
     const had = this.act();
     if (act == null || !character || (had != null && had >= act)) return;
-    this.saveAct(character, act);
     const level = this.level();
-    if (live) this.notifyEntered({ level, act: had }, { level: level ?? 0, act });
+    // A login does not say who is playing: an area too far above the character shown belongs to another one.
+    if (level != null && areaLevel > level && outOfPlace(level, areaId, areaLevel)) return;
+    this.saveAct(character, act);
+    if (!initial) this.notifyEntered({ level, act: had }, { level: level ?? 0, act });
   }
 
   private notifyEntered(from: StageProgress, to: StageProgress): void {
@@ -260,10 +284,19 @@ export class FollowService {
     if (!b || cfg?.enabled === false || cfg?.notify === false) return;
     const idx = enteredStage(b.stages, from, to, this.acts(), this.saved()?.stages);
     if (idx == null) return;
-    bridge.follow.notify(this.noticeFor(b, idx, to.level ?? 0));
+    void this.notify(b, idx, to.level ?? 0);
   }
 
-  private noticeFor(b: FollowBuild, idx: number, level: number): FollowNotice {
+  // The new points are counted as on the card, which needs PoB2's tree to tell quest rewards and the ascendancy apart.
+  private async notify(b: FollowBuild, idx: number, level: number): Promise<void> {
+    const cur = b.stages[idx].tree;
+    const before = b.stages[this.bases()[idx]]?.tree ?? null;
+    const notice = this.noticeFor(b, idx, level);
+    const read = cur && before ? await bridge.pob2.tree(cur.version || undefined).catch(() => null) : null;
+    bridge.follow.notify({ ...notice, addedNodes: treePoints(read?.ok ? read.data : null, cur, before).added });
+  }
+
+  private noticeFor(b: FollowBuild, idx: number, level: number): Omit<FollowNotice, 'addedNodes'> {
     const cur = b.stages[idx];
     const prev = b.stages[this.bases()[idx]] ?? null;
     const diff = diffStages(prev, cur);
@@ -282,7 +315,6 @@ export class FollowService {
       level,
       addedGems: diff.addedGems,
       removedGems: diff.removedGems,
-      addedNodes: diff.addedNodes,
       iconGem: newSkill?.name ?? gems.find((g) => !g.support)?.name ?? '',
     };
   }

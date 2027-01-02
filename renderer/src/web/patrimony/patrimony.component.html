@@ -88,7 +88,12 @@
 
   <div class="right">
     @if (error()) {
-      <p class="err">{{ error() }}</p>
+      <div class="err-row" role="alert">
+        <p class="err">{{ error() }}</p>
+        @if (needsCheck()) {
+          <button class="btn" (click)="openCheck()" [title]="'price.verifyHint' | t">{{ 'price.verify' | t }}</button>
+        }
+      </div>
     } @else if (state()?.noTabs && !reading()) {
       <p class="err">{{ 'pat.noTabs' | t }}</p>
     }
@@ -148,8 +153,9 @@
           </div>
         }
         @if (chart(); as c) {
-          <div class="chart" role="img" [attr.aria-label]="'pat.chart' | t" [title]="'pat.chart' | t">
-            <div class="plot">
+          <div class="chart" role="img" [attr.aria-label]="('pat.chart' | t) + ': ' + c.low + ' – ' + c.high">
+            <div class="lim" aria-hidden="true"><span>{{ c.high === c.low ? '' : c.high }}</span><span>{{ c.low }}</span></div>
+            <div class="plot" (mousemove)="look($event)" (mouseleave)="look(null)">
               <svg viewBox="0 0 400 58" preserveAspectRatio="none" aria-hidden="true">
                 <linearGradient id="pat-fade" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stop-color="#c98a52" stop-opacity="0.32" />
@@ -159,6 +165,10 @@
                 <polyline class="line" [attr.points]="c.points" />
               </svg>
               <i class="dot" [style.top.%]="c.lastY"></i>
+              @if (point(); as p) {
+                <i class="mark" [style.left.%]="p.x" [style.top.%]="p.y"></i>
+                <span class="tag" [class.end]="p.x > 60" [style.left.%]="p.x"><b>{{ p.value }}</b> {{ p.when }}</span>
+              }
             </div>
             <div class="ends"><span>{{ when(c.from) }}</span><span>{{ when(c.to) }}</span></div>
           </div>

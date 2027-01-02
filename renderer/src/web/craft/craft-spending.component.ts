@@ -6,6 +6,7 @@ import { IconComponent } from '../ui/icon.component';
 import { CraftDataService } from './craft-data.service';
 import { OMENS, essenceType } from './craft-engine';
 import { CraftPriceComponent } from './craft-price.component';
+import { spentOn } from './craft-prices';
 import { CraftState } from './craft.state';
 
 @Component({
@@ -37,10 +38,11 @@ export class CraftSpendingComponent {
   });
 
   protected readonly usedCount = computed(() => this.usedList().reduce((s, x) => s + x.n, 0));
-  protected readonly totalEx = computed(() => this.usedList().reduce((s, x) => s + (x.total ?? 0), 0));
+  protected readonly spent = computed(() => spentOn(this.usedList()));
+  protected readonly loading = this.cd.pricesLoading;
 
   protected readonly totalDiv = computed(() => {
     const r = this.cd.exPerDivine();
-    return r ? this.totalEx() / r : 0;
+    return r ? (this.spent().ex ?? 0) / r : 0;
   });
 }

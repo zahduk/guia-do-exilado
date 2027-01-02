@@ -26,15 +26,13 @@ if (!block) {
 
 // Each case prints rarity|name|type of the query built the same way generate_query does.
 const chunk = `${block}
-local unique = { rarity = "UNIQUE", title = "Adonia's Ego", baseName = "Siphoning Wand" }
-local rare = { rarity = "RARE", title = "Doom Song", baseName = "Siphoning Wand" }
-local function run(flag, item)
-  local target = unique_search_target(flag, item)
+local function run(name, base)
+  local target = unique_search_target(name, base)
   local q = { status = { option = "securable" } }
   apply_unique_target(q, target)
   return search_rarity(target) .. "|" .. tostring(q.name) .. "|" .. tostring(q.type)
 end
-local target = unique_search_target(true, unique)
+local target = unique_search_target("Adonia's Ego")
 local function groups(stats, keep_min)
   local q = { stats = stats }
   local dropped = apply_unique_target(q, target, keep_min)
@@ -43,13 +41,11 @@ local function groups(stats, keep_min)
   return table.concat(out, ",") .. "|" .. tostring(dropped)
 end
 TEST_OUT = table.concat({
-  run(true, unique),
-  run(false, unique),
-  run(nil, unique),
-  run(true, rare),
-  run(true, nil),
-  run(true, { rarity = "UNIQUE", title = "", baseName = "Siphoning Wand" }),
-  run(true, { rarity = "UNIQUE", title = "Adonia's Ego" }),
+  run("Adonia's Ego", "Siphoning Wand"),
+  run("Grand Spectrum", "Ruby"),
+  run(nil),
+  run(""),
+  run(true),
   groups({ { type = "count", value = { min = 3 }, filters = {} }, { type = "not", filters = {} } }),
   groups({ { type = "count", value = { min = 3 }, filters = {} } }),
   groups({ { type = "weight", value = { min = 3.7 }, filters = {} } }),
@@ -65,13 +61,13 @@ const got = host._readLuaString(-1).split(';');
 host.close();
 
 const want = [
-  "unique|Adonia's Ego|Siphoning Wand",
-  'nonunique|nil|nil',
-  'nonunique|nil|nil',
-  'nonunique|nil|nil',
-  'nonunique|nil|nil',
-  'nonunique|nil|nil',
+  // By name only: a copy on another base (the Runemastered one) is the same unique.
   "unique|Adonia's Ego|nil",
+  // Three different jewels have this name.
+  'unique|Grand Spectrum|Ruby',
+  'nonunique|nil|nil',
+  'nonunique|nil|nil',
+  'nonunique|nil|nil',
   // The unique may have none of the heaviest mods: nothing may be demanded of it (Headhunter gave 0 of 617).
   'notnil|true',
   'andnil|true',

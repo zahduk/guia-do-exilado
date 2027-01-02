@@ -29,8 +29,8 @@ export class CompareTabComponent {
   protected readonly pob = inject(PobService);
   protected readonly gear = inject(UpgraderGearService);
   private readonly lang = inject(ItemLangService);
-  // Search for something better than the copied item.
-  readonly better = output<string>();
+  // Search for something better than the copied item, in the slot it was compared with.
+  readonly better = output<{ raw: string; slotName: string }>();
 
   private readonly store = inject(CompareTabStore);
   protected readonly raw = this.store.raw;

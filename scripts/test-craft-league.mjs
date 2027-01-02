@@ -161,6 +161,18 @@ test('Bloodvial: só sufixo, um por item, item nível 65, junto com Forgemark', 
   assert.equal(seen.size, d.sources.find((s) => s.id === 'bloodmark').rows.length);
 });
 
+test('elmo: a maldição do Bloodvial of Eldra sai sempre entre 30 e 50% menor', () => {
+  const d = load('Helmets_int');
+  const vial = mark('Helmets_int', 'Bloodvial of Eldra');
+  const vals = [];
+  for (let i = 0; i < RUNS * 2; i++) {
+    const it = full(rare('Helmets_int'));
+    const { row, vals: v } = ok(E.reforge(ok(use(it, vial, [], side(it, 2)[0].uid)), d, rnd)).mods.find((m) => m.row.vials);
+    if (/^Curse Skills have/.test(row.en)) vals.push(...v);
+  }
+  assert.ok(vals.length > 20 && vals.every((v) => v >= 30 && v <= 50), vals.join());
+});
+
 test('amuleto: cada Bloodvial dá só os mods dele', () => {
   const d = load('Amulets');
   const got = {};
@@ -216,6 +228,69 @@ test('Vaal Orb: corrompe e trava; com Omen of Corruption sempre muda; fraturado 
   assert.ok(!always.has('nothing') && always.size === 3);
 });
 
+test('Vaal Orb em joia: metade das vezes nada, um quarto encantamento, um quarto muda os valores', () => {
+  for (const [S, rarity] of [['Ruby', 'rare'], ['Ruby', 'magic'], ['Time-Lost_Sapphire', 'rare'], ['Diamond', 'rare']]) {
+    const start = ok(use(fresh(S), cur(rarity === 'rare' ? 'alchemy' : 'transmute')));
+    const [came, omen] = [{}, new Set()];
+    const n = RUNS * 20;
+    for (let i = 0; i < n; i++) {
+      const r = use(start, cur('vaal'));
+      assert.deepEqual(ok(r).mods.map((m) => m.row), start.mods.map((m) => m.row), 'nenhum modificador entra ou sai');
+      assert.equal(!!r.item.enchants, r.outcome === 'enchant');
+      if (r.outcome !== 'values') assert.deepEqual(r.item.mods, start.mods);
+      came[r.outcome] = (came[r.outcome] ?? 0) + 1 / n;
+      omen.add(use(start, cur('vaal'), om('om-corr')).outcome);
+    }
+    assert.deepEqual(Object.keys(came).sort(), ['enchant', 'nothing', 'values']);
+    for (const [what, share] of [['nothing', 0.5], ['enchant', 0.25], ['values', 0.25]]) assert.ok(Math.abs(came[what] - share) < 0.03, `${S} ${rarity}: ${what} em ${came[what]}`);
+    assert.deepEqual([...omen].sort(), ['enchant', 'values']);
+  }
+  // Nothing to change on a normal item: the screen says so instead of showing an empty result.
+  for (const S of ['Ruby', 'Rings'])
+    for (let i = 0; i < RUNS; i++) {
+      const r = use(fresh(S), cur('vaal'));
+      assert.ok(ok(r).rarity === 'normal' && !r.item.mods.length && r.outcome === (r.item.enchants ? 'enchant' : 'nothing'), `${S}: ${r.outcome}`);
+    }
+});
+
+test('Vaal: valor decimal não vira zero', () => {
+  const S = 'Time-Lost_Ruby';
+  const row = [...load(S).desecrated, ...load(S).mods].find((r) => r.en.includes('(0.1—0.15)')) ?? assert.fail('sem linha decimal');
+  const it = ok(E.addManual(fresh(S), row, rnd));
+  let seen = 0;
+  for (let i = 0; i < RUNS; i++) {
+    const r = use(it, cur('vaal'));
+    if (r.outcome !== 'values') continue;
+    seen++;
+    const v = ok(r).mods[0].vals[0];
+    assert.ok(v >= 0.07 && v <= 0.19 && v === Number(v.toFixed(2)), String(v));
+  }
+  assert.ok(seen > 0);
+});
+
+test('item santificado não aceita runa', () => {
+  const S = 'Boots_int';
+  const rune = E.socketMaterials(load(S)).find((m) => m.name === 'Desert Rune');
+  no(use({ ...fresh(S), sanctified: true }, rune), 'craft.err.sanctified');
+});
+
+test('valor com casas decimais: a Sanctification mexe até 22% e não arredonda para inteiro', () => {
+  const near = (S, re, step) => {
+    const row = [...load(S).mods, ...load(S).desecrated].find((r) => re.test(r.en));
+    const seen = new Set();
+    for (let i = 0; i < RUNS; i++) {
+      const it = ok(E.addManual({ ...fresh(S), rarity: 'rare' }, row, rnd));
+      const [was, now] = [it.mods[0].vals[0], ok(use(it, cur('divine'), om('om-sanct'))).mods[0].vals[0]];
+      assert.ok(now >= was * 0.78 - step && now <= was * 1.22 + step, `${S}: ${was} → ${now}`);
+      seen.add(now);
+    }
+    assert.ok(seen.size > 1, S);
+  };
+  near('Belts', /^Charms gain \(0\.1/, 0.1);
+  near('Belts', /^Flasks gain \(0\.3/, 0.01);
+  near('Boots_dex', /metres to Dodge Roll/, 0.1);
+});
+
 test("Architect's Orb: destrói ou dá o segundo encantamento; Orb of Sacrifice melhora um e tira um mod", () => {
   const d = load('Rings');
   no(use(rare('Rings'), cur('architect')), 'craft.err.needCorrupted');
@@ -236,6 +311,22 @@ test("Architect's Orb: destrói ou dá o segundo encantamento; Orb of Sacrifice 
     up++;
   }
   assert.ok(dead > RUNS * 0.35 && dead < RUNS * 0.65 && up);
+});
+
+test('Orb of Sacrifice nunca tira o modificador fraturado', () => {
+  const d = load('Rings');
+  const it = ok(use(full(rare('Rings')), cur('fracture')));
+  const kept = it.mods.find((m) => m.fractured);
+  const row = d.sources.find((s) => s.id === 'corrupted').rows[0];
+  const corrupted = { ...it, corrupted: true, enchants: [{ uid: -1, row, vals: [], src: 'explicit', fractured: false }] };
+  const out = new Set();
+  for (let i = 0; i < RUNS; i++) {
+    const r = use(corrupted, E.sacrificeMaterial(d));
+    assert.ok(ok(r).mods.some((m) => m.uid === kept.uid && m.fractured));
+    out.add(r.removed[0].uid);
+  }
+  assert.equal(out.size, it.mods.length - 1, 'qualquer outro pode sair');
+  no(use({ ...corrupted, mods: [kept] }, E.sacrificeMaterial(d)), 'craft.err.noRemovable');
 });
 
 test('catalisador: até 20 de qualidade, troca o tipo; Omen of Catalysing gasta tudo e puxa o tipo', () => {
@@ -348,6 +439,14 @@ test("Thrud's Might tira velocidade e dano crítico do sorteio", () => {
   assert.ok(d.mods.some((r) => r.tags.includes('speed')) && !pool.some((r) => d.mods.includes(r) && (r.tags.includes('speed') || r.fam === 'CriticalStrikeMultiplier')));
 });
 
+test('joia perdida no tempo: a lista de chances tem todos os mods do abismo', () => {
+  for (const S of ['Time-Lost_Ruby', 'Time-Lost_Emerald', 'Time-Lost_Sapphire', 'Time-Lost_Diamond']) {
+    const d = load(S);
+    const seen = E.desecratedGroups(fresh(S), d).flatMap((g) => g.lines);
+    assert.ok(seen.length === d.desecrated.length && seen.every((l) => l.chance > 0), `${S}: lista de chances`);
+  }
+});
+
 test('marca de Sanguar: o que ela guarda continua ocupado', () => {
   const S = 'Rings';
   const d = load(S);
@@ -365,9 +464,32 @@ test('marca de Sanguar: o que ela guarda continua ocupado', () => {
   no(use(mark35(life[0], 'desecrated'), E.boneMaterials(d).find((b) => !b.minLvl)), 'craft.err.hasDesecrated');
 });
 
+test('mod marcado com Sanguar continua profanado ou de essência depois da bancada', () => {
+  const S = 'Rings';
+  const d = load(S);
+  const bone = E.boneMaterials(d).find((b) => !b.minLvl);
+  const raised = (it) => ok(E.reforge(ok(use(it, mark(S, 'Sanguar Oil'), [], it.mods[0].uid)), d, rnd));
+  const start = { ...fresh(S, 35), rarity: 'rare' };
+  const life = d.mods.find((r) => r.fam === 'IncreasedLife');
+  const des = raised(ok(E.addManual(start, life, rnd, 'desecrated')));
+  assert.deepEqual([des.mods.length, des.mods[0].src, des.mods[0].fractured, des.mods[0].row.lvl > life.lvl], [1, 'desecrated', true, true]);
+  no(use(des, bone), 'craft.err.hasDesecrated');
+  const ess = raised({ ...start, mods: [{ uid: -1, row: life, vals: [10], src: 'essence', fractured: false }] });
+  assert.equal(ess.mods[0].src, 'essence');
+  ok(use(ess, bone));
+});
+
 test('linha de corrupção não entra como prefixo nem sufixo', () => {
   const d = load('Bows');
   for (const s of d.sources) for (const r of s.rows) if (r.gen !== 1 && r.gen !== 2) assert.equal(E.addManual(fresh('Bows'), r).ok, false);
+});
+
+test('trança de Hinekora: um presságio de outra moeda não muda o resultado nem é gasto', () => {
+  for (let i = 0; i < 20; i++) {
+    const it = ok(use(rare('Rings'), cur('lock')));
+    const [r, w] = [use(it, cur('exalt')), use(it, cur('exalt'), om('om-whit', 'om-echoes'))];
+    assert.deepEqual([ok(w).mods.at(-1).row, w.unspent], [ok(r).mods.at(-1).row, ['om-whit', 'om-echoes']]);
+  }
 });
 
 test('Omen of Corruption: sempre muda, mesmo sem modificador no item', () => {
@@ -387,21 +509,6 @@ test('joia Perdida no Tempo: o osso mostra modificador do Abismo', () => {
     const sideHasAbyss = d.desecrated.some((r) => r.gen === E.firstUnrevealed(it).row.gen);
     for (let i = 0; i < 20; i++) assert.equal(E.revealOptions(it, d, rnd).some((r) => d.desecrated.includes(r)), sideHasAbyss, S);
   }
-});
-
-test('Vaal: valor decimal não vira zero', () => {
-  const S = 'Time-Lost_Ruby';
-  const row = [...load(S).desecrated, ...load(S).mods].find((r) => r.en.includes('(0.1—0.15)')) ?? assert.fail('sem linha decimal');
-  const it = ok(E.addManual(fresh(S), row, rnd));
-  let seen = 0;
-  for (let i = 0; i < RUNS; i++) {
-    const r = use(it, cur('vaal'));
-    if (r.outcome !== 'values') continue;
-    seen++;
-    const v = ok(r).mods[0].vals[0];
-    assert.ok(v >= 0.07 && v <= 0.19 && v === Number(v.toFixed(2)), String(v));
-  }
-  assert.ok(seen > 0);
 });
 
 if (failed.length) {

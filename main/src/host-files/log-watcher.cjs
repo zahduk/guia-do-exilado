@@ -14,6 +14,7 @@ const FAILS_TO_REPORT = 6;
 // Anchored on the first "]" (the line header), so a chat message typing "] Generating ..." does not count.
 const RE_AREA = /^[^\]]*\] Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?/;
 // The level-up line follows the game language; the area line is always in English.
+const LEVEL_PT = 1;
 const LEVEL_TAILS = [
   ' is now level (\\d+)',
   ' chegou ao nível (\\d+)',
@@ -54,8 +55,8 @@ function parseLine(line) {
   }
   m = RE_LEVEL.exec(line);
   if (m) {
-    const level = Number(m.slice(3).find((g) => g != null));
-    return { type: 'level', character: m[1].trim(), className: m[2].trim(), level, time };
+    const tail = m.slice(3).findIndex((g) => g != null);
+    return { type: 'level', character: m[1].trim(), className: m[2].trim(), level: Number(m[3 + tail]), time, ...(tail === LEVEL_PT && { portuguese: true }) };
   }
   m = RE_SCENE.exec(line);
   if (m) return { type: 'scene', name: m[1].trim(), time };

@@ -4,6 +4,10 @@
 const { fillShares } = require('./roll-ranges.cjs');
 const { gemById } = require('../follow/import-common.cjs');
 
+// Cap of the build files the app writes and reads back, so a written one is never refused.
+// The engine has a larger one of its own (pob-host-process.cjs).
+const MAX_POB_BYTES = 16 * 1024 * 1024;
+
 // An entity past the last Unicode code point stays as text (fromCodePoint would throw).
 const codePoint = (cp, raw) => (cp <= 0x10ffff ? String.fromCodePoint(cp) : raw);
 
@@ -116,7 +120,7 @@ const nodeList = (text) =>
 // Points that only count with one weapon set: <WeaponSet1 nodes="..."/> inside the Spec (they are in "nodes" too).
 function weaponSetsOf(body) {
   const out = {};
-  for (const n of [1, 2]) {
+  for (const n of [1, 2, 3]) {
     const ids = nodeList(block(body, `WeaponSet${n}`)?.attrs.nodes);
     if (ids.length) out[`set${n}`] = ids;
   }
@@ -370,4 +374,4 @@ function parseBuildData(xml) {
   return { meta: parseBuildMeta(xml), skillSets: parseSkillSets(xml), treeSpecs: parseTreeSpecs(xml) };
 }
 
-Object.assign(exports, { gemName, parseSkillSets, parseTreeSpecs, parseBuildMeta, parseBuildData, parseItem, parseItems, parseNotes, isPobXml, OLD_TREE });
+Object.assign(exports, { gemName, parseSkillSets, parseTreeSpecs, parseBuildMeta, parseBuildData, parseItem, parseItems, parseNotes, isPobXml, MAX_POB_BYTES, OLD_TREE });

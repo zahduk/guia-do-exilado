@@ -28,6 +28,7 @@ export class RewardsScanSettingsComponent {
   private log = inject(LogWatcherService);
 
   protected readonly refused = computed(() => hasConflict(this.cfg.config().hotkeys.rewardsScan ?? '', this.log.env().hotkeyConflicts ?? []));
+  protected readonly noKey = computed(() => this.c().enabled && !this.cfg.config().hotkeys.rewardsScan);
   // A refused key opens the card; fixing it must not close it under the player.
   protected readonly open = linkedSignal<boolean, boolean>({ source: this.refused, computation: (bad, was) => bad || (was?.value ?? false) });
 

@@ -6,11 +6,11 @@ const { foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
-const { applyZoom, kindZoom } = require('./zoom.cjs');
+const { applyZoom } = require('./zoom.cjs');
 const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
-const { createCardResize } = require('./overlay-resize.cjs');
+const { createOverlayCard } = require('./overlay-card.cjs');
 
 const KIND = 'castles';
 // Root element of the #/castles-card page: the window shows once it is on the page.
@@ -20,6 +20,8 @@ const PLACE_FX = 0.985;
 const PLACE_FY = 0.58;
 const MIN_SIZE = 40;
 const MAX_SIZE = 1000;
+// Less than this is the same content measured at another size of the window.
+const NEW_CONTENT_PX = 8;
 // dismissed = closed by the player: stays hidden until the card is turned on again or one of their castles needs attention.
 const cardState = { visible: false, booting: false, dismissed: false, failedAt: 0, width: 300, height: 58, payload: null };
 // After a failed start the focus poll would retry (and log) every tick.
@@ -65,26 +67,12 @@ function wanted() {
   return shared.config?.castles?.card === true && cardState.payload?.status === 'ok' && !cardState.dismissed;
 }
 
-function windowSize() {
-  const z = kindZoom(KIND);
-  return { width: Math.round(cardState.width * z), height: Math.round(cardState.height * z) };
-}
-
-function placeCastlesWindow() {
-  const size = windowSize();
-  const saved = overlayDrag.savedPos(KIND);
-  if (saved) return shared.castlesWin.setBounds(overlayDrag.clampToScreen(saved.x, saved.y, size.width, size.height));
-  placeOnGame(shared.castlesWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-right', ...size });
-}
-
-const savePlace = (b) => overlayDrag.savePos(KIND, b);
-const resize = createCardResize(KIND, { getWin: () => shared.castlesWin, size: windowSize, onResized: savePlace });
-const drag = overlayDrag.createWindowDrag({
+const { place: placeCastlesWindow, resize, drag, setPageSize } = createOverlayCard(KIND, {
   getWin: () => shared.castlesWin,
-  onMoved: (b) => {
-    savePlace(b);
-    resize.sendSide();
-  },
+  state: cardState,
+  min: MIN_SIZE,
+  max: MAX_SIZE,
+  firstPlace: (size) => placeOnGame(shared.castlesWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-right', ...size }),
 });
 
 async function showCard() {
@@ -163,14 +151,9 @@ function registerCastlesWindowIpc() {
   ipcMain.on('castles:card-drag-end', () => drag.end());
   ipcMain.on('castles:card-pin', (_e, on) => overlayDrag.setPinned(KIND, on === true));
   ipcMain.on('castles:card-size', (_e, width, height) => {
-    cardState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || cardState.width)));
-    cardState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || cardState.height)));
-    if (!shared.castlesWin || shared.castlesWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
-    if (cardState.visible) placeCastlesWindow();
-    else {
-      const b = shared.castlesWin.getBounds();
-      shared.castlesWin.setBounds({ x: b.x, y: b.y, ...windowSize() });
-    }
+    const before = cardState.width;
+    // It opens while the capsule is still empty, much narrower than it gets.
+    if (setPageSize(width, height) && Math.abs(cardState.width - before) > NEW_CONTENT_PX) resize.sendSide();
   });
 }
 

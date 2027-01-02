@@ -10,7 +10,7 @@ const overlays = require('./overlays.cjs');
 const { showOverlay, hideOverlay } = require('./overlay-show.cjs');
 const { createResize } = require('./overlay-resize.cjs');
 const { reloadOnCrash } = require('./crash-reload.cjs');
-const { uiArea } = require('./game-place.cjs');
+const { uiArea, gameDisplay } = require('./game-place.cjs');
 const { anchorFrom, boundsFrom, clampRect, keepUnder, readAnchor, cleanSize, maxHeight } = require('./widget-place.cjs');
 
 const WIDGET_KINDS = ['alarm', 'note'];
@@ -35,7 +35,7 @@ function loadWidgetPositions(dataDir) {
 const areaOf = (b) => screen.getDisplayMatching({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, b.width), height: Math.max(1, b.height) }).bounds;
 
 function widgetDefaultAnchor(kind) {
-  const area = uiArea(screen.getPrimaryDisplay().bounds);
+  const area = uiArea(gameDisplay().bounds);
   const z = kindZoom(kind);
   return kind === 'alarm'
     ? { x: Math.round(area.x + area.width - 18 * z), y: Math.round(area.y + 70 * z), right: true }
@@ -59,6 +59,14 @@ function placeWidget(kind) {
   if (!win || win.isDestroyed()) return;
   // setPosition on scaled monitors makes the window grow.
   win.setBounds(widgetDrag[kind] ? boundsFrom(widgetAnchor[kind], screenSize(kind)) : shownBounds(kind));
+}
+
+// Never moved: the default corner of the screen the game is on now. False when the player chose its place.
+function toDefaultCorner(kind) {
+  if (widgetPos[kind] || widgetDrag[kind]) return false;
+  widgetAnchor[kind] = widgetDefaultAnchor(kind);
+  sendWidgetState(kind);
+  return true;
 }
 
 // The anchor holds its side of the screen, so only the size changes.
@@ -149,8 +157,10 @@ function evalWidgets(fg = shared.lastFg) {
     const visible = want[kind] || !!widgetDrag[kind];
     if (visible !== !!widgetShown[kind]) {
       widgetShown[kind] = visible;
-      if (visible) showOverlay(win);
-      else {
+      if (visible) {
+        if (toDefaultCorner(kind)) placeWidget(kind);
+        showOverlay(win);
+      } else {
         hideOverlay(win);
         // A hidden window gets no mouseleave, and the capsule would come back open.
         win.webContents.sendInputEvent({ type: 'mouseLeave', x: -1, y: -1 });
@@ -225,8 +235,7 @@ function registerWidgetIpc() {
     if (!WIDGET_KINDS.includes(kind)) return;
     delete widgetPos[kind];
     if (widgetStore) widgetStore.write(widgetPos);
-    widgetAnchor[kind] = widgetDefaultAnchor(kind);
-    sendWidgetState(kind);
+    toDefaultCorner(kind);
     placeWidget(kind);
   });
   ipcMain.on('widget:drag-end', (_e, kind) => {
@@ -243,9 +252,7 @@ function resizeWidgets() {
     const win = widgetWins[kind];
     if (!win || win.isDestroyed()) continue;
     applyZoom(win);
-    // Never moved: the default corner of the screen there is now.
-    if (!widgetPos[kind] && !widgetDrag[kind]) widgetAnchor[kind] = widgetDefaultAnchor(kind);
-    sendWidgetState(kind);
+    if (!toDefaultCorner(kind)) sendWidgetState(kind);
     placeWidget(kind);
   }
 }

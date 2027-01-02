@@ -31,8 +31,17 @@ const addWording = (key, opt) => {
 // Ids the site has; keystone options are "stat_x|N" there, found by their text.
 const optionIds = new Map();
 for (const [id, text] of siteText) if (id.includes('|')) optionIds.set(id.slice(0, id.indexOf('|')) + '=' + text, id);
-// EE2 gives weapons only their own daze; the "of Blood" suffix of a quarterstaff has the other one (PoB2 ModBloodmarked).
-const ALSO = new Map([['explicit.stat_2933846633', ['explicit.stat_3146310524']]]);
+// EE2 picks these by the kind of item, but the mod decides (PoB2 trade hashes): the other id is searched too.
+const ALSO = new Map([
+  // Daze of weapons: the "of Blood" suffix of a quarterstaff has the other one.
+  ['explicit.stat_2933846633', ['explicit.stat_3146310524']],
+  // All Attributes: a weapon has it from an alloy or a unique (Quecholli), a helmet from two Legacy runes.
+  ['explicit.stat_2897413282', ['explicit.stat_1379411836']],
+  ['rune.stat_2897413282', ['rune.stat_1379411836']],
+  ['rune.stat_1379411836', ['rune.stat_2897413282']],
+  // "more Spell Damage" of staves: Dusk Vigil has the one of wands.
+  ['explicit.stat_2886964002', ['explicit.stat_586295982']],
+]);
 const onSite = (ids, key) =>
   Object.fromEntries(
     Object.entries(ids ?? {})

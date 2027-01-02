@@ -1,10 +1,12 @@
-// Usage: node dataParser/import-gem-names-pt.mjs [--html <folder with us_<Page>.html and pt_<Page>.html>]
+// Usage: npm run gems:names, or node dataParser/import-gem-names-pt.mjs [--html <folder with us_<Page>.html and pt_<Page>.html>]
 import fs from 'node:fs';
 import path from 'node:path';
+import { withoutAccents } from './lib/gem-names.mjs';
 
 const PAGES = ['Skill_Gems', 'Support_Gems', 'Spirit_Gems', 'Lineage_Supports'];
 const UA = { 'User-Agent': 'guia-do-exilado-data-import (github.com/zahduk/guia-do-exilado)' };
-const OUT = path.resolve(import.meta.dirname, '..', 'renderer/public/data/gem-names-pt.json');
+const DATA = path.resolve(import.meta.dirname, '..', 'renderer/public/data');
+const OUT = path.join(DATA, 'gem-names-pt.json');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const htmlArg = process.argv.indexOf('--html');
@@ -62,7 +64,22 @@ for (const name of PAGES) {
 
 // Gems that left the pages (renamed or removed from the game) keep their old name: imported builds still use them.
 const old = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).gems || {} : {};
-const sorted = Object.fromEntries(Object.entries({ ...old, ...gems }).sort(([a], [b]) => a.localeCompare(b)));
+const all = { ...old, ...gems };
+// The catalog and the builds come from PoB2, which writes these without the accent.
+for (const [en, pt] of Object.entries(all)) all[withoutAccents(en)] ??= pt;
+
+// Gems the lists leave out (from ascendancies, items and passives) have a page of their own.
+const titleOf = (html) => decode(/<meta property="og:title" content="([^"]+)"/.exec(html ?? '')?.[1] ?? '');
+const catalog = Object.keys(JSON.parse(fs.readFileSync(path.join(DATA, 'gem-catalog.json'), 'utf8')).gems);
+for (const en of catalog.filter((name) => !all[name] && !all[name.replace(/ [IV]+$/, '')] && !name.includes('{'))) {
+  const slug = encodeURIComponent(en.replace(/'/g, '').replace(/ /g, '_'));
+  if (titleOf(await page('us', slug)) !== en) continue;
+  const pt = titleOf(await page('pt', slug));
+  if (pt && pt !== en) all[en] = pt;
+  console.log(en, '→', pt || 'sem nome');
+}
+
+const sorted = Object.fromEntries(Object.entries(all).sort(([a], [b]) => a.localeCompare(b)));
 const out = {
   _source: 'Nomes das gemas em português extraídos de poe2db.tw (/us/ e /br/), que por sua vez vêm dos dados do jogo.',
   gems: sorted,

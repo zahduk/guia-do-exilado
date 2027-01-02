@@ -95,12 +95,16 @@
         },
         {
           "t": "p",
-          "text": "A synced filter is saved on your account and shows up in the game on its own. When a new version of the filter comes out, the game downloads it without you doing anything."
+          "text": "A synced filter is saved on your account and shows up in the game on its own. It does not change by itself: after a patch or a new league, open FilterBlade and sync again. The site's automatic sync is paid."
+        },
+        {
+          "t": "p",
+          "text": "If you don't customize anything on FilterBlade, you can follow one of **NeverSink's** filters on the official Path of Exile site instead. That one updates by itself, and you make your changes in the **Loot Filter** tab of Guia do Exilado."
         },
         {
           "t": "callout",
           "kind": "info",
-          "text": "**Important:** you can also download the file and put it in **Documents → My Games → Path of Exile 2**. In that case, you have to update it by hand, and the Loot Filter tab of Guia do Exilado can't find that file. Sync is the better choice."
+          "text": "**Important:** you can also download the file and put it in **Documents → My Games → Path of Exile 2**. In that case, you have to update it by hand, and the Loot Filter tab of Guia do Exilado can't find that file. Syncing or following the filter is the better choice."
         }
       ]
     },

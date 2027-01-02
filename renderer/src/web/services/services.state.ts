@@ -1,10 +1,11 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { bridge, type ServiceDraft, type ServiceItem, type ServiceKind, type ServiceRequest, type ServicesMe, type ServicesReply } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { I18n } from '../i18n/i18n';
 import type { SelectOption } from '../ui/select.component';
 import { DEMO_LEAGUE } from './services-demo';
-import { MAX_ACTIVE, type DivRates, type ServicesView } from './services-view';
+import { PAST_KEY, notePast, offAir, readPast, type PastAd } from './services-past';
+import { MAX_ACTIVE, typeKey, type DivRates, type ServicesView } from './services-view';
 
 export interface ServicesNote {
   key: string;
@@ -18,7 +19,17 @@ const NOTE_MS = 4000;
 const NOTE_MS_PER_LETTER = 60;
 const TICK_MS = 30_000;
 const LOGOUT_AGAIN_MS = 2 * 60_000;
+// Ads expire and are taken down while the list stays open.
+const LIST_OLD_MS = 5 * 60_000;
 const EMPTY_LISTS: PerKind<ServiceItem[] | null> = { service: null, sell: null };
+
+function stored(): string | null {
+  try {
+    return localStorage.getItem(PAST_KEY);
+  } catch {
+    return null;
+  }
+}
 
 // One per open tab (provided by ServicesComponent): nothing keeps running after the tab closes.
 @Injectable()
@@ -47,6 +58,9 @@ export class ServicesState {
   readonly note = signal<ServicesNote | null>(null);
   readonly now = signal(Date.now());
   readonly creating = signal(false);
+  // The ended ad the "new listing" window starts from.
+  readonly creatingFrom = signal<PastAd | null>(null);
+  private readonly past = signal<PastAd[]>(readPast(stored()));
 
   readonly kind = computed<ServiceKind>(() => (this.view() === 'market' ? 'sell' : 'service'));
   // My listings and History show the user's own things, not the league lists.
@@ -56,8 +70,7 @@ export class ServicesState {
   // Only verified characters may post.
   readonly verifiedLinks = computed(() => (this.me()?.links ?? []).filter((l) => l.verified));
   readonly activeCount = computed<PerKind<number>>(() => {
-    const now = this.now();
-    const live = (this.me()?.services ?? []).filter((s) => s.expiresAt > now);
+    const live = this.live();
     return { service: live.filter((s) => s.kind === 'service').length, sell: live.filter((s) => s.kind === 'sell').length };
   });
   readonly fullKinds = computed<PerKind<boolean>>(() => {
@@ -65,8 +78,39 @@ export class ServicesState {
     return { service: n.service >= MAX_ACTIVE.service, sell: n.sell >= MAX_ACTIVE.sell };
   });
 
+  readonly live = computed(() => (this.me()?.services ?? []).filter((s) => s.expiresAt > this.now()));
+  readonly offAir = computed(() => offAir(this.past(), this.me()?.user?.id ?? '', this.live()));
+
   private timer: ReturnType<typeof setInterval> | null = null;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    effect(() => {
+      const me = this.me();
+      if (me?.user) this.savePast(notePast(untracked(this.past), me.user.id, me.services));
+    });
+  }
+
+  private savePast(list: PastAd[]): void {
+    this.past.set(list);
+    try {
+      localStorage.setItem(PAST_KEY, JSON.stringify(list));
+    } catch {
+      // Without storage they last until the screen closes.
+    }
+  }
+
+  forgetAd(id: number): void {
+    this.savePast(this.past().filter((a) => a.id !== id));
+  }
+
+  openCreate(from: PastAd | null = null): void {
+    this.creatingFrom.set(from);
+    this.creating.set(true);
+  }
+
+  // Category as the screen shows it, for the search.
+  readonly typeName = (s: ServiceItem): string => this.i18n.t(typeKey(s.kind, s.type));
 
   async start(): Promise<void> {
     this.timer = setInterval(() => this.now.set(Date.now()), TICK_MS);
@@ -117,6 +161,7 @@ export class ServicesState {
     this.refreshing.set(true);
     try {
       if (!this.league()) await this.loadLeagues();
+      else void this.loadRates();
       const skipList = this.ownView() || !this.league();
       await Promise.all([skipList ? null : this.loadList(this.kind(), true), this.loadMe(), this.view() === 'history' && this.loggedIn() ? this.loadRequests() : null]);
     } finally {
@@ -124,12 +169,15 @@ export class ServicesState {
     }
   }
 
-  // Loads the list of the open screen once per league.
+  // Loads the list of the open screen; coming back to an old one reads it again.
   private async ensure(): Promise<void> {
     if (this.ownView() || !this.league()) return;
     const kind = this.kind();
-    if (!this.lists()[kind] && this.inFlight !== `${this.league()}|${kind}`) await this.loadList(kind, false);
+    const old = !this.lists()[kind] || Date.now() - this.readAt[kind] > LIST_OLD_MS;
+    if (old && this.inFlight !== `${this.league()}|${kind}`) await this.loadList(kind, false);
   }
+
+  private readAt: PerKind<number> = { service: 0, sell: 0 };
 
   // League and kind of the load in flight; a load for another league must not block this one.
   private inFlight = '';
@@ -146,6 +194,7 @@ export class ServicesState {
       // A slower reply for the previous league must not land under the new one.
       if (wanted !== this.league()) return;
       if (r.ok) {
+        this.readAt[kind] = Date.now();
         this.lists.update((l) => ({ ...l, [kind]: r.data.services }));
         this.errors.update((e) => ({ ...e, [kind]: '' }));
       } else this.errors.update((e) => ({ ...e, [kind]: r.error }));
@@ -259,6 +308,7 @@ export class ServicesState {
     const ok = await this.run('logout', () => bridge.services.logout(Date.now() - this.logoutFailedAt < LOGOUT_AGAIN_MS), (me) => {
       this.changed(me);
       this.requests.set(null);
+      this.savePast([]);
     });
     this.logoutFailedAt = ok ? 0 : Date.now();
     return ok;

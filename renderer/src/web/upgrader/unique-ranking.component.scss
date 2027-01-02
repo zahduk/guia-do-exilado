@@ -1,0 +1,163 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+header,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+footer:empty {
+  display: none;
+}
+
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.none-better {
+  color: #f7c88f;
+  font-size: var(--fs-sm);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: 6px;
+  max-height: 24rem;
+  overflow: auto;
+  scrollbar-color: #4a3f33 transparent;
+  scrollbar-width: thin;
+
+  button {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.025);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover:enabled {
+      background: rgba(201, 138, 82, 0.12);
+    }
+
+    &.on {
+      border-color: var(--copper);
+      background: rgba(194, 122, 67, 0.2);
+    }
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  .off b {
+    color: var(--muted);
+  }
+
+  button > img {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    filter: brightness(1.35) drop-shadow(0 2px 4px #000);
+  }
+}
+
+.who,
+.nums {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.who b {
+  overflow: hidden;
+  color: #ff9a3c;
+  font-family: var(--font-title);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nums {
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+
+  b {
+    color: var(--ok);
+    font-size: var(--fs-sm);
+  }
+
+  small {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  img {
+    width: 15px;
+    height: 15px;
+    object-fit: contain;
+  }
+}
+
+.picked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 20px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.18);
+  font-size: var(--fs-sm);
+
+  @container search (max-width: 860px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  ul {
+    padding: 0;
+    color: #9fb4ff;
+    list-style: none;
+  }
+
+  .out {
+    color: var(--muted);
+  }
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-2);
+}
+
+.maybe {
+  color: var(--warn);
+}
+
+// After ".nums b": a loss is red there too.
+.neg,
+.nums .neg {
+  color: var(--danger);
+}

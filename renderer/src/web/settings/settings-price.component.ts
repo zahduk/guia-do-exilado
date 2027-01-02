@@ -4,14 +4,12 @@ import { bridge, type TradeAuthState } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
 import type { AppConfig } from '../background/models';
+import { isPrivateLeague } from '../background/private-league';
 import { PriceDataService } from '../price-check/trade/price-data.service';
 import { IconComponent } from '../ui/icon.component';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
 import { I18n, TPipe } from '../i18n/i18n';
 import { SettingsState } from './settings.state';
-
-// e.g. "My League (PL12345)"
-const PRIVATE_LEAGUE = /\(PL\d+\)\s*$/;
 
 @Component({
   selector: 'app-settings-price',
@@ -49,7 +47,7 @@ export class SettingsPriceComponent {
     const league = this.state.c().price.league;
     if (!league) return '';
     const listed = this.leagues();
-    return listed.length ? (listed.some((l) => l.id === league) ? '' : league) : PRIVATE_LEAGUE.test(league) ? league : '';
+    return listed.length ? (listed.some((l) => l.id === league) ? '' : league) : isPrivateLeague(league) ? league : '';
   });
 
   protected readonly auth = signal<TradeAuthState | null>(null);

@@ -29,7 +29,13 @@ export function connects(a, b, i, j) {
     rooms[b.id].links.includes(a.id)
   )
 }
-export const linked = (b, i) => adj[i].filter((j) => connects(b[i], b[j], i, j))
+// A link that can't be started directly still holds once both rooms are there.
+const holdsWithCommander = ['legion', 'thaumaturge']
+export const holds = (a, b, i, j) =>
+  connects(a, b, i, j) ||
+  (a?.id === 'commander' && holdsWithCommander.includes(b?.id)) ||
+  (b?.id === 'commander' && holdsWithCommander.includes(a?.id))
+export const linked = (b, i) => adj[i].filter((j) => holds(b[i], b[j], i, j))
 export function reachable(b, from = 76) {
   const seen = new Set(b[from] ? [from] : [])
   for (const i of seen) for (const j of linked(b, i)) seen.add(j)

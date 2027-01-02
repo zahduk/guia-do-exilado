@@ -61,7 +61,7 @@ ok(kind('https://poe.ninja/poe2/profile/%2E%2E/x/character/y').startsWith('erro:
 {
   // Character link copied from the poe.ninja builds list.
   const c = input.classifyInput('https://poe.ninja/poe2/builds/runesofaldur/character/Conta-0416/Persona#i=0');
-  same([c.kind, c.account, c.league, c.character, c.url], ['ninja', 'Conta-0416', 'runesofaldur', 'Persona', 'https://poe.ninja/poe2/profile/Conta-0416/runesofaldur/character/Persona'], 'poe.ninja: link de personagem da lista de builds');
+  same([c.kind, c.account, c.league, c.character, c.url], ['ninja', 'Conta-0416', 'runesofaldur', 'Persona', 'https://poe.ninja/poe2/builds/runesofaldur/character/Conta-0416/Persona'], 'poe.ninja: link de personagem da lista de builds');
 }
 const links = {
   'https://pobb.in/DttTF88yOjkA': ['paste', 'pobbin', 'https://pobb.in/DttTF88yOjkA/raw'],
@@ -533,6 +533,24 @@ same(
   const byId = Object.groupBy(catalog.flatMap(([, g]) => [g.id, ...(g.also ?? [])].map((id) => ({ id, old: g.old }))), (g) => g.id);
   same(Object.keys(byId).filter((id) => id && byId[id].filter((g) => !g.old).length !== 1), [], 'catálogo de gemas: um só nome atual para cada id do jogo');
 }
+{
+  // "Spectre: {0}" and "Companion: {0}" in the catalog: the planner says which monster the gem is bound to, when the author picked one.
+  const gem = (id, minion) => ({ id: `Metadata/Items/Gems/${id}`, ...(minion ? { minion } : {}) });
+  const bound = [gem('SkillGemSummonSpectre', 'Vaal Guard'), gem('SkillGemSummonSpectre'), gem('SkillGemSummonBeast', 'Quill Crab'), gem('SkillGemSummonBeast')];
+  const names = (b) => b.stages[0].groups[0].gems.map((g) => g.name);
+  same(
+    names(maxroll.buildFromMaxrollPlanner({ data: JSON.stringify({ profiles: [{ name: 'A', skills: { steps: [{ skills: [{ gems: bound }] }] } }] }) })),
+    ['Spectre: Vaal Guard', 'Spectre', 'Companion: Quill Crab', 'Companion'],
+    'Maxroll: espectro e companheiro com o monstro que o autor escolheu',
+  );
+  const { buildFromPlan } = require('../main/src/follow/import-poevault.cjs');
+  same(names(buildFromPlan({ vs: [{ n: 'A', s: [{ name: 'A', slots: [bound.map((g) => g.id)] }] }] }, new Map())), ['Spectre', 'Spectre', 'Companion', 'Companion'], 'PoE Vault: espectro sem o texto {0}');
+  const active = (gemSlug) => ({ activeSkill: { gemSlug } });
+  const mobaDoc = { data: { buildVariants: { values: [{ id: 'a', skillGems: { gems: [active('spectre-0'), active('companion-0')] } }] } } };
+  same(mobalytics.buildFromMobalyticsDoc(mobaDoc).stages[0].groups.map((g) => g.gems[0].name), ['Spectre', 'Companion'], 'Mobalytics: espectro sem o texto {0}');
+  const pobXml = '<PathOfBuilding2><Build className="Witch"/><Skills><SkillSet id="1"><Skill enabled="true"><Gem nameSpec="Spectre: {0}" gemId="Metadata/Items/Gems/SkillGemSummonSpectre"/><Gem nameSpec="Spectre: Rust Skeleton" gemId="Metadata/Items/Gems/SkillGemSummonSpectre"/></Skill></SkillSet></Skills></PathOfBuilding2>';
+  same(names(require('../main/src/follow/pob-follow.cjs').buildFromPobXml(pobXml)), ['Spectre', 'Spectre: Rust Skeleton'], 'PoB: espectro sem monstro escolhido fica sem o texto {0}');
+}
 same(
   [grim.className, grim.name, grim.source.kind],
   ['Druid', 'Build de exemplo (Maxroll)', 'maxroll'],
@@ -540,13 +558,28 @@ same(
 );
 const endgame = grim.stages[6].items;
 same(
-  endgame.map((i) => [i.slot, i.name, i.rarity]),
+  endgame.filter((i) => i.name).map((i) => [i.slot, i.name, i.rarity]),
   [
     ['charm3', 'Nascent Hope', 'unique'],
     ['offhand', 'Gale Song', 'rare'],
     ['charm1', 'The Fall of the Axe', 'unique'],
   ],
-  'Maxroll: só itens com nome; 2º conjunto de armas fora',
+  'Maxroll: itens com nome; 2º conjunto de armas fora',
+);
+// The planner names a rare only when its author does: the base comes from the game id.
+same(
+  endgame.filter((i) => ['ring1', 'body', 'charm2'].includes(i.slot)).map((i) => [i.slot, i.name, i.base]),
+  [
+    ['charm2', '', 'Stone Charm'],
+    ['body', '', 'Corvus Mantle'],
+    ['ring1', '', 'Pearl Ring'],
+  ],
+  'Maxroll: item sem nome diz a base',
+);
+same(endgame.filter((i) => !i.name && !i.base), [], 'Maxroll: nenhuma linha fica sem nome e sem base');
+ok(
+  store.cleanBuild({ ...grim, id: 'a-1' }).stages[6].items.length === endgame.length,
+  'build guardada: item que só tem a base continua lá',
 );
 ok(
   grim.stages[0].notes.startsWith('Nota de exemplo maxroll') && !grim.stages[1].notes,
@@ -570,6 +603,13 @@ same(
   'Maxroll: guia com várias variantes usa o planner do embed, não o do link de item',
 );
 
+// Levels the author gave (or not) to each part of a planner, with what each stage starts at and the stage a character is on.
+const profileOf = (name, minLevel, skills = [['s', null]], trees = [['t', null]], gear = []) => {
+  const meta = (lv) => (lv == null ? {} : { buildMetadata: { minLevel: lv } });
+  const gems = { skills: [{ gems: [{ id: 'Metadata/Items/Gems/SkillGemSpark', level: 9 }] }] };
+  const row = (extra) => ([title, lv, more]) => ({ name: title, ...meta(lv), ...extra, ...more });
+  return { name, ...meta(minLevel), skills: { steps: skills.map(row(gems)) }, passives: { variants: trees.map(row({ history: [1, 2] })) }, equipment: { variants: gear.map(row({ items: {} })) } };
+};
 // Newer planners: tree history as { add, remove } steps, unnamed rares and uniques by game id.
 const newer = maxroll.buildFromMaxrollPlanner({
   name: 'Novo formato',
@@ -591,16 +631,29 @@ const newer = maxroll.buildFromMaxrollPlanner({
         name: 'Endgame',
         ascendancy: 'Witch3',
         skills: { steps: [] },
-        passives: { variants: [{ name: 'Endgame', history: [{ add: [10, 20, 30] }, { remove: [20] }, { add: [40, { id: 50, set: 1 }, { id: 60, set: 2 }] }] }] },
+        passives: { variants: [{ name: 'Endgame', attributes: { 10: 1, 30: 0, 40: 2, 50: 4, 20: 0 }, history: [{ add: [10, 20, 30] }, { remove: [20] }, { add: [40, { id: 50, set: 1 }, { id: 60, set: 2 }] }] }] },
         equipment: { variants: [{ name: 'Endgame', items: { Weapon: 1, Helm: 2, Gloves: 3 } }] },
       },
     ],
   }),
 });
+same([newer.stages[0].tree?.str, newer.stages[0].tree?.dex, newer.stages[0].tree?.int], [[30], [10], [40]], 'Maxroll: atributo escolhido em cada ponto da árvore');
 same(newer.stages[0].tree?.nodes, [10, 30, 40, 50, 60], 'Maxroll: árvore em passos add/remove');
 same([newer.stages[0].tree?.set1, newer.stages[0].tree?.set2], [[50], [60]], 'Maxroll: pontos dos conjuntos de arma 1 e 2');
 const pobSets = pobFollowSets();
 same(pobSets, [21, 21], 'PoB: pontos dos conjuntos de arma 1 e 2 chegam na build seguida e no Alt+T');
+{
+  // Master at Arms has a third weapon set.
+  const { buildFromPlan } = require('../main/src/follow/import-poevault.cjs');
+  const spec = '<Spec nodes="4,5,6"><WeaponSet3 nodes="5,6"/></Spec>';
+  const builds = [
+    maxroll.buildFromMaxrollPlanner({ data: JSON.stringify({ profiles: [profileOf('A', 1, [['s', 1]], [['t', 1, { history: [4, { id: 5, set: 3 }, { id: 6, set: 3 }] }]])] }) }, { id: 'a-1' }),
+    require('../main/src/follow/pob-follow.cjs').buildFromPobXml(`<PathOfBuilding2><Build className="Duelist"/><Tree activeSpec="1">${spec}</Tree></PathOfBuilding2>`, { id: 'a-1' }),
+    buildFromPlan({ vs: [{ n: 'A', t: { ts: [{ n: 'A', an: [[4, 0], [5, 3], [6, 3]] }] } }] }, new Map(), { id: 'a-1' }),
+  ].map(store.cleanBuild);
+  same(builds.map((b) => [b.stages[0].tree.nodes, b.stages[0].tree.set3]), builds.map(() => [[4, 5, 6], [5, 6]]), 'pontos do 3º conjunto de arma: Maxroll, PoB e PoE Vault');
+  same(require('../main/src/follow/follow-pob.cjs').toBuildData(builds[0], 0, String).treeSpecs[0].set3, [5, 6], 'pontos do 3º conjunto de arma chegam no Alt+T');
+}
 {
   const xml = fs.readFileSync(path.join(fixtures, 'pob-zahduk.xml'), 'utf8');
   const mine = require('../main/src/follow/pob-follow.cjs').activeStageFromPobXml(xml);
@@ -672,6 +725,52 @@ same(newer.className, 'Witch', 'Maxroll: classe do formato novo');
   ok(ice.stages.every((s) => s.tree), 'Maxroll: toda etapa ganha uma árvore mesmo com contagens diferentes');
   same([ice.className, ice.ascendancy], ['Huntress', 'Amazon'], 'Maxroll: ascendência pelo número da classe');
 }
+const stagesFrom = (...profiles) => maxroll.buildFromMaxrollPlanner({ name: 'x', data: JSON.stringify({ profiles }) }).stages;
+const levelsFrom = (...profiles) => stagesFrom(...profiles).map((s) => s.level);
+{
+  const st = await import('../renderer/src/web/builds/follow/follow-stage.ts');
+  const acts = st.actStarts(JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/areas.json'), 'utf8')).areas);
+  const at = (stages, ...where) => {
+    const shown = st.progressionOrder(stages);
+    return where.map(([level, act]) => shown[st.currentStageIndex(shown, { level, act }, acts, stages)].title);
+  };
+  const all1 = stagesFrom(profileOf('Campaign', 1, [['s', 1]]), profileOf('Maps', 1, [['s', 1]]), profileOf('End Game', 1, [['s', 1]]));
+  same(at(all1, [5, 1], [40, 4], [66, 9]), ['Campaign', 'Campaign', 'Maps'], 'Maxroll: com todos os perfis no nível 1, a campanha vem antes dos mapas');
+  for (const lv of [65, 1]) {
+    const endFirst = stagesFrom(profileOf('Endgame', lv), profileOf('Leveling', 1));
+    same(at(endFirst, [5, 1], [70, 9]), ['Leveling', 'Endgame'], `Maxroll: criador que lista o endgame primeiro, no nível ${lv}, continua certo`);
+  }
+}
+same(
+  levelsFrom(profileOf('A', 1, [['s1', 1], ['s2', 15]], [['t1', 1], ['t2', 14], ['t3', 40]])),
+  [1, 14, 40],
+  'Maxroll: perfil dividido pelas árvores usa o nível que o autor deu a cada árvore',
+);
+same(
+  levelsFrom(profileOf('Leveling', 1, [['s1', 1]]), profileOf('A', 1, [['s1', 1], ['s2', 30]], [['t1', 20]], [['g1', 25], ['g2', 33], ['g3', 42]])),
+  [1, 25, 33, 42],
+  'Maxroll: perfil dividido pelo equipamento usa o nível de cada conjunto, também na primeira etapa',
+);
+same(levelsFrom(profileOf('A', 30, [['s1', 14], ['s2', 40]])), [30, 40], 'Maxroll: o nível do perfil continua valendo na primeira etapa');
+{
+  const undone = [{ add: [5, 6] }, { remove: [5, 6] }];
+  const stages = stagesFrom(profileOf('Eviscerate Swap', 41, [['s', null]], [['Step 1', null, { history: [] }], ['Step 1b', null, { history: undone }], ['Step 2', null, { history: [1, 2, 3] }]]));
+  same(stages.map((s) => [s.title, s.level, s.tree?.nodes.length]), [['Eviscerate Swap', 41, 3]], 'Maxroll: passo de árvore sem pontos não vira etapa');
+  const paired = stagesFrom(profileOf('A', 1, [['s1', 1], ['s2', 20], ['s3', 40]], [['t1', null, { history: [] }], ['t2', null, { history: [1, 2] }], ['t3', null, { history: [1, 2, 3] }]]));
+  same(paired.map((s) => s.tree?.nodes.length ?? 0), [0, 2, 3], 'Maxroll: passo sem pontos conta quando cada passo de gemas tem a sua árvore');
+  const noTree = stagesFrom(profileOf('A', 1, [['s1', 1], ['s2', 20]], [['t1', null, { history: [] }], ['t2', null, { history: [] }]]));
+  same(noTree.map((s) => [s.level, s.tree]), [[1, null], [20, null]], 'Maxroll: guia sem árvore mantém as etapas das gemas');
+}
+{
+  const gem = (id, level) => ({ id: `Metadata/Items/${id}`, level });
+  const gems = [gem('Gems/SkillGemSpark', 20), gem('Gems/SkillGemSpark', 9), gem('Gems/SkillGemSpark', 19), gem('Gem/SkillGemPlayerDefaultBow', 19)];
+  const profile = (name, minLevel) => ({ name, buildMetadata: { minLevel }, skills: { steps: [{ name: 's', skills: [{ gems }] }] } });
+  same(
+    stagesFrom(profile('Campaign', 14), profile('Mapping', 0), profile('Endgame', 90), profile('Level 95+', 0)).map((s) => s.groups[0].gems.map((g) => g.level)),
+    Array(4).fill([20, 9, 19, 19]),
+    'Maxroll: o nível das gemas aparece como está no planner, em qualquer etapa',
+  );
+}
 const oddItems = (items, map) =>
   maxroll.buildFromMaxrollPlanner({
     name: 'x',
@@ -686,6 +785,22 @@ same(
   ['-20% to Fire Resistance', '38% reduced Duration of Bleeding on You'],
   'Maxroll: valor negativo mantém o sinal; "reduced" fica positivo',
 );
+// Desecrated, Genesis Tree, bloodmarked and assassin coin mods come in files of their own in PoB2; Maxroll ends some unique ids with "_".
+same(
+  oddItems(
+    {
+      1: { rarity: 'rare', mods: { explicit: { AbyssModArmourJewelleryAmanamuSuffixFireChaosResistance: { x: 15 }, ConquerorsMarakethRingWindSkillLevel1: { x: 1 }, AssassinCoinPrefixAllDefences1: { x: 12 } } } },
+      2: { rarity: 'unique', unique: 'FourUniqueOneHandSword6_' },
+    },
+    { Helm: 1, Weapon: 2 },
+  ).map((i) => [i.name, i.mods]),
+  [
+    ['', ['+15% to Fire and Chaos Resistances', '+1 to Level of all Wind Skill Gems', '12% increased Global Armour, Evasion and Energy Shield']],
+    ['Elysium', []],
+  ],
+  'Maxroll: mods do abismo, de sangue e da moeda do assassino, e único com _ no fim do id',
+);
+same(Object.values(require('../renderer/public/data/item-catalog.json').mods).flat().filter((l) => l.includes('{')), [], 'catálogo de itens: nenhum mod com {0} no texto');
 same(
   await codeOf(() => maxroll.buildFromMaxrollPlanner({ data: '{oops' })),
   'invalid',
@@ -733,9 +848,31 @@ same(
 same(await codeOf(() => ninja.buildFromNinja({ code: '<html>', char: null })), 'invalid', 'poe.ninja: o que veio do botão não é uma build');
 ok(input.classifyInput('https://poe.ninja/pt-br/poe2/profile/Conta-1/standard/character/Boneco').url === 'https://poe.ninja/poe2/profile/Conta-1/standard/character/Boneco', 'poe.ninja em português: o mesmo personagem');
 
-// --- Update button: only a poe.ninja character changes over time ---
+// --- Update button: a poe.ninja character and the guides of the build sites change over time ---
 const withSource = (kind, url) => ({ source: { kind, url } });
 ok(input.canRefresh(withSource('ninja', 'https://poe.ninja/poe2/profile/Conta-1/standard/character/Boneco')), 'personagem do poe.ninja pode atualizar');
+{
+  const { isLiveLink } = await import('../renderer/src/web/builds/follow/follow-link.ts');
+  const links = {
+    'https://poe.ninja/poe2/profile/Conta-1/standard/character/Boneco': true,
+    'https://poe.ninja/poe2/builds/standard/character/Conta-1/Boneco': true,
+    'https://poe.ninja/poe2/builds/standard': false,
+    'https://maxroll.gg/poe2/build-guides/ice-shot-deadeye-build-guide': true,
+    'https://maxroll.gg/poe2/planner/ab12cd34': true,
+    'https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter': true,
+    'https://mobalytics.gg/poe-2/profile/autor/builds/1-0-cyclone-knight': true,
+    'https://www.poe-vault.com/poe2/ranger/deadeye/ice-shot': true,
+    'https://www.poe-vault.com/poe2/tools/build-planner?uid=abcDEF123': true,
+    // The whole build was in the address, or a PoB code kept on a site: nothing to look for again.
+    'https://www.poe-vault.com/poe2/tools/build-planner': false,
+    'https://maxroll.gg/poe2/pob/abc123': false,
+    'https://poe.ninja/poe2/pob/abc': false,
+    'https://pobb.in/abc': false,
+    'https://evil.com/poe2/build-guides/x': false,
+    '': false,
+  };
+  for (const [url, live] of Object.entries(links)) same([input.canRefresh(withSource('paste', url)), isLiveLink(url), url && live ? input.classifyInput(url).url : url], [live, live, url], `botão Atualizar: ${url || 'sem link'}`);
+}
 ok(!input.canRefresh(withSource('ninja', 'https://poe.ninja/poe2/pob/abc')), 'código do PoB no poe.ninja não muda: sem atualizar');
 ok(!input.canRefresh(withSource('pobbin', 'https://pobb.in/abc')), 'pobb.in não atualiza');
 ok(!input.canRefresh(withSource('ninja', 'https://evil.com/poe2/profile/C/l/character/x')), 'site de fora não atualiza');
@@ -1364,10 +1501,10 @@ try {
     same(fs.readdirSync(tmp).filter((f) => f.startsWith('cortada')), [], 'apagar a build apaga a cópia');
   }
   for (const f of ['quebrada', 'antiga', 'editada']) store.removeBuild(f);
-  for (let i = 0; i < 7; i++) store.saveBuild({ ...saved, id: `b${i}` });
+  for (let i = 0; i <= store.BUILDS_KEPT; i++) store.saveBuild({ ...saved, id: `b${i}` });
   const left = fs.readdirSync(tmp).filter((f) => f.endsWith('.json'));
   same(left.length, store.BUILDS_KEPT, 'guarda só as últimas builds');
-  ok(left.includes('b6.json'), 'a última build salva fica');
+  ok(left.includes(`b${store.BUILDS_KEPT}.json`), 'a última build salva fica');
   ok(!fs.readdirSync(tmp).some((f) => f.endsWith('.tmp')), 'sem arquivo temporário sobrando');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

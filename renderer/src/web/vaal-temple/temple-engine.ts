@@ -1,10 +1,10 @@
-import { adj, canExtendFrom, connects, coord, direction, linked, needsConnection, pairedRoom, pathAnchor, reachable } from './engine/connections.mjs';
+import { adj, canExtendFrom, connects, coord, direction, holds, linked, needsConnection, pairedRoom, pathAnchor, reachable } from './engine/connections.mjs';
 import { adjustTiers, atlasRules, atziriDoor, defaultFarm, displayedTotals, eligible, exposedRewards, paths, place, royalAtRisk, solve, start, tile, type AtlasRules, type EnginePlan } from './engine/engine.mjs';
 import { bossRoute, rushPlan } from './engine/rush.mjs';
 import { medallionRooms, restricted, rooms } from './engine/rooms.mjs';
 import { BUILD_ROOMS, EVOLVED_ROOMS, type Block, type Board, type Cell, type Goal, type GoalCheck, type InventoryItem, type RoomId, type StatId, type Step } from './temple-types';
 
-export { adj, connects, coord, medallionRooms, needsConnection, paths, reachable, start, tile };
+export { adj, coord, holds, medallionRooms, needsConnection, paths, reachable, start, tile };
 export const ENTRANCE = 76;
 export const DOOR = atziriDoor;
 export const ALL_EXITS = 15;
@@ -33,7 +33,42 @@ function repeats(b: Board, from: number, id: RoomId): boolean {
   return !!source && LIMITS[id] === source && adj[from].some((m) => b[m]?.id === id && adj[m].some((e) => e !== from && b[e]?.id === source));
 }
 
-export function blockReason(b: Board, i: number, id: RoomId, mask: number, rules = true): Block | null {
+const RUSSIAN_LIFTS: readonly Block['code'][] = ['pair', 'repeat', 'spyLegion'];
+const RUSSIAN_PAIR: Partial<Record<RoomId, RoomId>> = { commander: 'thaumaturge', thaumaturge: 'commander' };
+const ALCHEMY_MAX_THAUMATURGES = 2;
+
+// Same chain the strict rules follow from a Garrison: a Path ends it.
+function commanderInChain(b: Board, from: number): boolean {
+  const seen = new Set([from]);
+  for (const i of seen) {
+    if (b[i]!.id === 'commander') return true;
+    if (b[i]!.id !== 'path') for (const j of linked(b, i)) seen.add(j);
+  }
+  return false;
+}
+
+// Chains the normal rules stop, as long as the new room links and nothing already linked is cut.
+function russianFits(b: Board, i: number, card: Cell, code: Block['code']): boolean {
+  const on = reachable(b);
+  const near = adj[i].filter((j) => on.has(j));
+  const other = RUSSIAN_PAIR[card.id];
+  if (code === 'noLink') {
+    const pairs = near.filter((j) => b[j]!.id === other);
+    if (!pairs.length || pairs.some((j) => has(b, j, card.id))) return false;
+  } else if (!RUSSIAN_LIFTS.includes(code) || !near.some((j) => canExtendFrom(b[j]!) && connects(card, b[j], i, j))) return false;
+  if (card.id === 'spymaster' && near.some((j) => b[j]!.id === 'legion' && commanderInChain(b, j))) return false;
+  const thaumaturges = (j: number) => adj[j].filter((k) => b[k]?.id === 'thaumaturge').length;
+  if (card.id === 'thaumaturge' && near.some((j) => b[j]!.id === 'alchemy' && thaumaturges(j) >= ALCHEMY_MAX_THAUMATURGES)) return false;
+  const after = reachable(place(b, i, card, 3));
+  return after.has(i) && [...on].every((j) => after.has(j));
+}
+
+export function blockReason(b: Board, i: number, id: RoomId, mask: number, rules = true, russian = false): Block | null {
+  const block = ruleBlock(b, i, id, mask, rules);
+  return block && russian && russianFits(b, i, tile(id, 1, mask), block.code) ? null : block;
+}
+
+function ruleBlock(b: Board, i: number, id: RoomId, mask: number, rules: boolean): Block | null {
   if (b[i]) return { code: 'taken' };
   if (id === 'architect' || id === 'access') return b.some((c) => c?.id === id) ? { code: 'single', a: id } : null;
   if (!rules || isSpecial(id)) return null;

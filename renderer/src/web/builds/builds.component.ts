@@ -95,7 +95,7 @@ export class BuildsComponent {
       if (this.asc() && b.ascendancy !== this.asc()) return false;
       if (this.purpose() && !b.purposes.includes(this.purpose() as BuildPurpose)) return false;
       if (this.lang() && !b.languages.includes(this.lang() as ContentLang)) return false;
-      const text = plainText([b.name, b.class, b.ascendancy, this.gn(b.class), this.gn(b.ascendancy), b.skill, b.summary, this.svc.creator(b.creator)?.name ?? ''].join(' '));
+      const text = plainText([b.name, b.class, b.ascendancy, this.gn(b.class), this.gn(b.ascendancy), b.skill, b.summary, b.league, b.difficulty, b.difficultyEn, b.playstyle, this.goals(b), this.svc.creator(b.creator)?.name ?? ''].join(' '));
       return words.every((w) => text.includes(w));
     });
   });

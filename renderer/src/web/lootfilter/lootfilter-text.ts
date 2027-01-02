@@ -99,6 +99,14 @@ export function describeIntent(i: LootfilterIntent): { key: string; params: Reco
   }
 }
 
+// The day too when it was not today.
+export function appliedWords(at: number, now: Date, locale: string): { key: string; params: Record<string, string> } {
+  const when = new Date(at);
+  const time = when.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  if (when.toDateString() === now.toDateString()) return { key: 'lf.appliedAt', params: { time } };
+  return { key: 'lf.appliedOn', params: { date: when.toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }), time } };
+}
+
 export const GAME_SOUNDS = Array.from({ length: 16 }, (_, i) => i + 1);
 // Only the sounds the community already knows by name; the others are just "Sound N".
 export const NAMED_SOUNDS = new Set([1, 2, 3, 5, 6]);

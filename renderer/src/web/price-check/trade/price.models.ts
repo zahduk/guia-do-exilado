@@ -18,6 +18,8 @@ export interface ListingRow {
   quality: number | null;
   corrupted: boolean;
   count: number;
+  // The seller's other listings merged into this row.
+  rest?: ListingRow[];
   // Stackable items: the seller's stock (summed when rows merge); null otherwise.
   stack: number | null;
   dps: number | null;

@@ -168,6 +168,21 @@ test('variação só quando a leitura na tela é o último ponto do histórico',
   assert.equal(Object.is(v.valueDelta([{ at: 1, div: 10 }, { at: 2, div: 9.99 }], 2).div, 0), true, 'sem "-0,0"');
 });
 
+test('variação some quando uma das duas leituras não alcançou todos os itens com preço', () => {
+  const [a, b] = NEW;
+  assert.ok(v.valueDelta(v.valueHistory([a, b], []), 4));
+  assert.equal(v.valueDelta(v.valueHistory([a, { ...b, missed: 90 }], []), 4), null, 'os itens de fora pareceriam vendidos');
+  assert.equal(v.valueDelta(v.valueHistory([{ ...a, missed: 90 }, b], []), 4), null, 'os itens que voltaram pareceriam lucro');
+});
+
+test('gráfico: leitura que deixou item com preço de fora não entra no meio das completas', () => {
+  const [a, b] = NEW;
+  const short = { ...a, at: 3.5, missed: 90 };
+  assert.deepEqual(v.valueHistory([a, short, b], []).map((p) => p.at), [a.at, b.at], 'a linha não desce por causa do que ficou de fora');
+  assert.equal(v.valueHistory([short, { ...short, at: 3.6 }], []).length, 2, 'baú que nunca cabe inteiro: as leituras se comparam entre si');
+  assert.equal(v.chartNote({ history: [a, short], capped: false }), 'pat.chart.capped');
+});
+
 test('texto no lugar do gráfico', () => {
   const s = (points, capped = false) => ({ history: Array.from({ length: points }, () => ({ at: 1, div: 1 })), capped });
   assert.equal(v.chartNote(s(1)), 'pat.chart.first');

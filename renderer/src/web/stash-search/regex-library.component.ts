@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { ConfigService } from '../background/config.service';
+import { DataService } from '../background/data.service';
 import type { SavedString } from '../background/models';
 import { plainText } from '../background/plain-text';
 import { COPY_NOTE_MS } from '../background/trade-regex-copy';
@@ -58,6 +59,7 @@ const colsFor = (width: number): number => Math.max(1, Math.floor((width + COL_G
 export class RegexLibraryComponent {
   private readonly cfg = inject(ConfigService);
   private readonly i18n = inject(I18n);
+  private readonly game = inject(DataService);
   private readonly store = inject(ModRegexStore);
   private readonly tradeSvc = inject(ModTradeService);
   protected readonly state = inject(RegexState);
@@ -98,7 +100,7 @@ export class RegexLibraryComponent {
 
   private readonly rows = computed<LibRow[]>(() => {
     const q = this.q();
-    const deps = { lang: this.lang(), t: (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p), data: (id: string) => this.store.data(id), selOf: (s: SavedString) => this.state.selOf(s), currency: (id: string) => this.tradeSvc.currencyName(id) };
+    const deps = { lang: this.lang(), t: (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p), data: (id: string) => this.store.data(id), selOf: (s: SavedString) => this.state.selOf(s), mapMods: () => this.game.mapMods(), currency: (id: string) => this.tradeSvc.currencyName(id) };
     return this.cfg
       .config()
       .regex.saved.filter((s) => !q || plainText(s.name).includes(q) || plainText(s.category).includes(q) || s.variants.some((v) => plainText(v).includes(q)))

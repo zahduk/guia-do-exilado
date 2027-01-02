@@ -89,6 +89,11 @@ export class GuidesState {
     if (this.openHash()) untracked(() => this.loadBody());
   });
 
+  // The words can be in a guide that was not opened yet.
+  private readonly loadSearched = effect(() => {
+    if (this.query().trim()) void this.feed.loadTexts();
+  });
+
   // A new version of the open guide may have fewer chapters.
   private readonly inside = effect(() => {
     const last = (this.guide()?.chapters.length ?? Infinity) - 1;

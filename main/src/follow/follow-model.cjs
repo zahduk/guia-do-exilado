@@ -129,10 +129,10 @@ function slotOf(name) {
   return extra ? `${extra[1]}${extra[2]}` : null;
 }
 
-// Weapon set 1/2 points and the attribute picked on attribute points (all in "nodes" too), kept only when present.
+// Weapon set points (3 = Master at Arms) and the attribute picked on attribute points (all in "nodes" too), kept only when present.
 function treeSets(t) {
   const out = {};
-  for (const k of ['set1', 'set2', 'str', 'dex', 'int']) {
+  for (const k of ['set1', 'set2', 'set3', 'str', 'dex', 'int']) {
     const ids = Array.isArray(t?.[k]) ? t[k].slice(0, MAX_NODES).filter((n) => Number.isInteger(n) && n > 0) : [];
     if (ids.length) out[k] = ids;
   }
@@ -155,9 +155,10 @@ function makeStage(fields) {
     act: hints.act,
     userLevel: null,
     skipped: false,
+    ...(fields.active ? { active: true } : {}),
     groups: Array.isArray(fields.groups) ? fields.groups.filter((g) => g && Array.isArray(g.gems) && g.gems.length) : [],
     tree,
-    items: Array.isArray(fields.items) ? fields.items.filter((i) => i && i.slot && (i.name || i.mods?.length)) : [],
+    items: Array.isArray(fields.items) ? fields.items.filter((i) => i && i.slot && (i.name || i.base || i.mods?.length)) : [],
     notes: String(fields.notes || '').trim(),
   };
 }

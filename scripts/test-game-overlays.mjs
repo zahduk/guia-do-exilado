@@ -13,7 +13,7 @@ const MONITOR = rect(0, 0, 2560, 1440);
 const SIDE = rect(2560, 0, 1920, 1080);
 const desk = fakeDesktop({ monitors: [MONITOR, SIDE] });
 desk.gameWindow = MONITOR;
-const VK = { Q: 0x51, E: 0x45, F: 0x46, V: 0x56, Ctrl: 0x11, Mouse: 0x01 };
+const VK = { Q: 0x51, E: 0x45, F: 0x46, V: 0x56, Ctrl: 0x11, Alt: 0x12, Mouse: 0x01 };
 // What the app typed, and where it landed.
 const typed = [];
 let systemIdle = 0;
@@ -28,7 +28,11 @@ const electron = {
 const win32 = {
   ...desk.win32,
   vkOf: (key) => VK[key] ?? 0,
-  sendCtrlTap: (vk) => typed.push([vk === VK.F ? 'Ctrl+F' : 'Ctrl+V', desk.front]),
+  // The first one is slow with Alt held: it has to go up before.
+  sendCtrlTap: async (vk) => {
+    if (desk.keysDown.delete(VK.Alt)) await new Promise((r) => setTimeout(r, 100));
+    typed.push([vk === VK.F ? 'Ctrl+F' : 'Ctrl+V', desk.front]);
+  },
   gameWindowExists: () => true,
 };
 // Loaded by the windows only when they need them.
@@ -41,13 +45,13 @@ lazy('follow/follow-ipc.cjs', { activeBuild: () => build });
 lazy('windowing/price-tip.cjs', { hideLiveTip: () => undefined });
 
 const windowing = (name) => `windowing/${name}.cjs`;
-const panels = ['gems-window', 'runes-window', 'live-window', 'follow-window', 'notice-window', 'stash-window'].map(windowing);
-const helpers = ['refit', 'crash-reload', 'click-outside', 'overlay-drag', 'overlay-exclusive', 'overlay-lifecycle', 'overlay-resize', 'overlay-show', 'overlays', 'zoom', 'game-place', 'ultrawide'].map(windowing);
-const app = { electron, real: ['app/shared.cjs', 'app/constants.cjs', 'follow/follow-payloads.cjs', 'shortcuts/controller-play.cjs', ...panels, ...helpers], stubs: { 'app/win32.cjs': win32 } };
+const panels = ['gems-window', 'runes-window', 'live-window', 'follow-window', 'notice-window', 'stash-window', 'whiteboard-window'].map(windowing);
+const helpers = ['refit', 'crash-reload', 'click-outside', 'overlay-drag', 'overlay-exclusive', 'overlay-lifecycle', 'overlay-resize', 'overlay-show', 'overlays', 'overlay-card', 'zoom', 'game-place', 'ultrawide'].map(windowing);
+const app = { electron, real: ['app/shared.cjs', 'app/constants.cjs', 'follow/follow-payloads.cjs', 'shortcuts/controller-play.cjs', ...panels, ...helpers], stubs: { 'app/win32.cjs': win32 }, calls: [] };
 const { pollEnv, syncHotkeys } = requireMain('shortcuts/game-focus.cjs', app);
 const { watchScreens } = requireMain(windowing('refit'), app);
 const { dropCrashedWindows } = requireMain(windowing('crash-reload'), app);
-const [gems, runes, live, follow, notice, stash] = panels.map((file) => require(`../main/src/${file}`));
+const [gems, runes, live, follow, notice, stash, whiteboard] = panels.map((file) => require(`../main/src/${file}`));
 const shared = require('../main/src/app/shared.cjs');
 shared.config = { follow: { activeId: 'a' }, window: { escMenu: false } };
 let saved = null;
@@ -55,7 +59,7 @@ shared.configStore = { write: (config) => (saved = structuredClone(config)) };
 shared.mainWin = new electron.BrowserWindow({ show: false });
 await shared.mainWin.loadURL('main');
 let listings = null;
-for (const mod of [gems, runes, follow, notice, stash]) for (const [name, register] of Object.entries(mod)) if (/^register/.test(name)) register();
+for (const mod of [gems, runes, follow, notice, stash, whiteboard]) for (const [name, register] of Object.entries(mod)) if (/^register/.test(name)) register();
 live.registerLiveWindowIpc({ onClose: () => undefined, payload: () => listings });
 watchScreens();
 dropCrashedWindows(electron.app);
@@ -106,6 +110,11 @@ const copyGem = async (name = 'Ice Shot') => {
   await desk.wait(200, 5);
   same([typed.splice(0), copied.splice(0)], [[['Ctrl+F', 'game'], ['Ctrl+V', 'game']], ['"Ice Shot"']], 'gemas: clicar num grupo cola a busca no jogo, e o clique duplo não cola duas vezes');
   await desk.wait(800);
+  desk.keysDown.add(VK.Alt);
+  pick('"Ice Shot"');
+  await desk.wait(400, 5);
+  same([typed.splice(0), copied.splice(0)], [[['Ctrl+F', 'game'], ['Ctrl+V', 'game']], ['"Ice Shot"']], 'gemas: com Alt segurado, o texto só é colado depois de a busca do jogo abrir');
+  await desk.wait(800);
   for (const text of ['a\r/exit', 'x'.repeat(251), '', null]) pick(text);
   await desk.wait(200, 5);
   same([typed, copied], [[], []], 'gemas: texto com Enter, comprido demais ou vazio não é colado');
@@ -114,6 +123,13 @@ const copyGem = async (name = 'Ice Shot') => {
   desk.front = 'navegador';
   await desk.wait(200, 5);
   same(typed.splice(0), [['Ctrl+F', 'game']], 'gemas: outro programa veio para a frente no meio da busca, nada é digitado nele');
+  desk.front = 'game';
+  await desk.wait(800);
+  pick('Spark');
+  await desk.wait(5, 5);
+  desk.front = 'navegador';
+  await desk.wait(200, 5);
+  same([typed.splice(0), copied.splice(0)], [[], ['Arc', 'Spark']], 'gemas: outro programa veio para a frente logo depois do clique, nem a busca do jogo é aberta');
   desk.front = 'game';
   await desk.wait(300);
 
@@ -317,6 +333,83 @@ const copyGem = async (name = 'Ice Shot') => {
   ok(shared.stashWin.isVisible(), 'baú: de volta ao jogo, o primeiro toque já abre');
   stash.hideStash();
   await altTab('navegador');
+}
+
+// ---------- A HUD the player never moved goes to the screen of the game each time it shows ----------
+{
+  const places = () => app.calls.filter(([file, fn]) => file === windowing('hud-window') && fn === 'refitHud').length;
+  shared.hudWin = new electron.BrowserWindow({ show: false });
+  shared.game.hasArea = shared.game.campaign = true;
+  const before = places();
+  await altTab('navegador');
+  await altTab('game');
+  await desk.wait(1100);
+  ok(shared.hudWin.isVisible() && places() > before, 'HUD que o jogador não moveu: ao aparecer, vai para o monitor do jogo');
+  const shown = places();
+  await desk.wait(3000);
+  same(places(), shown, 'HUD já na tela: não é recolocado a cada segundo');
+  await altTab('navegador');
+  shared.hudWin.destroy();
+  shared.hudWin = null;
+}
+
+// ---------- Drawing board: outside the drawing mode every click goes to the game ----------
+{
+  await altTab('game');
+  whiteboard.toggleWhiteboard();
+  await desk.wait(500);
+  const board = shared.whiteboardWin;
+  const passes = () => [seen(board), board.clickThrough];
+  const draw = async (on) => (desk.say(board, 'whiteboard:set-mode', !on), desk.wait(100));
+  same(passes(), [true, false], 'lousa: abre desenhando');
+  await draw(false);
+  same(passes(), [true, true], 'lousa: no modo de jogo o clique passa por ela');
+  await draw(true);
+  await altTab('navegador');
+  const away = board.isVisible();
+  await altTab('game');
+  same([away, passes()], [false, [true, true]], 'lousa: saiu do jogo desenhando, na volta o clique já é do jogo');
+  await draw(true);
+  await copyGem();
+  same([seen(shared.gemsWin), passes()], [true, [true, true]], 'lousa: outro painel abriu enquanto desenhava, o desenho fica e o clique é do jogo');
+  whiteboard.toggleWhiteboard();
+  gems.closeGems();
+}
+
+// ---------- Campaign panel (HUD): each switch of its settings ----------
+{
+  shared.hudWin = new electron.BrowserWindow({ show: false });
+  await shared.hudWin.loadURL('hud');
+  // As log-session.cjs leaves it in each place.
+  const places = {
+    campanha: { hasArea: true, atLogin: false, campaign: true },
+    refúgio: { hasArea: true, atLogin: false, campaign: false },
+    login: { hasArea: true, atLogin: true, campaign: true },
+  };
+  const { hud: savedHud } = shared.config;
+  const game = { ...shared.game };
+  // Where it is on screen, with the game in front and then with another program.
+  const shownIn = async (hud) => {
+    shared.config.hud = hud;
+    const out = [];
+    for (const [front, name] of [['game', 'jogo'], ['navegador', 'fora']]) {
+      for (const [place, state] of Object.entries(places)) {
+        Object.assign(shared.game, state);
+        await altTab(front);
+        if (seen(shared.hudWin)) out.push(`${name}: ${place}`);
+      }
+    }
+    return out;
+  };
+  same(await shownIn({ enabled: true, onlyWithGame: true, hideOutsideCampaign: true }), ['jogo: campanha'], 'painel da campanha: como vem de fábrica, só no jogo e numa área da campanha');
+  same(await shownIn({ enabled: true, onlyWithGame: false, hideOutsideCampaign: true }), ['jogo: campanha', 'fora: campanha'], 'painel da campanha: sem "somente com o jogo em foco", fica por cima dos outros programas');
+  same(await shownIn({ enabled: true, onlyWithGame: true, hideOutsideCampaign: false }), ['jogo: campanha', 'jogo: refúgio'], 'painel da campanha: sem "esconder fora da campanha", fica também no refúgio e nos mapas');
+  same(await shownIn({ enabled: false, onlyWithGame: false, hideOutsideCampaign: false }), [], 'painel da campanha: desligado não aparece em lugar nenhum');
+  shared.config.hud = savedHud;
+  Object.assign(shared.game, game);
+  shared.hudWin.destroy();
+  shared.hudWin = null;
+  await altTab('game');
 }
 
 // ---------- Only a controller: the main window is told the player is there ----------

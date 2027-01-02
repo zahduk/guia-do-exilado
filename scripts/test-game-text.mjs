@@ -32,8 +32,12 @@ pt('400 Gold, Uncut Skill Gem Level 3', '400 Ouro, Gema de Habilidade Bruta Leve
 pt('Escada: Exalted Orb, depois Divine Orb', 'Escada: Orbe Exaltado, depois Orbe Divino');
 
 // No official translation: the whole name stays in English.
-for (const name of ['Currency Exchange', 'Opulent Rune', 'Power Rune', 'Blank Tattoo', 'Essence of Water', 'Rune of Alacrity', 'Oriana, the Fractured', 'Waystone Drop Chance', '+1 Charm Slot'])
+for (const name of ['Currency Exchange', 'Opulent Rune', 'Power Rune', 'Blank Tattoo', 'Essence of Water', 'Rune of Alacrity', 'Waystone Drop Chance', '+1 Charm Slot'])
   for (const text of [name, `**${name}**`, `pegue a ${name} e siga`]) pt(text, text);
+// "Fractured" at the end of a boss name is not the game word, even before the names load.
+same(textToPt('Derrote Oriana, the Fractured', [], 'pt-BR'), 'Derrote Oriana, the Fractured');
+pt('Derrote Oriana, the Fractured e siga', 'Derrote Oriana, a Fragmentada e siga');
+pt('Derrote Rudja, the Dread Engineer', 'Derrote Rudja, Engenheira Pavorosa');
 pt('A **Precursor Fortress** e o Liquid Verisium', 'A **Precursor Fortress** e o Verísio Líquido');
 for (const text of ['30% increased Life Recovery from Flasks', '30% increased Charm Charges gained', '15% increased Quantity of Waystones found in this Area', 'aumento (augment socket)']) {
   pt(text, text);

@@ -33,12 +33,16 @@ export function loadFixtures() {
 
 // docs/EXEMPLOS_ITENS.md is not in git: on a clean machine (CI) the tests that use it are skipped, not failed.
 export const hasLocalExamples = fs.existsSync(path.join(root, 'docs', 'EXEMPLOS_ITENS.md'));
-class SkipLocal extends Error {}
+class Skip extends Error {}
+// Inside a test: it counts as skipped, for what only some computers have.
+export const skip = (missing) => {
+  throw new Skip(missing);
+};
 
 export function fixtureText(fixtures, name) {
   const hit = fixtures.find((f) => f.name === name);
   if (hit) return hit.text;
-  if (!hasLocalExamples && name.startsWith('EXEMPLOS_ITENS#')) throw new SkipLocal(name);
+  if (!hasLocalExamples && name.startsWith('EXEMPLOS_ITENS#')) skip('docs/EXEMPLOS_ITENS.md');
   throw new Error(`fixture not found: ${name}`);
 }
 
@@ -78,9 +82,9 @@ export function runner(title) {
       try {
         fn();
       } catch (err) {
-        if (err instanceof SkipLocal) {
+        if (err instanceof Skip) {
           checked--;
-          console.log(`pulado (sem docs/EXEMPLOS_ITENS.md): ${name}`);
+          console.log(`pulado (sem ${err.message}): ${name}`);
           return;
         }
         errors++;

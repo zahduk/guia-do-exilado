@@ -130,7 +130,7 @@ function missingWants(mp: MapInfo, p: MapProfile, o: MapSearchPrefs, wantUsed: s
   return o.all || lacking.length === wantUsed.length ? lacking : [];
 }
 
-// Rating 2-4 goes to "Avoid" (worst first), starred to "Find", rating 1 to "See all"; rating 0 is never listed.
+// Rating 2-4 goes to "Avoid" (worst first), starred to "Find", every other mod to "See all".
 export function mapVerdict(mp: MapInfo, p: MapProfile, o: MapSearchPrefs, search: MapSearch): MapVerdict {
   const key = mp.mods.filter((m) => m.rank >= DANGER_RANK);
   if (mp.unknown.length && !p.hidden(UNKNOWN_ID) && p.rank(UNKNOWN_ID) >= DANGER_RANK) {
@@ -138,7 +138,7 @@ export function mapVerdict(mp: MapInfo, p: MapProfile, o: MapSearchPrefs, search
   }
   key.sort((a, b) => b.rank - a.rank);
   const wanted = mp.mods.filter((m) => (m.interest ?? 0) > 0 && m.rank < DANGER_RANK).sort((x, y) => (y.interest ?? 0) - (x.interest ?? 0));
-  const rest = mp.mods.filter((m) => m.rank > 0 && m.rank < DANGER_RANK && !(m.interest ?? 0));
+  const rest = mp.mods.filter((m) => m.rank < DANGER_RANK && !(m.interest ?? 0));
   const missing = mp.unidentified ? [] : missingWants(mp, p, o, search.wantUsed);
   const found = mp.unknown.length ? [...mp.ids, UNKNOWN_ID] : mp.ids;
   const hiddenAvoid = found.filter((id) => p.hidden(id) && p.rank(id) >= DANGER_RANK).length;

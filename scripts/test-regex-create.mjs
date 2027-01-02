@@ -200,6 +200,16 @@ for (const [label, { c, done, name, pick, clear }] of Object.entries(builders)) 
   await vendor.copyNow();
   vendor.save(true);
   same([clipboard.text, saved().length], before, 'busca acima do limite: não copia nem salva');
+  mods.reset();
+  mods.setClass('gloves');
+  mods.groups();
+  await turn();
+  for (const b of mods.baseList()) mods.toggleBase(b.en);
+  ok(mods.result().over, 'modificadores com todas as bases marcadas passam do limite');
+  await mods.copyNow();
+  mods.save(true);
+  same([clipboard.text, saved().length], before, 'modificadores acima do limite: também não copia nem salva');
+  mods.reset();
 }
 
 // ---------- Picks that no longer make sense ----------

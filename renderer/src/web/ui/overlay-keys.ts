@@ -24,3 +24,11 @@ const OVERLAY_KEYS: ReadonlySet<string> = new Set(
 export function isOverlayKey(combo: string): boolean {
   return OVERLAY_KEYS.has(String(combo || '').trim().toLowerCase());
 }
+
+// Path of Exile 2's own default keys that the hotkey field can save: with ours on top, the game's action stops answering.
+// Ctrl+D is left out: the game lists it for detonating mines, and no mine skill exists in 1.0.
+const GAME_KEYS: ReadonlySet<string> = new Set(['F1', 'F8', 'Ctrl+Q', 'Ctrl+E', 'Ctrl+R', 'Ctrl+T', 'Ctrl+Z', 'Ctrl+U', 'PageUp', 'PageDown'].map((k) => k.toLowerCase()));
+
+export function isGameKey(combo: string): boolean {
+  return GAME_KEYS.has(String(combo || '').trim().toLowerCase());
+}

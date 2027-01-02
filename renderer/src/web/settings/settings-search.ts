@@ -19,11 +19,23 @@ const BLOCK_TITLE = '.ov-title';
 // Kept so a matching row still shows which overlay it belongs to.
 const KEEP = '.ov-head';
 
-function matches(el: Element | null, words: string[]): boolean {
-  if (!el) return false;
-  const text = normalizeSearch(el.textContent ?? '');
-  return words.every((w) => text.includes(w));
+// Words players type that are not in the row's text, in both languages: written on the row itself, matched from their start.
+const EXTRA = 'data-sr-words';
+const JOINING = new Set(['a', 'as', 'o', 'os', 'da', 'de', 'do', 'das', 'dos', 'the', 'of']);
+
+export function searchWords(query: string): string[] {
+  const all = normalizeSearch(query).split(' ').filter(Boolean);
+  const main = all.filter((w) => !JOINING.has(w));
+  return main.length ? main : all;
 }
+
+export function textMatches(text: string, extra: string, words: readonly string[]): boolean {
+  const own = normalizeSearch(text);
+  const others = normalizeSearch(extra).split(' ');
+  return words.every((w) => own.includes(w) || others.some((o) => o.startsWith(w)));
+}
+
+const matches = (el: Element | null, words: string[]): boolean => !!el && textMatches(el.textContent ?? '', el.closest(ROW)?.getAttribute(EXTRA) ?? '', words);
 
 function prune(root: Element): void {
   for (const child of Array.from(root.children)) {
@@ -34,7 +46,7 @@ function prune(root: Element): void {
 }
 
 export function applySettingsFilter(body: HTMLElement, query: string): number {
-  const words = normalizeSearch(query).split(' ').filter(Boolean);
+  const words = searchWords(query);
   let shown = 0;
   for (const sec of Array.from(body.querySelectorAll<HTMLElement>('[data-sr-sec]'))) {
     sec.querySelectorAll(`.${HIT}, .${HIDE}`).forEach((el) => el.classList.remove(HIT, HIDE));

@@ -5,7 +5,7 @@
 
 <h3 class="set-group">Path of Exile 2</h3>
 
-<div class="set-row">
+<div class="set-row" data-sr-words="client.txt log arquivo file">
   <div class="set-label">
     <span class="t">{{ 'set.log' | t }}</span>
     @if (log.file()) {
@@ -30,13 +30,18 @@
   <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="!state.c().log.file" (change)="autoLog($event)" /></div>
 </label>
 
-@if (state.c().log.file) {
-  <div class="set-row">
+@if (state.c().log.file || !log.file() || logProblem()) {
+  <div class="set-row log-file">
     <div class="set-label">
       <span class="t">{{ 'set.log.file' | t }}</span>
+      @if (logProblem()) {
+        <span class="d warn" role="alert">{{ 'set.log.refused.' + logProblem() | t }}</span>
+      } @else if (!state.c().log.file) {
+        <span class="d">{{ 'set.log.file.none' | t }}</span>
+      }
     </div>
     <div class="set-ctrl">
-      @if (candidates().length) {
+      @if (state.c().log.file && candidates().length) {
         <app-select class="file" [options]="logFileOptions()" [value]="state.c().log.file" (valueChange)="setLogFile($any($event))" />
       }
       <button class="btn small" (click)="pickLog()"><app-icon name="folder" [size]="16" /> {{ 'set.log.pick' | t }}</button>

@@ -136,7 +136,7 @@ const real = ['app/shared.cjs'];
   const drag = requireMain('windowing/overlay-drag.cjs', { electron: { screen: { getDisplayNearestPoint: (p) => nearest(p), getCursorScreenPoint: mouse }, ipcMain: { on() {} } }, real });
   const layouts = requireMain('windowing/layout-window.cjs', {
     electron: { screen: { getDisplayNearestPoint: (p) => nearest(p), getCursorScreenPoint: mouse }, ipcMain: { on() {} } },
-    real: [...real],
+    real: [...real, 'windowing/overlay-card.cjs'],
     stubs: {
       'windowing/zoom.cjs': { kindZoom: () => 1 },
       'app/win32.cjs': { foregroundInfo: () => ({ poeFocused: true }) },
@@ -194,21 +194,25 @@ const real = ['app/shared.cjs'];
   const wins = [main, card, hud];
   const on = {};
   const layers = {};
+  const obsCalls = [];
+  const hideLayer = (name) => delete layers[name];
   let game = right.bounds;
+  let focused = main;
   let tick;
   const obs = requireMain('server/obs-mirror.cjs', {
     electron: {
       app: { on() {} },
       ipcMain: { on: (k, fn) => (on[k] = fn), handle() {} },
       screen: { getPrimaryDisplay: () => left, getDisplayMatching: (b) => (b.x >= 1920 ? right : left) },
-      BrowserWindow: { getAllWindows: () => wins, getFocusedWindow: () => main, fromWebContents: (w) => w, fromId: () => null },
+      BrowserWindow: { getAllWindows: () => wins, getFocusedWindow: () => focused, fromWebContents: (w) => w, fromId: () => null },
     },
-    real,
-    stubs: { 'app/win32.cjs': { windowZOrder: () => null, isKeyDown: () => false }, 'windowing/game-place.cjs': { gameBounds: () => game }, 'server/obs-focus.cjs': { obsFocusAllows: () => true } },
+    real: [...real, 'server/obs-focus.cjs'],
+    stubs: { 'app/win32.cjs': { windowZOrder: () => null, isKeyDown: () => false }, 'windowing/game-place.cjs': { gameBounds: () => game }, 'app/constants.cjs': { DEV_URL: '', RENDERER_DIR: '/app' } },
+    calls: obsCalls,
   });
   shared.config = { obs: { enabled: true, key: 'k' } };
   shared.mainWin = main;
-  shared.obs = { running: true, hasClients: true, setLayer: (name, r) => (layers[name] = r.x), ...Object.fromEntries(['start', 'stop', 'setScreen', 'hideLayer', 'removeLayer', 'publishApp', 'publishCursor'].map((k) => [k, () => undefined])) };
+  shared.obs = { running: true, hasClients: true, hideLayer, removeLayer: hideLayer, setLayer: (name, r) => (layers[name] = r.x), ...Object.fromEntries(['start', 'stop', 'setScreen', 'publishApp', 'publishCursor'].map((k) => [k, () => undefined])) };
   const savedInterval = globalThis.setInterval;
   globalThis.setInterval = (fn) => ((tick ??= fn), 0);
   obs.registerObsIpc();
@@ -228,6 +232,26 @@ const real = ['app/shared.cjs'];
   game = left.bounds;
   tick();
   same(layers, { main: 300, w2: 2000, w3: 500 }, 'OBS com o jogo no monitor principal: o que está no outro monitor fica fora da imagem');
+
+  // Trade requests (names and prices of other people) and websites (logins) never go to the stream.
+  shared.treqWin = page(4, { x: 10, y: 10, width: 400, height: 150 }, 'gde://overlay/index.html#/trade-requests-card');
+  wins.push(shared.treqWin, page(5, { x: 0, y: 0, width: 800, height: 600 }, 'https://pathofexile2.com/login'));
+  shared.lastFg = { available: true, poeFocused: true };
+  main.isFocused = () => false;
+  focused = null;
+  tick();
+  for (const w of wins) on['obs:app-event']({ sender: w }, { base: '', event: { type: 2 } });
+  tick();
+  same(layers, { w2: 2000, w3: 500 }, 'OBS com o jogo na frente: só os painéis aparecem, nunca os pedidos de compra nem um site');
+  ok(
+    obsCalls.some(([, fn, [w, channel, value]]) => fn === 'send' && w === main && channel === 'obs:app-view' && value === false),
+    'OBS com o jogo na frente: a janela do app para de ser gravada',
+  );
+  shared.lastFg = { available: true, poeFocused: false };
+  tick();
+  same(layers, {}, 'OBS com outro programa na frente: nenhum painel aparece');
+  shared.lastFg = null;
+  shared.treqWin = null;
   globalThis.setInterval = savedInterval;
   shared.obs = null;
   shared.mainWin = null;
@@ -390,7 +414,7 @@ const real = ['app/shared.cjs'];
 
   const windowModules = fs.readdirSync(path.join(ROOT, 'main', 'src', 'windowing')).filter((f) => /^(widgets|[\w-]+-window)\.cjs$/.test(f));
   const electron = { app: { getPath: () => '' }, ipcMain: { on() {}, handle() {} }, screen: {}, session: {} };
-  const resizers = windowModules.flatMap((f) => Object.keys(requireMain('windowing/' + f, { electron, real }))).filter((k) => k.startsWith('resize'));
+  const resizers = windowModules.flatMap((f) => Object.keys(requireMain('windowing/' + f, { electron, real: [...real, 'windowing/overlay-card.cjs'] }))).filter((k) => k.startsWith('resize'));
   ok(resizers.length > 5, 'tela: as janelas sobre o jogo sabem se ajustar');
   same(resizers.filter((k) => !names().includes(k)), [], 'tela: nenhuma janela sobre o jogo fica de fora do ajuste');
 }

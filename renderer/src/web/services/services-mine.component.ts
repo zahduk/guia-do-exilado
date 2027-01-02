@@ -9,6 +9,7 @@ import { ServicesState } from './services.state';
 import { MAX_ACTIVE, fmtAmount, span, typeKey } from './services-view';
 
 const MAX_LINKS = 3;
+const DAY = 24 * 60 * 60 * 1000;
 
 // Meus anúncios: sign-in, characters and their verification on top, then the player's listings and requests.
 @Component({
@@ -32,7 +33,7 @@ export class ServicesMineComponent {
   protected readonly links = computed(() => this.me()?.links ?? []);
   protected readonly unverified = computed(() => this.links().filter((l) => !l.verified));
   protected readonly full = computed(() => this.links().length >= MAX_LINKS);
-  protected readonly listings = computed(() => this.me()?.services ?? []);
+  protected readonly listings = computed(() => this.state.live());
   protected readonly allFull = computed(() => this.state.fullKinds().service && this.state.fullKinds().sell);
   protected readonly meters = computed(() =>
     this.kinds.map((kind) => {
@@ -54,7 +55,13 @@ export class ServicesMineComponent {
   }
 
   protected expires(s: ServiceItem): string {
-    return span(this.i18n, s.expiresAt - this.state.now());
+    const left = s.expiresAt - this.state.now();
+    // To the nearest day: a new ad says 7, not 6.
+    return span(this.i18n, left < DAY ? left : left + DAY / 2);
+  }
+
+  protected endsSoon(s: ServiceItem): boolean {
+    return s.expiresAt - this.state.now() < DAY;
   }
 
   protected openVerify(): void {

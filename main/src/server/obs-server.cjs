@@ -9,6 +9,8 @@ const { pipeline } = require('stream');
 const { tr } = require('../app/lang.cjs');
 const { fileType } = require('../app/file-types.cjs');
 
+// Raise when the page below changes: a page of an older run reloads itself.
+const PAGE_VERSION = 19;
 const PAGE = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Guia do Exilado - OBS</title>
 <style>
@@ -234,7 +236,7 @@ const PAGE = `<!doctype html>
   var es = new EventSource('obs-api/events?key=' + encodeURIComponent(key));
   /* Every connection starts clean: windows of an earlier run of the app (same names) must not stay on screen. */
   es.addEventListener('ver', function (e) {
-    if (e.data !== '19') return location.reload();
+    if (e.data !== '${PAGE_VERSION}') return location.reload();
     clear();
   });
   /* App closed or OBS switched off in it: its last picture must not stay over the game. The browser keeps trying to connect. */
@@ -451,7 +453,7 @@ class ObsServer {
     }
     if (url.pathname === '/obs-api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
-      res.write('event: ver\ndata: 19\n\n');
+      res.write(`event: ver\ndata: ${PAGE_VERSION}\n\n`);
       if (this.screen) res.write(`event: screen\ndata: ${JSON.stringify(this.screen)}\n\n`);
       for (const [name, l] of this.layers) {
         res.write(`event: layer\ndata: ${JSON.stringify(this.meta(name, l))}\n\n`);

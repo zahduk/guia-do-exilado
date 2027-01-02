@@ -12,6 +12,9 @@
   } @else if (!state.requests()) {
     <p [class]="state.requestsError() ? 'bad small' : 'empty'">{{ state.requestsError() || ('svc.loading' | t) }}</p>
   } @else {
+    @if (toRate()) {
+      <p class="muted small">{{ 'svc.vouch.public' | t }}</p>
+    }
     @if (state.requestsError(); as err) {
       <p class="bad small" role="alert">{{ err }}</p>
     }
@@ -44,7 +47,7 @@
                 <button type="button" class="star" role="radio" [class.on]="n <= (picked()[r.id] ?? 0)" [attr.aria-checked]="picked()[r.id] === n" [attr.aria-label]="'svc.vouch.n' | t: { n: n }" (click)="pick(r.id, n)">★</button>
               }
             </span>
-            <input type="text" maxlength="300" [placeholder]="'svc.vouch.text' | t" [ngModel]="texts()[r.id] ?? ''" (ngModelChange)="setText(r.id, $event)" />
+            <input type="text" maxlength="300" [placeholder]="'svc.vouch.text' | t" [title]="'svc.vouch.public' | t" [ngModel]="texts()[r.id] ?? ''" (ngModelChange)="setText(r.id, $event)" />
             <button class="btn small primary" [disabled]="!!state.busy() || !picked()[r.id]" [appBusy]="state.busy()" (click)="send(r)">{{ 'svc.vouch.btn' | t }}</button>
           </div>
         } @else if (tooSoon(r)) {

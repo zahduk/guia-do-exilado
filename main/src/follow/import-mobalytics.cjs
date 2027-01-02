@@ -46,7 +46,7 @@ function findDocument(root, wantedId = '', mainOnly = false) {
 function gemOf(slug, fallbackName, support, level) {
   const known = common.gemBySlug(slug);
   return {
-    name: known?.name || String(fallbackName || '') || common.humanizeSlug(slug),
+    name: common.gemLabel(known) || String(fallbackName || '') || common.humanizeSlug(slug),
     support: known ? known.support : support,
     level: Number.isInteger(level) && level > 0 ? level : null,
     gameId: known?.id || '',

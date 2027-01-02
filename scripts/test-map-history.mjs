@@ -27,6 +27,7 @@ const MAPS = [
   { id: 'augury', name: 'Augury', boss: 'uxmal' },
   { id: 'bazaar', name: 'Bazaar', boss: null },
 ];
+const find = (id) => MAPS.find((m) => m.id === id);
 const run = (mapId, level, at, secs, deaths = 0) => ({ mapId, seed: null, level, at, secs, deaths });
 const RUNS = [run('abyss', 79, 1, 300), run('augury', 80, 2, 200, 1), run('abyss', 80, 3, 100, 2), run('augury', 79, 4, 0), run('gone', 79, 5, 50)];
 
@@ -46,16 +47,21 @@ test('imagem do Waystone pelo nível da área, sempre com um arquivo que existe'
 });
 
 test('só contam mapas terminados e conhecidos', () => {
-  assert.deepEqual(h.finishedRuns(MAPS, RUNS).map((r) => r.at), [1, 2, 3]);
+  assert.deepEqual(h.finishedRuns(RUNS, find).map((r) => r.at), [1, 2, 3]);
+});
+
+test('tempo do mapa sem o tempo parado; mapa salvo por versão antiga usa o tempo que tem', () => {
+  const rows = h.mapRows(h.finishedRuns([{ ...run('abyss', 79, 1, 900), played: 300 }, run('abyss', 79, 2, 100), { ...run('bazaar', 79, 3, 50), played: 0 }], find), find);
+  assert.deepEqual(rows.map((r) => [r.map.id, r.count, r.avg]), [['abyss', 2, 200]]);
 });
 
 test('mapas do mais feito para o menos feito; empate: o mais recente antes', () => {
-  const rows = h.mapRows(MAPS, h.finishedRuns(MAPS, RUNS));
+  const rows = h.mapRows(h.finishedRuns(RUNS, find), find);
   assert.deepEqual(rows.map((r) => [r.map.id, r.count, r.avg, r.last]), [
     ['abyss', 2, 200, 3],
     ['augury', 1, 200, 2],
   ]);
-  const tie = h.mapRows(MAPS, [run('abyss', 79, 1, 10), run('bazaar', 79, 2, 10)]);
+  const tie = h.mapRows([run('abyss', 79, 1, 10), run('bazaar', 79, 2, 10)], find);
   assert.deepEqual(tie.map((r) => r.map.id), ['bazaar', 'abyss']);
 });
 
@@ -97,11 +103,11 @@ test('dia e hora no idioma do app', () => {
 
 const { runWithoutMapId } = await import('../renderer/src/web/map-check/session-core.ts');
 const { mergeMaps, readWorldMaps } = await import('../dataParser/import-atlas-maps.mjs');
-const { maps: ATLAS, skipped: SKIPPED } = JSON.parse(fs.readFileSync('renderer/public/data/atlas-maps.json', 'utf8'));
+const { maps: ATLAS, skipped: SKIPPED, notRuns: NOT_RUNS } = JSON.parse(fs.readFileSync('renderer/public/data/atlas-maps.json', 'utf8'));
 
 test('áreas com o mesmo nome são um mapa só, com o id que já estava salvo', () => {
   const lua = (id, name, isMap = true) => `\nworldAreas["${id}"] = {\n\tname = "${name}",\n\tbaseName = "${name}",\n\tisMap = ${isMap},\n}`;
-  const world = readWorldMaps([lua('MapMarooned', 'Sandspit'), lua('MapSandspit', 'Sandspit'), lua('MapSandspit_NoBoss', 'Sandspit'), lua('MapDocks', 'Docks'), lua('MapHideoutX', 'X'), lua('Map_HildaCampsite', 'Y'), lua('G1_1', 'Z', false)].join(''));
+  const world = readWorldMaps([lua('MapMarooned', 'Sandspit'), lua('MapSandspit', 'Sandspit'), lua('MapSandspit_NoBoss', 'Sandspit'), lua('MapDocks', 'Docks'), lua('MapHideoutX', 'X'), lua('Map_HildaCampsite', 'Y'), lua('G1_1', 'Z', false)].join(''), NOT_RUNS);
   assert.deepEqual(mergeMaps(world, [{ id: 'sandspit', name: 'Sandspit', boss: 'b' }, { id: 'old', name: 'Old', boss: null }], { docks: 'd' }), [
     { id: 'docks', name: 'Docks', boss: 'd' },
     { id: 'old', name: 'Old', boss: null },
@@ -122,6 +128,7 @@ test('chefe do mapa vem do PoB2: sem o título, sem repetir, e o antigo só fica
       lua('MapPrecursorTower', 'Precursor Tower', ['Precursor Displacer']),
       lua('MapNew', 'New', ['Yama The White']),
     ].join(''),
+    NOT_RUNS,
   );
   const old = ['woodland', 'uberboss_jadecitadel', 'uberboss_ironcitadel', 'vaalfoundry', 'inferno', 'precursortower'].map((id) => ({ id, name: id, boss: 'velho' }));
   assert.deepEqual(Object.fromEntries(mergeMaps(world, old, { woodland: 'velho' }).map((m) => [m.id, m.boss])), {
@@ -159,11 +166,11 @@ if (fs.existsSync(areasFile)) {
   });
   test('todo mapa do PoB2 está na lista (rodar dataParser/import-atlas-maps.mjs)', () => {
     const ids = new Set([...SKIPPED, ...ATLAS.flatMap((m) => [m.id, ...(m.aliases ?? [])])]);
-    assert.deepEqual(readWorldMaps(fs.readFileSync(areasFile, 'utf8')).filter((a) => !ids.has(a.id)).map((a) => a.id), []);
+    assert.deepEqual(readWorldMaps(fs.readFileSync(areasFile, 'utf8'), NOT_RUNS).filter((a) => !ids.has(a.id)).map((a) => a.id), []);
   });
 
   test('o chefe de cada mapa é o do PoB2', () => {
-    const now = new Map(mergeMaps(readWorldMaps(fs.readFileSync(areasFile, 'utf8')), ATLAS, {}).map((m) => [m.id, m.boss]));
+    const now = new Map(mergeMaps(readWorldMaps(fs.readFileSync(areasFile, 'utf8'), NOT_RUNS), ATLAS, {}).map((m) => [m.id, m.boss]));
     assert.deepEqual(ATLAS.filter((m) => m.boss !== now.get(m.id)).map((m) => m.name), []);
   });
 }

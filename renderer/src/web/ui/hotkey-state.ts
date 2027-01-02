@@ -39,7 +39,7 @@ function hotkeyEnabled(c: AppConfig, id: HotkeyId): boolean {
     case 'whiteboard':
       return c.whiteboard?.enabled !== false;
     case 'omnikey':
-      return c.itemInfo.enabled && c.itemInfo.omnikey;
+      return c.itemInfo.omnikey && (c.itemInfo.enabled || c.mapInfo?.enabled !== false || c.gems?.enabled !== false);
     case 'priceCheck':
     case 'priceLocked':
       return c.price.enabled;

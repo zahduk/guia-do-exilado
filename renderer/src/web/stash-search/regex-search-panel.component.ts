@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
-import { TPipe } from '../i18n/i18n';
+import { I18n, TPipe } from '../i18n/i18n';
 import { WaystoneTradeService } from '../map-check/waystone-trade.service';
 import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
@@ -98,6 +99,8 @@ export class RegexSearchPanelComponent {
 
   private readonly site = inject(WaystoneTradeService);
   private readonly names = inject(DataService);
+  private readonly i18n = inject(I18n);
+  private readonly cfg = inject(ConfigService);
   protected readonly tradeSvc = inject(ModTradeService);
 
   protected readonly limit = SEARCH_LIMIT;
@@ -111,6 +114,10 @@ export class RegexSearchPanelComponent {
   protected readonly n = computed(() => Math.max(1, Math.min(this.wantCount(), this.needN())));
   protected readonly fill = computed(() => Math.min(100, (this.text().length / this.limit) * 100));
   protected readonly canUse = computed(() => !!this.text() && !this.over());
+  protected readonly starTitle = computed(() => {
+    const key = this.cfg.config().hotkeys.regexMenu;
+    return key ? this.i18n.t('rxb.saveF6', { key }) : this.i18n.t('rxb.saveF6NoKey');
+  });
 
   protected readonly leagueOptions = computed<SelectOption[]>(() => {
     const cur = this.tradeSvc.league();

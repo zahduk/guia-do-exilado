@@ -11,7 +11,7 @@
       <app-hud-medal [act]="2" [label]="i18n.actLabel(2)" [done]="run.done" kind="boss" />
       <div class="hud-top">
         <span class="hud-title">{{ areaName() }}</span>
-        <span [class.low]="gap() < 0">{{ 'level.char' | t }} {{ run.level }} ({{ gap() }})</span>
+        <span class="lvl-ok">{{ 'level.char' | t }} {{ run.level }} ({{ gap() }})</span>
         <i>×</i>
       </div>
       <div class="hud-line goal">{{ goal() }}</div>

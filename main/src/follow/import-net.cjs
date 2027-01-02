@@ -1,5 +1,6 @@
 'use strict';
 // Plain HTTPS GET for the build sites that answer without a browser (paste hosts, Maxroll). Closed host list, size and time limits.
+const { readCapped } = require('../app/read-capped.cjs');
 const { hostAllowed } = require('./import-input.cjs');
 const { fail, FollowError } = require('./follow-errors.cjs');
 
@@ -12,30 +13,6 @@ function statusError(status) {
   if (status === 404 || status === 410) return 'not-found';
   if (status === 401 || status === 403 || status === 429 || status === 503) return 'blocked';
   return 'network';
-}
-
-async function readLimited(resp, maxBytes) {
-  const declared = Number(resp.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > maxBytes) fail('invalid');
-  if (!resp.body || typeof resp.body.getReader !== 'function') {
-    const buf = Buffer.from(await resp.arrayBuffer());
-    if (buf.length > maxBytes) fail('invalid');
-    return buf.toString('utf8');
-  }
-  const reader = resp.body.getReader();
-  const chunks = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      reader.cancel().catch(() => {});
-      fail('invalid');
-    }
-    chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 // hosts = the allowed hosts for this request and its redirects.
@@ -73,7 +50,7 @@ async function fetchText(
     }
     if (!resp.ok) fail(statusError(resp.status));
     try {
-      return await readLimited(resp, maxBytes);
+      return await readCapped(resp, maxBytes, () => fail('invalid'));
     } catch (err) {
       if (err instanceof FollowError) throw err;
       fail('network');

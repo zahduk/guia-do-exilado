@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, WritableSignal, afterNextRender, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, WritableSignal, afterNextRender, inject, linkedSignal, resource, signal } from '@angular/core';
 import { DataService } from '../../background/data.service';
+import type { FollowSiteBuild } from '../../background/bridge';
 import type { PobBuildProfile } from '../../background/models';
 import { PobService } from '../../background/pob.service';
 import { I18n, TPipe } from '../../i18n/i18n';
@@ -8,7 +9,7 @@ import { IconComponent } from '../../ui/icon.component';
 import { FollowImportStore } from './follow-import.store';
 import { FollowService } from './follow.service';
 
-// PoB builds kept by the app: follow, rename or delete one, or open another file.
+// Builds kept by the app: follow or delete one, rename the PoB ones, or open another PoB file.
 @Component({
   selector: 'app-saved-builds',
   imports: [BusyDirective, TPipe, IconComponent],
@@ -21,7 +22,7 @@ import { FollowService } from './follow.service';
     @if (failed()) {
       <p class="err" role="alert">{{ 'follow.saved.failed' | t }}</p>
     }
-    @if (pob.profiles().length) {
+    @if (pob.profiles().length || sites().length) {
       <ul>
         @for (p of pob.profiles(); track p.id) {
           <li [class.on]="pob.followedProfile()?.id === p.id">
@@ -45,6 +46,22 @@ import { FollowService } from './follow.service';
             }
           </li>
         }
+        @for (b of sites(); track b.id) {
+          <li [class.on]="follow.build()?.id === b.id">
+            <button type="button" class="main" [disabled]="busy() || follow.build()?.id === b.id" [appBusy]="busy()" (click)="useSite(b.id)">
+              <b>{{ b.name || ('follow.head.noName' | t) }}</b>
+              <small>{{ siteInfo(b) }}</small>
+            </button>
+            @if (follow.build()?.id === b.id) {
+              <span class="tag">{{ 'follow.saved.on' | t }}</span>
+            }
+            @if (asking() === b.id) {
+              <button type="button" class="btn small danger" (click)="$event.detail < 2 && removeSite(b.id)" (blur)="asking.set('')">{{ 'follow.saved.deleteSure' | t }}</button>
+            } @else {
+              <button type="button" class="icon-btn" [title]="'follow.saved.delete' | t" [attr.aria-label]="'follow.saved.delete' | t" (click)="open(asking, b.id)"><app-icon name="trash" [size]="14" /></button>
+            }
+          </li>
+        }
       </ul>
     } @else {
       <p class="none">{{ 'follow.saved.none' | t }}</p>
@@ -54,7 +71,7 @@ import { FollowService } from './follow.service';
 })
 export class SavedBuildsComponent {
   protected readonly pob = inject(PobService);
-  private readonly follow = inject(FollowService);
+  protected readonly follow = inject(FollowService);
   private readonly page = inject(FollowImportStore);
   private readonly data = inject(DataService);
   private readonly i18n = inject(I18n);
@@ -65,18 +82,38 @@ export class SavedBuildsComponent {
   protected readonly busy = signal(false);
   protected readonly failed = signal(false);
 
+  // Read again when the followed build changes: an import adds one to the list.
+  private readonly siteData = resource({ params: () => ({ id: this.follow.build()?.id ?? '' }), loader: () => this.follow.siteBuilds().catch(() => []) });
+  protected readonly sites = linkedSignal<FollowSiteBuild[] | undefined, FollowSiteBuild[]>({
+    source: () => (this.siteData.hasValue() ? this.siteData.value() : undefined),
+    computation: (list, prev) => list ?? prev?.value ?? [],
+  });
+
+  protected siteInfo(b: FollowSiteBuild): string {
+    const cls = b.ascendancy || b.className;
+    return [cls ? this.data.gameName(cls, 'classes') : '', this.i18n.t('follow.src.' + b.kind)].filter(Boolean).join(' · ');
+  }
+
   protected info(p: PobBuildProfile): string {
     const asc = p.meta?.ascendClassName;
     const cls = asc && asc !== 'None' ? asc : p.meta?.className;
     return [cls ? this.data.gameName(cls, 'classes') : '', p.meta?.level ? `${this.i18n.t('level.char')} ${p.meta.level}` : ''].filter(Boolean).join(' · ');
   }
 
-  protected async use(id: string): Promise<void> {
+  protected use(id: string): Promise<void> {
+    return this.pick(() => this.follow.followProfile(id));
+  }
+
+  protected useSite(id: string): Promise<void> {
+    return this.pick(() => this.follow.followSiteBuild(id));
+  }
+
+  private async pick(follow: () => Promise<{ ok: boolean }>): Promise<void> {
     this.busy.set(true);
     this.failed.set(false);
     this.page.clearError();
     try {
-      this.failed.set(!(await this.follow.followProfile(id)).ok);
+      this.failed.set(!(await follow()).ok);
     } catch {
       this.failed.set(true);
     } finally {
@@ -121,6 +158,12 @@ export class SavedBuildsComponent {
   protected stopEditing(id: string): void {
     this.editing.set('');
     afterNextRender(() => this.host.querySelector<HTMLElement>(`[data-rename="${CSS.escape(id)}"]`)?.focus(), { injector: this.injector });
+  }
+
+  protected async removeSite(id: string): Promise<void> {
+    this.asking.set('');
+    await this.follow.removeSiteBuild(id);
+    this.siteData.reload();
   }
 
   protected async remove(id: string): Promise<void> {

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { I18n } from '../i18n/i18n';
 import { ATZIRI_ART, EXIT_SIDES, MEDALLIONS, artShift, roomArt, roomTone } from './temple-art';
-import { DOOR, ENTRANCE, adj, blockReason, connects, coord, maxTier, needsConnection, reachable, snakesOf } from './temple-engine';
+import { DOOR, ENTRANCE, adj, blockReason, coord, holds, maxTier, needsConnection, reachable, snakesOf } from './temple-engine';
 import { ROMAN, TempleNames } from './temple-names.service';
 import { IconComponent } from '../ui/icon.component';
 import type { Board, RoomId } from './temple-types';
@@ -67,7 +67,7 @@ const THRONE_JOIN = { id: 'throne', ...linkOf(door, THRONE), off: false };
 const openExits = (b: Board, i: number, mask: number) =>
   EXIT_SIDES.filter(([bit, , , step]) => {
     const outside = (i === ENTRANCE && bit === 4) || (i === DOOR && bit === 1);
-    return mask & bit && !outside && !(adj[i].includes(i + step) && connects(b[i], b[i + step], i, i + step));
+    return mask & bit && !outside && !(adj[i].includes(i + step) && holds(b[i], b[i + step], i, i + step));
   });
 // Only what is drawn, with no margin around: the temple fills the screen it has.
 const CLOSE_BOX = (() => {
@@ -95,6 +95,7 @@ export class TempleBoardComponent {
   readonly brush = input<RoomId | null>(null);
   readonly mask = input(15);
   readonly rules = input(true);
+  readonly russian = input(false);
   readonly selected = input<number | null>(null);
   readonly marks = input<ReadonlyMap<number, number>>(new Map());
   readonly lost = input<ReadonlySet<number>>(new Set());
@@ -158,7 +159,7 @@ export class TempleBoardComponent {
         exits: c?.id === 'path' ? openExits(b, t.i, c.mask).map(([, dx, dy]) => ({ x: t.x + dx * HW * 0.62, y: t.y + dy * HH * 0.62 })) : null,
         kind: !c ? '' : c.id === 'path' ? 'path' : needsConnection(c) ? 'room' : 'special',
         // With the rules off every tile is allowed: nothing to point out.
-        open: this.rules() && !!brush && !c && !blockReason(b, t.i, brush, this.mask()),
+        open: this.rules() && !!brush && !c && !blockReason(b, t.i, brush, this.mask(), true, this.russian()),
       };
     });
   });
@@ -169,7 +170,7 @@ export class TempleBoardComponent {
     const snakes = this.snakes();
     const rooms = TILES.flatMap(({ i, x, y }) =>
       adj[i]
-        .filter((j) => j > i && connects(b[i], b[j], i, j))
+        .filter((j) => j > i && holds(b[i], b[j], i, j))
         .map((j) => ({ id: `${i}-${j}`, ...linkOf({ x, y }, center(j)), off: !on.has(i), snake: Math.max(snakes[i], snakes[j]) })),
     );
     return [...rooms, GATE_JOIN, ...(on.has(DOOR) ? [{ ...THRONE_JOIN, snake: snakes[DOOR] }] : [])];
@@ -188,7 +189,7 @@ export class TempleBoardComponent {
     if (c) return { title: this.names.cell(c), sub: [this.names.tier(c.id, c.t), at].filter(Boolean).join(' · '), tone: '' };
     const brush = this.brush();
     if (!brush) return i === DOOR ? { title: this.i18n.t('temple.door'), sub: at, tone: '' } : null;
-    const block = this.rules() ? blockReason(this.board(), i, brush, this.mask()) : null;
+    const block = this.rules() ? blockReason(this.board(), i, brush, this.mask(), true, this.russian()) : null;
     const a = this.names.room(brush);
     return block ? { title: this.i18n.t('temple.blocked', { a, at }), sub: this.names.block(block), tone: 'no' } : { title: this.i18n.t('temple.place', { a, at }), sub: '', tone: 'yes' };
   }

@@ -20,7 +20,7 @@ export const trade = { answer: async () => ({ ok: true, league: 'Standard', skip
 export const dialog = { closed: 0 };
 
 const names = (...list) => Object.fromEntries(list.map((n) => [n, class {}]));
-const { ConfigService, I18n, TPipe, ModTradeService } = names('ConfigService', 'I18n', 'TPipe', 'ModTradeService');
+const { ConfigService, DataService, I18n, TPipe, ModTradeService } = names('ConfigService', 'DataService', 'I18n', 'TPipe', 'ModTradeService');
 globalThis.document = { body: { classList: { add() {} } }, documentElement: {}, activeElement: null };
 globalThis.window = { innerWidth: 1600 };
 globalThis.HTMLElement = class {};
@@ -37,6 +37,7 @@ installTsHarness({
     '../background/bridge': { bridge },
     './bridge': { bridge },
     '../background/config.service': { ConfigService },
+    '../background/data.service': { DataService },
     '../i18n/i18n': { I18n, TPipe },
     './mod-trade.service': { ModTradeService },
     '@angular/common': names('NgTemplateOutlet'),
@@ -69,6 +70,7 @@ export const config = signal({ ui: { gameNames: 'en' }, hotkeys: {}, regex: { sa
 export const saved = () => config().regex.saved;
 export const setRegex = (p) => config.set({ ...config(), regex: { ...config().regex, ...p } });
 provide(ConfigService, { config, loaded: () => true, update: async (fn) => config.set(JSON.parse(JSON.stringify(fn(config())))) });
+provide(DataService, { mapMods: () => [] });
 provide(I18n, { t: (k, p) => (p ? `${k} ${Object.values(p)}` : k), lang: () => 'pt-BR', locale: () => 'pt-BR' });
 export const price = signal(null);
 provide(ModTradeService, {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { ServiceRequest } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -44,6 +44,8 @@ export class ServicesRequestsComponent {
   protected tooSoon(r: ServiceRequest): boolean {
     return tooSoon(r, this.state.now());
   }
+
+  protected readonly toRate = computed(() => (this.state.requests() ?? []).some((r) => this.ratable(r)));
 
   protected ratable(r: ServiceRequest): boolean {
     return ratable(r, this.state.now());

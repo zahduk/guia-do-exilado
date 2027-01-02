@@ -5,7 +5,7 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { ClickOutsideDirective } from '../ui/click-outside.directive';
 import { IconComponent } from '../ui/icon.component';
 import { capital, clock, dayLabel, finishedRuns, gainRows, hourLabel, mapRows, signedNum, sumGains, waystoneIcon } from './history-view';
-import { MapTrackerService } from './map-tracker.service';
+import { type AtlasMap, MapTrackerService } from './map-tracker.service';
 import { SessionAccountComponent } from './session-account.component';
 import { type MapSession, formatDuration, playedSecs } from './session-core';
 import { gainRates } from './session-gain';
@@ -51,7 +51,8 @@ export class MapsSessionsComponent {
     const cur = this.svc.current();
     return cur ? [cur, ...this.svc.sessions()] : this.svc.sessions();
   });
-  private readonly allRuns = computed(() => finishedRuns(this.tracker.maps(), this.tracker.runs()));
+  private readonly findMap = (mapId: string): AtlasMap | undefined => this.tracker.find(mapId);
+  private readonly allRuns = computed(() => finishedRuns(this.tracker.runs(), this.findMap));
   protected readonly allCount = computed(() => this.allRuns().length);
   protected readonly allGain = computed(() => sumGains(this.sessions().flatMap((s) => s.gain ?? [])));
 
@@ -78,7 +79,7 @@ export class MapsSessionsComponent {
     const s = this.session();
     return s ? [...this.svc.mapsOf(s)].reverse() : [];
   });
-  protected readonly maps = computed(() => (this.session() ? [] : mapRows(this.tracker.maps(), this.allRuns())));
+  protected readonly maps = computed(() => (this.session() ? [] : mapRows(this.allRuns(), this.findMap)));
   protected readonly mapCount = computed(() => (this.session() ? this.sessionMaps().length : this.allCount()));
 
   protected readonly live = computed(() => {

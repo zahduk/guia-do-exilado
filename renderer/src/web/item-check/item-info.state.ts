@@ -53,6 +53,9 @@ export class ItemInfoState {
   // Same options as the stash search of the Maps tab.
   private readonly prefs = computed(() => this.maps.searchPrefs());
 
+  // Off, this window only opens for a Waystone rating.
+  readonly itemCard = computed(() => this.cfg.config().itemInfo.enabled !== false);
+
   readonly mapInfo = computed(() => {
     const it = this.item();
     if (!it || !this.cfg.config().mapInfo.enabled || !this.maps.isMap(it)) return null;
@@ -76,8 +79,14 @@ export class ItemInfoState {
     return mp ? statTiles(mp, this.maps.profileNow()) : [];
   });
 
+  // The player never marked a mod: "nothing dangerous" would be the app's word, not theirs.
+  readonly unrated = computed(() => {
+    const v = this.verdict();
+    return v.kind === 'good' && v.rest.length > 0 && !Object.keys(this.cfg.config().mapInfo.ranks).length;
+  });
+
   readonly status = computed(() => {
-    const kind = this.verdict().kind;
+    const kind = this.unrated() ? 'new' : this.verdict().kind;
     return { kind, title: this.mapInfo() ? this.i18n.t('map.st.' + kind + 't') : '' };
   });
 

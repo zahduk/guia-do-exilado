@@ -22,7 +22,7 @@ const electron = {
 };
 const windowing = (name) => `windowing/${name}.cjs`;
 const names = ['layout-window', 'runes-window', 'follow-window', 'live-window', 'requests-window', 'castles-window', 'gems-window', 'price-window', 'compare-window', 'item-window', 'hud-window', 'widgets'];
-const helpers = ['refit', 'overlay-resize', 'overlay-drag', 'overlay-exclusive', 'overlay-show', 'overlays', 'zoom', 'game-place', 'ultrawide', 'click-outside', 'widget-place'];
+const helpers = ['refit', 'overlay-resize', 'overlay-drag', 'overlay-exclusive', 'overlay-show', 'overlays', 'overlay-card', 'zoom', 'game-place', 'ultrawide', 'click-outside', 'widget-place'];
 const app = {
   electron,
   real: ['app/shared.cjs', 'app/constants.cjs', 'host-files/store.cjs', 'windowing/price-tip.cjs', 'follow/follow-payloads.cjs', 'character/character-profile.cjs', ...names.map(windowing), ...helpers.map(windowing)],
@@ -146,7 +146,102 @@ for (const [kind, getWin, open, close, sizeChannel, posKey] of cards) {
   same(win.getBounds(), after, `${kind}: abre de novo igual`);
   desk.say(win, 'overlay:resize-reset');
   ok(sizeOf(kind) === 1 && near(win.getBounds().width, b0.width, 2) && win.getBounds().x === b0.x, `${kind}: dois cliques voltam para 100% no mesmo lugar`);
+  await moveAndMeasure(kind, win, sizeChannel, posKey);
+  // A long list: what does not fit the screen would be cut, the corner included. Only the build card scrolls.
+  desk.say(win, sizeChannel, 400, 900);
+  moveBy(press(win, { left: false }), 9000, 9000);
+  await desk.wait(20, 4);
+  await release();
+  const tall = Math.round(win.webContents.getZoomFactor() * 900);
+  if (kind === 'follow') ok(sizeOf(kind) === 2, 'follow: com rolagem, chega a 200%');
+  else ok(sizeOf(kind) > 1.1 && near(win.getBounds().height, tall, 1) && isInside(win.getBounds(), MONITOR), `${kind}: conteúdo comprido para de crescer quando chega na altura da tela (${tall} de ${win.getBounds().height})`);
+  // Already taller than the screen, or growing in the middle of the pull: pulling outwards never makes it smaller.
+  desk.say(win, 'overlay:resize-reset');
+  desk.say(win, sizeChannel, 400, 1000);
+  const at = press(win, { left: false });
+  const seen = [1];
+  for (const far of [40, 200, 800, 3000]) {
+    moveBy(at, far, far);
+    await desk.wait(20, 4);
+    seen.push(sizeOf(kind));
+    if (far === 200) desk.say(win, sizeChannel, 400, 2000);
+  }
+  await release();
+  moveBy(press(win, { left: false }), 300, 300);
+  await desk.wait(20, 4);
+  await release();
+  seen.push(sizeOf(kind));
+  ok(seen.every((size, i) => !i || size >= seen[i - 1]), `${kind}: puxar para aumentar nunca encolhe (${seen.join(' ')})`);
+  desk.say(win, 'overlay:resize-reset');
   close();
+}
+// The drag by the title and the size the page tells, which all the cards share (overlay-card.cjs).
+async function moveAndMeasure(kind, win, sizeChannel, posKey) {
+  const dragChannels = ['drag-start', 'drag-end'].map((name) => sizeChannel.replace('size', name));
+  const b0 = win.getBounds();
+  const sides = win.webContents.heardOn('overlay:side').length;
+  await desk.drag(win, { x: 120, y: 60 }, dragChannels);
+  const moved = { ...b0, x: b0.x + 120, y: b0.y + 60 };
+  same([win.getBounds(), saved[posKey].pos], [moved, { x: moved.x, y: moved.y }], `${kind}: arrastar leva a janela e salva o lugar`);
+  ok(win.webContents.heardOn('overlay:side').length > sides, `${kind}: depois de arrastar, o cantinho escolhe o lado de novo`);
+
+  desk.cursor = { x: moved.x + 10, y: moved.y + 10 };
+  desk.say(win, dragChannels[0]);
+  desk.cursor = { x: moved.x + 90, y: moved.y + 10 };
+  await desk.wait(40);
+  desk.say(win, sizeChannel, 420, 320);
+  same(win.getBounds(), { ...moved, x: moved.x + 80 }, `${kind}: tela nova no meio do arraste não puxa a janela de volta`);
+  desk.say(win, dragChannels[1]);
+  await desk.wait(40);
+
+  // By the right edge of the monitor the corner goes to the left side, and the right side is the one that stays.
+  const gap = 30;
+  await desk.drag(win, { x: right(MONITOR) - gap - right(win.getBounds()), y: 0 }, dragChannels);
+  const wide = 400 + gap * 2;
+  desk.say(win, sizeChannel, wide, 300);
+  ok(isInside(win.getBounds(), MONITOR), `${kind}: tela mais larga na beira do monitor continua inteira nele`);
+  await desk.drag(win, { x: -gap, y: 0 }, dragChannels);
+  const edge = right(win.getBounds());
+  const from = press(win, { left: true });
+  moveBy(from, -120, 90);
+  await desk.wait(20, 4);
+  desk.say(win, sizeChannel, wide, 340);
+  ok(near(right(win.getBounds()), edge) && sizeOf(kind) > 1, `${kind}: conteúdo novo no puxão pela esquerda não solta o lado direito`);
+  await release();
+  desk.say(win, 'overlay:resize-reset');
+
+  desk.say(win, sizeChannel, 1, 1);
+  const least = win.getBounds();
+  desk.say(win, sizeChannel, 99999, 99999);
+  const most = win.getBounds();
+  ok(least.width >= 40 && least.height >= 40 && most.width < 3000 && most.height < 3000, `${kind}: a tela não manda a janela sumir nem passar do limite (${least.width}x${least.height} a ${most.width}x${most.height})`);
+  desk.say(win, sizeChannel, 400, 300);
+  await desk.drag(win, { x: b0.x - win.getBounds().x, y: b0.y - win.getBounds().y }, dragChannels);
+}
+
+// ---------- Castles: the first size is of the capsule still empty ----------
+for (const pos of [null, { x: 2560 - 550, y: 300 }]) {
+  const where = pos ? 'lugar salvo' : 'lugar padrão';
+  shared.config = { ...freshConfig(), castles: { card: true, pos } };
+  desk.say(shared.castlesWin, 'castles:card-size', 46, 58);
+  mods['castles-window'].updateCastlesCard({ status: 'ok' });
+  await desk.wait(200);
+  const win = shared.castlesWin;
+  desk.say(win, 'castles:card-size', 430, 58);
+  ok(win.isVisible() && lastSide(win), `castelos no ${where}: a cápsula cheia encosta na direita e o canto vai para a esquerda`);
+  mods['castles-window'].updateCastlesCard({ status: 'no-war' });
+}
+{
+  shared.config = { ...freshConfig(), castles: { card: true, pos: { x: 2560 - 730, y: 300 } } };
+  mods['castles-window'].updateCastlesCard({ status: 'ok' });
+  await desk.wait(200);
+  const win = shared.castlesWin;
+  moveBy(press(win, { left: lastSide(win) }), 160, 0);
+  await desk.wait(20, 4);
+  await release();
+  desk.say(win, 'castles:card-size', 431, 58);
+  ok(sizeOf('castles') > 1.2 && !lastSide(win), 'castelos: puxado até perto da borda, o canto não troca de lado');
+  mods['castles-window'].updateCastlesCard({ status: 'no-war' });
 }
 
 // ---------- The mouse: nothing may stick ----------
@@ -412,6 +507,26 @@ shared.config = freshConfig();
   desk.cursor = { x: 5, y: 5 };
   await desk.wait(200);
   ok(win.clickThrough === true, 'campanha: longe dos botões o clique volta a ir para o jogo');
+
+  // At the top of the screen a long step only pushes the panel down while it lasts.
+  desk.say(win, 'overlay:resize-reset');
+  const step = (y) => desk.say(win, 'hud:rects', [{ x: 5, y, w: 100, h: 100 }, { x: 410, y: 405, w: 22, h: 22 }]);
+  step(300);
+  const drawnFrom = Math.floor(290 * win.webContents.getZoomFactor());
+  await desk.drag(win, { x: 0, y: -(win.getBounds().y + drawnFrom) }, ['hud:drag-start', 'hud:drag-end']);
+  const top = win.getBounds();
+  step(40);
+  ok(win.getBounds().y > top.y + 100, 'campanha no alto da tela: o passo comprido desce para caber');
+  moveBy(press(win, { left: false }), -120, 0);
+  await desk.wait(20, 4);
+  await release();
+  step(300);
+  ok(win.getBounds().width < top.width && near(bottom(win.getBounds()), bottom(top), 1), `campanha: puxada num passo comprido, volta para o lugar no passo seguinte (${bottom(top)} -> ${bottom(win.getBounds())})`);
+  step(40);
+  desk.say(win, 'overlay:resize-reset');
+  step(300);
+  same(win.getBounds(), top, 'campanha: dois cliques num passo comprido também não mudam o lugar escolhido');
+  same([saved.hud.pos.y, saved.hud.posH], [top.y, top.height], 'campanha: e é esse lugar que fica salvo');
 }
 
 // ---------- Alarms on the right and notes on the left ----------

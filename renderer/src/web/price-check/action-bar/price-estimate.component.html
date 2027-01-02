@@ -1,8 +1,8 @@
 @if (estimate(); as est) {
-  <div class="est2" [class]="'lv-' + est.level">
+  <div class="est2" [class]="'lv-' + confidence()">
     <div class="eh">
       <span class="rel-t">{{ 'price.estimate' | t }}</span>
-      <span class="ec">{{ 'price.conf.' + est.level | t }}</span>
+      <span class="ec">{{ 'price.conf.' + confidence() | t }}</span>
     </div>
     @let ev = svc.parts(est.mid);
     <div class="ev">

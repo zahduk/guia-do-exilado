@@ -49,7 +49,7 @@ const electron = {
   contextBridge: { exposeInMainWorld: (_name, api) => Object.assign(app, api) },
 };
 const shared = { onGameFocused: [], mainWin: { isDestroyed: () => false } };
-const lootfilter = ['ipc', 'store', 'paths', 'parser', 'intents', 'changes', 'view', 'overrides'].map((n) => `lootfilter/${n === 'ipc' ? 'lootfilter' : 'filter'}-${n}.cjs`);
+const lootfilter = ['ipc', 'store', 'paths', 'parser', 'intents', 'changes', 'view', 'overrides', 'landing'].map((n) => `lootfilter/${n === 'ipc' ? 'lootfilter' : 'filter'}-${n}.cjs`);
 requireMain('preload.cjs', { electron });
 requireMain('lootfilter/lootfilter-ipc.cjs', {
   electron,
@@ -89,7 +89,7 @@ const core = globalThis.__harnessModules['@angular/core'];
 Object.assign(core, { Pipe: () => () => undefined });
 let leave = () => undefined;
 provide(core.DestroyRef, { onDestroy: (fn) => (leave = fn) });
-const PT = { 'Divine Orb': 'Orbe Divino', 'Mirror of Kalandra': 'Espelho de Kalandra' };
+const PT = { 'Divine Orb': 'Orbe Divino', 'Mirror of Kalandra': 'Espelho de Kalandra', 'Vaal Gloves': 'Luvas Vaal', 'Vaal Mitts': 'Luvas Vaal' };
 provide(ConfigService, { config: () => ({ ui: { lang: 'pt-BR' } }) });
 provide(DataService, { namesMode: () => 'pt', ptName: (en) => PT[en], gameName: (en) => PT[en] ?? en });
 const web = '../renderer/src/web/';
@@ -169,6 +169,26 @@ const emptied = tier(s, 't1').enabled;
 await s.turnOn(tier(s, 't1'));
 same([emptied, tier(s, 't1').enabled, tier(s, 't1').bases, s.view().intents.length], [false, true, ['Divine Orb'], changes - 1], '"Ligar" no tier que perdeu o último item liga ele com o item de volta');
 
+// ---------- A tier with Continue only decorates: hiding it would not hide its items ----------
+{
+  const decor = (name) => tier(s, name, 'decorators->rare');
+  const before = s.view().intents.length;
+  await s.setVisibility(decor('border'), 'Hide');
+  const off = [decor('border').enabled, decor('border').visibility, s.view().intents.at(-1).type];
+  await s.setVisibility(decor('border'), 'Show');
+  same([off, decor('border').enabled, s.view().intents.length], [[false, 'Show', 'set-enabled'], true, before], 'desmarcar um destaque desliga ele no filtro, e marcar de novo não deixa mudança');
+  // As an older version saved it.
+  await app.lootfilter.edit({ type: 'set-visibility', target: { type: 'decorators->rare', tier: 'border' }, visibility: 'Hide' });
+  await s.refresh();
+  const old = [decor('border').visibility, s.view().intents.length];
+  await s.setVisibility(decor('border'), 'Show');
+  same([old, decor('border').visibility, s.view().intents.length], [['Hide', before + 1], 'Show', before], 'destaque escondido por uma versão antiga: marcar de novo desfaz a mudança');
+  await s.setVisibility(decor('large'), 'Show');
+  const on = decor('large').enabled;
+  await s.setVisibility(decor('large'), 'Hide');
+  same([on, decor('large').enabled, s.view().intents.length], [true, false, before], 'destaque que vem desligado no filtro liga e desliga na mesma caixa');
+}
+
 // ---------- Look: a slider sends many values while the first one is being saved ----------
 {
   const edits = [];
@@ -203,6 +223,13 @@ await s.fetchUpdate();
 const first = s.toast();
 await s.fetchUpdate();
 same([chat, /Pedimos a versão nova/.test(first), /Espere 2 segundos/.test(s.toast())], [['/itemfilter Meu Filtro'], true, true], '"Buscar atualização" clicado duas vezes manda uma mensagem só');
+// The rechecks after the click, with the same file in the folder.
+const waiting = s.status().inGame;
+for (const { fn } of later.filter((t) => [3000, 8000, 15000].includes(t.ms))) fn();
+await settle();
+same([waiting, s.status().inGame, s.status().updateAvailable, chat.length], ['copy', 'original', false, 1], 'versão nova não veio: a tela passa a dizer que o jogo ficou com o filtro original, sem mandar outra mensagem');
+await s.apply();
+same(s.status().inGame, 'copy', 'e Aplicar volta ao seu filtro');
 
 leave();
 fs.writeFileSync(path.join(online, 'aaa'), filterText('Meu Filtro').replace('#version:0.1', '#version:0.33'));
@@ -221,6 +248,13 @@ same([s.view(), s.error()], [null, 'unexpected'], 'filtro que não abre: avisa, 
 s.api = app.lootfilter;
 await s.refresh();
 await s.setVisibility(tier(s, 't2'), 'Hide');
+{
+  const asked = [];
+  s.api = Object.fromEntries(Object.entries(app.lootfilter).map(([name, fn]) => [name, (...args) => (asked.push(name), fn(...args))]));
+  for (const file of ['bbb', 'aaa']) await s.select(file);
+  same(asked, ['select', 'view', 'select', 'view'], 'escolher o filtro só lê: nada é mudado nem aplicado');
+  s.api = app.lootfilter;
+}
 s = await open();
 same([s.view().name, s.view().intents.length], ['Meu Filtro', mine + 1], 'fechar e abrir a tela: o filtro e as mudanças continuam');
 fs.renameSync(path.join(online, 'aaa'), path.join(online, 'ccc'));
@@ -229,15 +263,111 @@ same([s.status().active.file, s.view().intents.length], ['ccc', mine + 1], 'o jo
 fs.writeFileSync(path.join(online, 'ccc'), filterText('Filtro Renomeado'));
 await s.refresh();
 same([s.view().name, s.view().intents.length], ['Filtro Renomeado', mine + 1], 'e, com outro nome no site, seguem o arquivo');
+
+// ---------- The changes of one filter in another ----------
+{
+  const kept = s.view().intents;
+  same([s.view().bring, s.offerBring()], [null, false], 'filtro com mudanças: nada a oferecer');
+  await s.select('bbb');
+  same([s.view().bring.name, s.view().bring.total, s.offerBring()], ['Filtro Renomeado', kept.length, true], 'trocar para um filtro sem mudanças oferece as do outro');
+  const refused = await app.lootfilter.bring('Não existe');
+  same([refused, s.view().intents], [{ error: 'invalid' }, []], 'um nome que não existe não traz nada');
+  await s.bring();
+  const brought = s.view().intents;
+  ok(brought.length > 0 && brought.length <= kept.length && !s.unresolved().size, `as mudanças que cabem vêm (${brought.length} de ${kept.length})`);
+  ok(/O outro continua como estava/.test(s.toast()), 'e a tela diz que o outro filtro não mudou: ' + s.toast());
+  same([s.view().bring, await app.lootfilter.bring('Filtro Renomeado')], [null, { error: 'invalid' }], 'depois disso não oferece de novo, nem mistura duas listas');
+  await s.resetAll();
+  await s.select('ccc');
+  same(s.view().intents, kept, 'e o primeiro filtro continua com todas as mudanças dele');
+}
+
+// ---------- Where an item goes when it leaves a tier ----------
+{
+  const ladder = `${filterText('Escada').split('\n').slice(0, 4).join('\n')}
+
+Show # $type->currency $tier->c
+	Class == "Stackable Currency"
+	BaseType == "Exalted Orb" "Divine Orb" "Vaal Orb"
+
+Hide # $type->currency $tier->exhide
+	Class == "Stackable Currency"
+	BaseType == "Exalted Orb"
+
+Show # $type->currency $tier->restex
+	Class == "Stackable Currency"
+`;
+  fs.writeFileSync(path.join(online, 'ddd'), ladder);
+  await s.refresh();
+  await s.select('ddd');
+  s.offerBring.set(false);
+  await s.removeBase(tier(s, 'c'), 'Exalted Orb');
+  same(s.toast(), 'Exalted Orb: agora fica escondido na maior parte das vezes, pela regra "Restante".', 'tirar um item que o filtro esconde mais abaixo: a tela avisa que ele some do jogo');
+  await s.removeBase(tier(s, 'c'), 'Divine Orb');
+  same(s.toast(), 'Orbe Divino: agora usa a regra "Fora da lista".', 'e avisa quando ele passa a usar o visual de item fora da lista');
+  same([0, 1, 9].map((n) => s.landingText(n)), ['agora fica escondido na maior parte das vezes, pela regra "Restante".', 'agora usa a regra "Fora da lista".', ''], 'o mesmo texto fica em "Minhas mudanças"');
+  await s.resetAll();
+  await s.select('ccc');
+}
 answer = false;
 await s.resetAll();
 same(s.view().intents.length, mine + 1, 'Cancelar em "Voltar tudo ao original" não apaga nada');
 answer = true;
+await s.setVisibility(tier(s, 'exceptions', 'uniques'), 'Hide');
 await s.resetGroup(s.current());
-same([s.view().intents, tier(s, 't2').visibility], [[], 'Show'], 'voltar a categoria ao original apaga as mudanças dela');
+same([s.view().intents.map((i) => i.target.type), tier(s, 't2').visibility, tier(s, 'exceptions', 'uniques').visibility], [['uniques'], 'Show', 'Hide'], 'voltar a categoria ao original apaga só as mudanças dela');
 fs.rmSync(path.join(online, 'ccc'));
 await s.refresh();
 same([s.status().active, s.status().activeMissing, s.view()], [null, true, null], 'o filtro sumiu da pasta: a tela pede para escolher outro, sem mostrar os tiers do antigo');
+
+// ---------- A patch took an item out of the filter ----------
+await s.select('bbb');
+await s.moveBase(tier(s, 't3'), 'Regal Orb', 'currency|t2');
+const offered = s.baseNamesFor(tier(s, 't1')).includes('Regal Orb');
+fs.writeFileSync(path.join(online, 'bbb'), filterText('Outro').replace(' "Regal Orb"', ''));
+await s.refresh();
+same([offered, s.unresolved().get(0), s.baseNamesFor(tier(s, 't1')).includes('Regal Orb')], [true, 'base-gone', false], 'item que saiu do filtro: a mudança fica marcada em Suas mudanças, e "Adicionar item" não oferece mais ele');
+now += 5000;
+await s.apply();
+same([/Regal Orb/.test(fs.readFileSync(local, 'utf8')), /1 mudança\(s\) não couberam/.test(s.toast())], [false, true], 'e Aplicar não grava o nome que o jogo recusaria, avisando que a mudança não coube');
+
+// ---------- A copy further down that the game never reaches ----------
+{
+  await s.resetAll();
+  const uncut = (id, rule, gem = 'Skill') => `Show # $type->gems $tier->${id}\n\tAreaLevel ${rule}\n\tBaseType == "Uncut ${gem} Gem"\n\n`;
+  fs.writeFileSync(path.join(online, 'bbb'), filterText('Outro').replace('"Scroll of Wisdom"', '"Scroll of Wisdom" "Chaos Orb"').replace('Show # $type->uniques', uncut('top', '>= 80', 'Spirit') + uncut('low', '<= 64') + uncut('high', '>= 65') + 'Show # $type->uniques'));
+  await s.refresh();
+  const found = (q) => (s.query.set(q), s.shownHits().map((h) => h.tier.tier));
+  const first = found('chaos orb');
+  await s.moveBase(tier(s, 'trash'), 'Chaos Orb', 'currency|t3');
+  same([first, tier(s, 't2').bases.includes('Chaos Orb'), found('chaos orb')], [['t2'], false, ['t3']], 'item repetido no tier que esconde o resto: a pesquisa mostra só o que vale, e mover a cópia de baixo tira ele do tier de cima');
+  same(await s.moveBase(tier(s, 'trash'), 'Chaos Orb', 'currency|t3'), false, 'mover a cópia para onde o item já está não cria mudança');
+  await s.removeBase(tier(s, 't3'), 'Chaos Orb');
+  same(found('chaos orb'), ['trash'], 'sem o tier de cima, a cópia passa a valer e aparece');
+  const both = found('uncut skill');
+  await s.moveBase(tier(s, 'high', 'gems'), 'Uncut Skill Gem', 'gems|top');
+  same([both, found('uncut skill')], [['low', 'high'], ['top', 'low']], 'tiers com regras diferentes pegam drops diferentes: os dois aparecem, e mover um não mexe no outro');
+  s.query.set('');
+}
+
+// ---------- Two bases with the same Portuguese name ----------
+{
+  await s.resetAll();
+  const gloves = (id, list) => `Show # $type->endgame->normalcraft->any $tier->${id}\n\tRarity Normal\n\tBaseType ${list}\n\n`;
+  fs.writeFileSync(path.join(online, 'bbb'), filterText('Outro').replace('Show # $type->uniques', gloves('best', '"Vaal Gloves" "Vaal Mitts"') + gloves('good', '"Plate Belt"') + 'Show # $type->uniques'));
+  await s.refresh();
+  s.query.set('luvas vaal');
+  same(s.shownHits().map((h) => s.displayName(h.base)), ['Luvas Vaal (Vaal Gloves)', 'Luvas Vaal (Vaal Mitts)'], 'nome igual em português: o inglês entre parênteses separa os dois');
+  s.query.set('');
+  const good = () => tier(s, 'good', 'endgame->normalcraft->any');
+  const best = () => tier(s, 'best', 'endgame->normalcraft->any');
+  await s.removeBase(best(), 'Vaal Mitts');
+  same([best().bases, s.baseNamesFor(best()).filter((n) => n.startsWith('Luvas')), s.displayName('Vaal Gloves')], [['Vaal Gloves'], ['Luvas Vaal (Vaal Gloves)', 'Luvas Vaal (Vaal Mitts)'], 'Luvas Vaal (Vaal Gloves)'], 'um deles tirado: a caixa ainda diz qual é qual');
+  await s.addBase(best(), 'Luvas Vaal (Vaal Mitts)');
+  const offered = s.baseNamesFor(good()).filter((n) => n.startsWith('Luvas'));
+  for (const name of offered) await s.addBase(good(), name);
+  same([offered.length, good().bases], [2, ['Plate Belt', 'Vaal Gloves', 'Vaal Mitts']], 'e os dois entram pelo nome que a caixa sugere');
+}
 
 // ---------- Sounds ----------
 fs.writeFileSync(path.join(gameDir, 'moeda.mp3'), Buffer.alloc(7));

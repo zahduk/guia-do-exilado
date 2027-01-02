@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { createApp, clock, bridgeCalls, defaultConfig } from './leveling-harness.mjs';
 
 globalThis.location ??= { hash: '' };
-const { Injector } = await import('@angular/core');
+const ng = await import('@angular/core');
+const { Injector } = ng;
 const { CampaignState } = await import('../renderer/src/web/leveling/campaign.state.ts');
 const { RewardsService } = await import('../renderer/src/web/leveling/rewards.service.ts');
 
@@ -129,6 +130,28 @@ test('personagem que andou sem o app aberto vai para onde está agora, nunca par
   s.go('g1_2');
   s.app.level('Ana', 33);
   assert.deepEqual([s.who(), s.act()], ['Ana', 3], 'uma visita ao Ato 1 não desfaz o Ato 3');
+});
+
+test('quem pulou uma etapa continua na da frente, também depois de relogar e de subir de nível', () => {
+  const s = open({ saved: { guide: { stepId: 'a1-18' }, timer: { run: null, currentAct: 1, manualPause: false }, history: [] }, seed: 'Ana', history: ['Ana', 9, 'g1_11'] });
+  s.go('g1_13_1');
+  s.app.level('Ana', 10);
+  assert.equal(s.step(), 'a1-20');
+  s.go('g1_11');
+  s.app.level('Ana', 11);
+  assert.equal(s.step(), 'a1-20');
+  s.app.login();
+  s.go('g1_town');
+  s.app.level('Ana', 12);
+  assert.equal(s.step(), 'a1-20');
+});
+
+test('olhada numa área à frente e volta: subir de nível depois não pula as etapas do meio', () => {
+  const s = open({ saved: { guide: { stepId: 'a1-18' }, timer: { run: null, currentAct: 1, manualPause: false }, history: [] }, seed: 'Ana', history: ['Ana', 9, 'g1_11'] });
+  s.go('g1_13_1', 'g1_11');
+  assert.equal(s.step(), 'a1-18');
+  s.app.level('Ana', 10);
+  assert.equal(s.step(), 'a1-18');
 });
 
 test('personagem que o app ainda não conhecia entra na altura em que está', () => {
@@ -927,6 +950,80 @@ test('campanha que terminou com o app fechado não vira a melhor campanha com s�
   assert.equal(s.t.history()[0]?.finished, true);
   const camp = Injector.create({ parent: s.app.injector, providers: [{ provide: RewardsService, useValue: {} }, { provide: CampaignState, useFactory: () => new CampaignState(), deps: [] }] }).get(CampaignState);
   assert.equal(camp.best(), null);
+});
+
+test('recorde do Desempenho: a campanha completa mais rápida, sem as começadas no meio nem as que terminaram com o app fechado', () => {
+  const s = open();
+  s.app.login();
+  s.go('g1_1');
+  s.t.start();
+  s.play(700);
+  const run = (id, ...acts) => ({ id, startedAt: '2026-12-20T10:00:00.000Z', character: 'Ana', acts, finished: true, lastAct: 6 });
+  const slow = run('lenta', 900, 900, 900, 900, 900, 900);
+  const fast = run('rápida', 600, 800, 700, 700, 700, 700);
+  const history = [slow, fast, run('começada no Ato 2', 0, 100, 100, 100, 100, 100), run('sem o último ato', 100, 100, 100, 100, 100, 0), { ...run('não terminada', 1, 1, 1, 1, 1, 1), finished: false }];
+  const camp = Injector.create({ parent: s.app.injector, providers: [{ provide: CampaignState, useFactory: () => new CampaignState(), deps: [] }] }).get(CampaignState);
+  for (const list of [history, [...history].reverse()]) {
+    s.t.history.set(list);
+    assert.equal(camp.best().id, 'rápida');
+  }
+  const act = (n) => {
+    const { diff, diffNeg, diffPos } = camp.perfActs()[n - 1];
+    return [diff, diffNeg, diffPos];
+  };
+  assert.deepEqual(act(1), ['+01:40', false, true], 'ato mais lento que o recorde');
+  s.go('g2_1');
+  s.play(100);
+  assert.deepEqual(act(2), ['—', false, false], 'ato ainda em andamento');
+  s.go('g3_1');
+  assert.deepEqual(act(2), ['−11:40', true, false], 'ato mais rápido que o recorde');
+});
+
+// The buttons of the Campaign screen, with the real guide and timer.
+async function screen(s) {
+  const web = '../renderer/src/web/';
+  const [{ CampaignComponent }, { CampaignDetailComponent }, { LevelService }, { ZoneLayoutsIndexService }, { Router }] = await Promise.all([
+    import(web + 'leveling/campaign.component.ts'),
+    import(web + 'leveling/campaign-detail.component.ts'),
+    import(web + 'leveling/level.service.ts'),
+    import(web + 'leveling/zone-layouts-index.service.ts'),
+    import('@angular/router'),
+  ]);
+  const nothing = () => undefined;
+  const injector = Injector.create({
+    parent: s.app.injector,
+    providers: [
+      { provide: CampaignState, useFactory: () => new CampaignState(), deps: [] },
+      { provide: LevelService, useFactory: () => new LevelService(), deps: [] },
+      { provide: ZoneLayoutsIndexService, useValue: { load: nothing } },
+      { provide: Router, useValue: {} },
+      { provide: ng.ɵChangeDetectionScheduler, useValue: { notify: nothing } },
+      { provide: ng.ɵEffectScheduler, useValue: { add: nothing, schedule: nothing, flush: nothing, remove: nothing } },
+    ],
+  });
+  const make = (C) => ng.runInInjectionContext(injector, () => new C());
+  return { page: make(CampaignComponent), detail: make(CampaignDetailComponent), camp: injector.get(CampaignState) };
+}
+const played = withAna();
+const buttons = await screen(played);
+
+test('Recomeçar o guia: só depois de confirmar, volta à primeira etapa e zera o cronômetro', () => {
+  const asked = [];
+  const press = (answer) => {
+    globalThis.confirm = (text) => (asked.push(text), answer);
+    buttons.detail.resetGuide();
+    return [played.step(), played.t.run()?.character ?? null];
+  };
+  const [step] = press(false);
+  assert.deepEqual([step, played.secs()], ['a3-01', 300], 'cancelar não muda nada');
+  assert.deepEqual(press(true), ['a1-01', null]);
+  assert.deepEqual([asked, buttons.camp.viewAct()], [['campaign.resetConfirm', 'campaign.resetConfirm'], 1]);
+});
+
+test('clicar numa recompensa leva o guia para a etapa dela', () => {
+  buttons.camp.view.set('rewards');
+  buttons.page.goToStep('a2-18');
+  assert.deepEqual([played.step(), buttons.camp.view(), buttons.camp.viewAct()], ['a2-18', 'progress', 2]);
 });
 
 test('trocar de personagem com o app aberto: as mortes dele contam antes do primeiro nível', () => {

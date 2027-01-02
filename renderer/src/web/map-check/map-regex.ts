@@ -235,6 +235,18 @@ export const MAP_PROPS: { key: string; label: string; prefix: string; ptPrefix: 
   { key: 'effectiveness', label: 'Monster Effectiveness', prefix: 'r ef.*', ptPrefix: 'efetividade dos? monstros?: .*' },
 ];
 
+/** The game language of a saved map search, by the lines its words come from; null when both or neither have them. */
+export function mapSearchLang(text: string, defs: MapModDef[]): MapLang | null {
+  const words = text.split(/["|!()]+/).map((w) => w.replace(/\.\*$/, '')).filter((w) => w.length > 2);
+  const count = (lines: string[], props: string[]) => {
+    const all = lines.map((l) => plain(l).replace(/[^a-z' #-]/g, '.'));
+    return words.filter((w) => props.includes(w + '.*') || all.some((l) => l.includes(w))).length;
+  };
+  const en = count(defs.flatMap((d) => d.patterns.flat()), MAP_PROPS.map((p) => p.prefix));
+  const pt = count(defs.flatMap((d) => d.ptPatterns?.flat() ?? []), MAP_PROPS.map((p) => p.ptPrefix));
+  return en === pt ? null : en > pt ? 'en' : 'pt';
+}
+
 const range = (a: number, b = 9) => (a === b ? String(a) : `[${a}-${b}]`);
 
 // The minimum the search really uses (the card compares with the same number).

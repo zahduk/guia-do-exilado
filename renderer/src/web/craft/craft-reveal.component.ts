@@ -30,7 +30,14 @@ export class CraftRevealComponent {
     const o = this.state.omens().find((x) => x.effect === 'echoes');
     if (!it || !d || !r || r.rerolled || !o) return;
     this.state.used.update((u) => ({ ...u, [o.id]: (u[o.id] ?? 0) + 1 }));
-    if (!this.state.keepOmens()) this.state.omens.set(this.state.omens().filter((x) => x.id !== o.id));
+    if (!this.state.keepOmens()) {
+      this.state.omens.set(this.state.omens().filter((x) => x.id !== o.id));
+      // The new options stay with this hidden modifier, so the omen only comes back with the bone that made it.
+      const uid = it.mods.find((m) => m.unrevealed)?.uid;
+      const steps = this.state.history();
+      const bone = steps.length - 1 - [...steps].reverse().findIndex((s) => !s.item.mods.some((m) => m.uid === uid));
+      this.state.history.set(steps.map((s, i) => (i === bone && !s.omens.includes(o) ? { ...s, omens: [...s.omens, o] } : s)));
+    }
     this.state.keepReveal({ opts: revealOptions(it, d), rerolled: true, for: it });
   }
 
@@ -39,7 +46,7 @@ export class CraftRevealComponent {
     // Options rolled for another version of the item (it changed meanwhile) are never applied.
     const r = it && this.state.openReveal() ? reveal(it, row) : null;
     if (!it || !r) return this.state.revealing.set(null);
-    this.state.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.state.used(), label: 'reveal' }]);
+    this.state.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.state.used(), omens: this.state.omens(), label: 'reveal' }]);
     this.state.item.set(r.item);
     this.state.revealing.set(null);
     this.state.flashUids(new Set([r.added.uid]));

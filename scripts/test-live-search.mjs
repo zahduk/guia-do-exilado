@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { gzipSync } from 'node:zlib';
 
 const require = createRequire(import.meta.url);
-const { LiveSearches, parseLink, readMessage, readSaved, RUN_MS, WARN_MS, RETRY_MS, MAX_RETRIES, MAX_SEARCHES, MAX_SAVED, MAX_FETCH_FAILS } = require('../main/src/trade/trade-live.cjs');
+const { LiveSearches, parseLink, describeQuery, readMessage, readSaved, RUN_MS, WARN_MS, RETRY_MS, MAX_RETRIES, MAX_SEARCHES, MAX_SAVED, MAX_FETCH_FAILS } = require('../main/src/trade/trade-live.cjs');
 
 let checked = 0;
 let errors = 0;
@@ -55,6 +55,7 @@ function setup({ signed = true, fetchNew, canSign, saved, openFails } = {}) {
   const found = [];
   const warned = [];
   const stopped = [];
+  const stoppedIds = [];
   const fetches = [];
   const live = new LiveSearches({
     openSocket: async (url) => {
@@ -78,13 +79,16 @@ function setup({ signed = true, fetchNew, canSign, saved, openFails } = {}) {
     canSign: canSign ?? (async () => signed),
     onFound: (id, list) => found.push({ id, list }),
     onWarn: (id) => warned.push(id),
-    onStop: (_id, reason) => stopped.push(reason),
+    onStop: (id, reason) => {
+      stopped.push(reason);
+      stoppedIds.push(id);
+    },
     onSave: (list) => saved?.push(list),
     now: clock.now,
     timers: clock.timers,
     jitter: () => 0,
   });
-  return { live, clock, sockets, found, warned, stopped, fetches };
+  return { live, clock, sockets, found, warned, stopped, stoppedIds, fetches };
 }
 
 const ID = 'a'.repeat(32);
@@ -134,6 +138,26 @@ await test('link com a busca comprimida (PoB) vira consulta', () => {
   assert.equal(parseLink('https://www.pathofexile.com/trade2/search/poe2/Standard/H4sIlixo'), null);
   assert.equal(parseLink('https://www.pathofexile.com/trade2/search/poe2/Standard?q=nada'), null);
   assert.equal(parseLink('https://www.pathofexile.com/trade2/search/poe2/Standard'), null);
+});
+
+await test('busca colada sem nome mostra o que procura e o preço máximo do próprio link', async () => {
+  const body = (query, price) => ({ query: { ...query, filters: { ...(query.filters ?? {}), ...(price ? { trade_filters: { filters: { price } } } : {}) } }, sort: { price: 'asc' } });
+  const kind = (option) => ({ filters: { type_filters: { filters: { category: { option } } } } });
+  const named = (q) => describeQuery(q).name;
+  assert.deepEqual(describeQuery(body({ type: 'Sapphire Ring' }, { max: 5, option: 'divine' })), { name: 'Sapphire Ring', maxPrice: { amount: 5, currency: 'divine' } });
+  assert.deepEqual(describeQuery(body({ type: 'Sapphire Ring' }, { max: 5 })).maxPrice, null, 'sem moeda o site converte: não é "até 5 Exalted"');
+  assert.equal(named(body({ name: 'Headhunter', type: 'Heavy Belt' })), 'Headhunter');
+  assert.equal(named(body({ type: { option: 'Ruby', discriminator: 'x' } })), 'Ruby');
+  assert.equal(named(body(kind('accessory.ring'))), 'Ring');
+  assert.equal(named(body(kind('armour.chest'))), 'Body Armour');
+  assert.equal(named(body({ stats: [] })), '');
+  for (const bad of [null, undefined, 3, { query: null }, { query: { type: 3, filters: 'x' } }]) assert.equal(typeof named(bad), 'string');
+
+  const id = gzipSync(JSON.stringify(body({ type: 'Stellar Amulet' }, { max: 2, option: 'divine' }))).toString('base64url');
+  const { live } = setup();
+  await live.add({ league: 'Standard', searchId: id, name: '  ' });
+  live.restore(readSaved({ searches: [{ league: 'Hardcore', searchId: id }, { league: 'Outra', searchId: id, name: 'Meu amuleto' }, { league: 'Standard', searchId: 'Ab12Cd34Ef' }] }));
+  assert.deepEqual(live.list().map((s) => [s.name, s.maxPrice?.amount ?? null]), [['Stellar Amulet', 2], ['Stellar Amulet', 2], ['Meu amuleto', 2], ['', null]], 'as já guardadas sem nome também ganham um');
 });
 
 await test('mensagens do site', () => {
@@ -275,6 +299,167 @@ await test('conexão caindo tenta de novo com espera e desiste', async () => {
   assert.equal(sockets.length, MAX_RETRIES + 1);
 });
 
+// Ten searches on, with the site answering every new connection the same way from now on.
+async function tenDropped(code, answer) {
+  const all = setup();
+  const { live, clock, sockets } = all;
+  live.restore(readSaved({ searches: Array.from({ length: MAX_SEARCHES }, (_, i) => ({ league: 'Standard', searchId: 'Saved' + i })) }));
+  await live.startAll();
+  for (const s of sockets) s.onopen();
+  const open = live.openSocket;
+  const at = [];
+  live.openSocket = async (url) => {
+    const s = await open(url);
+    at.push(clock.now());
+    setImmediate(() => answer(s, at.length));
+    return s;
+  };
+  for (const s of sockets.slice(0, MAX_SEARCHES)) s.onclose({ code });
+  // Real time for the answers between one timer and the next.
+  const pass = async (ms) => {
+    for (let t = 0; t < ms; t += 500) {
+      await clock.advance(500);
+      await flush();
+      await flush();
+    }
+  };
+  return { ...all, at, pass, start: clock.now() };
+}
+
+await test('o site recusando conexões: as buscas dividem as tentativas, em vez de cada uma tentar tudo', async () => {
+  const { live, at, stopped, pass } = await tenDropped(1006, (s) => s.onclose({ code: 1006 }));
+  await pass(15 * 60 * 1000);
+  assert.ok(at.length > 3 && at.length <= MAX_RETRIES + 1, `${at.length} conexões novas`);
+  assert.ok(live.list().every((s) => s.status === 'paused' && s.reason === 'failed'));
+  assert.equal(stopped.length, MAX_SEARCHES);
+});
+
+await test('a internet volta: todas as buscas religam sozinhas em seguida', async () => {
+  const { live, at, pass } = await tenDropped(1006, (s, n) => (n < 4 ? s.onclose({ code: 1006 }) : s.onopen()));
+  await pass(90 * 1000);
+  assert.equal(live.list().filter((s) => s.status === 'live').length, MAX_SEARCHES);
+  assert.equal(at.length, MAX_SEARCHES + 3);
+});
+
+await test('uma busca que o site sempre recusa não impede as outras de religar', async () => {
+  for (const at of [3, 20, 60, 115, 200, 400]) {
+    const { live, clock, sockets, stopped, stoppedIds } = setup();
+    const open = live.openSocket;
+    live.openSocket = async (url) => {
+      const s = await open(url);
+      setImmediate(() => (url.endsWith('Refused') ? s.onclose({ code: 1006 }) : s.onopen()));
+      return s;
+    };
+    const ids = [];
+    for (const searchId of ['Good1', 'Good2', 'Refused']) ids.push(await live.add({ league: 'Standard', searchId }));
+    const pass = async (ms) => {
+      for (let t = 0; t < ms; t += 500) {
+        await flush();
+        await clock.advance(500);
+        await flush();
+      }
+    };
+    await pass(at * 1000);
+    sockets[0].onclose({ code: 1006 });
+    await pass(90 * 1000);
+    assert.equal(live.get(ids[0]).status, 'live', `caiu aos ${at} s`);
+    await pass(20 * 60 * 1000);
+    assert.deepEqual([live.list().map((s) => s.status), stopped, stoppedIds], [['live', 'live', 'paused'], ['failed'], [ids[2]]]);
+  }
+});
+
+await test('uma conexão muda segura a fila só por alguns segundos, e tenta de novo sozinha', async () => {
+  const { live, at, start, sockets, pass } = await tenDropped(1006, (s, n) => n > 1 && s.onopen());
+  await pass(20 * 1000);
+  assert.ok(at[1] - at[0] <= 5_000, `a segunda esperou ${at[1] - at[0]} ms`);
+  assert.ok(at[MAX_SEARCHES - 1] - start <= 15_000, `a última esperou ${at[MAX_SEARCHES - 1] - start} ms`);
+  await pass(25 * 1000);
+  assert.equal(live.list().filter((s) => s.status === 'live').length, MAX_SEARCHES, 'a muda também voltou');
+  assert.ok(sockets[MAX_SEARCHES].closed, 'e a conexão muda foi fechada');
+});
+
+await test('site mudo para todas: param juntas, sem ficar insistindo', async () => {
+  const { live, at, stopped, pass } = await tenDropped(1006, () => {});
+  await pass(15 * 60 * 1000);
+  assert.deepEqual([live.list().map((s) => s.reason), stopped.length], [Array(MAX_SEARCHES).fill('failed'), MAX_SEARCHES]);
+  assert.ok(at.length <= 20, `${at.length} conexões novas`);
+});
+
+await test('a fila anda na hora quando o jogador pausa a busca da vez', async () => {
+  const { live, at, pass } = await tenDropped(1006, (s, n) => n > 1 && s.onopen());
+  await pass(5_500);
+  assert.equal(at.length, 1);
+  live.stop(live.list().find((s) => s.status === 'connecting').id);
+  await pass(1_000);
+  assert.ok(at.length > 1);
+});
+
+await test('pausada enquanto abre, a conexão muda não volta a tentar', async () => {
+  const { live, sockets, pass } = await tenDropped(1006, () => {});
+  for (const s of live.list()) live.stop(s.id);
+  const tried = sockets.length;
+  await pass(60 * 1000);
+  assert.equal(sockets.length, tried);
+  assert.ok(live.list().every((s) => s.status === 'paused'));
+});
+
+await test('anúncio que já saiu do ar não vira linha vazia', async () => {
+  const { live, sockets, found } = setup({ fetchNew: async () => [{ id: 'a'.repeat(32), gone: true }, { id: ID, listing: {}, item: {} }] });
+  await live.add({ league: 'Standard', searchId: 'Ab12Cd34Ef' });
+  sockets[0].onopen();
+  sockets[0].onmessage({ data: JSON.stringify({ new: ['a'.repeat(32), ID] }) });
+  await flush();
+  assert.deepEqual(found.map((f) => f.list.map((r) => r.id)), [[ID]]);
+});
+
+await test('o site limita a conta (1013): nenhuma conexão nova, e o motivo certo', async () => {
+  const { live, sockets, stopped, pass, at } = await tenDropped(1013, () => {});
+  await pass(5 * 60 * 1000);
+  assert.deepEqual([at.length, live.list().map((s) => s.reason), stopped.length], [0, Array(MAX_SEARCHES).fill('limit'), MAX_SEARCHES]);
+  const id = live.list()[0].id;
+  const other = live.list()[1].id;
+  await live.renew(id);
+  await live.renew(other);
+  sockets.at(-2).onopen();
+  sockets.at(-1).onclose({ code: 1013 });
+  assert.deepEqual([live.get(id).status, live.get(other).reason], ['live', 'limit'], 'a busca que segue conectada continua');
+});
+
+await test('o site reiniciando (1012): espera 30 segundos antes de religar', async () => {
+  const { live, at, start, pass } = await tenDropped(1012, (s) => s.onopen());
+  await pass(60 * 1000);
+  assert.ok(at[0] - start >= 30_000, `${at[0] - start} ms`);
+  assert.equal(live.list().filter((s) => s.status === 'live').length, MAX_SEARCHES);
+});
+
+await test('busca que o site parou avisa uma vez; a que o jogador parou, não', async () => {
+  const { live, clock, sockets, stopped, stoppedIds } = setup();
+  const ids = [];
+  for (let i = 0; i < 6; i++) ids.push(await live.add({ league: 'Standard', searchId: 'Search' + i }));
+  for (const s of sockets) s.onopen();
+  sockets[0].onmessage({ data: '{"auth":false}' });
+  assert.deepEqual([stopped, stoppedIds], [['login'], [ids[0]]]);
+  live.fetchNew = async () => {
+    throw Object.assign(new Error('x'), { status: 500 });
+  };
+  for (let i = 0; i < MAX_FETCH_FAILS; i++) {
+    sockets[1].onmessage({ data: JSON.stringify({ new: [String(i).repeat(32)] }) });
+    await flush();
+    await clock.advance(10_000);
+  }
+  assert.deepEqual([stopped.splice(0), stoppedIds], [['login', 'failed'], [ids[0], ids[1]]]);
+  live.stop(ids[2]);
+  live.remove(ids[3]);
+  await clock.advance(RUN_MS / 2);
+  await live.renew(ids[4]);
+  await clock.advance(RUN_MS / 2);
+  assert.equal(live.get(ids[5]).reason, 'time');
+  live.pauseAll('login');
+  live.canSign = async () => false;
+  await live.renew(ids[4]);
+  assert.deepEqual([live.get(ids[4]).reason, stopped], ['login', []]);
+});
+
 await test('jogo fechado pausa todas', async () => {
   const { live, sockets } = setup();
   await live.add({ league: 'Standard', searchId: 'Ab12Cd34Ef' });
@@ -413,7 +598,7 @@ await test('o site pede para esperar: a conexão tenta de novo sem gastar as ten
   assert.deepEqual([live.list()[0].status, stopped], ['retrying', []]);
   assert.ok(tries <= 45, `espera longa não enche o registro: ${tries} tentativas em 20 min`);
   held = false;
-  await clock.advance(60_000);
+  await clock.advance(35_000);
   assert.equal(sockets.length, 1);
 });
 
@@ -568,6 +753,18 @@ await test(`no máximo ${MAX_SEARCHES} ligadas; ligar todas para no limite`, asy
   assert.equal(live.running(), MAX_SEARCHES);
 });
 
+await test('ligar todas começa pelas usadas por último e pula a liga que acabou', async () => {
+  const { live } = setup();
+  const entry = (league, i, lastUsedAt) => ({ league, searchId: league.slice(0, 5) + i, savedAt: 1000 + i, lastUsedAt });
+  const old = Array.from({ length: 12 }, (_, i) => entry('Antiga', i, 9000 + i));
+  const now = Array.from({ length: 12 }, (_, i) => entry('Atual', i, i === 0 ? 8000 : 2000));
+  live.restore(readSaved({ searches: [...old, ...now] }));
+  assert.equal(await live.startAll((s) => s.league === 'Antiga'), MAX_SEARCHES);
+  const on = live.list().filter((s) => s.status !== 'paused').map((s) => s.searchId);
+  assert.deepEqual(on, ['Atual0', ...Array.from({ length: 9 }, (_, i) => 'Atual' + (i + 3))], 'a última usada e, no empate, as mais novas');
+  assert.equal(await live.startAll((s) => s.league === 'Antiga'), 0);
+});
+
 await test(`no máximo ${MAX_SAVED} guardadas`, async () => {
   const { live } = setup();
   live.restore(readSaved({ searches: Array.from({ length: MAX_SAVED + 5 }, (_, i) => ({ league: 'Standard', searchId: 'Saved' + i })) }));
@@ -634,7 +831,7 @@ await test('card sobre o jogo: a janela fica pronta antes do primeiro anúncio, 
       on() {}
     }
     const shared = { config: { live: { card } }, liveWin: null };
-    const w = requireMain('windowing/live-window.cjs', { electron: { BrowserWindow, ipcMain: { on: () => undefined } }, stubs: { 'app/shared.cjs': shared, 'app/win32.cjs': { foregroundInfo: () => ({ poeFocused: true }) }, 'windowing/overlay-resize.cjs': { createCardResize: () => ({}) }, 'windowing/overlay-drag.cjs': { createWindowDrag: () => ({}), unpin: () => undefined } } });
+    const w = requireMain('windowing/live-window.cjs', { real: ['windowing/overlay-card.cjs'], electron: { BrowserWindow, ipcMain: { on: () => undefined } }, stubs: { 'app/shared.cjs': shared, 'app/win32.cjs': { foregroundInfo: () => ({ poeFocused: true }) }, 'windowing/overlay-resize.cjs': { createCardResize: () => ({}) }, 'windowing/overlay-drag.cjs': { createWindowDrag: () => ({}), unpin: () => undefined } } });
     w.registerLiveWindowIpc({ onClose: () => undefined, payload: () => ({ searches, rows: [], warnings: [] }), running: () => searches.some((s) => s.status !== 'paused') });
     w.setLiveGameFocus(false);
     const away = made.length;

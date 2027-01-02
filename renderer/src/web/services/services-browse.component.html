@@ -1,5 +1,5 @@
 <aside class="cats" [attr.aria-label]="'svc.type.label' | t">
-  <button type="button" [class.on]="!filter().type" [attr.aria-pressed]="!filter().type" (click)="table().patch({ type: '' })"><app-icon name="list" [size]="16" /> <span>{{ 'svc.type.all' | t }}</span> <small>{{ list()?.length ?? '' }}</small></button>
+  <button type="button" [class.on]="!filter().type" [attr.aria-pressed]="!filter().type" (click)="table().patch({ type: '' })"><app-icon name="list" [size]="16" /> <span>{{ 'svc.type.all' | t }}</span> <small>{{ list() ? table().all().length : '' }}</small></button>
   @for (c of types(); track c.id) {
     <button type="button" [class.on]="filter().type === c.id" [attr.aria-pressed]="filter().type === c.id" [title]="c.full | t" (click)="table().patch({ type: filter().type === c.id ? '' : c.id })"><app-svc-pic [type]="c.id" [small]="true" /> <span>{{ c.label | t }}</span> <small>{{ list() ? c.n : '' }}</small></button>
   }

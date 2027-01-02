@@ -1,3 +1,12 @@
+<div class="facts">
+  <span>{{ 'eco2.flip.stake' | t }}</span>
+  <b>
+    <app-eco-amount [text]="eco.fmt(loop().amounts[0])" [src]="h.itemIcon(loop().steps[0])" [name]="h.name(loop().steps[0])" />
+    @if (stakeDiv(); as d) {
+      &ngsp;<span class="muted">(<app-eco-amount [text]="eco.fmt(d)" [src]="eco.orbIcon('Divine Orb')" [name]="eco.nm('Divine Orb')" />)</span>
+    }
+  </b>
+</div>
 <h4>{{ 'eco2.flip.steps' | t }}</h4>
 <ol>
   @for (s of steps(); track $index) {

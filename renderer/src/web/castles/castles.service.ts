@@ -131,7 +131,7 @@ export class CastlesService {
   readonly followed = computed(() => (this.demo ? this.demoFollow() : (this.cfg.config().castles?.follow ?? [])));
   readonly myFaction = computed<CastleFaction>(() => defaultFaction(this.cfg.config().castles?.faction ?? '', this.mine(), this.scores()));
   // Best enemy castles to attack for the chosen faction.
-  readonly targets = computed(() => bestTargets(this.castles(), this.myFaction()));
+  readonly targets = computed(() => bestTargets(this.castles(), this.myFaction(), (c) => this.power(c)));
 
   toggleQuery(text: string): void {
     this.query.update((cur) => (sameAccount(cur, text) ? '' : text));
@@ -168,15 +168,11 @@ export class CastlesService {
     else this.cfg.patch('castles', { follow: list });
   }
 
-  private tabOpen = false;
-
   init(): void {
     if (this.started) return;
     this.started = true;
     setInterval(() => this.now.set(Date.now()), TICK_MS);
     bridge.castles.onState((s) => this.set(s));
-    // A window hidden in the tray keeps the tab mounted; it must not keep the site busy.
-    document.addEventListener('visibilitychange', () => this.sendWatch());
     void bridge.castles.state().then((s) => this.set(s));
   }
 
@@ -186,12 +182,7 @@ export class CastlesService {
   }
 
   watch(on: boolean): void {
-    this.tabOpen = on;
-    this.sendWatch();
-  }
-
-  private sendWatch(): void {
-    bridge.castles.watch(this.tabOpen && !document.hidden);
+    bridge.castles.watch(on);
   }
 
   async refresh(): Promise<void> {

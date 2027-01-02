@@ -6,7 +6,7 @@ import { type RegexPrice, priceTerm } from './price-note';
 import { VENDOR_GROUPS, type VendorOption, optPattern } from './vendor-regex';
 
 // "Item Class: Tablet" / "Classe do Item: Tábua": with no type chosen, mods alone also hit other items.
-const KIND_CLASS: Record<Exclude<ModKind, 'base'>, Record<ModLang, string>> = {
+export const KIND_CLASS: Record<Exclude<ModKind, 'base'>, Record<ModLang, string>> = {
   tablet: { en: 's: tab', pt: 'm: t.bua' },
   relic: { en: 's: rel', pt: 'm: rel' },
 };

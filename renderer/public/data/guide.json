@@ -232,7 +232,10 @@
           "area": "g1_town",
           "kind": "quest",
           "title": "Fale com Una e vá para Hunting Grounds",
-          "target": "g1_11"
+          "target": "g1_11",
+          "notes": [
+            "O caminho fica no Cemetery of the Eternals, depois de Lachlann. Se ele ainda está vivo, volte e derrote-o antes."
+          ]
         },
         {
           "id": "a1-18",
@@ -249,12 +252,6 @@
               "en": "Extra ritual",
               "style": "basic",
               "items": "Uncut Skill Gem"
-            }
-          ],
-          "rewards": [
-            {
-              "quest": "The Trail of Corruption",
-              "items": "Uncut Skill Gem Level 5"
             }
           ]
         },
@@ -313,6 +310,13 @@
           "target": "g1_14",
           "notes": [
             "Pegue o waypoint da vila."
+          ],
+          "rewards": [
+            {
+              "quest": "The Trail of Corruption",
+              "items": "Uncut Skill Gem Level 5",
+              "from": "Leitis"
+            }
           ]
         },
         {
@@ -399,7 +403,11 @@
           "area": "g2_town",
           "kind": "travel",
           "title": "Viaje para Traitor's Passage",
-          "target": "g2_2"
+          "target": "g2_2",
+          "notes": [
+            "Antes, use o mapa da caravana até Halani Gates e veja os portões fechados. Volte e fale com Risu e Asala.",
+            "No mapa da caravana, Traitor's Passage aparece com o nome Halani Gates."
+          ]
         },
         {
           "id": "a2-06",
@@ -430,7 +438,14 @@
           "area": "g2_town",
           "kind": "travel",
           "title": "Viaje para Keth",
-          "target": "g2_4_1"
+          "target": "g2_4_1",
+          "rewards": [
+            {
+              "quest": "The Trail of Corruption",
+              "items": "Uncut Skill Gem Level 7",
+              "from": "Zarka"
+            }
+          ]
         },
         {
           "id": "a2-10",
@@ -451,7 +466,15 @@
           "area": "g2_4_2",
           "kind": "travel",
           "title": "Atravesse Lost City até Buried Shrines",
-          "target": "g2_4_3"
+          "target": "g2_4_3",
+          "optionals": [
+            {
+              "text": "Túmulo dourado",
+              "en": "Golden Tomb",
+              "style": "basic",
+              "items": "Uncut Spirit Gem"
+            }
+          ]
         },
         {
           "id": "a2-12",
@@ -485,7 +508,7 @@
           "id": "a2-15",
           "area": "g2_5_2",
           "kind": "boss",
-          "title": "Derrote Iktab e Ekbab e pegue o relicário",
+          "title": "Derrote Iktab e Ekbab e pegue as Mastodon Tusks",
           "target": "g2_town"
         },
         {
@@ -506,22 +529,14 @@
           "id": "a2-17",
           "area": "g2_6",
           "kind": "travel",
-          "title": "Ative o relicário e entre na Titan Grotto",
-          "target": "g2_7",
-          "optionals": [
-            {
-              "text": "Túmulo",
-              "en": "Tomb",
-              "style": "basic",
-              "items": "Uncut Spirit Gem"
-            }
-          ]
+          "title": "Ative os 3 Ancient Seals e entre na Titan Grotto",
+          "target": "g2_7"
         },
         {
           "id": "a2-18",
           "area": "g2_7",
           "kind": "boss",
-          "title": "Derrote Zalmarath, the Colossus",
+          "title": "Derrote Zalmarath, the Colossus e pegue o Flame Ruby",
           "target": "g2_town"
         },
         {
@@ -530,6 +545,9 @@
           "kind": "travel",
           "title": "Viaje para Deshar",
           "target": "g2_8",
+          "notes": [
+            "Antes, pegue o Horn of the Vastiri com Zarka e use-o em Halani Gates, na tempestade de areia. Depois fale com Asala."
+          ],
           "rewards": [
             {
               "quest": "A Crown of Stone",
@@ -538,7 +556,7 @@
             },
             {
               "quest": "The Trail of Corruption",
-              "items": "Uncut Skill Gem Level 7, The Horn of the Vastiri",
+              "items": "The Horn of the Vastiri",
               "from": "Zarka"
             }
           ]
@@ -643,10 +661,7 @@
           "area": "g3_2_1",
           "kind": "travel",
           "title": "Atravesse Infested Barrens até Chimeral Wetlands",
-          "target": "g3_5",
-          "notes": [
-            "Anote a entrada de Jiquani's Machinarium."
-          ]
+          "target": "g3_5"
         },
         {
           "id": "a3-06",
@@ -673,15 +688,21 @@
           "id": "a3-08",
           "area": "g3_6_2",
           "kind": "boss",
-          "title": "Derrote Zicoatl e pegue o medalhão",
-          "target": "g3_town"
+          "title": "Derrote Zicoatl e pegue o Large Soul Core",
+          "target": "g3_town",
+          "notes": [
+            "Antes, chame Alva, ache 2 Medium Soul Cores e ligue os dois geradores."
+          ]
         },
         {
           "id": "a3-11",
           "area": "g3_town",
           "kind": "travel",
           "title": "Viaje para Matlan Waterways",
-          "target": "g3_2_2"
+          "target": "g3_2_2",
+          "notes": [
+            "Volte a Jungle Ruins e use o Large Soul Core no Stone Altar: a entrada abre ali."
+          ]
         },
         {
           "id": "a3-12",
@@ -689,6 +710,9 @@
           "kind": "quest",
           "title": "Abra as comportas e siga para Drowned City",
           "target": "g3_8",
+          "notes": [
+            "Depois da última alavanca, volte ao acampamento, fale com Alva na base do zigurate e desça para Drowned City."
+          ],
           "optionals": [
             {
               "text": "Ignagduk, the Bog Witch (Azak Bog)",
@@ -712,7 +736,12 @@
             {
               "text": "Mektul (Molten Vault)",
               "en": "Mektul (Molten Vault)",
-              "area": "g3_9"
+              "style": "basic",
+              "area": "g3_9",
+              "reward": {
+                "quest": "Treasures of Utzaal",
+                "items": "1000 Gold, Uncut Skill Gem Level 11, Artificer's Orb"
+              }
             }
           ]
         },
@@ -720,7 +749,7 @@
           "id": "a3-14",
           "area": "g3_11",
           "kind": "boss",
-          "title": "Derrote The Queen of Filth",
+          "title": "Derrote The Queen of Filth e pegue o Temple Door Idol",
           "target": "g3_8"
         },
         {
@@ -728,32 +757,27 @@
           "area": "g3_8",
           "kind": "travel",
           "title": "Siga para Temple of Kopec",
-          "target": "g3_12"
+          "target": "g3_12",
+          "notes": [
+            "A porta fica no acampamento: volte, mostre o Temple Door Idol a Alva e abra o templo."
+          ]
         },
         {
           "id": "a3-16",
           "area": "g3_12",
           "kind": "boss",
           "title": "Derrote Ketzuli, High Priest of the Sun",
-          "target": "g3_14"
+          "target": "g3_14",
+          "notes": [
+            "Depois, chame Alva: a plataforma sobe até o acampamento. Entre no portal do tempo e desça para Utzaal."
+          ]
         },
         {
           "id": "a3-17",
           "area": "g3_14",
           "kind": "boss",
           "title": "Derrote Viper Napuatzi em Utzaal",
-          "target": "g3_16",
-          "optionals": [
-            {
-              "text": "Tesouros de Utzaal (missão opcional)",
-              "reward": {
-                "quest": "Treasures of Utzaal",
-                "items": "1000 Gold, Uncut Skill Gem Level 11, Artificer's Orb"
-              },
-              "en": "Treasures of Utzaal (optional quest)",
-              "style": "basic"
-            }
-          ]
+          "target": "g3_16"
         },
         {
           "id": "a3-18",
@@ -769,7 +793,7 @@
           "title": "Derrote Doryani",
           "target": "g4_town",
           "notes": [
-            "Fim do Ato 3."
+            "Fim do Ato 3. No acampamento, fale com Doryani, passe pelo cataclismo e fale com Alva para ir a Kingsmarch."
           ],
           "rewards": [
             {
@@ -789,6 +813,10 @@
           "kind": "quest",
           "title": "Explore Kingsmarch e pegue o barco para Isle of Kin",
           "target": "g4_1_1",
+          "notes": [
+            "Fale com Doryani e Alva, pegue o Boat Charter com Rog e leve a Makoru, no cais.",
+            "As ilhas podem ser feitas em outra ordem. Eye of Hinekora só abre depois de Singing Caverns."
+          ],
           "rewards": [
             {
               "quest": "The Search",
@@ -807,8 +835,11 @@
           "id": "a4-03",
           "area": "g4_1_2",
           "kind": "boss",
-          "title": "Conclua Volcanic Warrens",
-          "target": "g4_town"
+          "title": "Derrote Krutog, Lord of Kin em Volcanic Warrens",
+          "target": "g4_town",
+          "notes": [
+            "Se houver uma peça da arma aqui, chame The Hooded One antes de sair."
+          ]
         },
         {
           "id": "a4-04",
@@ -828,9 +859,17 @@
           "id": "a4-06",
           "area": "g4_2_2",
           "kind": "boss",
-          "title": "Conclua Journey's End",
+          "title": "Derrote Captain Hartlin e depois Omniphobia, Fear Manifest",
           "target": "g4_town",
+          "notes": [
+            "Depois de Hartlin, leve o Verisium a Dannig em Kingsmarch, volte com os Verisium Spikes e liberte Freya: Omniphobia aparece."
+          ],
           "rewards": [
+            {
+              "quest": "Dark Mists",
+              "items": "7500 Gold, Uncut Skill Gem Level 13",
+              "from": "Tujen"
+            },
             {
               "quest": "Omniphobia",
               "items": "2 Weapon Set Passive Skill Points",
@@ -856,8 +895,12 @@
           "id": "a4-09",
           "area": "g4_3_2",
           "kind": "boss",
-          "title": "Conclua Singing Caverns",
+          "title": "Derrote Diamora, Song of Death em Singing Caverns",
           "target": "g4_town",
+          "notes": [
+            "Solte Matiki da jaula e fale com Matiki no barco: isso abre Eye of Hinekora.",
+            "Se houver uma peça da arma aqui, chame The Hooded One antes de sair."
+          ],
           "optionals": [
             {
               "text": "Missão de Whakapanu Island",
@@ -888,8 +931,12 @@
           "id": "a4-12",
           "area": "g4_5_2",
           "kind": "boss",
-          "title": "Conclua Solitary Confinement",
+          "title": "Derrote The Prisoner em Solitary Confinement",
           "target": "g4_town",
+          "notes": [
+            "Quando o chefe começar a se curar, atire com uma balista da borda da arena.",
+            "Se houver uma peça da arma aqui, chame The Hooded One antes de sair."
+          ],
           "optionals": [
             {
               "text": "Missão da Abandoned Prison",
@@ -913,8 +960,11 @@
           "id": "a4-14",
           "area": "g4_7",
           "kind": "boss",
-          "title": "Conclua Shrike Island",
+          "title": "Derrote Scourge of the Skies em Shrike Island",
           "target": "g4_town",
+          "notes": [
+            "Se houver uma peça da arma aqui, chame The Hooded One antes de sair."
+          ],
           "rewards": [
             {
               "quest": "Shrike Island",
@@ -940,7 +990,7 @@
           "id": "a4-17",
           "area": "g4_4_2",
           "kind": "boss",
-          "title": "Conclua Halls of the Dead",
+          "title": "Derrote Yama the White em Halls of the Dead",
           "target": "g4_town"
         },
         {
@@ -953,16 +1003,19 @@
         {
           "id": "a4-19",
           "area": "g4_8b",
-          "kind": "travel",
-          "title": "Atravesse Arastas até The Excavation",
+          "kind": "boss",
+          "title": "Atravesse Arastas e derrote Torvian, Hand of the Saviour",
           "target": "g4_10"
         },
         {
           "id": "a4-20",
           "area": "g4_10",
-          "kind": "travel",
-          "title": "Atravesse a escavação até Ngakanu",
-          "target": "g4_11_1b"
+          "kind": "boss",
+          "title": "Derrote Benedictus, First Herald of Utopia",
+          "target": "g4_11_1b",
+          "notes": [
+            "Siga até a arma e fale com The Hooded One. Volte a Kingsmarch e fale com Rhodri para navegar até Ngakanu."
+          ]
         },
         {
           "id": "a4-21",
@@ -975,16 +1028,10 @@
           "id": "a4-22",
           "area": "g4_11_2",
           "kind": "boss",
-          "title": "Conclua Heart of the Tribe",
+          "title": "Derrote Tavakai, the Chieftain em Heart of the Tribe",
           "target": "g5_1",
           "notes": [
-            "Fim do Ato 4. Volte a Kingsmarch e siga para Oriath Harbour (Ato 5)."
-          ],
-          "rewards": [
-            {
-              "quest": "Dark Mists",
-              "items": "7500 Gold, Uncut Skill Gem Level 13"
-            }
+            "Fim do Ato 4. Volte a Kingsmarch, fale com The Hooded One e com Makoru para ir a Oriath Harbour (Ato 5)."
           ]
         }
       ]
@@ -1118,7 +1165,7 @@
           "title": "Destrua o Heart of the Blight e siga para Gardens of Cecilia",
           "target": "g5_9",
           "notes": [
-            "Chame Elwynian na Source of the Blight e, depois da luta, fale com Elwynian em The Hideaway para receber a gema.",
+            "Chame Elwynian na Source of the Blight e, depois da luta, fale com Elwynian em The Hideaway para receber a recompensa.",
             "A saída para Gardens of Cecilia fica em The Hallowed Tombs."
           ],
           "rewards": [
@@ -1161,7 +1208,7 @@
           "title": "Derrote Armando, the Showman e siga para Estate of the High Templar",
           "target": "g5_11",
           "notes": [
-            "A entrada do Estate of the High Templar fica em Fallen Estates. Chame Cedrus e Elwynian no portão."
+            "A entrada de Estate of the High Templar fica em Fallen Estates. Chame Cedrus e Elwynian no portão."
           ],
           "rewards": [
             {
@@ -1259,7 +1306,7 @@
           "title": "Conclua os três sonhos a partir de Corrupted Expanse e entre em Oriana's Dream",
           "target": "g6_5",
           "notes": [
-            "Asala's Dream, Doryani's Dream e Tavakai's Dream podem ser feitos em qualquer ordem: derrote o chefe de cada um e abra o casulo.",
+            "Os três sonhos podem ser feitos em qualquer ordem: em cada um, derrote o chefe e abra o casulo.",
             "Chefes: Asala, the Divine Sekhema; Doryani, the Prodigium; Tavakai, the Ngakuramakoi.",
             "Com os três feitos, fale com The Hooded One em Corrupted Expanse para abrir Oriana's Dream."
           ],

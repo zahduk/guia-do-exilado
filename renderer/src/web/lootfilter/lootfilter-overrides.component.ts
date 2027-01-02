@@ -1,6 +1,6 @@
 // "The change you make here does not reach these drops": rules that come before the tier in some situations.
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import type { LootfilterIntent, LootfilterTier } from '../background/bridge';
+import type { LootfilterIntent, LootfilterOverride, LootfilterTier } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { pasteIntents } from './lootfilter-look';
@@ -98,14 +98,19 @@ export class LootfilterOverridesComponent {
           return this.i18n.t(s.key, { n: s.n });
         })
         .join(this.i18n.t('lf.ov.and'));
-      const text = this.i18n.t(o.visibility === 'Hide' ? 'lf.ov.lineHides' : 'lf.ov.line', {
-        when: when.charAt(0).toUpperCase() + when.slice(1),
-        rule: this.state.tierLabel(o.type, o.tier),
-        items: this.names(o.bases),
-      });
-      return { id: tierId(o), text, other, look, sound: look.filter((i) => i.type === 'set-sound') };
+      const items = this.names(o.bases);
+      const text = this.line(o, when || this.i18n.t('lf.ov.always'), items);
+      return { id: `${tierId(o)}|${when}|${items}`, text, other, look, sound: look.filter((i) => i.type === 'set-sound') };
     });
   });
+
+  private line(o: LootfilterOverride, when: string, items: string): string {
+    const params = { when: when.charAt(0).toUpperCase() + when.slice(1), items };
+    const hides = o.visibility === 'Hide';
+    // A rule without a tag has no tier to open or name.
+    if (!o.type) return this.i18n.t(hides ? 'lf.ov.ownHides' : 'lf.ov.own', params);
+    return this.i18n.t(hides ? 'lf.ov.lineHides' : 'lf.ov.line', { ...params, rule: this.state.tierLabel(o.type, o.tier) });
+  }
 
   private names(bases: string[]): string {
     const shown = bases.slice(0, NAMES_SHOWN).map((b) => this.state.displayName(b)).join(', ');

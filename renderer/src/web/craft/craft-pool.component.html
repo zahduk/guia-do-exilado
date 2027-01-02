@@ -34,7 +34,7 @@
             <span class="pc"><app-icon name="trendUp" [size]="13" /> {{ 'craft.pinfo.min' | t: { n: lm.min } }}</span>
           }
           @if (lm.side) {
-            <span class="pc">{{ lm.side === 1 ? ('craft.pinfo.pre' | t) : ('craft.pinfo.suf' | t) }}</span>
+            <span class="pc">{{ lm.side }}</span>
           }
         </div>
       }
@@ -158,7 +158,7 @@
     }
   </div>
   @for (r of sd.rows; track r.key) {
-    <div class="prow" [class.item]="r.g.onItem" [class.none]="!r.g.chance && !r.g.onItem" [class.open]="state.open().has(r.key)">
+    <div class="prow" [class.item]="r.g.onItem && !r.g.chance" [class.none]="!r.g.chance && !r.g.onItem" [class.open]="state.open().has(r.key)">
       <button class="pr" (click)="toggleGroup(r.key)" [attr.aria-expanded]="state.open().has(r.key)">
         <span class="pi" [class]="'pi t-' + r.tone"><app-icon [name]="r.icon" [size]="15" /></span>
         <span class="pn">
@@ -180,7 +180,7 @@
           <i class="pt" [class.dim]="!r.canRoll">{{ r.tiers.length }}</i><i class="pl">{{ r.top }}</i><i class="pw">{{ des || r.unknown ? '—' : r.g.total }}</i>
         </span>
         <span class="ch" [title]="r.unknown ? ('craft.unknownWeightTip' | t) : ''">
-          @if (r.g.onItem || des) {
+          @if ((r.g.onItem && !r.g.chance) || des) {
             —
           } @else if (r.unknown && !r.g.chance) {
             ?

@@ -1,9 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { bridge, type LiveCurrency } from '../../background/bridge';
-import { ConfigService } from '../../background/config.service';
 import { I18n, TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
-import { applyRange } from '../filters/adjust-filters';
 import { NumFieldComponent } from '../filters/num-field.component';
 import { applyQuality, qualityCounts } from '../filters/pseudo/item-property';
 import { PriceCheckState } from '../price-check.state';
@@ -24,7 +22,6 @@ const MAX_QUALITY = 30;
 export class ActionBarComponent {
   protected state = inject(PriceCheckState);
   protected svc = inject(PriceService);
-  private cfg = inject(ConfigService);
   private i18n = inject(I18n);
 
   // Live search: the current search, up to the maximum price the player types.
@@ -62,17 +59,11 @@ export class ActionBarComponent {
     });
   }
 
-  protected setExact(exact: boolean): void {
-    if (exact === this.state.isExact()) return;
-    this.cfg.patch('price', { exact });
+  // Filters changed since the last search: the site opens with the ones on screen.
+  protected openSite(): void {
     const p = this.state.plan();
-    if (!p) return;
-    const it = this.state.item();
-    const q = p.simQuality;
-    let next = applyRange(p, this.state.rangePct());
-    if (it && q !== null) next = applyQuality(next, it, q, this.state.rangePct());
-    this.state.plan.set(next);
-    void this.state.search();
+    if (p?.mode === 'search' && this.state.dirty()) void bridge.files.openExternal(this.svc.siteUrl(p, this.state.listing()));
+    else this.state.openTrade();
   }
 
   protected readonly editText = startTyping;

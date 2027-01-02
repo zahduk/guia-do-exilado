@@ -10,6 +10,16 @@ const gameFocus = require('../shortcuts/game-focus.cjs');
 const overlays = require('./overlays.cjs');
 const { reloadOnCrash } = require('./crash-reload.cjs');
 const splashWindow = require('./splash-window.cjs');
+const { DEFAULT_SIZE, MIN_SIZE, savedPlace, savePlace, watchPlace } = require('./main-place.cjs');
+
+// Maximising brings a window to the front, so one that opened behind the game waits for the player to come to it.
+let maximizeLater = false;
+
+function maximizeIfLeftSo() {
+  if (!maximizeLater) return;
+  maximizeLater = false;
+  shared.mainWin.maximize();
+}
 
 function showMainOverGame() {
   if (!shared.mainWin) return;
@@ -18,6 +28,7 @@ function showMainOverGame() {
   overGameAt = Date.now();
   shared.mainWin.setAlwaysOnTop(true, 'screen-saver');
   if (shared.mainWin.isMinimized()) shared.mainWin.restore();
+  maximizeIfLeftSo();
   shared.mainWin.show();
   shared.mainWin.focus();
   shared.mainWin.moveTop();
@@ -27,6 +38,7 @@ function showMain() {
   if (!shared.mainWin) return;
   gameFocus.rememberGame();
   if (shared.mainWin.isMinimized()) shared.mainWin.restore();
+  maximizeIfLeftSo();
   shared.mainWin.show();
   shared.mainWin.focus();
 }
@@ -35,6 +47,7 @@ function hideMain() {
   if (!shared.mainWin || shared.mainWin.isDestroyed()) return;
   shared.overGame = false;
   shared.keyCapture = false;
+  if (!process.env.GDE_SNAPSHOT_DIR) savePlace(shared.mainWin, maximizeLater);
   // Focus goes back first, while the Guide is still in front (Windows refuses it more often once hidden).
   gameFocus.giveBackToGame();
   shared.mainWin.setAlwaysOnTop(false);
@@ -42,6 +55,14 @@ function hideMain() {
 }
 
 let overGameAt = 0;
+let blurAt = 0;
+
+// True when the player saw the Guide in front until just now: clicking the tray icon already takes the focus from it.
+const CLICK_BLUR_MS = 300;
+function mainWasInFront() {
+  const win = shared.mainWin;
+  return !!win && win.isVisible() && !win.isMinimized() && (win.isFocused() || Date.now() - blurAt < CLICK_BLUR_MS);
+}
 
 // Height of the app's top bar in CSS px (shell.component.scss .toprow); the window buttons match it at any interface scale.
 const TOPBAR_PX = 52;
@@ -58,11 +79,12 @@ function syncTitleBar() {
 }
 
 function createMainWindow() {
+  // Pictures of the screens always come in the default size.
+  const place = process.env.GDE_SNAPSHOT_DIR ? { bounds: null, maximized: false } : savedPlace();
   shared.mainWin = new BrowserWindow({
-    width: 1320,
-    height: 820,
-    minWidth: 1200,
-    minHeight: 680,
+    ...(place.bounds ?? DEFAULT_SIZE),
+    minWidth: MIN_SIZE.width,
+    minHeight: MIN_SIZE.height,
     show: false,
     backgroundColor: '#181613',
     title: 'Guia do Exilado',
@@ -76,6 +98,10 @@ function createMainWindow() {
       backgroundThrottling: false, // the timer runs in this window
     },
   });
+  // Again: on a monitor with another scale, Windows creates it with the scale of the main one.
+  if (place.bounds) shared.mainWin.setBounds(place.bounds);
+  maximizeLater = place.maximized;
+  if (!process.env.GDE_SNAPSHOT_DIR) watchPlace(shared.mainWin, () => maximizeLater);
   splashWindow.endOnClick(shared.mainWin.webContents);
   shared.mainWin.loadURL(overlays.rendererUrl('campanha'));
   // Old zoom stored in the profile: the main window stays at 100%.
@@ -91,8 +117,9 @@ function createMainWindow() {
   });
   shared.mainWin.once('ready-to-show', () => {
     if (shared.config?.window?.startMinimized === true && !process.env.GDE_SNAPSHOT_DIR) return;
-    if (foregroundInfo().poeFocused) shared.mainWin.showInactive();
-    else shared.mainWin.show();
+    if (foregroundInfo().poeFocused) return shared.mainWin.showInactive();
+    maximizeIfLeftSo();
+    shared.mainWin.show();
   });
   // Ignores the ESC still held since opening (and its auto-repeat).
   // A reload or a crashed page never sends the field's blur.
@@ -114,8 +141,12 @@ function createMainWindow() {
     hideMain();
   });
   shared.mainWin.on('minimize', () => gameFocus.giveBackToGame());
-  shared.mainWin.on('focus', () => gameFocus.noteMainFocused());
+  shared.mainWin.on('focus', () => {
+    gameFocus.noteMainFocused();
+    maximizeIfLeftSo();
+  });
   shared.mainWin.on('blur', () => {
+    blurAt = Date.now();
     if (!shared.overGame) return;
     // Right after opening (ESC still held) the game may pull focus back: take it again.
     if (shared.escHeld || Date.now() - overGameAt < 800) {
@@ -141,4 +172,4 @@ function createMainWindow() {
   });
 }
 
-Object.assign(exports, { showMainOverGame, showMain, hideMain, createMainWindow, syncTitleBar });
+Object.assign(exports, { showMainOverGame, showMain, hideMain, mainWasInFront, createMainWindow, syncTitleBar });

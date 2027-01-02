@@ -87,6 +87,29 @@ await test('a network path never reaches the host', async () => {
   stopIdle(w);
 });
 
+await test('every call about a build says which build, set and skill it is about', async () => {
+  const w = new PobWorker(os.tmpdir());
+  let sent;
+  w.request = async (_method, params) => ((sent = params), { ok: false });
+  const build = { build_path: 'b.xml', pob_path: 'C:\\PoB', context: 'BOSS', item_set: '2', tree_set: '3', loadout: 'Fim', skill: '4' };
+  const asked = { buildPath: 'b.xml', pobPath: 'C:\\PoB', context: 'BOSS', itemSet: '2', treeSet: '3', loadout: 'Fim', skill: '4' };
+  const calls = ['loadBuild', 'damageSkills', 'evaluateItem', 'traderGetMeta', 'traderDetectSlot', 'traderListSlotMods', 'traderGenerateQuery', 'traderEvaluateResults', 'traderRankUniques', 'traderParseUrl'];
+  for (const method of calls) {
+    await w[method](asked);
+    for (const [key, value] of Object.entries(build)) assert.equal(sent[key], value, `${method}: ${key}`);
+    // Not said: loading goes back to the build's own choices, the others keep what is open.
+    const loads = method === 'loadBuild' || method === 'damageSkills';
+    const choices = ['item_set', 'tree_set', 'loadout', 'skill'];
+    const sentChoices = () => choices.map((key) => sent[key]);
+    await w[method]({});
+    assert.deepEqual(sentChoices(), choices.map(() => (loads ? '' : undefined)), method);
+    assert.equal(sent.context, loads ? 'MAP' : undefined, method);
+    // Empty is a choice too, "the build's own", and it reaches the engine as it is.
+    await w[method]({ itemSet: '', treeSet: '', loadout: '', skill: '' });
+    assert.deepEqual(sentChoices(), ['', '', '', ''], method);
+  }
+});
+
 await test('a problem the Lua side reports reaches the app log, the rest of its output does not', async () => {
   const logs = [];
   const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), send: (msg) => child.emit('message', { id: msg.id, ok: true, data: {} }) });
@@ -260,6 +283,23 @@ await test('PoB2 updated itself with the app open: the old engine is closed', as
   fs.writeFileSync(manifest, '<PoBVersion><Version number="0.28.2"/> </PoBVersion>');
   assert.notEqual(state.ensureHost(pob), host);
   assert.deepEqual(log, ['abre', 'fecha', 'abre']);
+});
+
+await test('every method of the two Lua files has a caller, and every call has a method', () => {
+  const src = path.resolve(import.meta.dirname, '../main/src/pob');
+  const read = (file) => fs.readFileSync(path.join(src, file), 'utf8');
+  const code = fs.readdirSync(src).filter((file) => file.endsWith('.cjs')).map(read).join('\n');
+  const names = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].sort();
+  // Only for test-pob-lean.mjs: PoB's own frame next to the lean one, in each context.
+  const forTests = ['engine_info', 'set_context'];
+  const calls = [
+    ['bridge.lua', /^\tif method == "(\w+)"/gm, [...names(code, /dispatchBridge\('(\w+)'/g), ...names(read('lua/worker_init.lua'), /"method":"(\w+)"/g), ...forTests]],
+    ['trader_bridge.lua', /^\t\tif method == "(\w+)"/gm, names(code, /dispatchTrader\((?:state, )?'(\w+)'/g)],
+  ];
+  for (const [file, pattern, used] of calls) {
+    assert.ok(used.length > 5, file);
+    assert.deepEqual(names(read(`lua/${file}`), pattern), used.sort(), file);
+  }
 });
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `motor do PoB2: ${checked} testes OK`);

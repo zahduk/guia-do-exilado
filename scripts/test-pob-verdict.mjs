@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { judgeSlot, resolvePrimaryMetric } = require('../main/src/pob/pob-verdict.cjs');
+const { judgeSlot, capLossWarnings, resolvePrimaryMetric } = require('../main/src/pob/pob-verdict.cjs');
 
 let errors = 0;
 let checked = 0;
@@ -84,6 +84,16 @@ test('real gain and real loss: an upgrade score becomes a sidegrade', () => {
   const r = judge({ CombinedDPS: 900, TotalDPS: 900, TotalEHP: 11200 });
   assert.equal(r.verdict, 'SIDEGRADE');
   assert.equal(r.score, 50);
+  assert.equal(r.conflict, true);
+  assert.equal(judge({}).conflict, false, 'the same item gains and loses nothing');
+});
+
+test('a listing that takes a resistance below the cap gets the warning of the comparison; one that raises the cap does not', () => {
+  const lost = { FireResist: 53, MissingFireResist: 22 };
+  assert.deepEqual(capLossWarnings(base(), base(lost)), judge(lost).warnings);
+  assert.deepEqual(capLossWarnings(base(), base(lost)).map((w) => [w.metric, w.values]), [['fire_res', { cur: 75, cand: 53, cap: 75 }]]);
+  assert.deepEqual(capLossWarnings(base(), base()), []);
+  assert.deepEqual(capLossWarnings(base({ FireResist: 75, MissingFireResist: 0 }), base({ FireResist: 75, MissingFireResist: 1 })), []);
 });
 
 test('real gain and real loss never soften a downgrade', () => {
@@ -163,6 +173,28 @@ test('resistances come back with the cap state the card shows', () => {
   const fire = r.resists.find((x) => x.key === 'fire');
   assert.deepEqual([fire.cur, fire.cand, fire.cap, fire.state], [75, 70, 75, 'CAP_LOST']);
   assert.equal(r.resists.length, 4);
+});
+
+test('an item that moves the maximum resistance is judged by the resistance, not by the new limit', () => {
+  const change = (from, to) => {
+    const raw = ([value, max]) => base({ FireResist: value, FireResistMax: max, FireResistOverCap: 0 });
+    const r = judgeSlot({ buildInfo: BUILD, baselineRaw: raw(from), candidateRaw: raw(to), item: {} });
+    return [r.score, r.warnings.map((w) => `${w.code} ${w.values.cap}`), r.resists.find((x) => x.key === 'fire').state];
+  };
+  assert.deepEqual(change([75, 75], [75, 76]), [50, [], 'BELOW_CAP_UNCHANGED'], '+1% to the maximum loses nothing');
+  assert.deepEqual(change([75, 75], [79, 80]), [50, [], 'BELOW_CAP_IMPROVED']);
+  const [score, warnings, state] = change([79, 80], [75, 75]);
+  assert.ok(score < 50 && state === 'BELOW_CAP_WORSENED' && warnings.join() === 'RES_DEFICIT_WORSENED 80', `losing the maximum is no upgrade: ${score}`);
+  assert.equal(change([75, 75], [74, 76])[2], 'CAP_LOST');
+  assert.equal(change([70, 75], [75, 75])[2], 'CAP_REACHED');
+});
+
+test('damage metric: Culling Strike raises only the combined total, and the hit build stays a hit build', () => {
+  const cull = { CullMultiplier: 100 / 95 };
+  assert.deepEqual(resolvePrimaryMetric(BUILD, base({ TotalDPS: 458, CombinedDPS: 458 * cull.CullMultiplier, ...cull })), resolvePrimaryMetric(BUILD, base()));
+  // Sunder: PoB2's combined total is the damage of one hit.
+  const sunder = resolvePrimaryMetric(BUILD, base({ TotalDPS: 162499, AverageDamage: 70713, CombinedDPS: 70713 * cull.CullMultiplier, ...cull }));
+  assert.deepEqual([sunder.field, sunder.perUse, sunder.unresolved], ['TotalDPS', true, false]);
 });
 
 test('damage metric: hit build uses TotalDPS', () => {

@@ -8,7 +8,7 @@ const { MAX_STAGES } = require('./follow-payloads.cjs');
 const { replaceOnDisk } = require('../host-files/store.cjs');
 const { OLD_TREE, gemName } = require('../pob/pob-build-data.cjs');
 
-const BUILDS_KEPT = 5;
+const BUILDS_KEPT = 20;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_LEVEL = 100;
 // Caps so a huge build cannot grow past what loadBuild accepts.
@@ -72,7 +72,7 @@ function cleanTree(t) {
 function cleanItem(i) {
   if (!isObj(i) || !RE_SLOT.test(str(i.slot))) return null;
   const mods = list(i.mods, MAX.mods).filter((m) => typeof m === 'string').map((m) => str(m));
-  if (!str(i.name) && !mods.length) return null;
+  if (!str(i.name) && !str(i.base) && !mods.length) return null;
   const out = {
     slot: i.slot,
     name: str(i.name),
@@ -96,6 +96,7 @@ function cleanStage(s) {
     act: int(s.act),
     userLevel: level(s.userLevel),
     skipped: s.skipped === true,
+    ...(s.active === true ? { active: true } : {}),
     groups: list(s.groups, MAX.groups).map(cleanGroup).filter(Boolean),
     tree: cleanTree(s.tree),
     items: list(s.items, MAX.items).map(cleanItem).filter(Boolean),
@@ -190,17 +191,11 @@ function saveBuild(build) {
   const clean = cleanBuild(build);
   if (!dir || !clean) return false;
   const file = fileOf(clean.id);
-  const tmp = file + '.tmp';
   const text = JSON.stringify(clean);
   if (Buffer.byteLength(text) > MAX_FILE_BYTES) return false;
   try {
-    replaceOnDisk(file, tmp, text);
+    replaceOnDisk(file, file + '.tmp', text);
   } catch {
-    try {
-      fs.unlinkSync(tmp);
-    } catch {
-      /* never written */
-    }
     return false;
   }
   try {

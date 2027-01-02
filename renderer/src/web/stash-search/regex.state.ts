@@ -9,7 +9,7 @@ import { type LibrarySel, REGEX_LIBRARY } from './regex-library';
 import { ModRegexStore } from './mod-regex.store';
 import { cleanSel, isModSel } from './saved-sel';
 import { VendorChoicesStore } from './vendor-choices.store';
-import { recoverVendorSel, refreshSavedSearches } from './vendor-regex-recover';
+import { recoverVendorSel, refreshSavedSearches, savedInGame } from './vendor-regex-recover';
 import { type VendorGroup, optionAllowed } from './vendor-regex';
 
 export type RegexView = 'create' | 'lib';
@@ -33,7 +33,9 @@ export class RegexState {
   // The saved-searches view or Create; the shell keeps it in step with #/regex?view=.
   readonly view = signal<RegexView>('create');
 
-  readonly f6Key = computed(() => this.cfg.config().hotkeys.regexMenu || 'F6');
+  private readonly menuKey = computed(() => this.cfg.config().hotkeys.regexMenu);
+  readonly starTitle = computed(() => (this.menuKey() ? this.i18n.t('rxl.star', { key: this.menuKey() }) : this.i18n.t('rxl.starNoKey')));
+  readonly orderTitle = computed(() => (this.menuKey() ? this.i18n.t('rxl.f6.order', { key: this.menuKey() }) : this.i18n.t('rxl.f6.orderNoKey')));
 
   readonly toast = signal('');
   readonly classes = this.vendor.classes;
@@ -265,7 +267,7 @@ export class RegexState {
     }
     if (!items.length) return this.importFailed();
     // Before the comparison: the ones already saved were fixed when the app opened.
-    items = refreshSavedSearches(items) ?? items;
+    items = savedInGame(refreshSavedSearches(items) ?? items, this.cfg.config().ui?.gameNames === 'pt' ? 'pt' : 'en');
     const sig = (s: SavedString) => `${s.kind ?? ''} ${JSON.stringify(s.variants)}`;
     // Skips searches already saved and repeats inside the collection itself.
     const have = new Set(this.cfg.config().regex.saved.map(sig));

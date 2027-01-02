@@ -1,7 +1,8 @@
 'use strict';
 // Reads the castle war history that the status repo's Worker keeps, one file per league.
 // Only with the war report open: no Worker, nothing sent but the league name in the address.
-const { FACTIONS, cleanAccount, cleanLeague, readCapped } = require('./castles.cjs');
+const { readCapped } = require('../app/read-capped.cjs');
+const { FACTIONS, cleanAccount, cleanLeague } = require('./castles.cjs');
 
 const BASE = 'https://raw.githubusercontent.com/zahduk/guia-do-exilado-status/castles/';
 const TIMEOUT_MS = 20 * 1000;
@@ -61,7 +62,7 @@ class WarReports {
       const res = await this.fetchImpl(BASE + fileOf(name), { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (res.status === 404) value = { status: 'none', history: null };
       else if (!res.ok) throw new Error('HTTP ' + res.status);
-      else value = { status: 'ok', history: cleanHistory(JSON.parse(await readCapped(res, MAX_BYTES)), name) };
+      else value = { status: 'ok', history: cleanHistory(JSON.parse(await readCapped(res, MAX_BYTES, () => new Error('size'))), name) };
     } catch (err) {
       this.log('castelos: histórico da guerra não veio', { league: name, msg: String(err?.message || err).slice(0, 120) });
       // Not kept: the next visit asks again.

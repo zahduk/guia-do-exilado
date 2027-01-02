@@ -119,9 +119,10 @@ await test('o que a janela dos pedidos e a dica dela gravam é jogado fora, e a 
     getNativeWindowHandle: () => id,
     on: () => undefined,
   });
-  const [treq, tip] = [windowAt(1), windowAt(2)];
+  const [treq, tip, macros] = [windowAt(1), windowAt(2), windowAt(3)];
   const wins = [treq, tip];
   let ofRequests = false;
+  let namesBuyer = false;
   const bounds = { x: 0, y: 0, width: 100, height: 100 };
   const nothing = () => undefined;
   class FakeServer {
@@ -145,10 +146,11 @@ await test('o que a janela dos pedidos e a dica dela gravam é jogado fora, e a 
     },
     real: ['server/obs-focus.cjs'],
     stubs: {
-      'app/shared.cjs': { obs: null, config: { obs: { enabled: true, key: 'k', port: 47000 } }, treqWin: treq, priceTipWin: tip, mainWin: null, hudWin: null, widgetWins: {}, lastFg: { available: true, poeFocused: true }, dragTimer: null, resizing: false },
+      'app/shared.cjs': { obs: null, config: { obs: { enabled: true, key: 'k', port: 47000 } }, treqWin: treq, priceTipWin: tip, macroWin: macros, mainWin: null, hudWin: null, widgetWins: {}, lastFg: { available: true, poeFocused: true }, dragTimer: null, resizing: false },
       'app/constants.cjs': { DRAG_MS: 16, RENDERER_DIR: 'C:/app', DEV_URL: '' },
       'server/obs-server.cjs': { ObsServer: FakeServer },
       'windowing/price-tip.cjs': { isTreqTip: (w) => w === tip && ofRequests },
+      'windowing/macro-menu.cjs': { showsName: () => namesBuyer },
       'windowing/overlays.cjs': { send: (w, ch, on) => asked.push([w.id, ch, on]) },
     },
   });
@@ -168,6 +170,16 @@ await test('o que a janela dos pedidos e a dica dela gravam é jogado fora, e a 
     asked.length = 0;
     await tick();
     assert.deepEqual(asked, [[2, 'obs:app-view', true]], 'depois de perder mudanças a dica precisa de um quadro inteiro');
+    // The macro menu writes the name of whoever whispered last in the place of {last}.
+    wins.splice(0, 2, macros);
+    published.length = 0;
+    namesBuyer = true;
+    await tick();
+    send(macros, 'nome do comprador', 2);
+    namesBuyer = false;
+    await tick();
+    send(macros, 'só comandos', 2);
+    assert.deepEqual(published, ['só comandos'], 'o nome do comprador foi para a live no menu de macros');
   } finally {
     mirror.stopObsMirror();
   }
@@ -227,7 +239,7 @@ await test('fluxo manda a versão e cada janela com ordem, canto e fundo', async
   server.setLayer('w9', { x: 0, y: 0, w: 100, h: 50 }, 2, { round: 0, bg: '' });
   server.hideLayer('w9');
   const ev = events((await get(`/obs-api/events?key=${KEY}`, { waitMs: 300 })).body);
-  assert.deepEqual(ev[0], { event: 'ver', data: 19 });
+  assert.ok(ev[0].event === 'ver' && ev[0].data > 0, 'a versão não veio primeiro');
   const main = ev.find((e) => e.event === 'layer' && e.data.name === 'main').data;
   assert.deepEqual(main, { name: 'main', x: 10, y: 20, w: 1320, h: 822, z: 1, round: 8, bg: '#181613' });
   const item = ev.find((e) => e.event === 'layer' && e.data.name === 'w7').data;

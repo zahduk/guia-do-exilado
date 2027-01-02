@@ -110,7 +110,7 @@
     <div class="extract" [title]="ex.names">
       <b>Σ</b>
       <span>{{ 'price.extract.runes' | t }} {{ svc.format(ex.total) }}</span>
-      <span>− {{ 'price.extract.orb' | t }} {{ svc.format(ex.orb) }}</span>
+      <span>− {{ 'Orb of Extraction' | game }} {{ svc.format(ex.orb) }}</span>
       <span>= <b>{{ svc.format(ex.profit) }}</b></span>
       <small>{{ ex.names }}</small>
     </div>

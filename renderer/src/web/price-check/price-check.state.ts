@@ -10,8 +10,10 @@ import { ItemLangService } from '../item-check/item-lang.service';
 import { tierCount } from '../item-check/mod-tiers';
 import { classRows, classTiers, craftSlug } from '../item-check/mod-tiers-data';
 import { addableMods, canAddMods, withAdded, type ModRow } from './filters/addable-mods';
+import { applyRange, keepChoices } from './filters/adjust-filters';
 import { buildPlan } from './filters/create-plan';
 import { addNamesakes } from './filters/pseudo/anointments';
+import { applyQuality } from './filters/pseudo/item-property';
 import type { TierCounter } from './filters/create-stat-filters';
 import { GameTextService } from './game-text.service';
 import type { ItemFilterState, ListedOption, Listing, PricePlan, StatFilter } from './filters/interfaces';
@@ -185,6 +187,19 @@ export class PriceCheckState {
     return this.isExact() ? 0 : this.broadPct();
   }
 
+  setExact(exact: boolean): void {
+    if (exact === this.isExact()) return;
+    this.cfg.patch('price', { exact });
+    const p = this.plan();
+    if (!p) return;
+    const it = this.item();
+    const q = p.simQuality;
+    let next = applyRange(p, this.rangePct());
+    if (it && q !== null) next = applyQuality(next, it, q, this.rangePct());
+    this.plan.set(next);
+    void this.search();
+  }
+
   // When a newer check starts, older ones give up after each wait.
   private checkNo = 0;
 
@@ -293,7 +308,7 @@ export class PriceCheckState {
   private async loadTiers(item: ParsedItem): Promise<TierCounter | undefined> {
     if (this.cfg.config().price.bestMods === false || item.rarity !== 'Rare') return undefined;
     const index = await classTiers(craftSlug(modifiersPage(item)));
-    return (text, tier) => (index ? tierCount(index, text, tier) : null);
+    return (lines, tier) => (index ? tierCount(index, lines, tier) : null);
   }
 
   private planFor(item: ParsedItem, preset: 'pseudo' | 'base'): PricePlan {
@@ -308,18 +323,23 @@ export class PriceCheckState {
     return { ...plan, stats: plan.stats.map((s) => (s.kind === 'stat' && !s.hidden && s.tradeId ? { ...s, enabled: true } : s)) };
   }
 
-  // The chosen rune is dropped; the rarity, currency and date the player picked stay.
+  // The chosen rune is dropped. Base and mods have filters of their own: only the rarity, currency and date the player picked go from one to the other.
   rebuild(preset: 'pseudo' | 'base'): void {
     const it = this.item();
     if (!it) return;
     this.augPicked.set('');
-    const added = this.plan()?.stats.filter((s) => s.added) ?? [];
-    const prev = this.plan()?.filters;
+    const plan = this.plan();
+    const added = plan?.stats.filter((s) => s.added) ?? [];
     const next = this.planFor(this.withCatalyst(it), preset);
-    const picked = prev && this.rarityPicked() ? { rarity: prev.rarity } : {};
     this.startFilters.set(next.filters);
-    const plan = prev ? { ...next, filters: { ...next.filters, ...picked, currency: prev.currency, listed: prev.listed } } : next;
-    this.plan.set(this.withMods(plan, added));
+    if (plan?.preset === next.preset) {
+      this.plan.set(this.withMods(keepChoices(plan, next), added));
+      return;
+    }
+    const prev = plan?.filters;
+    const picked = prev && this.rarityPicked() ? { rarity: prev.rarity } : {};
+    const fresh = prev ? { ...next, filters: { ...next.filters, ...picked, currency: prev.currency, listed: prev.listed } } : next;
+    this.plan.set(this.withMods(fresh, added));
   }
 
   // Set by the rarity selector, cleared for each new item.

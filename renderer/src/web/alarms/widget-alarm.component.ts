@@ -19,6 +19,9 @@ import { ResizeGripComponent } from '../ui/resize-grip.component';
             <b class="name">{{ a.label }}</b>
             <span class="sub">{{ a.detail }}</span>
           </span>
+          @if (!a.at) {
+            <button class="round" (click)="cmd({ type: 'alarm-restart', id: a.id })" [title]="'tools.restart' | t" [attr.aria-label]="'tools.restart' | t"><app-icon name="undo" [size]="15" [stroke]="2" /></button>
+          }
           <button class="wide" (click)="cmd({ type: 'alarm-snooze', id: a.id })">{{ 'widget.snooze' | t }}</button>
           <button class="wide pri" (click)="cmd({ type: 'alarm-remove', id: a.id })">{{ 'widget.dismiss' | t }}</button>
           @if (last) {

@@ -8,7 +8,7 @@ const { validateIntent } = require('./filter-intents.cjs');
 
 const BACKUPS_KEPT = 5;
 const MAX_INTENTS = 2000;
-const EMPTY = Object.freeze({ version: 1, gameDir: null, active: null, intents: {}, applied: {} });
+const EMPTY = Object.freeze({ version: 1, gameDir: null, active: null, intents: {}, applied: {}, fetched: null });
 
 let store = null;
 let backupDir = '';
@@ -34,7 +34,7 @@ function normalize(raw) {
     isPlainObject(raw.active) && cleanName(raw.active.file) && cleanName(raw.active.name)
       ? { file: raw.active.file, name: raw.active.name }
       : null;
-  return { version: 1, gameDir: cleanName(raw.gameDir), active, intents, applied };
+  return { version: 1, gameDir: cleanName(raw.gameDir), active, intents, applied, fetched: cleanName(raw.fetched) };
 }
 
 function initStore(dir, onProblem) {
@@ -63,11 +63,15 @@ function followActive(file, name) {
     const { [from]: moved, [name]: _stale, ...rest } = map;
     return moved ? { ...rest, [name]: moved } : rest;
   };
-  update({ active: { file, name }, intents: move(data.intents), applied: move(data.applied) });
+  update({ active: { file, name }, intents: move(data.intents), applied: move(data.applied), fetched: data.fetched === from ? name : data.fetched });
 }
 const intentsFor = (name) => (name && data.intents[name]) || [];
 const setIntents = (name, list) => update({ intents: { ...data.intents, [name]: list.slice(-MAX_INTENTS) } });
-const markApplied = (name, hash, changes) => update({ applied: { ...data.applied, [name]: { hash, at: Date.now(), changes } } });
+const markApplied = (name, hash, changes) => update({ applied: { ...data.applied, [name]: { hash, at: Date.now(), changes } }, fetched: null });
+/** The game went to this online filter, as it is on the site, until the next Apply. */
+const markFetched = (name) => update({ fetched: name });
+/** There is one copy in the game's folder: it holds the filter applied last. */
+const lastApplied = () => Object.entries(data.applied).sort(([, a], [, b]) => b.at - a.at)[0]?.[0] ?? null;
 const changesKey = (list) => crypto.createHash('sha1').update(JSON.stringify(list)).digest('hex');
 
 /** Down to the millisecond: two Applies in the same second must not overwrite each other's backup. */
@@ -116,6 +120,8 @@ Object.assign(exports, {
   intentsFor,
   setIntents,
   markApplied,
+  markFetched,
+  lastApplied,
   changesKey,
   backupLocal,
   writeAtomic,

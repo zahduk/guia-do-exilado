@@ -1,7 +1,7 @@
 {
   "format": 1,
   "order": 20,
-  "notes": "\"Equipment in the campaign: when to swap weapons\" guide. Original text; bow base numbers checked on PoE2DB (poe2db.tw/us/Bows) on 11/30/2026. The guide's \"damage per second\" is an estimate made here (average physical damage × attacks per second, base only). The steps were pointed out by the author and match these numbers. The filter chapter (12/02/2026) uses the NeverSink filter through FilterBlade: strictness advice, folder and in-game menu from the NeverSink GitHub README; FilterBlade button names checked on the site. Review on every patch. The base name searches and the filter steps still need testing in game (English client).",
+  "notes": "\"Equipment in the campaign: when to swap weapons\" guide. Original text; bow base numbers checked on PoE2DB (poe2db.tw/us/Bows) on 11/30/2026; Artillery Bow and Heavy Bow updated on 01/01/2027 from the app's craft data. The guide's \"damage per second\" is an estimate made here (average physical damage × attacks per second, base only). The steps were pointed out by the author and match these numbers. The filter chapter (12/02/2026) uses the NeverSink filter through FilterBlade: strictness advice, folder and in-game menu from the NeverSink GitHub README; FilterBlade button names checked on the site. Review on every patch. The base name searches and the filter steps still need testing in game (English client).",
   "id": "equipamentos-campanha",
   "title": "Equipamentos na campanha: quando trocar de arma",
   "category": "campanha",
@@ -97,13 +97,13 @@
               "39",
               "Zealot Bow",
               "47",
-              "Pode pular: o próximo é bem melhor"
+              "Pode pular: o Artillery vem logo depois"
             ],
             [
               "45",
               "Artillery Bow",
-              "61",
-              "Sim: o grande degrau"
+              "51",
+              "Sim: o arco do fim da campanha"
             ]
           ]
         },
@@ -113,7 +113,7 @@
         },
         {
           "t": "p",
-          "text": "No **nível 45** vem o grande salto: o Artillery Bow, com 39–72 de dano. Os projéteis dele vão menos longe, mas o dano compensa muito. Depois disso as melhoras são pequenas (o Heavy Bow, no nível 65, é só uns 18% melhor), então dá para terminar a campanha com ele."
+          "text": "No **nível 45** vem o Artillery Bow, com 31–57 de dano. Os projéteis dele vão menos longe, mas o dano compensa. O próximo que vale a troca é o Heavy Bow, uns 36% melhor, só no nível 61. Até lá, dá para seguir a campanha com ele."
         },
         {
           "t": "callout",
@@ -194,7 +194,7 @@
           "label": "Nível 45: Artillery Bow",
           "pattern": "\"artillery\"",
           "patternPt": "",
-          "note": "Destaca o grande degrau da campanha."
+          "note": "Destaca o arco do fim da campanha."
         },
         {
           "t": "code",

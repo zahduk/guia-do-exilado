@@ -1,6 +1,6 @@
 <div class="backdrop" (click)="backdropClose()"></div>
 <div class="panel card" role="dialog" aria-modal="true" aria-labelledby="rxl-dlg-title" (document:keydown.escape)="closed.emit()">
-  <h2 id="rxl-dlg-title" class="p-title">{{ title() | t: { key: state.f6Key() } }}</h2>
+  <h2 id="rxl-dlg-title" class="p-title">{{ title() }}</h2>
   @switch (dialog().mode) {
     @case ('import') {
       <label class="field">

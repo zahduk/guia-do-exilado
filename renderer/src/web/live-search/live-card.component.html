@@ -108,7 +108,11 @@
     @for (w of s.warnings; track w.id) {
       <div class="row warn">
         <app-icon name="hourglass" [size]="15" [stroke]="2" />
-        <span class="grow">{{ 'live.card.warn' | t: { name: w.name, t: clock(left(w.expiresAt)) } }}</span>
+        @if (w.reason) {
+          <span class="grow">{{ w.name }} · {{ 'live.reason.' + w.reason | t }}</span>
+        } @else {
+          <span class="grow">{{ 'live.card.warn' | t: { name: w.name, t: clock(left(w.expiresAt)) } }}</span>
+        }
         <button class="renew" [disabled]="!!busy()" [appBusy]="busy() === w.id" (click)="renew(w.id, $event)"><app-icon name="reset" [size]="14" [stroke]="2" />{{ 'live.renew' | t }}</button>
       </div>
       <!-- With the list open the same search is there too, and says it. -->
@@ -152,12 +156,14 @@
                 }
               </span>
             }
-            <button class="ic renew" [disabled]="!!busy()" [appBusy]="busy() === x.id" (click)="renew(x.id, $event)" [title]="'live.renew' | t" [attr.aria-label]="'live.renew' | t">
+            <button class="ic renew" [disabled]="!!busy()" [appBusy]="busy() === x.id" (click)="renew(x.id, $event)" [title]="(x.status === 'paused' ? 'live.turnOn' : 'live.renew') | t" [attr.aria-label]="(x.status === 'paused' ? 'live.turnOn' : 'live.renew') | t">
               <app-icon name="reset" [size]="14" [stroke]="2" />
             </button>
-            <button class="ic" [disabled]="!!busy()" [appBusy]="busy() === x.id" (click)="remove(x.id, $event)" [title]="'live.remove' | t" [attr.aria-label]="'live.remove' | t">
-              <app-icon name="trash" [size]="14" [stroke]="2" />
-            </button>
+            @if (x.status !== 'paused') {
+              <button class="ic" [disabled]="!!busy()" [appBusy]="busy() === x.id" (click)="stop(x.id, $event)" [title]="'live.turnOff' | t" [attr.aria-label]="'live.turnOff' | t">
+                <app-icon name="pause" [size]="14" [stroke]="2" />
+              </button>
+            }
           </div>
           <ng-container [ngTemplateOutlet]="noteOf" [ngTemplateOutletContext]="{ $implicit: x.id }" />
         } @empty {

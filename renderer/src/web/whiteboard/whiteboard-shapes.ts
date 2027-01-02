@@ -10,6 +10,9 @@ type Px = [number, number];
 // A pen stroke keeps a point only after the mouse moved this far (page px): fewer changes to send to OBS.
 const PEN_MIN_STEP = 2;
 const PEN_POINTS_MAX = 4000;
+// The mouse moves several times between two frames. Those points keep a fast stroke round, but may take only half of the room.
+const PEN_BETWEEN_STEP = 6;
+const PEN_BETWEEN_MAX = PEN_POINTS_MAX / 2;
 // Eraser reach around a line, on top of half its width (page px).
 const ERASE_TOLERANCE = 8;
 const ELLIPSE_SEGMENTS = 48;
@@ -34,6 +37,14 @@ export function appendPoint(points: readonly WbPoint[], p: WbPoint, s: WbSize, m
     if (Math.hypot(bx - ax, by - ay) < minStep) return points;
   }
   return [...points, p];
+}
+
+// `path`: where the mouse went since the last frame, the place it is at now included.
+export function appendStroke(points: readonly WbPoint[], path: readonly WbPoint[], s: WbSize): readonly WbPoint[] {
+  let next = points;
+  for (const p of path.slice(0, -1)) if (next.length < PEN_BETWEEN_MAX) next = appendPoint(next, p, s, PEN_BETWEEN_STEP);
+  const last = path[path.length - 1];
+  return last ? appendPoint(next, last, s) : next;
 }
 
 function arrowHeadLength(width: number): number {

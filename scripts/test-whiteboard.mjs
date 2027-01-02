@@ -119,6 +119,21 @@ test('marcador guarda ponto só depois de andar um pouco', () => {
   assert.equal(pts.length, 2);
 });
 
+test('marcador rápido segue os pontos por onde o mouse passou entre dois quadros', () => {
+  // A quarter of a circle (100 px) in one frame, read 16 times by the mouse.
+  const arc = Array.from({ length: 17 }, (_, i) => [0.1 + 0.1 * Math.sin((i * Math.PI) / 32), 0.4 - 0.2 * Math.cos((i * Math.PI) / 32)]);
+  const pts = S.appendStroke([arc[0]], arc.slice(1), size);
+  assert.deepEqual([pts.at(-1), pts.length > 10], [arc.at(-1), true]);
+  const off = (p) => Math.abs(Math.hypot((p[0] - 0.1) * size.w, (p[1] - 0.4) * size.h) - 100);
+  const middles = pts.slice(1).map((p, i) => [(p[0] + pts[i][0]) / 2, (p[1] + pts[i][1]) / 2]);
+  assert.ok(Math.max(...middles.map(off)) < 1, 'a linha não corta a curva');
+  // Scribbling fast for ten seconds: the line must still follow the mouse.
+  let long = [[0, 0]];
+  for (let f = 1; f <= 600; f++) long = S.appendStroke(long, Array.from({ length: 16 }, (_, i) => [((f * 16 + i) % 100) / 100, (f % 50) / 50]), size);
+  assert.ok(long.length < 4000 && long.at(-1)[1] === (600 % 50) / 50);
+  assert.deepEqual(S.appendStroke([[0.5, 0.5]], [[0.5001, 0.5]], size), [[0.5, 0.5]], 'mouse quase parado não acrescenta pontos');
+});
+
 test('cada forma vira um caminho SVG', () => {
   assert.equal(S.shapePath(shape(1, 'pen', [[0, 0], [0.1, 0.2]]), size), 'M0 0 L100 100');
   assert.equal(S.shapePath(shape(1, 'rect', [[0.2, 0.2], [0.1, 0.1]]), size), 'M100 50 H200 V100 H100 Z');

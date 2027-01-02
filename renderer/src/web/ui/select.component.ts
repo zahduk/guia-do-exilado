@@ -80,11 +80,11 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: var(--select-gap, 12px);
       width: 100%;
       min-width: var(--select-min, 160px);
       height: 2.5rem;
-      padding: 0 14px 0 16px;
+      padding: var(--select-pad, 0 14px 0 16px);
       font-size: var(--select-fs, var(--fs-md));
       border: 1px solid var(--line);
       border-radius: var(--select-r, 999px);

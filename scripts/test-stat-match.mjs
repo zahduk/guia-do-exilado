@@ -141,6 +141,28 @@ const asks = (site, line, itemClass = 'Belts', type = 'explicit') => {
   same(ids('Gloves', '15% chance to Daze on Hit'), [[global, 15]], 'e a luva com o dela');
 }
 
+// Texts whose id depends on the mod, not on the kind of item: a unique, an alloy or a rune can have the other one, so the search takes both.
+{
+  const site = await siteWith([
+    ...['explicit.stat_2897413282', 'explicit.stat_1379411836', 'implicit.stat_1379411836', 'crafted.stat_2897413282', 'rune.stat_2897413282', 'rune.stat_1379411836'].map((id) => [id, '# to all Attributes']),
+    ...['3217704906', '2886964002', '586295982'].map((n) => [`explicit.stat_${n}`, '#% more Spell Damage']),
+  ]);
+  const ids = (itemClass, ...lines) => {
+    const plan = buildPlan(parseItem([`Item Class: ${itemClass}`, 'Rarity: Unique', 'Test Unique', 'Test Base', '--------', 'Item Level: 80', '--------', ...lines].join('\n')), site, 0);
+    plan.stats = plan.stats.map((s) => ({ ...s, enabled: !s.tradeId.startsWith('pseudo.') }));
+    const [full, simple] = [false, true].map((x) => buildSearchQuery(plan, 'online', undefined, x).query.stats.flatMap((g) => g.filters.map((f) => f.id)).sort());
+    same(simple, full, `${itemClass} "${lines.at(-1)}": a busca simples pede os mesmos`);
+    return full;
+  };
+  const both = (type) => [`${type}.stat_1379411836`, `${type}.stat_2897413282`];
+  same(ids('One Hand Maces', '{ Unique Modifier }', '+12(10-15) to all Attributes'), both('explicit'), 'Quecholli: atributos numa arma única');
+  same(ids('Helmets', '+50 to all Attributes (rune)'), both('rune'), 'elmo com a runa Legacy of Greymake');
+  same(ids('Helmets', '+5 to all Attributes (rune)'), both('rune'), "elmo com a runa Legacy of Erian's Cobble");
+  same(ids('Amulets', '{ Unique Modifier }', '+12(10-15) to all Attributes'), ['explicit.stat_1379411836'], 'o amuleto só tem um');
+  same(ids('Staves', '{ Unique Modifier }', '55(52-59)% more Spell Damage'), ['explicit.stat_2886964002', 'explicit.stat_586295982'], 'Dusk Vigil: o dano mágico de um cajado único');
+  same(ids('Wands', '{ Unique Modifier }', '40(35-45)% more Spell Damage'), ['explicit.stat_586295982'], 'a varinha só tem o dela');
+}
+
 // Stats the site writes as "reduced" or "less": the number says how much is taken away, so the search asks for that much or more, and "increased" turns negative.
 {
   const taken = [

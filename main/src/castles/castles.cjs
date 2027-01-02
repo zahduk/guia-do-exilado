@@ -2,6 +2,8 @@
 // Faction war of the Conquerors of Wraeclast league: one public GGG file (no login), read on a slow timer.
 // Pure: fetch, clock and timers come in, so scripts/test-castles.mjs runs it in plain Node.
 
+const { readCapped } = require('../app/read-capped.cjs');
+
 const HOST = 'web.poecdn.com';
 const PATH = '/api/endgame-castles/';
 const FACTIONS = ['Ezomyte', 'Maraketh', 'Karui'];
@@ -13,6 +15,11 @@ const WAR_LEAGUES = ['Conquerors of Wraeclast', 'HC Conquerors of Wraeclast', 'S
 const AUTO_MIN_MS = 5 * 60 * 1000;
 const MANUAL_MIN_MS = 60 * 1000;
 const NO_WAR_MS = 30 * 60 * 1000;
+// GGG writes a new file every 4.5 to 5 minutes, and it shows up to a minute later. Reading when the next one is due keeps the
+// news under a minute old with the same number of requests; a castle often falls 1 or 2 minutes after the attack shows.
+const FILE_NEXT_MS = 5.5 * 60 * 1000;
+// Older than this it is not one that comes every 5 minutes (HC, SSF), or the PC's clock is wrong: the plain interval.
+const FILE_LATE_MS = 6.5 * 60 * 1000;
 // After errors; never under AUTO_MIN_MS.
 const RETRY_MS = [5, 10, 20, 30].map((m) => m * 60 * 1000);
 const PROBE_MS = 20 * 1000;
@@ -172,19 +179,20 @@ function cleanFollowed(list) {
 
 const ownerChanged = (old, c) => old.faction !== c.faction || old.account !== c.account;
 
-// "The war came close": a neighbour of one of the player's castles changed faction (not to or from the player).
+// "The war came close": a neighbour of one of the player's castles fell to an enemy faction (not to or from the player).
 function nearbyCaptures(prev, next, account) {
   if (!account || !Array.isArray(prev) || !prev.length) return [];
   const before = new Map(prev.map((c) => [c.index, c]));
   const mine = next.filter((c) => isMine(c.account, account));
   const near = new Map();
-  for (const m of mine) for (const i of m.adjacent) if (!near.has(i)) near.set(i, m.index);
+  for (const m of mine) for (const i of m.adjacent) if (!near.has(i)) near.set(i, m);
   const out = [];
   for (const c of next) {
     const old = before.get(c.index);
     if (!old || !near.has(c.index) || old.faction === c.faction) continue;
-    if (isMine(c.account, account) || isMine(old.account, account)) continue;
-    out.push({ index: c.index, faction: c.faction, previousFaction: old.faction, near: near.get(c.index), captured: c.captured });
+    const own = near.get(c.index);
+    if (isMine(c.account, account) || isMine(old.account, account) || c.faction === own.faction) continue;
+    out.push({ index: c.index, faction: c.faction, previousFaction: old.faction, near: own.index, captured: c.captured });
   }
   return out;
 }
@@ -238,7 +246,8 @@ function isCastleEvent(e) {
   );
 }
 
-// One notification per castle and event: the owner's capture time tells a new attack from the same one seen again.
+// One notification per castle and event. A defence that held keeps the capture time, so an attack also counts by when it was seen:
+// diffCastles only reports it when it starts.
 class NotifyOnce {
   constructor(max = NOTIFY_KEYS_MAX) {
     this.max = max;
@@ -258,32 +267,8 @@ function pickNotifications(events, castles, cfg, once) {
   return events.filter((ev) => {
     if (!ev.mine) return false;
     const on = ((ev.kind === 'lost' || ev.kind === 'destroyed') && cfg.notifyLost !== false) || (ev.kind === 'attacked' && cfg.notifyAttack !== false);
-    return on && once.take(`${ev.kind}:${ev.index}:${byIndex.get(ev.index)?.captured || ev.at}`);
+    return on && once.take(`${ev.kind}:${ev.index}:${byIndex.get(ev.index)?.captured || ''}:${ev.at}`);
   });
-}
-
-async function readCapped(res, max) {
-  const len = Number(res.headers?.get?.('content-length'));
-  if (len > max) throw new CastlesError('size');
-  const reader = res.body?.getReader?.();
-  if (!reader) {
-    const text = await res.text();
-    if (text.length > max) throw new CastlesError('size');
-    return text;
-  }
-  const chunks = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(() => null);
-      throw new CastlesError('size');
-    }
-    chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 const EMPTY = Object.freeze({ status: 'idle', castles: [], destroyed: [], updatedAt: '', fetchedAt: 0, checkedAt: 0, failures: 0, error: '' });
@@ -354,7 +339,9 @@ class CastlesWatcher {
   interval(s) {
     if (s.status === 'no-war') return NO_WAR_MS;
     if (s.status === 'error') return RETRY_MS[Math.min(Math.max(s.failures - 1, 0), RETRY_MS.length - 1)];
-    return AUTO_MIN_MS;
+    const age = s.checkedAt - Date.parse(s.updatedAt);
+    if (!(age >= 0 && age < FILE_LATE_MS)) return AUTO_MIN_MS;
+    return Math.max(MANUAL_MIN_MS, FILE_NEXT_MS - age);
   }
 
   schedule() {
@@ -442,7 +429,7 @@ class CastlesWatcher {
       if (!res.ok) throw new CastlesError('http', 'HTTP ' + res.status);
       let json;
       try {
-        json = JSON.parse(await readCapped(res, MAX_BYTES));
+        json = JSON.parse(await readCapped(res, MAX_BYTES, () => new CastlesError('size')));
       } catch (err) {
         throw err instanceof CastlesError ? err : new CastlesError(ctl.signal.aborted ? 'timeout' : 'shape', err?.message);
       }
@@ -485,7 +472,6 @@ module.exports = {
   isMine,
   cleanAccount,
   cleanLeague,
-  readCapped,
   FACTIONS,
   LEAGUE_RE,
   AUTO_MIN_MS,

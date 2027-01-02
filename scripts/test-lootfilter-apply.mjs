@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { mock } from 'node:test';
 import { ROOT, collector, requireMain } from './fixtures/test-harness.mjs';
@@ -39,7 +40,7 @@ const clipboard = {
   },
   clear() {},
 };
-mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2026, 11, 24, 12) });
+mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.UTC(2026, 11, 24, 12) });
 const pass = async (ms) => {
   for (let t = 0; t < ms; t += 50) {
     mock.timers.tick(50);
@@ -60,7 +61,7 @@ function openApp() {
     clipboard,
     ClipboardItem: class {},
   };
-  const inLootfilter = ['author-filters', 'filter-changes', 'filter-intents', 'filter-overrides', 'filter-parser', 'filter-paths', 'filter-store', 'filter-view'];
+  const inLootfilter = ['author-filters', 'filter-changes', 'filter-intents', 'filter-landing', 'filter-overrides', 'filter-parser', 'filter-paths', 'filter-store', 'filter-view'];
   const real = ['app/shared.cjs', 'shortcuts/chat.cjs', 'shortcuts/clip-content.cjs', 'host-files/store.cjs', ...inLootfilter.map((f) => `lootfilter/${f}.cjs`)];
   const stubs = {
     'app/win32.cjs': {
@@ -70,6 +71,7 @@ function openApp() {
       sendChatPaste: async () => !!pc.chat.push(pc.clip),
     },
     'host-files/store-problem.cjs': { report: (p) => pc.told.push([p.kind, path.basename(p.file)]) },
+    'shortcuts/clipboard-watch.cjs': { noteOwnWrite: (writing) => writing, readClipboardText: async () => pc.clip },
     'windowing/overlays.cjs': { send: (_win, channel, data) => channel === 'lootfilter:update' && pc.updates.push(data.updateAvailable) },
   };
   requireMain('lootfilter/lootfilter-ipc.cjs', { electron, real, stubs }).registerLootfilterIpc();
@@ -172,6 +174,78 @@ same((await ask('status')).pending, false, 'Aplicar: não sobra mudança para ap
   await click('apply');
   ok(/Hinekora/.test(local()) && hidden(local(), 'currency', 't3') && hidden(local(), 'currency', 't2'), 'Aplicar na versão nova: traz as novidades e mantém as mudanças do jogador');
   same(pc.updates, [true, false], 'Aplicar na versão nova: o aviso some');
+  typed();
+}
+
+// ---------- Another filter: the game's folder has a single copy ----------
+{
+  const uses = async () => (await ask('status')).inGame;
+  same(await uses(), 'copy', 'filtro aplicado: o jogo está com ele');
+  await ask('select', 'def456');
+  await pass(3000);
+  await click('fetch-update');
+  await pass(15000);
+  same(await uses(), null, 'filtro que nunca foi aplicado: nada a dizer sobre o jogo');
+  await click('apply');
+  await ask('select', 'abc123');
+  const back = await ask('status');
+  same([back.inGame, back.pending, back.updateAvailable, back.appliedAt > 0], ['other', false, false, true], 'voltar ao filtro de antes: diz que o jogo está com outro');
+  await pass(3000);
+  await click('apply');
+  same(await uses(), 'copy', 'Aplicar de novo: o jogo volta a estar com ele');
+  typed();
+}
+
+// ---------- Get update with no new version: the game stays on the original filter ----------
+{
+  const uses = async () => (await ask('status')).inGame;
+  await pass(3000);
+  pc.updates.length = 0;
+  await click('fetch-update');
+  same([await uses(), pc.updates], [null, []], 'Buscar atualização: enquanto a versão nova pode chegar, nada é dito');
+  await pass(15000);
+  same([await uses(), pc.updates], ['original', [false]], 'versão nova não veio: o app avisa que o jogo ficou com o filtro original');
+  openApp();
+  same(await uses(), 'original', 'e continua avisando depois de reabrir o app');
+  await ask('select', 'def456');
+  same(await uses(), 'other', 'com outro filtro escolhido: o jogo está com o original do primeiro, e não com a cópia dele');
+  await ask('select', 'abc123');
+  same(typed(), ['/itemfilter Sample Filter'], 'nenhum comando sai sem um clique');
+  await click('apply');
+  same([await uses(), typed()], ['copy', [COMMAND]], 'Aplicar: o aviso some');
+
+  await pass(3000);
+  await click('fetch-update');
+  await pass(3000);
+  await click('apply');
+  await pass(15000);
+  same(await uses(), 'copy', 'Aplicar antes de a versão nova chegar: nenhum aviso depois');
+  typed();
+}
+
+// ---------- A hide saved by an older version on a tier with Continue ----------
+{
+  const file = path.join(userData, 'lootfilter.json');
+  const saved = JSON.parse(read(file));
+  const list = [...saved.intents['Sample Filter'], hide('decorators->rare', 'border')];
+  saved.intents['Sample Filter'] = list;
+  saved.applied['Sample Filter'].changes = createHash('sha1').update(JSON.stringify(list)).digest('hex');
+  fs.writeFileSync(file, JSON.stringify(saved));
+  openApp();
+  const kept = () => JSON.parse(read(file)).intents['Sample Filter'];
+  await ask('view');
+  same([(await ask('status')).pending, kept()], [false, list], 'destaque que a versão antiga só escondia: abrir a tela não mexe no que está salvo nem pede para aplicar');
+  const t2 = { type: 'set-visibility', target: { type: 'currency', tier: 'trash' }, visibility: 'Show' };
+  await ask('edit', t2);
+  same(kept().slice(0, list.length), list, 'mudar outra coisa também não');
+  await ask('undo', list.length);
+  await pass(3000);
+  await click('apply');
+  same([kept().at(-1), (await ask('status')).pending], [{ type: 'set-enabled', target: { type: 'decorators->rare', tier: 'border' }, enabled: false }, false], 'Aplicar: passa a valer como desligado, e não sobra nada para aplicar');
+  ok(/^#Show # \$type->decorators->rare \$tier->border/m.test(local()), 'e no jogo o destaque deixa de valer');
+  await ask('undo', list.length - 1);
+  await pass(3000);
+  await click('apply');
   typed();
 }
 

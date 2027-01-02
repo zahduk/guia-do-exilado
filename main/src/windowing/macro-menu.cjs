@@ -18,6 +18,19 @@ function macroItems() {
   return Array.isArray(shared.config?.macros?.items) ? shared.config.macros.items.filter((m) => m && m.command).slice(0, 9) : [];
 }
 
+// "{last}" = the player who whispered last (trade requests). `who` is that name, or null before the first whisper.
+function menuRows() {
+  // Lazy: that module loads windows this menu does not need.
+  const { withLastWhisper } = require('../trade/trade-requests-ipc.cjs');
+  return macroItems().map((m) => {
+    const command = withLastWhisper(m.command);
+    return { label: m.label, command: command ?? m.command, ...(command !== m.command && { who: command && withLastWhisper('{last}') }) };
+  });
+}
+
+// The open menu names whoever whispered last.
+const showsName = () => shownRows.some((r) => r.who);
+
 function createMacroWindow() {
   shared.macroWin = new BrowserWindow({
     width: menuWidth(),
@@ -55,6 +68,8 @@ function placeMacroWindow() {
 }
 
 let macroBooting = false;
+// What the open menu shows is what a choice sends, even if someone else whispers meanwhile.
+let shownRows = [];
 // Only with the app's ESC turned off; otherwise the global ESC closes the menu.
 let escBound = false;
 let stopOutsideWatch = null;
@@ -63,8 +78,7 @@ async function openMacroMenu() {
   // Logged so a "nothing happened" report can be told apart from a key that never reached the app.
   if (macroBooting) return dlog('macros: tecla ignorada', { motivo: 'abrindo' });
   if (!foregroundInfo().poeFocused) return dlog('macros: tecla ignorada', { motivo: 'jogo sem foco' });
-  const items = macroItems();
-  if (!items.length) return dlog('macros: tecla ignorada', { motivo: 'nenhuma macro' });
+  if (!macroItems().length) return dlog('macros: tecla ignorada', { motivo: 'nenhuma macro' });
   if (!shared.macroWin || !shared.macroWin.__ready) {
     macroBooting = true;
     let ok = false;
@@ -78,10 +92,11 @@ async function openMacroMenu() {
   }
   // Both menus use the number keys: only one can be open.
   regexMenu.closeRegexMenu();
-  overlays.send(shared.macroWin, 'macros:show', items);
+  shownRows = menuRows();
+  overlays.send(shared.macroWin, 'macros:show', shownRows);
   placeMacroWindow();
   shared.macroWin.showInactive();
-  dlog('macros: menu aberto', { itens: items.length });
+  dlog('macros: menu aberto', { itens: shownRows.length });
   macroState.visible = true;
   macroState.shownAt = Date.now();
   stopOutsideWatch?.();
@@ -128,13 +143,11 @@ function closeMacroMenu() {
 async function runMacro(index) {
   // A double click arrives after the menu closed: one choice = one message.
   if (!macroState.visible) return;
-  const item = macroItems()[index];
+  const row = shownRows[index];
+  // The gray row says why; the menu stays open for another choice.
+  if (row?.who === null) return dlog('macro: ninguém sussurrou ainda');
   closeMacroMenu();
-  if (!item) return;
-  // "{last}" = the player who whispered last (trade requests); lazy: that module loads windows this menu does not need.
-  const command = require('../trade/trade-requests-ipc.cjs').withLastWhisper(item.command);
-  if (command === null) return dlog('macro: ninguém sussurrou ainda');
-  await chat.sendChatCommand(command);
+  if (row) await chat.sendChatCommand(row.command);
 }
 
 function registerMacroIpc() {
@@ -159,4 +172,4 @@ function markMacroShown() {
   macroState.shownAt = Date.now();
 }
 
-Object.assign(exports, { macroItems, createMacroWindow, isMacroOpen, macroOpenMs, markMacroShown, closeMacroMenu, openMacroMenu, placeMacroWindow, registerMacroIpc });
+Object.assign(exports, { macroItems, menuRows, showsName, createMacroWindow, isMacroOpen, macroOpenMs, markMacroShown, closeMacroMenu, openMacroMenu, placeMacroWindow, registerMacroIpc });

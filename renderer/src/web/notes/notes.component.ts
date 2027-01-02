@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -28,6 +28,9 @@ export class NotesComponent {
   protected readonly iconMenu = signal(false);
   // Task being typed, by note: opening another note does not carry it along.
   private readonly taskDrafts = signal<Record<string, string>>({});
+  // The task whose text is open for editing.
+  protected readonly editing = signal<string | null>(null);
+  private readonly taskEl = viewChild<ElementRef<HTMLInputElement>>('taskEl');
   // First click on the trash asks; a second click within a few seconds deletes.
   protected readonly sureId = signal<string | null>(null);
   private sureTimer = 0;
@@ -96,6 +99,18 @@ export class NotesComponent {
   protected addTask(n: Note): void {
     this.tools.addTask(n.id, this.taskDraft(n));
     this.setTaskDraft(n, '');
+  }
+
+  protected editTask(id: string): void {
+    this.editing.set(id);
+    setTimeout(() => this.taskEl()?.nativeElement.select());
+  }
+
+  // Enter takes the field away, and that also fires its blur: only the first of the two saves.
+  protected saveTask(n: Note, id: string, ev: Event): void {
+    if (this.editing() !== id) return;
+    this.editing.set(null);
+    this.tools.editTask(n.id, id, this.value(ev));
   }
 
   protected pickIcon(n: Note, icon: string): void {

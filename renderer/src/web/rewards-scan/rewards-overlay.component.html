@@ -94,7 +94,7 @@
             <span class="n">{{ pending(r) ? '…' : '?' }}</span>
           }
           @if (r === bestRemnant()) {
-            <em>{{ 'rscan.best' | t }}</em>
+            <em>{{ bestRemnantWord() | t }}</em>
           }
         </span>
       }

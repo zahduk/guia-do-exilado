@@ -142,14 +142,23 @@ export interface BestTarget {
 const MAX_ROUTES = 4;
 const BEST_TARGETS = 4;
 
-// Enemy castles next to the faction, best first: weak, few commanders, many routes in, joins our groups, splits theirs.
-export function bestTargets(castles: readonly Castle[], faction: CastleFaction, n = BEST_TARGETS): BestTarget[] {
+// Why there is no target: enemies next to the faction, but all under attack, or none at all.
+export function noTargetKey(castles: readonly Castle[], faction: CastleFaction): string {
+  const byIndex = indexMap(castles);
+  const busy = castles.some((t) => t.faction !== faction && t.underAttack && t.adjacent.some((i) => byIndex.get(i)?.faction === faction));
+  return busy ? 'castles.target.busy' : 'castles.target.none';
+}
+
+// Enemy castles next to the faction, best first: least power to beat, few commanders, many routes in, joins our groups, splits theirs.
+// One under attack is left out: the game takes one attacker at a time.
+export function bestTargets(castles: readonly Castle[], faction: CastleFaction, power: (c: Castle) => number = (c) => c.strength, n = BEST_TARGETS): BestTarget[] {
   const byIndex = indexMap(castles);
   const mine = factionGroups(castles, faction, -1, byIndex);
   const mineSizes = groupSizes(mine);
+  const strongest = Math.max(1e-9, ...castles.filter((c) => c.faction !== faction).map(power));
   const out: BestTarget[] = [];
   for (const t of castles) {
-    if (t.faction === faction) continue;
+    if (t.faction === faction || t.underAttack) continue;
     const near = t.adjacent.map((i) => byIndex.get(i)).filter((c): c is Castle => !!c);
     const from = near.filter((c) => c.faction === faction);
     if (!from.length) continue;
@@ -160,9 +169,10 @@ export function bestTargets(castles: readonly Castle[], faction: CastleFaction, 
       theirs,
       groupSizes(theirs),
     );
+    // Commanders do not add to the power an attack has to beat: they only slow its loss.
     const score =
-      0.45 * (1 - t.strength) +
-      0.2 * (1 - Math.min(t.commanders, FORTRESS_COMMANDERS) / FORTRESS_COMMANDERS) +
+      0.55 * (1 - power(t) / strongest) +
+      0.1 * (1 - Math.min(t.commanders, FORTRESS_COMMANDERS) / FORTRESS_COMMANDERS) +
       0.15 * (Math.min(from.length, MAX_ROUTES) / MAX_ROUTES) +
       0.1 * (join ? 1 : 0) +
       0.1 * (split ? 1 : 0);

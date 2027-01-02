@@ -72,10 +72,10 @@ async function pasteSearch(text) {
   // The game focus is checked again before each key, so keys never go to another window.
   await sleep(PASTE_WAIT_BEFORE_FIND);
   if (!foregroundInfo().poeFocused) return lostGame();
-  sendCtrlTap(0x46);
+  await sendCtrlTap(0x46, () => foregroundInfo().poeFocused);
   await sleep(PASTE_WAIT_BEFORE_PASTE);
   if (!foregroundInfo().poeFocused) return lostGame();
-  sendCtrlTap(0x56);
+  await sendCtrlTap(0x56, () => foregroundInfo().poeFocused);
   dlog('unções: busca colada no jogo');
   return { ok: true };
 }

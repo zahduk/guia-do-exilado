@@ -5,9 +5,11 @@ import { bridge } from '../background/bridge';
 import { ConfigService, OVERLAY_SCALE_MAX, OVERLAY_SCALE_MIN, OVERLAY_SIZE_MAX, OVERLAY_SIZE_MIN, clampOverlayScale } from '../background/config.service';
 import { IconComponent } from '../ui/icon.component';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
+import { HotkeyFieldComponent } from '../ui/hotkey-field.component';
 import { I18n, TPipe } from '../i18n/i18n';
 import { SettingsState } from './settings.state';
 import { FollowService } from '../builds/follow/follow.service';
+import { HudSyncService } from '../leveling/hud-sync.service';
 import { ToolsService } from '../tools/tools.service';
 import { SettingsAppearanceComponent } from './settings-appearance.component';
 import { SettingsBehaviorComponent } from './settings-behavior.component';
@@ -69,7 +71,7 @@ const NOTICE_TEST_MS = 13_000;
 
 @Component({
   selector: 'app-settings-overlays',
-  imports: [TPipe, IconComponent, SelectComponent, NgTemplateOutlet, SettingsAppearanceComponent, SettingsBehaviorComponent, SettingsDisplayComponent, RewardsScanSettingsComponent],
+  imports: [TPipe, IconComponent, SelectComponent, HotkeyFieldComponent, NgTemplateOutlet, SettingsAppearanceComponent, SettingsBehaviorComponent, SettingsDisplayComponent, RewardsScanSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display: contents' },
   templateUrl: './settings-overlays.component.html',
@@ -81,6 +83,7 @@ export class SettingsOverlaysComponent {
   private i18n = inject(I18n);
   protected readonly tools = inject(ToolsService);
   private follow = inject(FollowService);
+  protected readonly hudSync = inject(HudSyncService);
   // Result of "Testar aviso": waiting for the notice, or no followed build.
   protected readonly noticeTest = signal<'' | 'wait' | 'none'>('');
 
@@ -203,10 +206,6 @@ export class SettingsOverlaysComponent {
 
   protected setHudScale(v: number | string): void {
     this.cfg.patch('hud', { scale: clampOverlayScale(Number(v)) });
-  }
-
-  protected setOpacity(v: number | string): void {
-    this.cfg.patch('hud', { opacity: Math.max(0.4, Math.min(1, Number(v))) });
   }
 
   protected setComparePos(overlayPosition: 'cursor' | 'side'): void {

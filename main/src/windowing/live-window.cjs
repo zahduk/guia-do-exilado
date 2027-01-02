@@ -6,12 +6,12 @@ const { foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
-const { applyZoom, kindZoom } = require('./zoom.cjs');
+const { applyZoom } = require('./zoom.cjs');
 const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
-const { createCardResize } = require('./overlay-resize.cjs');
+const { createOverlayCard } = require('./overlay-card.cjs');
 
 const KIND = 'live';
 // Right side of the game, below the minimap.
@@ -70,26 +70,12 @@ function hasContent() {
   return liveState.panel || !!(p && (p.rows.length || p.warnings.length));
 }
 
-function windowSize() {
-  const z = kindZoom(KIND);
-  return { width: Math.round(liveState.width * z), height: Math.round(liveState.height * z) };
-}
-
-function placeLiveWindow() {
-  const size = windowSize();
-  const saved = overlayDrag.savedPos(KIND);
-  if (saved) return shared.liveWin.setBounds(overlayDrag.clampToScreen(saved.x, saved.y, size.width, size.height));
-  placeOnGame(shared.liveWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-right', ...size });
-}
-
-const savePlace = (b) => overlayDrag.savePos(KIND, b);
-const resize = createCardResize(KIND, { getWin: () => shared.liveWin, size: windowSize, onResized: savePlace });
-const drag = overlayDrag.createWindowDrag({
+const { place: placeLiveWindow, resize, drag, setPageSize } = createOverlayCard(KIND, {
   getWin: () => shared.liveWin,
-  onMoved: (b) => {
-    savePlace(b);
-    resize.sendSide();
-  },
+  state: liveState,
+  min: MIN_SIZE,
+  max: MAX_SIZE,
+  firstPlace: (size) => placeOnGame(shared.liveWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-right', ...size }),
 });
 
 function isLivePinned() {
@@ -203,16 +189,7 @@ function registerLiveWindowIpc({ onClose, payload, running = () => false }) {
   ipcMain.on('live:card-drag-start', () => drag.start());
   ipcMain.on('live:card-drag-end', () => drag.end());
   ipcMain.on('live:card-pin', (_e, on) => overlayDrag.setPinned(KIND, on));
-  ipcMain.on('live:card-size', (_e, width, height) => {
-    liveState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || liveState.width)));
-    liveState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || liveState.height)));
-    if (!shared.liveWin || shared.liveWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
-    if (liveState.visible) placeLiveWindow();
-    else {
-      const b = shared.liveWin.getBounds();
-      shared.liveWin.setBounds({ x: b.x, y: b.y, ...windowSize() });
-    }
-  });
+  ipcMain.on('live:card-size', (_e, width, height) => setPageSize(width, height));
 }
 
 overlayExclusive.registerOverlay(KIND, { isOpen: isLiveOpen, close: closeLive, isPinned: isLivePinned });

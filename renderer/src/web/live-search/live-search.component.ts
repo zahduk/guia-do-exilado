@@ -7,6 +7,7 @@ import { ClickOutsideDirective } from '../ui/click-outside.directive';
 import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
 import { keyLabel } from '../ui/key-label';
+import { placeTip } from '../ui/tip-place';
 import { GameTextService } from '../price-check/game-text.service';
 import { ItemBoxComponent } from '../price-check/trade/item-box.component';
 import { amountText, clock, heldText, playDing } from './live-view';
@@ -14,7 +15,6 @@ import { liveTip } from './live-tip';
 
 const NOTE_MS = 3000;
 const TIP_GAP = 8;
-const SCREEN_MARGIN = 8;
 
 interface TipView {
   key: string;
@@ -78,11 +78,7 @@ export class LiveSearchComponent {
       const t = this.tip();
       const el = this.tipEl()?.nativeElement;
       if (!t || !el) return;
-      if (!el.matches(':popover-open')) el.showPopover();
-      const { width, height } = el.getBoundingClientRect();
-      const roomRight = window.innerWidth - t.anchor.right - TIP_GAP - SCREEN_MARGIN;
-      const left = width <= roomRight ? t.anchor.right + TIP_GAP : Math.max(SCREEN_MARGIN, t.anchor.left - TIP_GAP - width);
-      const top = Math.max(SCREEN_MARGIN, Math.min(t.anchor.top, window.innerHeight - height - SCREEN_MARGIN));
+      const { left, top } = placeTip(el, t.anchor, TIP_GAP);
       if (left !== t.left || top !== t.top) this.tip.set({ ...t, left, top });
     });
     const timer = setInterval(() => this.now.set(Date.now()), 1000);
@@ -246,10 +242,6 @@ export class LiveSearchComponent {
 
   protected ending(s: LiveSearchInfo): boolean {
     return s.status !== 'paused' && !!s.expiresAt && this.left(s.expiresAt) <= this.st().warnMs;
-  }
-
-  protected expired(f: LiveListing): boolean {
-    return f.canTravel && !!f.tokenExp && this.left(f.tokenExp) === 0;
   }
 
   protected closeMenu(id: string): void {

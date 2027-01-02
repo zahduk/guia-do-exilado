@@ -1,0 +1,70 @@
+// Usage: npm run test:rewards-flow (one press of the reading key, from the game's picture to what the page gets)
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const main = path.resolve(import.meta.dirname, '../main/src');
+let errors = 0;
+let checked = 0;
+const same = (a, b, msg) => {
+  checked++;
+  if (JSON.stringify(a) === JSON.stringify(b)) return;
+  errors++;
+  console.log(`ERRO: ${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
+};
+const stub = (id, exports) => {
+  const file = id === 'electron' ? require.resolve(id) : path.join(main, id);
+  require.cache[file] = { id: file, filename: file, loaded: true, exports };
+};
+
+const GAME = { x: 0, y: 0, width: 3840, height: 2160 };
+// The text of the screen (whole picture) and the answer of the copy, for the next press.
+const game = { lines: [], item: null, cuts: [], shown: [] };
+const picture = (at) => ({
+  at,
+  isEmpty: () => false,
+  getSize: () => ({ width: at.width, height: at.height }),
+  crop: (r) => picture({ ...r, x: at.x + r.x, y: at.y + r.y }),
+  resize: (size) => (game.cuts.push(at), picture({ ...at, ...size })),
+  toBitmap: () => Object.assign(Buffer.alloc(4), { at }),
+});
+stub('electron', {
+  app: { isPackaged: true, getPath: () => '' },
+  ipcMain: { on: () => undefined },
+  screen: { screenToDipRect: (_w, r) => r, getDisplayMatching: () => ({ id: 1, scaleFactor: 1, bounds: GAME }) },
+  desktopCapturer: { getSources: async () => [{ display_id: '1', thumbnail: picture(GAME) }] },
+});
+stub('app/debug-log.cjs', { dlog: () => undefined });
+stub('app/win32.cjs', { foregroundInfo: () => ({ poeFocused: true }), gameClientRect: () => GAME });
+stub('rewards-scan/experimental.cjs', { experimental: () => ({ saveCaptures: false, ritualGrid: null }), isRewardsScanOn: () => true });
+stub('rewards-scan/ocr.cjs', { recognize: async ({ at }) => ({ ok: true, lines: game.lines.map((l) => ({ ...l, x: l.x - at.x, y: l.y - at.y })) }), startOcr: () => undefined, stopOcr: () => undefined });
+// Finds one Omen in the first cell of the grid it is given.
+stub('rewards-scan/icon-search.cjs', { findIconsOffThread: async ({ grid }) => ({ items: [{ name: 'omen of light', cat: 'ritual', score: 0.9, x: grid.x, y: grid.y, size: grid.cell }] }), stopIconWorker: () => undefined });
+stub('rewards-scan/well-copy.cjs', { copyWellItem: async () => game.item });
+stub('rewards-scan/rewards-window.cjs', { showRewards: async (p) => game.shown.push(p), closeCount: () => 0, whenPainted: async () => undefined });
+const { scanOnce } = require(path.join(main, 'rewards-scan/rewards-scan.cjs'));
+
+const line = (t, x, y, w, h) => ({ t, x, y, w, h });
+const press = async (lines, item) => {
+  Object.assign(game, { lines, item, cuts: [], shown: [] });
+  await scanOnce();
+  return game.shown.at(-1);
+};
+const tiara = fs.readFileSync(path.join(main, '../../scripts/fixtures/items/tiara-unrevealed-prefix.txt'), 'utf8');
+const title = line('THE WELL OF SOULS', 1090, 430, 330, 34);
+const options = [line('+58 TO MAXIMUM ENERGY SHIELD', 985, 1049, 543, 31), line('17% INCREASED RARITY OF ITEMS FOUND', 932, 1211, 650, 31), line('+28 TO MAXIMUM MANA', 1057, 1373, 399, 28)];
+
+const covered = await press([line('KAMASAN TIARA', 1100, 700, 320, 34), ...options], tiara);
+same([covered.kind, covered.lines.map((l) => l.t), covered.item === tiara], ['well', options.map((l) => l.t), true], 'Well com o título coberto pelo item: as três opções e o texto do item');
+const noCopy = await press([title, ...options], null);
+same([noCopy.kind, noCopy.lines.length, noCopy.item], ['well', 3, undefined], 'Well sem o mouse no item: nenhum item, para a página pedir');
+same((await press([title, ...options], 'Item Class: Helmets\nRarity: Rare\n')).item, '', 'Well com um item já revelado: ele não vale');
+
+const ritual = await press([line('FAVOURS', 1140, 280, 220, 45)], null);
+const { x, y, cell } = ritual.grid;
+same(game.cuts, [{ x: Math.round(x), y: Math.round(y), width: Math.round(12 * cell), height: Math.round(10 * cell) }], 'Ritual: a foto dos únicos é a grade inteira, sem sair do lugar');
+same([ritual.items.map((i) => [i.name, i.x, i.y]), ritual.picture.w, ritual.picture.h], [[['omen of light', x, y]], 336, 280], 'Ritual: o Omen fica na célula dele');
+
+console.log(errors ? `${errors} erro(s)` : `uma leitura inteira da tela: ${checked} conferências OK`);
+process.exit(errors ? 1 : 0);

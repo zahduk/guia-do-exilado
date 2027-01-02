@@ -340,7 +340,7 @@ function toRep(row) {
   const total = Number((row && row.rep_total) || 0);
   const tier = (TIERS.find(([, min]) => count >= min) || ['none'])[0];
   const average = total >= 3 ? Math.round((Number(row.rep_sum) / total) * 10) / 10 : null;
-  return { count, average, tier };
+  return { count, average, tier, total };
 }
 
 const repStmt = (c, id) => c.env.DB.prepare('SELECT rep_total, rep_good, rep_sum FROM users WHERE discord_id = ?').bind(id);
@@ -554,7 +554,6 @@ const md = (s) => String(s).replace(/[\\*_~`|>#<[\]]/g, '\\$&');
 
 const priceText = (s) => `${s.amount} ${CURRENCIES[s.currency]}`;
 const DAY_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 function utcLabel(tz) {
   const a = Math.abs(tz);
@@ -576,7 +575,8 @@ function scheduleText(sch, now) {
 const fmtNum = (n) => String(Math.round(n * 100) / 100);
 
 function repText(rep) {
-  if (!rep.count) return 'Novo';
+  if (!rep.total) return 'Novo';
+  if (!rep.count && rep.average == null) return `${rep.total} ${rep.total === 1 ? 'avaliação' : 'avaliações'}, ainda sem média`;
   const avg = rep.average == null ? '' : ` ${'★'.repeat(Math.round(rep.average))} ${rep.average}`;
   const tier = TIER_LABELS[rep.tier] ? `\n${TIER_LABELS[rep.tier]}` : '';
   return `${rep.count} ${rep.count === 1 ? 'avaliação boa' : 'avaliações boas'}${avg}${tier}`;

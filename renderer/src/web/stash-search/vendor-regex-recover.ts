@@ -1,7 +1,8 @@
 // Only used when rebuilding gives back exactly the same text, so a search is never "customized" into something different.
 import type { SavedString, SavedVendorSel } from '../background/models';
 import { SEARCH_LIMIT } from './regex';
-import { LEGACY_CLASS_PATTERNS, LEGACY_NUMBER_PATTERNS, type RegexLang, VENDOR_CLASSES, VENDOR_GROUPS, atLeast, atMost, buildVendorRegex, optPattern } from './vendor-regex';
+import { REGEX_LIBRARY } from './regex-library';
+import { HAS_LEVEL, LEGACY_CLASS_PATTERNS, LEGACY_NUMBER_PATTERNS, type RegexLang, VENDOR_CLASSES, VENDOR_GROUPS, atLeast, atMost, buildVendorRegex, maxReqTerms, optPattern, optionAllowed } from './vendor-regex';
 
 /** Longer texts are not vendor searches made by Create (the game limit is 250). */
 const MAX_TEXT = 400;
@@ -47,10 +48,10 @@ function readTerms(terms: string[], lang: RegexLang): Omit<SavedVendorSel, 'modM
   const sel = { classes: [] as string[], options: [] as string[], moveSpeed: 0, minItemLevel: 0, maxReqLevel: 0 };
   for (const term of terms) {
     const ilvl = term.match(pt ? /^do item: (.+)$/ : /^m level: (.+)$/);
-    const req = term.match(pt ? /^r: n\.vel (.+)\\b$/ : /^s: level (.+)\\b$/);
+    const req = term.match(pt ? /^!r: n\.vel (.+)$/ : /^!s: level (.+)$/);
     if (ilvl) sel.minItemLevel = numberOf(ilvl[1], atLeast);
-    else if (req) sel.maxReqLevel = numberOf(req[1], atMost);
-    else
+    else if (req) sel.maxReqLevel = numberOf(req[1], (n) => atLeast(n + 1));
+    else if (term !== HAS_LEVEL[lang])
       for (const p of pieces(term)) {
         const ms = p.match(pt ? /^\^velocidade de movimento aumentada em (.+)%$/ : /^(.+)% increased mov$/);
         const known = table.get(p);
@@ -65,9 +66,16 @@ function readTerms(terms: string[], lang: RegexLang): Omit<SavedVendorSel, 'modM
 
 const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// The maximum required level hid the items that ask for no level.
+const upgradeMaxReq = (text: string): string =>
+  text.replace(/"(s: level|r: n\.vel) ([^"]+)\\b"/g, (term, start: string, levels: string) => {
+    const n = numberOf(levels, atMost);
+    return n ? maxReqTerms(n, start[0] === 'r' ? 'pt' : 'en', term === text).map((t) => `"${t}"`).join(' ') : term;
+  });
+
 /** Old patterns become the current ones (each whole "a|b" piece of a quoted term), so the saved search reopens and pastes right. */
 const upgradeLegacy = (text: string): string => {
-  const words = Object.entries(LEGACY_CLASS_PATTERNS).reduce((t, [from, to]) => t.replace(new RegExp(`(?<=["|])${escapeRx(from)}(?=["|])`, 'g'), () => to), text);
+  const words = Object.entries(LEGACY_CLASS_PATTERNS).reduce((t, [from, to]) => t.replace(new RegExp(`(?<=["|])${escapeRx(from)}(?=["|])`, 'g'), () => to), upgradeMaxReq(text));
   return LEGACY_NUMBER_PATTERNS.reduce((t, [from, to]) => t.replace(from, () => to), words);
 };
 
@@ -107,6 +115,27 @@ function refreshWithin(text: string, sel?: SavedVendorSel): string {
     if (built === upgraded || shape(built) === shape(upgraded)) return built;
   }
   return upgraded;
+}
+
+// The text Create gives for the choices: options the class does not have are left out.
+function createdText(sel: SavedVendorSel, lang: RegexLang): string {
+  const classes = new Set(sel.classes);
+  const picked = new Set(sel.options);
+  const options = new Set(VENDOR_GROUPS.flatMap((g) => g.options.filter((x) => optionAllowed(classes, g.id, x.id)).map((x) => `${g.id}:${x.id}`)).filter((k) => picked.has(k)));
+  return buildVendorRegex({ ...sel, classes, options, lang }).text;
+}
+
+/** Vendor searches made in Create or saved from the ready-made list, in the language of the game; a text changed by hand stays as it is. */
+export function savedInGame(saved: readonly SavedString[], game: RegexLang): SavedString[] {
+  const from = game === 'pt' ? 'en' : 'pt';
+  return saved.map((s) => {
+    if (s.kind || !s.sel || 'mods' in s.sel || s.variants.length !== 1) return s;
+    const [text] = s.variants;
+    const ready = REGEX_LIBRARY.find((e) => (from === 'pt' ? e.textPt : e.text) === text);
+    if (!ready && createdText(s.sel, from) !== text) return s;
+    const next = ready ? (game === 'pt' ? ready.textPt : ready.text) : createdText(s.sel, game);
+    return next === text || next.length > SEARCH_LIMIT ? s : { ...s, variants: [next] };
+  });
 }
 
 /** The saved searches with old patterns fixed, or null when none changed. */

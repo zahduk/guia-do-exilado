@@ -14,7 +14,7 @@ const dataDir = path.join(root, 'renderer', 'public', 'data');
 const STUBS = {
   'background/bridge.ts': 'export const bridge = globalThis.__gdeBridge;',
   'background/config.service.ts': 'export class ConfigService {}',
-  'i18n/i18n.ts': 'export class I18n {}',
+  'i18n/i18n.ts': 'export class I18n {} export class TPipe {}',
 };
 const stubFor = (url) => {
   if (!url.startsWith('file:')) return null;
@@ -109,7 +109,7 @@ export function defaultConfig(over = {}) {
 // `intervals` collects what the services schedule, so tests drive ticks by hand.
 export function createApp({ config = defaultConfig(), areas = realAreas, guide = realGuide, saved = null } = {}) {
   const cfg = { config: ng.signal(config) };
-  const i18n = { t: (k) => k, actLabel: (n) => `Ato ${n}`, locale: () => 'pt-BR' };
+  const i18n = { t: (k) => k, lang: () => 'pt-BR', actLabel: (n) => `Ato ${n}`, locale: () => 'pt-BR' };
   const injector = ng.Injector.create({
     providers: [
       { provide: ConfigService, useValue: cfg },
@@ -153,7 +153,7 @@ export function createApp({ config = defaultConfig(), areas = realAreas, guide =
     withFakeIntervals,
     // Feeds an event exactly as main sends it over IPC.
     emit: (ev) => log.handle(ev),
-    area: (areaId, initial = false) => log.handle({ type: 'area', areaId, areaLevel: /^map|endgame/.test(areaId) ? 79 : ((/_town$/.test(areaId) ? TOWN_LEVEL[data.actOf(areaId)] : data.area(areaId)?.levelMin) ?? 1), seed: null, time: null, initial }),
+    area: (areaId, initial = false) => log.handle({ type: 'area', areaId, areaLevel: /^map|endgame/.test(areaId) ? 79 : ((/_town$/.test(areaId) ? TOWN_LEVEL[data.actOf(areaId)] : data.area(areaId)?.levelMin) ?? 1), seed: null, time: String(clock.now), initial }),
     level: (character, level, initial = false) => log.handle({ type: 'level', character, className: 'Monk', level, time: null, initial }),
     death: (character, initial = false) => log.handle({ type: 'death', character, time: null, initial }),
     login: (initial = false) => log.handle({ type: 'login', time: null, initial }),

@@ -9,6 +9,7 @@ registerHooks({
 });
 const { statLines, modTokens, numberAtLeast, hasMin } = await import('../renderer/src/web/stash-search/mod-regex.ts');
 const { BASE_CLASS_IDS } = await import('../renderer/src/web/stash-search/base-classes.ts');
+const { withCraftLines } = await import('../dataParser/import-poe2db-regex.mjs');
 
 const root = path.resolve(import.meta.dirname, '..');
 const dir = path.join(root, 'renderer', 'public', 'data', 'regex');
@@ -109,14 +110,34 @@ for (const id of ['gloves', 'amulets', 'staves']) {
   }
 }
 
-// Lines from runes and alloys, seen on real items.
+// The lines to avoid follow the Craft data (after a Craft import: node dataParser/import-poe2db-regex.mjs --avoid).
+for (const file of fs.readdirSync(dir)) {
+  const { extra } = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+  const id = path.basename(file, '.json');
+  const now = withCraftLines(id, JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))).extra;
+  for (const lang of ['en', 'pt']) if ((checked++, now[lang].length !== extra[lang].length)) fail(`${id} ${lang}: faltam linhas do craft, como "${now[lang].find((l) => !extra[lang].includes(l))}"`);
+}
+
+// Lines from runes, alloys and liquids, seen on real items or in the Craft data.
 for (const [id, key, line] of [
+  ['jewels', '+#% to Maximum Cold Resistance', '+1% to Maximum Chaos Resistance'],
+  ['traps', '#% reduced Attribute Requirements', '+9 to all Attributes'],
   ['helmets', '+# to maximum Life', 'Regenerate 0.35% of maximum Life per second'],
   ['staves', '#% chance when you gain a Power Charge to gain an additional Power Charge', "38% chance to gain Nature's Archon when your Plants Overgrow"],
 ]) {
   const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
   const term = modTokens(data, 'en').term(key);
   if (!term || new RegExp(term, 'i').test(line)) fail(`${id}: "${term}" de "${key}" acende "${line}"`);
+}
+
+// The Portuguese client shows this line in English, as the Craft data has it.
+for (const [id, key, line, other] of [
+  ['quivers', '+#% Surpassing chance to Pierce a target', '+24% Surpassing chance to Pierce a target', 'Ataques com arco têm +45% de chance superior de disparar um projétil adicional'],
+  ['jewels', 'Notable Passive Skills in Radius also grant +#% Surpassing chance to Pierce a target', 'Habilidades passivas notáveis ao alcance também concedem +7% Surpassing chance to Pierce a target', '+15% Surpassing chance to Pierce a target'],
+]) {
+  const rx = new RegExp(modTokens(JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8')), 'pt').term(key), 'i');
+  checked++;
+  if (!rx.test(line) || rx.test(other)) fail(`${id} pt: "${rx.source}" de "${key}"`);
 }
 
 // Real texts the lists must have (jewels and charms copied from the game).
@@ -252,14 +273,33 @@ for (const id of fs.readdirSync(dir).map((f) => path.basename(f, '.json'))) {
   notHit(id, 'pt', priceNotes('Nota'), `preço em ${id}`);
 }
 
+// Lines any item of the class may show, whatever its modifiers and base.
+const STATE_LINES = {
+  en: ['Mirrored', 'Unmodifiable', 'Sanctified', 'Twice Corrupted', 'Fractured Item', 'Desecrated Prefix', 'Desecrated Suffix', 'Foil Unique', 'Charm Slots: 2', 'Runic Ward: 120 (augmented)'],
+  pt: ['Espelhado', 'Não Modificável', 'Santificado', 'Corrompido Duas Vezes', 'Item Rompido', 'Prefixo Profanado', 'Sufixo Profanado', 'Único Metalizado', 'Espaços de Patuás: 2', 'Salvaguarda Rúnica: 120 (augmented)', 'Tempo de Recarregamento: 0.75'],
+};
+for (const id of fs.readdirSync(dir).map((f) => path.basename(f, '.json')))
+  for (const lang of ['en', 'pt']) {
+    notHit(id, lang, STATE_LINES[lang], `linha do item em ${id}`);
+    const data = load(id);
+    const tokens = modTokens(data, lang);
+    for (const b of data.bases) {
+      checked++;
+      const hit = STATE_LINES[lang].find((line) => new RegExp(tokens.base(b.en), 'i').test(line));
+      if (hit) fail(`${id} ${lang}: base "${tokens.base(b.en)}" de "${b[lang]}" acende "${hit}"`);
+    }
+  }
+
 // Real items copied on the Portuguese client (21/12/2026): each token lights only lines of its own stat, and every one of them.
-// The rare name line is left out: the Portuguese words of rare names are not known yet.
+// The rare names have a check of their own below.
 {
-  const real = fs
-    .readFileSync(path.join(import.meta.dirname, 'fixtures', 'itens-pt-21-12.txt'), 'utf8')
-    .replace(/\r/g, '')
-    .split(/^=====$/m)
-    .map((b) => b.trim().split('\n'));
+  const read = (name) =>
+    fs
+      .readFileSync(path.join(import.meta.dirname, 'fixtures', name), 'utf8')
+      .replace(/\r/g, '')
+      .split(/^=====$/m)
+      .map((b) => b.trim().split('\n'));
+  const real = read('itens-pt-21-12.txt');
   const files = fs.readdirSync(dir).map((f) => ({ f, data: JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) }));
   const escPt = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const formRx = (t) => new RegExp('^' + escPt(t).replace(/\\\+#|#/g, '[-+]?\\d+(?:\\.\\d+)?') + '$', 'i');
@@ -288,6 +328,10 @@ for (const id of fs.readdirSync(dir).map((f) => path.basename(f, '.json'))) {
     }
   }
   if (items < 5) fail(`poucos itens reais em português para o regex (${items})`);
+
+  const names = [...real, ...read('itens-pt.txt')].filter((r) => r[1] === 'Raridade: Raro' && !/Pedras-guia|Tábua/.test(r[0])).map((r) => r[2]);
+  if (names.length < 8) fail(`poucos nomes raros em português para o regex (${names.length})`);
+  for (const id of BASE_CLASS_IDS) notHit(id, 'pt', names, `nome raro em ${id}`);
 }
 
 // Bases: the chosen one only, not the Runeforged/Runemastered one nor a name that holds it.
@@ -295,6 +339,9 @@ const baseCases = [
   ['gloves', 'en', 'Stocky Mitts', ['Stocky Mitts', 'Burnished Stocky Mitts of the Lynx'], ['Runeforged Stocky Mitts', 'Runemastered Stocky Mitts', 'Burnished Runeforged Stocky Mitts']],
   ['flails', 'en', 'Ring Flail', ['Ring Flail'], ['Tearing Flail']],
   ['rings', 'en', 'Dusk Ring', ['Dusk Ring'], ['Dusk Flight']],
+  ['jewels', 'en', 'Ruby', ['Ruby', 'Blasting Ruby', 'Ruby of Archery', 'Exceptional Ruby'], ['Time-Lost Ruby', 'Blind Enemies on Hit while you have a Ruby and a Sapphire socketed in your tree']],
+  ['jewels', 'en', 'Emerald', ['Emerald', 'Blasting Emerald of Archery'], ['Inflict Elemental Exposure on Hit while you have a Ruby and an Emerald socketed in your tree']],
+  ['jewels', 'pt', 'Ruby', ['Rubi', 'Rubi Estourador', 'Rubi Excepcional'], ['Rubi Perdido no Tempo', 'Cega inimigos ao atingir enquanto você tiver um Rubi e uma Safira encaixadas']],
 ];
 for (const [id, lang, en, yes, no] of baseCases) {
   const data = load(id);

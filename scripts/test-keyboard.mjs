@@ -43,7 +43,7 @@ Object.assign(globalThis.__harnessModules['@angular/core'], { Injector, output, 
 const { ElementRef } = await import('@angular/core');
 provide(Injector, {});
 provide(CharacterService, { shown: () => false });
-provide(I18n, { t: (k) => k });
+provide(I18n, { t: (k) => k, lang: () => 'pt-BR' });
 provide(DataService, { gameName: (n) => n, namesMode: () => 'pt' });
 // Name of what has the focus; the components move it with focus().
 let focused = '';
@@ -236,7 +236,7 @@ const web = '../renderer/src/web/';
 // ---------- "New listing" window ----------
 {
   const busy = signal(false);
-  provide(ServicesState, { view: () => 'services', fullKinds: () => ({}), verifiedLinks: () => [], busy });
+  provide(ServicesState, { view: () => 'services', fullKinds: () => ({}), verifiedLinks: () => [], creatingFrom: () => null, busy });
   provide(ElementRef, { nativeElement: { querySelector: (css) => (css === '.modal' ? focusable('janela') : null) } });
   const { ServicesCreateComponent } = await import(web + 'services/services-create.component.ts');
   focused = 'botão da página';

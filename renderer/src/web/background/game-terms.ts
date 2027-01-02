@@ -64,7 +64,7 @@ export const GAME_TERMS: Record<string, GameTerm> = {
   'kind.UniqueFlasks': { en: 'Unique Flasks', pt: 'Frascos Únicos' },
   'kind.UniqueCharms': { en: 'Unique Charms', pt: 'Patuás Únicos' },
   'kind.UniqueJewels': { en: 'Unique Jewels', pt: 'Joias Únicas', g: 'f' },
-  'kind.UniqueRelics': { en: 'Unique Relics', pt: 'Relíquias Únicas', g: 'f' },
+  'kind.UniqueSanctumRelics': { en: 'Unique Relics', pt: 'Relíquias Únicas', g: 'f' },
   'kind.UniqueTablets': { en: 'Unique Tablets', pt: 'Tábuas Únicas', g: 'f' },
   waystone: { en: 'Waystone', pt: 'Pedra-guia', enPl: 'Waystones', ptPl: 'Pedras-guia', g: 'f' },
   currency: { en: 'Currency', pt: 'Moeda', enPl: 'Currencies', ptPl: 'Moedas', g: 'f', ge: 'f' },

@@ -16,22 +16,22 @@ import { UpgraderGearService } from './upgrader-gear.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (gear.selected(); as s) {
-      <app-item-card [image]="gear.image(s)" [icon]="gear.icon(s)" [label]="gear.label(s)" [name]="gear.name(s)" [base]="base()" [baseEn]="s.item?.base ?? ''" [sockets]="s.item?.sockets" [card]="card()" [compact]="options()" />
-      @if (options()) {
+      <app-item-card [image]="gear.image(s)" [icon]="gear.icon(s)" [label]="gear.label(s)" [name]="gear.name(s)" [base]="base()" [baseEn]="s.item?.base ?? ''" [sockets]="s.item?.sockets" [card]="card()" [compact]="open()" />
+      @if (open()) {
         <app-search-options (linkSearch)="linkSearch.emit()" />
       }
       @if (pob.weaponsUnused()) {
         <p class="note">{{ 'weapons.unused' | t: { n: pob.weaponSetInUse() } }}</p>
-      } @else if (s.kind === 'flask' || s.kind === 'charm') {
+      } @else if (noSearch()) {
         <p class="note">{{ 'upg.noFlask' | t }}</p>
       } @else {
-        <app-search-filters />
+        <app-search-filters [compact]="true" (enter)="find.emit()" />
         <button type="button" class="btn buy big" [disabled]="!search.canSearch()" (click)="find.emit()">
-          <app-icon name="cart" [size]="16" /> {{ 'upg.find' | t }}
+          <app-icon name="cart" [size]="16" /> {{ (search.searching() ? 'pob.up.searching' : search.rarity() === 'unique' ? 'upg.search' : 'upg.find') | t }}
         </button>
         <div class="two">
           <button type="button" class="btn" (click)="test.emit()"><app-icon name="swords" [size]="15" /> {{ 'upg.test' | t }}</button>
-          <button type="button" class="btn" [attr.aria-expanded]="options()" (click)="toggle()"><app-icon name="sliders" [size]="15" /> {{ (options() ? 'upg.viewItem' : 'upg.more') | t }}</button>
+          <button type="button" class="btn" [attr.aria-expanded]="options()" (click)="toggle()"><app-icon name="sliders" [size]="15" /> {{ (options() ? 'upg.viewItem' : 'upg.more') | t }}{{ !options() && search.optionsOn().length ? ' (' + search.optionsOn().length + ')' : '' }}</button>
         </div>
       }
     }
@@ -97,12 +97,13 @@ export class GearPanelComponent {
   readonly test = output<void>();
   readonly linkSearch = output<void>();
   protected readonly options = signal(false);
+  protected readonly noSearch = computed(() => ['flask', 'charm'].includes(this.gear.selected()?.kind ?? ''));
+  protected readonly open = computed(() => this.options() && !this.noSearch() && !this.pob.weaponsUnused());
   protected readonly base = computed(() => this.gear.baseName(this.gear.selected()?.item?.base));
   protected readonly card = computed(() => {
     const it = this.gear.selected()?.item;
     return it ? cardOfEquipped(it) : EMPTY_CARD;
   });
-
 
   protected toggle(): void {
     this.options.update((v) => !v);

@@ -11,7 +11,7 @@ const { leagueEnded } = require('../trade/league.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const castlesWindow = require('../windowing/castles-window.cjs');
-const { CastlesWatcher, NotifyOnce, countFactions, pickNotifications, pickAlerts, isMine, cleanAccount, cleanLeague, LEAGUE_RE } = require('./castles.cjs');
+const { CastlesWatcher, NotifyOnce, countFactions, pickNotifications, pickAlerts, isMine, cleanAccount, cleanFollowed, cleanLeague, LEAGUE_RE } = require('./castles.cjs');
 const { CastlesHistory } = require('./castles-history.cjs');
 const { castleName } = require('./castle-names.cjs');
 const { WarReports } = require('./castles-report.cjs');
@@ -39,10 +39,17 @@ function currentLeague() {
   return String(cfg().league || '').trim() || price || DEFAULT_LEAGUE;
 }
 
-// Checks run only while something needs them: the tab, the card or a notification with the account set.
+// The tab stays open in a window hidden in the tray, and its page cannot tell (see backgroundThrottling in main-window.cjs).
+function tabOnScreen() {
+  const win = shared.mainWin;
+  return watching && !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+}
+
+// Checks run only while something needs them: the tab, the card or a notification (about the player's account or a friend's).
 function wants() {
   const c = cfg();
-  return watching || c.card === true || (!!account() && (c.notifyAttack !== false || c.notifyLost !== false));
+  if (tabOnScreen() || c.card === true) return true;
+  return (!!account() && (c.notifyAttack !== false || c.notifyLost !== false)) || (c.notifyLost !== false && cleanFollowed(c.follow).length > 0);
 }
 
 function errorText(code) {
@@ -202,6 +209,7 @@ function startCastles() {
   // The chosen league may have ended: with the price check off, nobody else asks for the list.
   if (watcher && String(shared.config?.price?.league || '').trim()) void candidateLeagues();
   watcher?.start();
+  for (const ev of ['show', 'hide', 'minimize', 'restore']) shared.mainWin?.on(ev, () => watcher?.update());
 }
 
 function stopCastles() {
@@ -216,7 +224,8 @@ function castlesConfigChanged(prev) {
   if (before.card !== true && now.card === true) castlesWindow.resetCastlesDismissed();
   const keys = ['account', 'league', 'card', 'notifyAttack', 'notifyLost'];
   const price = (c) => `${c?.price?.league ?? ''}|${c?.price?.accountName ?? ''}`;
-  if (keys.every((k) => before[k] === now[k]) && price(prev) === price(shared.config)) return;
+  const friends = (c) => cleanFollowed(c.follow).join('|');
+  if (keys.every((k) => before[k] === now[k]) && friends(before) === friends(now) && price(prev) === price(shared.config)) return;
   watcher.update();
   push();
 }

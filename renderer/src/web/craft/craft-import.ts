@@ -30,12 +30,17 @@ export const canImport = (p: ParsedItem): boolean => !!RARITY[p.rarity] && !!p.b
 export const canSimulate = (p: ParsedItem, classes: Parameters<typeof importCandidates>[1]): boolean => canImport(p) && importCandidates(p, classes).length > 0;
 
 const partText = (p: ModPart): string => p.text ?? p.shown ?? String(p.value ?? '');
+const lineText = (l: ModPart[]): string => l.map(partText).join('');
+const numbers = (t: string): string => (t.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).join();
 const lineKey = (m: ItemMod): string => m.lines.map((l) => l.map(partText).join('')).join('\n').replace(/\d+(?:\.\d+)?/g, '#');
 const rolled = (m: ItemMod): number[] => m.lines.flat().filter((p) => p.min !== undefined && p.value !== undefined).map((p) => p.value!);
 
-function fits(row: CraftRow, vals: number[]): boolean {
+function fits(row: CraftRow, m: ItemMod): boolean {
+  const vals = rolled(m);
   const rs = [...row.en.matchAll(RANGE)].map((x) => [Number(x[1]), Number(x[2])]);
-  if (!rs.length || rs.length !== vals.length) return false;
+  // Fixed numbers tell the tier too: "+3 to Level of all Minion Skills". Raised above it, the game writes the tier's own next to it: "+4(3)".
+  if (!rs.length) return numbers(row.en) === numbers(m.lines.map((l) => l.map((x) => (x.min !== undefined && x.min === x.max ? String(x.min) : partText(x))).join('')).join('\n'));
+  if (rs.length !== vals.length) return false;
   return rs.every(([a, b], i) => vals[i] >= Math.min(a, b) && vals[i] <= Math.max(a, b));
 }
 
@@ -55,10 +60,9 @@ function pickRow(m: ItemMod, data: CraftClassData, ilvl: number, tm: Map<string,
   const crafted = [essences, data.alloys ?? [], data.liquids ?? []];
   const extra = (data.sources ?? []).map((s) => s.rows);
   const sources = m.origin === 'desecrated' ? [data.desecrated, data.mods, ...extra] : m.origin === 'essence' || m.origin === 'crafted' ? [...crafted, data.mods, ...extra] : [data.mods, data.desecrated, essences, ...extra, ...crafted.slice(1)];
-  const vals = rolled(m);
   const lists = sources.map((list) => list.filter((r) => r.gen === gen && variantOf(r) === key)).filter((rows) => rows.length);
   for (const rows of lists) {
-    const hit = rows.find((r) => m.tier && tierOf(tm, r) === m.tier && fits(r, vals)) ?? rows.find((r) => fits(r, vals));
+    const hit = rows.find((r) => m.tier && tierOf(tm, r) === m.tier && fits(r, m)) ?? rows.find((r) => fits(r, m));
     if (hit) return hit;
   }
   const printed = lists.flat().find((r) => sameRanges(r, m));
@@ -110,8 +114,6 @@ function toMod(m: ItemMod, row: CraftRow, mods: CraftMod[]): CraftMod {
 }
 
 const bare = (t: string): string => t.toLowerCase().replace(/^(grants skill: )level \d+ /, '$1').replace(RANGE, '0').replace(/[+-]?\d+(?:\.\d+)?/g, '#').replace(/\s+/g, ' ').trim();
-const lineText = (l: ModPart[]): string => l.map(partText).join('');
-const numbers = (t: string): string => (t.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).join();
 const DEFENCES = ['Armour', 'Evasion Rating', 'Energy Shield'];
 
 // A name can belong to several bases (Two-Stone Ring, the Runemastered ones). The implicit, the kind of defence and the attributes asked
@@ -153,13 +155,17 @@ export function importItem(p: ParsedItem, cls: CraftClassData, augments?: readon
   const factor = augmentFactor(p.mods.filter((m) => m.kind !== 'rune').flatMap((m) => m.lines.map((l) => l.map(partText).join(''))));
   const solved = runeLines.length && !augments ? solveRunes(runeLines, data.sockets ?? [], sockets, factor) : [];
   const socketed = augments ? augments.slice(0, sockets) : (solved ?? []);
-  // Some bases and augments hold more on one side ("+2 Prefix Modifiers allowed"): they are placed before the modifiers.
-  const sideCap = (gen: 1 | 2): number => sideMax({ slug: data.slug, base, ilvl, rarity: 'rare', mods: [], sockets, socketed, cap }, gen);
+  // The rolls before the bonus: the card adds the one of the catalyst again.
+  const before = (m: ItemMod): ItemMod => (m.baseLines ? { ...m, lines: m.baseLines } : m);
+  const rowOf = new Map(p.mods.filter((m) => m.kind === 'prefix' || m.kind === 'suffix').map((m) => [m, pickRow(before(m), data, ilvl, tm)]));
+  // Some bases, augments and modifiers hold more on one side ("+2 Prefix Modifiers allowed"), wherever they are on the list.
+  const found = [...rowOf].flatMap(([m, row]) => (row ? [toMod(m, row, [])] : []));
+  const sideCap = (gen: 1 | 2): number => sideMax({ slug: data.slug, base, ilvl, rarity: 'rare', mods: found, sockets, socketed, cap }, gen);
   const mods: CraftMod[] = [];
   const quality: CraftItem['quality'] | null = catalystQuality(p.properties) ?? (p.quality ? { value: p.quality } : null);
   const enchants = p.mods.flatMap((m) => {
     const rows = m.kind === 'enchant' ? (data.sources ?? []).filter((s) => s.id === 'corrupted' || s.id === 'sacrifice').flatMap((s) => s.rows.filter((r) => variantOf(r) === lineKey(m))) : [];
-    const row = rows.find((r) => fits(r, rolled(m))) ?? rows.find((r) => sameRanges(r, m)) ?? rows[0];
+    const row = rows.find((r) => fits(r, m)) ?? rows.find((r) => sameRanges(r, m)) ?? rows[0];
     return row ? [toMod(m.baseLines && raisedBy(row, quality?.kind) ? { ...m, lines: m.baseLines } : m, row, [])] : [];
   });
   let missed = 0;
@@ -174,15 +180,13 @@ export function importItem(p: ParsedItem, cls: CraftClassData, augments?: readon
       else missed++;
       continue;
     }
-    // The rolls before the bonus: the card adds the one of the catalyst again.
-    const own = m.baseLines ? { ...m, lines: m.baseLines } : m;
-    const row = pickRow(own, data, ilvl, tm);
+    const row = rowOf.get(m);
     // Never more modifiers on a side than a rare item holds.
     if (!row || mods.some((x) => x.row.fam === row.fam) || mods.filter((x) => x.row.gen === row.gen).length >= sideCap(row.gen)) {
       missed++;
       continue;
     }
-    mods.push(toMod(quality?.kind && raisedBy(row, quality.kind) ? own : m, row, mods));
+    mods.push(toMod(quality?.kind && raisedBy(row, quality.kind) ? before(m) : m, row, mods));
   }
   // What the simulator has no place for: anointments, and augments that could not be told from their effects.
   const unnamed = augments || solved ? 0 : p.mods.filter((m) => m.kind === 'rune').length;

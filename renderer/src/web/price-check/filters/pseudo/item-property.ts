@@ -160,7 +160,7 @@ export function applyQuality(plan: PricePlan, item: ParsedItem, quality: number 
     const r = totalRange(s.propKey, v, range, b, !!s.ranged);
     const label = s.text.split(':')[0];
     const shown = s.propKey === 'pdps' ? v.toFixed(1) : String(Math.floor(v + 1e-9));
-    return { ...s, value: v, text: `${label}: ${shown}`, min: r.min, max: r.max, ...(b ? { lo: b.lo, hi: b.hi } : {}) };
+    return { ...s, value: v, text: `${label}: ${shown}`, ...(s.edited ? {} : r), ...(b ? { lo: b.lo, hi: b.hi } : {}) };
   });
   const out = stats.map((s) => {
     if (s.propKey !== 'dps' || s.orig === undefined) return s;
@@ -168,7 +168,7 @@ export function applyQuality(plan: PricePlan, item: ParsedItem, quality: number 
     const v = spread?.v ?? s.orig;
     const b = s.lo !== undefined ? spread : null;
     const r = b ? rolledRange(v, range, b, !!s.ranged) : withRange(v, range);
-    return { ...s, value: v, text: `Total DPS: ${v.toFixed(1)}`, min: r.min, max: r.max, ...(b ? { lo: b.lo, hi: b.hi } : {}) };
+    return { ...s, value: v, text: `Total DPS: ${v.toFixed(1)}`, ...(s.edited ? {} : r), ...(b ? { lo: b.lo, hi: b.hi } : {}) };
   });
   return { ...plan, stats: out, simQuality: quality === null || newQ === oldQ ? null : newQ };
 }

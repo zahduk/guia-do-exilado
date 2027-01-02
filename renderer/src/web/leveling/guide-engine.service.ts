@@ -12,6 +12,8 @@ const MANUAL_GRACE_MS = 2000;
 const SYNC_LOOKAHEAD = 8;
 // Steps removed from the guide, mapped to where a saved run should resume (1.0: Una is summoned in The Grim Tangle).
 const REMOVED_STEPS: Record<string, string> = { 'a1-10': 'a1-11' };
+// The road after this boss starts inside its own area, so coming back from town is not a sign that it is still alive.
+const CROSSED_AGAIN = 'a1-16';
 
 @Injectable({ providedIn: 'root' })
 export class GuideEngine {
@@ -28,6 +30,8 @@ export class GuideEngine {
   private respawnPending = 0;
   // The game regenerates the same area on "Respawn at checkpoint" and on reload.
   private lastAreaId: string | null = null;
+  // The step just left by a town portal or a look at an area ahead: coming straight back means it is not over.
+  private justLeft: string | null = null;
   // A character with no saved campaign: the next campaign area says where it is.
   private unplaced = false;
   // The campaign on screen is not the one being played.
@@ -81,12 +85,17 @@ export class GuideEngine {
     this.currentId.set((saved && REMOVED_STEPS[saved]) || saved);
     this.ended.set(!!this.state.get().guide.finished);
     this.log.area$.subscribe((ev) => this.onArea(ev.areaId, ev.initial));
-    this.log.levelUp$.subscribe((ev) => this.onLevel(ev.level));
+    this.log.levelUp$.subscribe((ev) => {
+      // Whoever levels up there is playing that area, not taking a look.
+      this.justLeft = null;
+      this.onLevel(ev.level);
+    });
     this.log.login$.subscribe(() => {
       // Went back to character selection: the next one may be at another point of the campaign.
       this.allowBackward = true;
       this.respawnPending = 0;
       this.lastAreaId = null;
+      this.justLeft = null;
     });
     this.log.death$.subscribe(() => (this.respawnPending = Date.now()));
   }
@@ -110,6 +119,7 @@ export class GuideEngine {
     const areaId = this.lastAreaId;
     this.unplaced = !saved?.stepId;
     this.lastManual = 0;
+    this.justLeft = null;
     const stepId = saved?.stepId ?? null;
     this.currentId.set((stepId && REMOVED_STEPS[stepId]) || stepId);
     this.ended.set(!!stepId && !!saved?.finished);
@@ -176,6 +186,7 @@ export class GuideEngine {
     if (!step) return;
     if (manual) this.lastManual = Date.now();
     this.unplaced = false;
+    this.justLeft = null;
     if (step.id !== this.current()?.id) this.setEnded(false);
     this.currentId.set(step.id);
     this.state.update((s) => (s.guide.stepId = step.id), true);
@@ -230,12 +241,19 @@ export class GuideEngine {
       return;
     }
 
+    if (this.justLeft && reached && !this.data.isTown(areaId)) {
+      const left = steps.findIndex((s) => s.id === this.justLeft);
+      this.justLeft = null;
+      if (steps[left]?.area === areaId) return this.setIndex(left, false);
+    }
+
     // The app opened inside a side area: its step is the one being played.
     if (cur.target && cur.target === areaId && (!initial || steps[this.index() + 1]?.side)) {
       // Optional steps in other areas are passed over: the player went straight on with the main route.
       let k = this.index() + 1;
       while (k < steps.length - 1 && steps[k].tags?.includes('optional') && steps[k].area !== areaId) k++;
       this.setIndex(k, false);
+      if (reached === cur.act && this.data.isTown(areaId) && cur.id !== CROSSED_AGAIN) this.justLeft = cur.id;
       return;
     }
 
@@ -248,7 +266,9 @@ export class GuideEngine {
       return;
     }
     // Another character in the same act: if the area is unrelated to the current step, goes to its step.
-    if (act && act === cur.act && backward && !this.data.isTown(areaId) && cur.area !== areaId && cur.target !== areaId) {
+    // The area a side one opens from is related: it is the way back.
+    const wayBack = !!cur.side && steps[this.index() - 1]?.area === areaId;
+    if (act && act === cur.act && backward && !wayBack && !this.data.isTown(areaId) && cur.area !== areaId && cur.target !== areaId) {
       const k = this.steps().findIndex((s) => s.act === act && s.area === areaId);
       if (k >= 0) {
         this.setIndex(k, false);
@@ -262,7 +282,10 @@ export class GuideEngine {
     const start = this.index();
     for (let k = start + 1; k < Math.min(steps.length, start + 1 + SYNC_LOOKAHEAD); k++) {
       if (steps[k].area === areaId) {
+        // Only towns and side areas in between, or an area that leads back here: the current step is over.
+        const over = steps[k].target === cur.area || steps.slice(start + 1, k).every((s) => s.side || s.tags?.includes('optional') || this.data.isTown(s.area));
         this.setIndex(k, false);
+        if (!over) this.justLeft = cur.id;
         return;
       }
     }

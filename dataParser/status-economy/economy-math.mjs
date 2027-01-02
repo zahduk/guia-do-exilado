@@ -108,12 +108,12 @@ export function hourPrices(markets) {
 }
 
 // Median of the last `win` known prices up to index i (inclusive), weighted by units traded: one wild hour cannot move it.
+// null when nothing traded in the last win * 4 hours: an older price is not the price of that hour.
 export function priceAt(p, v, i, win = 3) {
   const pts = [];
-  for (let k = i; k >= 0 && pts.length < win; k--) {
+  for (let k = i; k >= 0 && pts.length < win && i - k <= win * 4; k--) {
     if (!finite(p[k])) continue;
     pts.push([p[k], Math.max(1, v?.[k] ?? 1)]);
-    if (i - k > win * 4) break;
   }
   return weightedMedian(pts);
 }
@@ -261,15 +261,20 @@ export function itemSummary(state, id, meta = {}) {
   if (!it || !hours.length) return null;
   const end = hours.length - 1;
   const tEnd = hours[end];
-  const now = priceAt(it.p, it.v, end);
-  if (now === null) return null;
+  const last = it.p.findLastIndex(finite);
+  if (last < 0) return null;
+  // Without a recent trade the last known price goes out with its hour, and there is nothing to compare it with.
+  const live = priceAt(it.p, it.v, end);
+  const now = live ?? priceAt(it.p, it.v, last);
+  const since = (i) => (i >= 0 && live !== null ? change(live, priceAt(it.p, it.v, i)) : null);
   const at = (t) => indexAt(hours, t);
   const i24 = at(tEnd - DAY);
   const i7 = at(tEnd - 7 * DAY);
-  const i30 = hours[0] <= tEnd - 29 * DAY ? 0 : -1;
-  const c24 = i24 >= 0 ? change(now, priceAt(it.p, it.v, i24)) : null;
-  const c7 = i7 >= 0 ? change(now, priceAt(it.p, it.v, i7)) : null;
-  const c30 = i30 >= 0 ? change(now, priceAt(it.p, it.v, i30)) : null;
+  // Twelve hours in: priceAt looks back that far, and the first hour alone may have no trade or one wild price.
+  const i30 = hours[0] <= tEnd - 29 * DAY ? at(hours[0] + 12 * HOUR) : -1;
+  const c24 = since(i24);
+  const c7 = since(i7);
+  const c30 = since(i30);
   let units = 0;
   let traded = 0;
   for (let k = Math.max(0, end - 23); k <= end; k++) units += it.v[k] ?? 0;
@@ -278,13 +283,14 @@ export function itemSummary(state, id, meta = {}) {
   const volEx = unitsPerHour * now;
   const series = buckets(hours, it.p, it.v, tEnd + HOUR);
   const vola = volatility(series.p.slice(-14));
-  const refs = refsRising(state, id, end, i7 >= 0 ? i7 : 0);
+  const refs = live === null ? { up: 0, n: 0 } : refsRising(state, id, end, i7 >= 0 ? i7 : 0);
   const coverage = traded / Math.min(168, hours.length);
   const trend = trendScore({ c24, c7, c30, refsUp: refs.up, refsN: refs.n, volEx, vola, coverage, unitsPerHour });
   return {
     id,
     ...meta,
     p: round(now, 5),
+    ...(live === null ? { at: hours[last] } : {}),
     c24: round(c24, 3),
     c7: round(c7, 3),
     c30: round(c30, 3),
@@ -444,6 +450,7 @@ const FAMILIES = [
   [/DistilledEmotion/, 'Delirium'],
   [/^CurrencyVerisium|^CurrencyRerollRemnant$/, 'Verisium'],
   [/^CurrencyArcaneFlux|^CurrencyUpgradeInherentTo|^CurrencySetKalguuranSkillGem|^Expedition2Logbook$/, 'Expedition'],
+  [/^ConquerorsReforge/, 'Forgemarks'],
   [/^CurrencyBreach(Shard|Fragment)$/, 'Breach'],
   [/^CurrencyAfflictionShard$|PinnacleKey(Shard)?$/, 'Fragments'],
   [/^RuneWarping|^RuneConvert|^Emergent/, 'Runes'],

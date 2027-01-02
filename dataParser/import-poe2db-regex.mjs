@@ -1,4 +1,4 @@
-// Usage: node dataParser/import-poe2db-regex.mjs [id ...]   (--avoid: only refresh the lines to avoid, from the Craft data)
+// Usage: node dataParser/import-poe2db-regex.mjs [id ...]   (--avoid: only refresh the lines and names to avoid, from the Craft data and the lists here)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -192,8 +192,13 @@ const RARE_SECOND = [
   'Bliss Delight Gaze Glimmer Glint Hope Joy Light Lustre Prize Gleam Facet',
   'Core Device Flame Gear Tool Vessel Lure Trap Spring Blood Creed Ember Nock Ornament Solace',
 ].flatMap((l) => l.split(' '));
-const RARE_FIRST_PT = 'Hipnótica Infestação Vingança Terrível Empyreano Tormento Praga Dragão Pavor Mágoa Fúria Sina Gigante Águia'.split(' ');
-const RARE_SECOND_PT = 'Viseira Penacho Fronte Nó Condutor Cobertura Sufocador Aperto Chuva Brisa Alcance Domo Estrela Coração'.split(' ');
+// Portuguese: only the words known so far, from real items and from the waystone and tablet names that share them.
+const RARE_FIRST_PT = [
+  'Agonia Águia Dor Dragão Empyreana Empyreanas Empyreano Empyreanos Espírito Fênix Fúria Funesta Funestas Funesto Funestos Gigante Hipnótica Hipnóticas Hipnótico Hipnóticos',
+  'Honra Horror Infestação Mágoa Medonha Medonhas Medonho Medonhos Morte Ódio Pavor Perdição Praga Sangue Sina Sombria Sombrias Sombrio Sombrios',
+  'Terríveis Terrível Tétrica Tétricas Tétrico Tétricos Tormento Vingança Vórtice',
+].flatMap((l) => l.split(' '));
+const RARE_SECOND_PT = 'Alcance Aperto Brisa Chuva Cobertura Condutor Coração Domo Estrela Fronte Luvas Mão Nó Penacho Preparação Sufocador Traje Trilha Véu Viseira'.split(' ');
 const RARE_NAMES = { en: { first: RARE_FIRST, second: RARE_SECOND }, pt: { first: RARE_FIRST_PT, second: RARE_SECOND_PT } };
 
 // The trade site's base list (saved by the app); a base it does not know is not offered. Missing file: every base stays.
@@ -482,13 +487,19 @@ function craftFiles(id) {
   return fs.readdirSync(craftDir).filter((f) => f !== 'index.json' && starts.some((s) => f === `${s}.json` || (CRAFT_SLUGS[id] && f.startsWith(s))));
 }
 
+// The effects of an augment come in one line ("+30 to Armour, +30 to Evasion Rating"), some with the name of a hidden stat at the end.
+const augmentLines = (row) => {
+  const cut = (s) => s.replace(/, (?:local|display) [^,]*\[\d+\]$/, '').replace(/, (?!\w+,? and )(?=[-+ㅤ\d\p{Lu}])/gu, '\n');
+  return { en: cut(row.en), pt: cut(row.pt) };
+};
+
 export function withCraftLines(id, data) {
   const extra = { en: new Set(data.extra.en), pt: new Set(data.extra.pt) };
   for (const lang of ['en', 'pt']) {
     const own = new Set(data.mods.flatMap((m) => [...m[lang], ...(m.alt ?? []).flatMap((a) => a[lang])]).map((l) => l.toLowerCase()));
     for (const f of craftFiles(id)) {
       const d = JSON.parse(fs.readFileSync(path.join(craftDir, f), 'utf8'));
-      for (const row of [...d.mods, ...(d.desecrated ?? []), ...(d.sockets ?? []), ...(d.essences ?? []), ...(d.alloys ?? []), ...(d.liquids ?? []), ...(d.sources ?? []).flatMap((s) => s.rows)]) {
+      for (const row of [...d.mods, ...(d.desecrated ?? []), ...(d.sockets ?? []).map(augmentLines), ...(d.essences ?? []), ...(d.alloys ?? []), ...(d.liquids ?? []), ...(d.sources ?? []).flatMap((s) => s.rows)]) {
         for (const l of String(row[lang] ?? '').split('\n').map((x) => template(x))) if (l && !own.has(l.toLowerCase())) extra[lang].add(l);
       }
     }
@@ -518,6 +529,11 @@ export function withJewelTypes(data) {
   return { ...data, bases, mods };
 }
 
+// Without a Portuguese text of its own, the client shows this line in English; the list pages still have the text of the stat it replaced.
+function pierceInEnglish(mods) {
+  for (const m of mods) m.pt = m.pt.map((l, i) => (/Surpassing chance to Pierce a target$/.test(m.en[i]) ? l.replace(/\+?#% de chance de perfurar um inimigo$/, '+#% Surpassing chance to Pierce a target') : l));
+}
+
 export function checkRegexData(id, data, { noBases = false } = {}) {
   if (!data?.mods?.length) throw new Error(`${id}: no mods read, ${id}.json kept as it was`);
   if (!data.bases?.length && !noBases) throw new Error(`${id}: no bases read, ${id}.json kept as it was`);
@@ -525,6 +541,7 @@ export function checkRegexData(id, data, { noBases = false } = {}) {
 
 function save(id, data, opts) {
   checkRegexData(id, data, opts);
+  pierceInEnglish(data.mods);
   fs.mkdirSync(outDir, { recursive: true });
   const typed = id === 'jewels' ? withJewelTypes(data) : data;
   fs.writeFileSync(path.join(outDir, `${id}.json`), JSON.stringify(withCraftLines(id, typed)));

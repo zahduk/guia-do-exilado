@@ -38,7 +38,7 @@ export class HelpComponent {
     searchHelp(this.nav.query(), {
       t: (k) => this.i18n.t(k),
       hotkeys: this.cfg.config().hotkeys,
-      keyText: (id) => (this.cfg.config().hotkeys as unknown as Record<string, string>)[id] || this.i18n.t('help.unset'),
+      keyText: (id) => (this.cfg.config().hotkeys as Record<string, string>)[id] || this.i18n.t('help.unset'),
       sections: this.sections(),
     }),
   );

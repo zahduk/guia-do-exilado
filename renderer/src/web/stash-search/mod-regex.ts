@@ -95,7 +95,8 @@ const CLASS_NAMES: Record<ModLang, string[]> = {
 const COMMON: Record<ModLang, string[]> = {
   en: [
     'item class: #', ...CLASS_NAMES.en.map((c) => 'item class: ' + c), 'rarity: normal', 'rarity: magic', 'rarity: rare', 'rarity: unique', 'item level: #', 'quality: +#% (augmented)',
-    'corrupted', 'sanctified', 'fractured item', 'desecrated prefix', 'desecrated suffix', 'unidentified', 'sockets: s s s', 'can be used in a map device',
+    'corrupted', 'unidentified', 'sockets: s s s', 'can be used in a map device',
+    'mirrored', 'unmodifiable', 'sanctified', 'twice corrupted', 'fractured item', 'desecrated prefix', 'desecrated suffix', 'foil unique', 'charm slots: #', 'runic ward: #',
     'requires: level # (unmet), # (augmented) str, # (unmet) dex, # int', 'requires: # (unmet) strength, # dexterity, # intelligence', 'requires: level #, # str, # dex, # int',
     'physical damage: #-# (augmented)', 'elemental damage: #-# (fire), #-# (cold), #-# (lightning)', 'fire damage: #-# (fire)', 'cold damage: #-# (cold)',
     'lightning damage: #-# (lightning)', 'chaos damage: #-# (chaos)', 'critical hit chance: #.#%', 'attacks per second: #.#', 'reload time: #.#', 'block chance: #%',
@@ -108,7 +109,9 @@ const COMMON: Record<ModLang, string[]> = {
   ],
   pt: [
     'classe do item: #', ...CLASS_NAMES.pt.map((c) => 'classe do item: ' + c), 'raridade: normal', 'raridade: mágico', 'raridade: raro', 'raridade: único', 'nível do item: #',
-    'qualidade: +#% (augmented)', 'corrompido', 'item rompido', 'prefixo profanado', 'sufixo profanado', 'não identificado', 'encaixes: s s s',
+    'qualidade: +#% (augmented)', 'corrompido', 'não identificado', 'encaixes: s s s',
+    'espelhado', 'não modificável', 'santificado', 'corrompido duas vezes', 'item rompido', 'prefixo profanado', 'sufixo profanado', 'único metalizado', 'espaços de patuás: #',
+    'salvaguarda rúnica: #', 'tempo de recarregamento: #.#',
     'requer: nível # (unmet), # (augmented) for, # (unmet) des, # int', 'requer: # (unmet) força, # destreza, # inteligência', 'requer: nível #, # for, # des, # int',
     'dano físico: #-# (augmented)', 'dano elemental: #-# (fire), #-# (cold), #-# (lightning)', 'dano de fogo: #-# (fire)', 'dano de frio: #-# (cold)',
     'dano elétrico: #-# (lightning)', 'dano de caos: #-# (chaos)', 'chance de golpe crítico: #.#%', 'ataques por segundo: #.#', 'tempo de recarga: #.#',
@@ -390,7 +393,9 @@ export function modTokens(data: RegexModData, lang: ModLang): ModTokens {
       const i = data.bases.findIndex((b) => b.en === en);
       if (i < 0) return '';
       const name = dotted(names[i], lang);
-      const holders = names.filter((o, j) => j !== i && o !== names[i] && o.includes(names[i]));
+      // A modifier that names the base ("while you have a Ruby and a Sapphire socketed") is told apart by the word before it.
+      const inLines = [...all, ...extra].filter((l) => l.includes(` ${names[i]}`)).map((l) => l.slice(0, l.indexOf(names[i]) + names[i].length));
+      const holders = [...names.filter((o, j) => j !== i && o !== names[i] && o.includes(names[i])), ...inLines];
       if (holders.length) return guardedName(name, holders.map((h) => dotted(h, lang)), (data.affixes?.[lang] ?? []).map((a) => dotted(clean(a), lang)), lang);
       const others = wrap([...names.filter((_, j) => j !== i), ...all, ...extra]);
       const rivals = names.filter((o) => o !== names[i]);
@@ -461,7 +466,7 @@ export function buildModSearch(input: ModSearchInput, tokens: ModTokens): ModSea
     return t;
   };
   const want = input.picked.map((p) => ({ gen: p.gen, key: p.key, side: p.anySide ? 0 : p.gen, t: tokenOf(p.key, p.min) })).filter((p) => p.t);
-  // Not yet confirmed in game: "!" before a term hides items that match it (one term per avoided mod).
+  // "!" before a term leaves out the items that match it (one term per avoided mod).
   const avoid = (input.avoid ?? []).filter((k) => !input.picked.some((p) => p.key === k)).map((key) => ({ key, t: tokenOf(key) })).filter((a) => a.t);
   const wantTerms = (list: typeof want): string[] => {
     if (input.mode === 'all') return list.map((w) => w.t);

@@ -42,5 +42,5 @@ export function demoLiveState(): LiveState {
 
 export function demoLiveCard(panel: boolean): LiveCardState {
   const s = demoLiveState();
-  return { searches: s.searches, rows: s.found, more: 1, warnings: [{ id: 's2', name: 'Anel de vida', expiresAt: Date.now() + 90 * 1000 }], sound: false, volume: 0, panel, ding: false };
+  return { searches: s.searches, rows: s.found, more: 1, warnings: [{ id: 's2', name: 'Anel de vida', expiresAt: Date.now() + 90 * 1000, reason: '' }], sound: false, volume: 0, panel, ding: false };
 }

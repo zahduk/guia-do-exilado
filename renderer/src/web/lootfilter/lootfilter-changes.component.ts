@@ -3,6 +3,7 @@ import type { LootfilterIntent, LootfilterTier } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
+import { LootfilterBringComponent } from './lootfilter-bring.component';
 import { VOLUMES, describeIntent, lookOf } from './lootfilter-text';
 import { LootfilterState } from './lootfilter.state';
 
@@ -21,6 +22,7 @@ interface ChangeRow {
   from: Chip | null;
   to: Chip | null;
   reason: string;
+  landed: string;
 }
 
 const iconOf = (i: LootfilterIntent): string => {
@@ -41,7 +43,7 @@ const iconOf = (i: LootfilterIntent): string => {
 
 @Component({
   selector: 'app-lootfilter-changes',
-  imports: [BusyDirective, TPipe, IconComponent],
+  imports: [BusyDirective, TPipe, IconComponent, LootfilterBringComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (rows().length && state.status()?.pending) {
@@ -62,6 +64,9 @@ const iconOf = (i: LootfilterIntent): string => {
               @if (c.reason) {
                 <small class="why">{{ 'lf.why.' + c.reason | t }}</small>
               }
+              @if (c.landed) {
+                <small class="landed">{{ c.landed }}</small>
+              }
             </span>
             <span class="how">
               @if (c.text) {
@@ -81,6 +86,7 @@ const iconOf = (i: LootfilterIntent): string => {
           </div>
         } @empty {
           <p class="muted none">{{ 'lf.noChanges' | t }}</p>
+          <app-lootfilter-bring class="offer" />
         }
       </div>
     </section>
@@ -139,6 +145,9 @@ const iconOf = (i: LootfilterIntent): string => {
         color: var(--warn);
       }
     }
+    .landed::first-letter {
+      text-transform: uppercase;
+    }
     .how {
       display: flex;
       align-items: center;
@@ -150,6 +159,13 @@ const iconOf = (i: LootfilterIntent): string => {
     }
     .none {
       padding: var(--space-lg);
+    }
+    .offer {
+      display: block;
+      padding: 0 var(--space-lg) var(--space-lg);
+      &:empty {
+        display: none;
+      }
     }
     .all {
       align-self: flex-end;
@@ -178,6 +194,7 @@ export class LootfilterChangesComponent {
         from: i.type === 'move-base' ? this.chip(this.state.findTier(i.target.type, i.from), i.from) : null,
         to: base ? here : null,
         reason: unresolved.get(index) ?? '',
+        landed: this.state.landingText(index),
       };
     });
   });

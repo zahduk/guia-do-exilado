@@ -52,7 +52,7 @@ export function slotLabel(i18n: I18n, label: string): string {
   if (key) return i18n.t('compare.slot.' + key);
   const numbered = /^(Flask|Charm) (\d)$/.exec(label);
   if (numbered) return i18n.t(`compare.slot.${numbered[1].toLowerCase()}`, { n: numbered[2] });
-  const socket = /^Socket (\d+)$/.exec(label);
+  const socket = /^Socket #?(\d+)$/.exec(label);
   if (socket) return i18n.t('compare.slot.socket', { n: socket[1] });
   return label;
 }

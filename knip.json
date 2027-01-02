@@ -11,5 +11,9 @@
     "cloudflare/twitch-status/worker.js"
   ],
   "project": ["main/src/**/*.cjs", "renderer/src/**/*.ts", "ipc/**/*.ts", "dataParser/**/*.mjs", "scripts/**/*.{mjs,cjs}"],
-  "ignoreDependencies": ["prettier"]
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": { "renderer/src/web/craft/craft-engine.ts": ["exports"] },
+  "ignoreDependencies": ["prettier", "esbuild", "original-fs"],
+  "ignoreBinaries": ["ffmpeg"],
+  "ignoreUnresolved": ["../builds/follow/follow-.+"]
 }

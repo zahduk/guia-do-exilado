@@ -34,7 +34,7 @@ const MAX_SERVICES = 100;
 const MAX_LINKS = 10;
 const MAX_REQUESTS = 200;
 
-const ERROR_CODES = ['bad_input', 'login', 'banned', 'not_found', 'taken', 'limit', 'full_service', 'full_sell', 'too_soon', 'young', 'not_verified', 'self', 'already', 'server', 'offline', 'logout', 'focus', 'busy', 'failed', 'cancelled', 'closed', 'owner', 'changed', 'full_content', 'discord', 'link'];
+const ERROR_CODES = ['bad_input', 'text', 'login', 'banned', 'not_found', 'taken', 'limit', 'full_service', 'full_sell', 'too_soon', 'young', 'not_verified', 'self', 'already', 'server', 'offline', 'logout', 'focus', 'busy', 'failed', 'cancelled', 'closed', 'owner', 'changed', 'full_content', 'discord', 'link'];
 
 class ServiceError extends Error {
   constructor(code) {
@@ -45,8 +45,9 @@ class ServiceError extends Error {
 
 const str = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 
+// Cut by characters, as in the Worker: in a plain slice an emoji counts as two and can lose its half.
 function cleanText(v, max) {
-  return str(v).replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  return [...str(v).replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 }
 
 // Same as in the Worker: what the reader ends up with, without invisible characters and look-alike dots.
@@ -57,7 +58,7 @@ function checkText(v, [min, max]) {
   const s = str(v).replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim();
   if (s.length < min || s.length > max) throw new ServiceError('bad_input');
   // Both forms: folding turns ™ into the letters TM, which would hide the end of an address.
-  if (s && (LINK_RE.test(s) || LINK_RE.test(folded(s)) || /^[/@]/.test(s))) throw new ServiceError('bad_input');
+  if (s && (LINK_RE.test(s) || LINK_RE.test(folded(s)) || /^[/@]/.test(s))) throw new ServiceError('text');
   return s;
 }
 
@@ -234,7 +235,9 @@ function cleanRep(r) {
   const o = isObj(r) ? r : {};
   const count = Number.isSafeInteger(o.count) && o.count > 0 ? o.count : 0;
   const average = typeof o.average === 'number' && o.average >= 1 && o.average <= 5 ? Math.round(o.average * 10) / 10 : null;
-  return { count, average, tier: TIERS.includes(o.tier) ? o.tier : 'none' };
+  // Missing on an older Worker: null, not zero.
+  const total = Number.isSafeInteger(o.total) && o.total >= 0 ? o.total : null;
+  return { count, average, tier: TIERS.includes(o.tier) ? o.tier : 'none', total };
 }
 
 function cleanUser(u) {
@@ -376,6 +379,9 @@ function errorText(code) {
   switch (code) {
     case 'bad_input':
       return tr('Confira os campos e tente de novo.', 'Check the fields and try again.');
+    // Never comes from the Worker, which answers bad_input: checkText() refuses first.
+    case 'text':
+      return tr('O texto não pode ter link nem menção, nem começar com @ ou /. Deixe um espaço depois do ponto.', 'The text cannot have a link or a mention, or start with @ or /. Leave a space after each full stop.');
     case 'login':
       return tr('Entre com o Discord para fazer isso.', 'Sign in with Discord to do this.');
     case 'banned':

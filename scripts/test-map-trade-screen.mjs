@@ -59,6 +59,7 @@ installTsHarness({
     '../stash-search/regex.state': { RegexState },
     '../ui/busy.directive': { BusyDirective: class {} },
     '../ui/icon.component': { IconComponent: class {} },
+    './regex-item-pic.component': { RegexItemPicComponent: class {} },
     '../ui/select.component': { SelectComponent: class {}, SelectOption: class {} },
     '../ui/click-outside.directive': { ClickOutsideDirective: class {} },
     '../ui/menu-pos': { MenuPos: class {}, NO_MENU_POS: {}, menuLeft: () => 0, menuPosFor: () => ({}) },
@@ -77,7 +78,9 @@ const { MapsState } = await import(web + 'map-check/maps.state.ts');
 const { MapsActionsComponent } = await import(web + 'map-check/maps-actions.component.ts');
 const { ModRegexStore } = await import(web + 'stash-search/mod-regex.store.ts');
 const { ModTradeService } = await import(web + 'stash-search/mod-trade.service.ts');
+const { RegexSearchPanelComponent } = await import(web + 'stash-search/regex-search-panel.component.ts');
 const { emptySelection } = await import(web + 'stash-search/mod-selection.ts');
+const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 
 // Same list as data.service.ts: the properties, then the mods of the game.
 const MODS = [...MAP_PROP_MODS.map((p) => ({ id: p.id, type: 'props', patterns: [], prop: p.key, legacy: p.legacy })), ...readJson('data', 'map-mods.json').mods.map((m) => ({ ...m, legacy: m.id !== '000' && !CURRENT_WAYSTONE_MODS.has(m.id) }))];
@@ -173,6 +176,43 @@ function searched(url) {
   same([config().mapInfo.interest, config().mapInfo.mins], [{ [ABYSS]: 3, 'p-pack': 2 }, { pack: 40 }], 'perfil exportado por uma versão antiga entra na escala de hoje');
 }
 
+// ---------- The Waystone card and the search text use the marks of the player ----------
+const realWaystones = (...files) =>
+  files.flatMap((f) => fs.readFileSync(path.join(ROOT, 'scripts/fixtures', f), 'utf8').replace(/\r/g, '').split(/^=====$/m).map((b) => b.trim())).filter((b) => /^(Item Class: Waystones|Classe do Item: Pedras-guia)/.test(b));
+const [BLEED, CRIT, ARMOURED] = ['038', '031', '034'];
+{
+  const { maps } = open();
+  const item = parseItem(realWaystones('waystones-en.txt').find((b) => b.includes('Item Rarity: +16%') && b.includes('inflict Bleeding')));
+  const card = () => {
+    const mp = maps.parse(item);
+    return [mp.mods.filter((m) => m.rank >= 2).map((m) => m.id), mp.summary.find((s) => s.prop === 'Item Rarity').ok];
+  };
+  maps.clearMarks();
+  const calm = card();
+  maps.setMark(BLEED, 'avoid');
+  maps.setMark('p-rarity', 'want');
+  maps.setMin('rarity', 50);
+  const below = card();
+  maps.setMin('rarity', 16);
+  same([calm, below, card()], [[[], null], [[BLEED], false], [[BLEED], true]], 'cartão da Pedra-guia: mostra o que você evita e se a raridade chega ao seu mínimo');
+}
+{
+  const { maps, screen } = open({ gameNames: 'pt' });
+  const stash = realWaystones('itens-pt.txt', 'itens-pt-21-12.txt');
+  // As the game does: every quoted part must be in the item, and one with "!" must not.
+  const lit = () => stash.filter((b) => [...screen.search().text.matchAll(/"(!?)([^"]+)"/g)].every(([, not, t]) => new RegExp(t, 'im').test(b) !== !!not)).map(nameOf);
+  const nameOf = (b) => b.split('\n')[2];
+  for (const [id, line] of [[CRIT, 'Monstros têm uma chance de golpe crítico'], [ARMOURED, 'Monstros são blindados']]) {
+    const having = stash.filter((b) => b.includes(line));
+    ok(having.length > 0 && having.length < stash.length, `pedras-guia de verdade com e sem "${line}"`);
+    maps.clearMarks();
+    maps.setMark(id, 'avoid');
+    const avoided = lit();
+    maps.setMark(id, 'want');
+    same([avoided, lit()], [stash.filter((b) => !having.includes(b)), having].map((list) => list.map(nameOf)), `jogo em português: a busca apaga ou acende as pedras-guia com "${line}"`);
+  }
+}
+
 // ---------- Trade search of the marked waystone ----------
 store.set('gde.waystonetrade.v2', JSON.stringify({ tierMin: 15, tierMax: 3, rarity: 'épico', corrupted: 'no', priceMax: -5, priceCurrency: 7 }));
 {
@@ -226,6 +266,13 @@ for (const [screen, load] of [['Mapas', ({ trade }) => trade.load()], ['Regex', 
   app.trade.setLeague('Standard');
   await load(app);
   same(app.trade.league(), 'Standard', `${screen}: a liga escolhida na mão continua`);
+}
+
+// ---------- Star button ----------
+for (const [lang, own, none] of [['pt-BR', 'Salvar e colocar no F4', 'Salvar e colocar no menu de regex'], ['en', 'Save and add to F4', 'Save and add to the regex menu']]) {
+  const { buttons } = open({ lang });
+  const titles = (regexMenu) => (patch('hotkeys', { regexMenu }), [buttons.starTitle(), new RegexSearchPanelComponent().starTitle()]);
+  same([titles('F4'), titles('')], [[own, own], [none, none]], `a estrela diz a tecla que o jogador escolheu para o menu, ou nenhuma (${lang})`);
 }
 
 // ---------- Trade search of a relic from the Regex screen ----------

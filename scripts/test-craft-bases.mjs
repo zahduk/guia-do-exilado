@@ -15,13 +15,13 @@ class IconsService {}
 class CharacterService {}
 installTsHarness({
   virtual: {
+    '@angular/common': { NgTemplateOutlet: class {} },
     '../background/bridge': { bridge: () => ({}) },
     '../background/config.service': { ConfigService },
     '../background/data.service': { DataService },
     '../background/icons.service': { IconsService },
     '../i18n/i18n': { I18n, TPipe: class {} },
     '../my-character/character.service': { CharacterService },
-    '@angular/common': { NgTemplateOutlet: class {} },
     '../ui/icon.component': { IconComponent: class {} },
     '../ui/select.component': { SelectComponent: class {} },
     '../ui/modal.component': { ModalComponent: class {} },
@@ -54,13 +54,19 @@ const index = cd.index();
 const classes = new Map(await Promise.all(index.classes.map(async (c) => [c.slug, await cd.loadClass(c.slug)])));
 const { CraftState } = await import(web + 'craft.state.ts');
 const { CraftSetupComponent } = await import(web + 'craft-setup.component.ts');
+const { CURRENCIES, apply, defaultSockets, poolGroups, sacrificeMaterial } = await import(web + 'craft-engine.ts');
 const { isOneWide } = await import('../renderer/src/web/ui/socket-art.ts');
-const { defaultSockets, poolGroups } = await import(web + 'craft-engine.ts');
 const state = new CraftState();
 provide(CraftState, state);
 const setup = new CraftSetupComponent();
 const picked = () => [state.item().base.name, ...state.item().base.implicit];
 const bodyOf = ({ name, implicit, props, req }) => JSON.stringify([name, implicit, props, req]);
+
+// ---------- Texts ----------
+same([...new Set([...classes.values()].flatMap((d) => d.sockets.flatMap((s) => [s.en, s.pt])))].filter((t) => /, .*\[\d+\]$/.test(t)), [], 'nenhum augment mostra o nome interno de uma linha escondida');
+const textsOf = (d) => [...d.bases.flatMap((b) => [...b.implicit, ...b.ptImplicit]), ...[d.mods, d.essences, d.alloys ?? [], d.liquids ?? [], d.desecrated, d.sockets, ...d.sources.map((s) => s.rows)].flat().flatMap((r) => [r.en, r.pt])];
+// The "hidden" ones stay in the data and the screen leaves them out.
+same([...new Set([...classes.values()].flatMap(textsOf).flatMap((t) => t.split('\n')))].filter((l) => /^[a-z][^A-Z]*\[[-\d,.]+\]$/.test(l) && !/hidden/.test(l)), [], 'nenhum texto do craft é o nome interno de um atributo do jogo');
 
 // ---------- The list ----------
 await state.pickClass('Rings');
@@ -166,6 +172,26 @@ for (const { slug } of index.classes.filter((c) => c.slug.startsWith('Body_Armou
   same(wrong, [], `${slug}: só a Grasping Mail recebe os modificadores de anel, menos a evasão fixa`);
 }
 ok(mails >= 9, `Grasping Mail: ${mails}`);
+
+// Corruption and Bloodmarks follow the same rule.
+const RING_ENCHANT = /to maximum Mana$|to all Elemental Resistances$|increased Skill Speed$|Rarity of Items found$/;
+const vaal = CURRENCIES.find((m) => m.id === 'vaal');
+await state.pickClass('Body_Armours_str_dex_int');
+for (const o of setup.baseOptions().filter((x) => /Grasping Mail|Golden Mantle/.test(x.label))) {
+  setup.pickBase(o.value);
+  const mail = /Grasping Mail/.test(state.item().base.name);
+  const got = new Set();
+  let better = 0;
+  for (let i = 0; i < 1500; i++) {
+    const r = apply({ ...state.item(), rarity: 'rare', mods: [{ uid: 1, row: state.data().mods[0], vals: [], src: 'explicit', fractured: false }] }, state.data(), vaal, []);
+    const line = r.item.enchants?.[0].row.en;
+    if (!line || got.has(line)) continue;
+    got.add(line);
+    if (r.item.mods.length && apply(r.item, state.data(), sacrificeMaterial(state.data()), []).ok) better++;
+  }
+  same([[...got].filter((l) => RING_ENCHANT.test(l)).length, got.size, better], mail ? [4, 19, 19] : [0, 8, 8], `${o.label}: encantamentos da Vaal Orb`);
+  same(state.marks().filter((m) => m.vial).map((m) => m.name), ['Bloodvial of Eldra', ...(mail ? ['Bloodvial of Rithva'] : [])], `${o.label}: Bloodvials`);
+}
 
 const mail = classes.get('Body_Armours_str_dex_int').bases.find((b) => b.name === 'Grasping Mail');
 await state.importText(copied('Body Armours', mail, [['Prefix', '+92(85-99) to maximum Life'], ['Prefix', '16(16-19)% increased Rarity of Items found'], ['Suffix', '10(9-12)% increased Cast Speed']]));

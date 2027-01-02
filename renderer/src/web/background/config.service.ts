@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { bridge } from './bridge';
 import type { AppConfig } from './models';
 import { osLang, seedName, seedTexts, seedsInGame, translateDefaults, vendorCategory } from './default-names';
-import { refreshSavedSearches } from '../stash-search/vendor-regex-recover';
+import { refreshSavedSearches, savedInGame } from '../stash-search/vendor-regex-recover';
 
 const SEED_IDS = ['seed-ms', 'seed-res', 'seed-life', 'seed-lvl'];
 
@@ -10,6 +10,9 @@ const SEED_IDS = ['seed-ms', 'seed-res', 'seed-life', 'seed-lvl'];
 const CONFIG_VERSION = 25;
 
 export const APP_SCALE_DEFAULT = 1;
+
+/** The on/off settings of a section: a wrong name in a template stops the build. */
+export type BoolKey<T> = { [K in keyof T]-?: NonNullable<T[K]> extends boolean ? K : never }[keyof T];
 
 const DEFAULT_CONFIG: AppConfig = {
   version: CONFIG_VERSION,
@@ -56,7 +59,7 @@ const DEFAULT_CONFIG: AppConfig = {
   // --- slot: display ---
   display: { ultrawide: 'auto' },
 
-  price: { enabled: true, league: '', statRange: 10, exact: true, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', bestMods: true, defaultAll: false, restoreClipboard: false },
+  price: { enabled: true, league: '', exact: true, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', bestMods: true, defaultAll: false, restoreClipboard: false },
   pob: { enabled: false, pobPath: '', activeProfileId: '', profiles: [], overlayPosition: 'cursor' },
   character: { profileId: '', pastedAt: 0, level: null, className: '', ascendancy: '', sourceUrl: '' },
   macros: {
@@ -72,7 +75,7 @@ const DEFAULT_CONFIG: AppConfig = {
   itemInfo: { enabled: true, omnikey: true, tiers: true },
   updates: { mode: 'auto' },
   ui: { lang: 'pt-BR', gameNames: 'en', appScale: APP_SCALE_DEFAULT, welcomed: false },
-  window: { escMenu: true, startMinimized: false, disableGpu: false },
+  window: { escMenu: true, keyShield: true, startMinimized: false, disableGpu: false },
   obs: { enabled: false, port: 47631, key: '' },
   mapInfo: { enabled: true, ranks: {}, hidden: {}, profile: 'Padrão', profiles: {}, interest: { 'p-rarity': 3, 'p-monsterRarity': 2, 'p-pack': 2 }, mins: {}, farmProfile: 'Currency', farmProfiles: {} },
   regex: { saved: [], seeded: false, quick: { onlyFavorites: true, closeAfter: true, remember: true } },
@@ -165,7 +168,12 @@ function rewardKeysV25(cfg: AppConfig): AppConfig {
   return { ...cfg, hotkeys: { ...cfg.hotkeys, runeshape, rewardsScan }, rewardsScan: { ...cfg.rewardsScan, enabled: true } };
 }
 
-const seedsFollowGame = (cfg: AppConfig): AppConfig => ({ ...cfg, regex: { ...cfg.regex, saved: seedsInGame(cfg.regex.saved, cfg.ui.gameNames === 'pt' ? 'pt' : 'en') } });
+// Gives back the same config when there is nothing to swap.
+function seedsFollowGame(cfg: AppConfig): AppConfig {
+  const game = cfg.ui.gameNames === 'pt' ? 'pt' : 'en';
+  const saved = savedInGame(seedsInGame(cfg.regex.saved, game), game);
+  return saved.some((s, i) => s !== cfg.regex.saved[i]) ? { ...cfg, regex: { ...cfg.regex, saved } } : cfg;
+}
 
 // An overlay still opens, with the defaults filled in, if the main window never answers.
 const CONVERT_WAIT_MS = 15_000;
@@ -369,7 +377,12 @@ export class ConfigService {
     if (JSON.stringify(stored ?? {}) !== JSON.stringify(cfg)) await bridge.config.set(cfg);
     this.config.set(cfg);
     this.loaded.set(true);
-    bridge.config.onChanged((c) => this.config.set(withDefaults(c)));
+    bridge.config.onChanged((c) => {
+      const next = withDefaults(c);
+      this.config.set(next);
+      // The main process can find out the game language by itself, and F6 pastes the texts it has saved.
+      if (seedsFollowGame(next) !== next) void this.update(seedsFollowGame);
+    });
   }
 
   private async waitConverted(): Promise<void> {

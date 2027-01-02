@@ -1,9 +1,17 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, untracked } from '@angular/core';
 import { bridge, type GuideContent, type PublicBuild, type PublicCreator, type PublicGuide } from '../background/bridge';
 import { I18n } from '../i18n/i18n';
 import { imagesOf } from './content-blocks';
 
-const IMAGES_AT_ONCE = 4;
+const AT_ONCE = 4;
+
+async function eachOf(list: readonly string[], run: (hash: string) => Promise<void>): Promise<void> {
+  const queue = [...list];
+  const next = async (): Promise<void> => {
+    for (let h = queue.shift(); h; h = queue.shift()) await run(h);
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, next));
+}
 
 // Guides and builds of creators, already checked by the main process. Asked when Guides or Builds is opened, never on a timer.
 @Injectable({ providedIn: 'root' })
@@ -23,6 +31,7 @@ export class ContentFeedService {
   readonly bodies = signal<Record<string, GuideContent>>({});
   readonly bodyErrors = signal<Record<string, string>>({});
   private readonly asked = new Set<string>();
+  private readonly searched = new Set<string>();
 
   // false: the list could not be read now.
   async load(force = false): Promise<boolean> {
@@ -38,6 +47,7 @@ export class ContentFeedService {
     this.gone.set(r.data.gone);
     // Another try for what did not come. Not when a text that failed is what asked for the list: it would go around forever.
     if (!force) this.bodyErrors.set({});
+    this.searched.clear();
     await this.loadImages(r.data.guides.map((g) => g.cover));
     return !r.data.offline;
   }
@@ -59,18 +69,26 @@ export class ContentFeedService {
     if (r?.ok) await this.load(true);
   }
 
+  // The text of every guide in the list, for the search. One that does not come is asked for again with the next list.
+  async loadTexts(): Promise<void> {
+    const have = untracked(this.bodies);
+    const missing = this.guides().flatMap((g) => (have[g.hash] || this.searched.has(g.hash) ? [] : [g.hash]));
+    for (const h of missing) this.searched.add(h);
+    await eachOf(missing, async (hash) => {
+      const r = await bridge.content.guide(hash).catch(() => null);
+      const body = r?.ok ? r.data : null;
+      if (body) this.bodies.update((b) => ({ ...b, [hash]: body }));
+    });
+  }
+
   private async loadImages(hashes: string[]): Promise<void> {
-    const queue = hashes.filter((h) => h && !this.asked.has(h));
-    for (const h of queue) this.asked.add(h);
-    const next = async (): Promise<void> => {
-      for (let h = queue.shift(); h; h = queue.shift()) {
-        const hash = h;
-        const r = await bridge.content.image(hash).catch(() => null);
-        const src = r?.ok ? r.data : null;
-        if (src) this.images.update((m) => ({ ...m, [hash]: src }));
-        else this.asked.delete(hash);
-      }
-    };
-    await Promise.all(Array.from({ length: IMAGES_AT_ONCE }, next));
+    const missing = hashes.filter((h) => h && !this.asked.has(h));
+    for (const h of missing) this.asked.add(h);
+    await eachOf(missing, async (hash) => {
+      const r = await bridge.content.image(hash).catch(() => null);
+      const src = r?.ok ? r.data : null;
+      if (src) this.images.update((m) => ({ ...m, [hash]: src }));
+      else this.asked.delete(hash);
+    });
   }
 }

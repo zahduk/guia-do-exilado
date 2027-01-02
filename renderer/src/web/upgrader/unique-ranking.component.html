@@ -1,0 +1,76 @@
+<header>
+  <h3>{{ 'upg.uniq.title' | t }}</h3>
+  <small>{{ (ownRunes() ? 'upg.uniq.subRunes' : 'upg.uniq.sub') | t }}</small>
+</header>
+@if (noneBetter()) {
+  <p class="none-better">{{ 'upg.uniq.noneBetter' | t }}</p>
+}
+@if (uniques().length) {
+  <div class="grid" role="group" [attr.aria-label]="'upg.uniq.title' | t">
+    @for (u of shown(); track u.name) {
+      <button type="button" [class.on]="picked() === u" [class.off]="!u.on_site || !!u.wear_warnings?.length" [attr.aria-pressed]="picked() === u" [disabled]="search.searching() && (!found(u) || search.copiesOld())" (click)="pick(u)">
+        @if (image(u); as src) {
+          <img [src]="src" alt="" loading="lazy" />
+        } @else {
+          <app-icon name="gem" [size]="24" [stroke]="1.3" />
+        }
+        <span class="who">
+          <b [title]="search.itemName(u.name)">{{ search.itemName(u.name) }}</b>
+          <small [class.neg]="state(u).bad">{{ (u.worn ? ('upg.uniq.worn' | t) + ' · ' : '') + state(u).text }}</small>
+        </span>
+        <span class="nums">
+          <b [class.neg]="u.score_percent < 0">{{ search.fmtPct(u.score_percent) }}</b>
+          @if (price(u); as p) {
+            <small [title]="'upg.uniq.price' | t">
+              ~{{ p.amount }}
+              @if (p.img) {
+                <img [src]="p.img" [alt]="p.name" />
+              } @else {
+                {{ p.name }}
+              }
+            </small>
+          }
+        </span>
+      </button>
+    }
+  </div>
+} @else {
+  <p class="none-better">{{ 'upg.uniq.empty' | t }}</p>
+}
+@if (picked(); as u) {
+  <div class="picked">
+    <ul>
+      @for (l of u.lines; track $index) {
+        <li [class.out]="!l.counted">{{ l.text }}</li>
+      }
+    </ul>
+    <div class="notes">
+      @if (search.fmtPct(u.score_percent) !== search.fmtPct(u.top_percent)) {
+        <p>{{ 'upg.uniq.top' | t: { avg: search.fmtPct(u.score_percent), top: search.fmtPct(u.top_percent) } }}</p>
+      }
+      @if (u.varies) {
+        <p>{{ (u.version ? 'upg.uniq.varies' : 'upg.uniq.variesAny') | t: { version: u.version } }}</p>
+      }
+      @if (notCounted()) {
+        <p class="maybe">{{ 'upg.uniq.notCounted' | t: { n: notCounted() } }}</p>
+      }
+      @for (w of warnings(u); track $index) {
+        <p class="neg">{{ w }}</p>
+      }
+      @if (canSearchMore(u)) {
+        <button type="button" class="btn small" [disabled]="search.searching()" (click)="more(u)"><app-icon name="search" [size]="14" /> {{ (found(u) ? 'upg.uniq.moreCopies' : 'upg.uniq.search') | t }}</button>
+      }
+    </div>
+  </div>
+}
+<footer>
+  @if (picked() && searched() > 1) {
+    <button type="button" class="link-btn" (click)="store.uniquePicked.set('')">{{ 'upg.uniq.all' | t }}</button>
+  }
+  @if (all() || shown().length < uniques().length) {
+    <button type="button" class="link-btn" [attr.aria-expanded]="all()" (click)="all.set(!all())">{{ (all() ? 'upg.uniq.less' : 'upg.uniq.more') | t: { n: uniques().length } }}</button>
+  }
+  @if (result().uniquesAboveLevel; as n) {
+    <small>{{ 'upg.uniq.level' | t: { n, max: maxLevel() } }}</small>
+  }
+</footer>

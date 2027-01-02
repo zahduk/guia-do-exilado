@@ -364,6 +364,12 @@ for (const round of [false, true])
         is(see(profile({ ranks }), many), `${kind} ${n} 0`, `${n} mods evitados com nota ${rank}`);
       }
     });
+    // Every mod is one click away on the card, marked or not; the eye still keeps one out.
+    const names = (p) => card(many, p, D).v;
+    const listed = (v) => [...v.key, ...v.wanted, ...v.rest].map((m) => m.id).sort().join(' ');
+    check(listed(names(none)) === [...ids].sort().join(' '), 'todo mod da pedra devia estar em alguma lista do cartão');
+    check(names(profile({ ranks: only })).rest.length === ids.length, 'sem nada marcado, todos ficam em "outros mods"');
+    check(names(profile({ ranks: only, hidden: { [ids[0]]: true } })).rest.length === ids.length - 1, 'mod com o olho fechado fica fora da lista');
     const odd = chains.replace(/Players are periodically Cursed with Temporal Chains/, 'Players juggle while running');
     is(see(profile({ ranks: { ...only, '000': 3 } }), odd), 'low 1 0', 'modificador desconhecido conta como um');
     is(see(profile({ ranks: { ...only, '000': 3 }, hidden: { '000': true } }), odd), 'hid 0 1', 'modificador desconhecido e escondido');
@@ -413,6 +419,26 @@ for (const round of [false, true])
   reads(['Área contém 1 Rainhas Incubadoras adicionais'], '306');
   reads(['Fossos Abissais na área sempre têm recompensas'], '310');
   reads(['Monstros infligem 1 Vinhas Constringentes ao atingir'], '315');
+  // What each liquid emotion adds (trade site text): never a danger, and the delirium itself can be searched and avoided.
+  const instilled = (line) => stone(['Monsters have 30% increased Accuracy Rating']).replace('Item Level: 81\n', `Item Level: 81\n--------\nPlayers in Area are 15% Delirious (enchant)\n${line} (enchant)\n`);
+  for (const [line, id] of [
+    ['Map has 20% increased Magic Monsters', '008'],
+    ['30% increased Waystones found in Area', '202'],
+    ['30% increased Tablets found in Area', '203'],
+    ['30% increased Stack size of Simulacrum Splinters found in Area', '204'],
+    ['Rare Monsters have a 25% Surpassing chance to have an additional Modifier', '205'],
+    ['8% increased Pack Size in Map', '005'],
+    ['8% increased Rarity of Items found in Map', '002'],
+    ['Map has 15% increased number of Rare Monsters', '207'],
+    ['Unique Monsters have 1 additional Rare Modifier', '206'],
+  ]) {
+    const { mp, v } = card(instilled(line), none, D);
+    check([...mp.ids].sort().join() === ['041', '201', id].sort().join() && !mp.unknown.length && v.kind === 'good', `emoção "${line}": ${mp.ids}, ${mp.unknown}, ${v.kind}`);
+  }
+  const calm = profile({ ranks: { '201': 4 } });
+  const avoid = searchFor(appDefs, calm, D, tokens, 'en').text;
+  const lit = (item) => gameShows(avoid, shown(item));
+  check(!lit(instilled('8% increased Pack Size in Map')) && lit(stone(['Monsters have 30% increased Accuracy Rating'])), 'evitar delírio: a busca acende só o waystone sem ele');
   const cycling = card(stone(['Players and their Minions deal no damage for 3 out of every 10 seconds']), none, D).mp.mods[0];
   check(cycling.id === '313' && cycling.value === '3/10', `card: 313 com os dois números (lido: ${cycling.value})`);
   reads(['Players have -20% more Cooldown Recovery Rate'], '057');

@@ -3,12 +3,12 @@ const { clipboard } = require('electron');
 const { clipboardSequence, foregroundInfo, isKeyDown, COPY_WAIT_MS } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
-const { looksLikeItem } = require('../app/item-text.cjs');
+const { gameIsPortuguese } = require('../app/game-lang.cjs');
+const { looksLikeItem, isWaystone } = require('../app/item-text.cjs');
 const { routeItem } = require('../app/item-route.cjs');
 const { logItem } = require('../app/item-log.cjs');
 const compareWindow = require('../windowing/compare-window.cjs');
 const itemWindow = require('../windowing/item-window.cjs');
-const overlays = require('../windowing/overlays.cjs');
 const priceWindow = require('../windowing/price-window.cjs');
 const clipRestore = require('./clip-restore.cjs');
 const wellCopy = require('../rewards-scan/well-copy.cjs');
@@ -22,17 +22,6 @@ let emptySeq = null;
 let emptyAt = 0;
 // How long another program (a clipboard history) may hold a new copy.
 const HELD_MS = 60;
-
-// Only switches to Portuguese, and only if the player never picked the game language by hand.
-function detectGameLanguage(text) {
-  if (!/^Classe do Item: /m.test(text)) return;
-  const ui = shared.config?.ui || {};
-  if (!ui.lang || ui.gameNamesManual || ui.gameNames === 'pt') return; // no language stored yet: let the screen pick the first-launch one
-  shared.config.ui = { ...ui, gameNames: 'pt' };
-  shared.configStore.write(shared.config);
-  overlays.broadcastConfig();
-  dlog('idioma do jogo detectado', { gameNames: 'pt' });
-}
 
 // kind -> { handler, enabled }; handler returns true when it took the copy (no item popup then).
 const itemRoutes = new Map();
@@ -188,7 +177,7 @@ async function clipboardTickInner() {
       shared.lastFg = fg;
       const ok = fg.poeFocused || copyRequested(fg) || Date.now() < shared.forceShowUntil || !!process.env.GDE_SNAPSHOT_DIR;
       dlog('item copiado', { ok, poeFocused: fg.poeFocused, cls: fg.className, firstLine: text.split(/\r?\n/)[0] });
-      if (ok && fg.poeFocused) detectGameLanguage(text);
+      if (ok && fg.poeFocused && /^Classe do Item: /m.test(text)) gameIsPortuguese();
       if (ok) logItem(text);
       if (ok) {
         const pend = priceWindow.takePendingPrice();
@@ -210,7 +199,7 @@ async function clipboardTickInner() {
         }
         if (pend || comparePend) await noteOwnWrite(clipRestore.afterNoItem());
         if (routeToFeature(text)) return;
-        if (shared.config?.itemInfo?.enabled !== false) {
+        if (shared.config?.itemInfo?.enabled !== false || (shared.config?.mapInfo?.enabled !== false && isWaystone(text))) {
           itemWindow.showItem(text);
           return;
         }
@@ -260,7 +249,7 @@ function stopClipboardWatch() {
 }
 
 function startClipboardWatch() {
-  const enabled = shared.config?.itemInfo?.enabled !== false || shared.config?.price?.enabled !== false || shared.config?.pob?.enabled === true || shared.config?.rewardsScan?.enabled === true || anyItemRouteOn();
+  const enabled = shared.config?.itemInfo?.enabled !== false || shared.config?.mapInfo?.enabled !== false || shared.config?.price?.enabled !== false || shared.config?.pob?.enabled === true || shared.config?.rewardsScan?.enabled === true || anyItemRouteOn();
   if (enabled && !clipTimer) {
     // Not read at start (GGG policy); the Windows sequence number is enough to ignore older copies.
     lastClip = '';

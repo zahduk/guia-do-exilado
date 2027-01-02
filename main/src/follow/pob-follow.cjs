@@ -2,6 +2,7 @@
 // PoB2 build XML → followed build. Stages are the build's skill sets, trees and item sets matched by title.
 const pobData = require('../pob/pob-build-data.cjs');
 const model = require('./follow-model.cjs');
+const { gemLabel } = require('./import-common.cjs');
 const { MAX_STAGES } = require('./follow-payloads.cjs');
 
 // The PoB XML a build came from (not saved in the build file): with it the build is also the Upgrader's.
@@ -16,13 +17,14 @@ function key(title) {
   return model.fold(model.cleanTitle(title)).replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+// A skill granted by an item is only worth showing for the supports the player sockets in it.
 function groupsOf(skillSet) {
   return (skillSet?.groups || [])
-    .filter((g) => !g.source)
+    .filter((g) => !g.source || g.gems.some((x) => x.support && x.name))
     .map((g) => ({
       label: g.label,
       enabled: g.enabled,
-      gems: g.gems.filter((x) => x.name).map((x) => ({ name: x.name, support: x.support, level: x.level, gameId: x.gemId || '' })),
+      gems: g.gems.filter((x) => x.name).map((x) => ({ name: gemLabel(x), support: x.support, level: x.level, gameId: x.gemId || '' })),
     }))
     .filter((g) => g.gems.length);
 }
@@ -107,6 +109,7 @@ function pairStages(allSkills, allSpecs, allItems) {
     const prev = out[index - 1];
     const stage = {
       title: row.title,
+      lead: row,
       skills: lead.kind === 'skills' ? row : pick(skillSets, row, index, prev?.skills),
       spec: lead.kind === 'tree' ? row : pick(specs, row, index, prev?.spec),
       itemSet: lead.kind === 'items' ? row : pick(itemSets, row, index, prev?.itemSet),
@@ -134,6 +137,7 @@ function buildFromPobXml(xml, opts = {}) {
     model.makeStage({
       id: String(i + 1),
       title: p.title,
+      active: p.lead.active,
       groups: groups(p.skills),
       tree: tree(p.spec),
       items: gear(p.itemSet),

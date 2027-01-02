@@ -1,7 +1,7 @@
 'use strict';
 /** Runs trader_bridge.lua; without login the weighted query becomes a "count" of the 12 most helpful mods. */
 const { PobError } = require('./lua-host.cjs');
-const { spiritShortage, wearWarnings } = require('./pob-verdict.cjs');
+const { capLossWarnings, spiritShortage, wearWarnings } = require('./pob-verdict.cjs');
 
 const ANON_MAX_WEIGHT_FILTERS = 12;
 const MIN_ABS_WEIGHT = 1e-4;
@@ -137,7 +137,7 @@ function dispatchTrader(state, method, params = {}) {
   if (!state.host || !state.buildPath) {
     throw new PobError('NO_BUILD_LOADED', 'Load a PoB2 build before using the Trade upgrade finder.');
   }
-  // Drain any deferred restore transaction before reading or simulating.
+  // Refuses here when the session needs the build loaded again.
   state.host.dispatchBridge('get_build_info');
   return state.host.dispatchTrader(method, params);
 }
@@ -162,18 +162,24 @@ function handleTraderGenerateQuery(state, params) {
   return normalizeAnonymousQuery(dispatchTrader(state, 'generate_query', params));
 }
 
+const withWearChecks = (list, current, equipped) =>
+  (Array.isArray(list) ? list : []).map(({ metrics, requirements, ...item }) => ({
+    ...item,
+    spirit_short: spiritShortage(current, metrics),
+    wear_warnings: wearWarnings(requirements, current, metrics, equipped),
+    cap_warnings: capLossWarnings(current, metrics),
+  }));
+
 function handleTraderEvaluateResults(state, params) {
   ensureBuildFromParams(state, params);
   const { metrics: current, equipped_requirements: equipped, ...result } = dispatchTrader(state, 'evaluate_results', params);
-  const items = Array.isArray(result.items) ? result.items : [];
-  return {
-    ...result,
-    items: items.map(({ metrics, requirements, ...item }) => ({
-      ...item,
-      spirit_short: spiritShortage(current, metrics),
-      wear_warnings: wearWarnings(requirements, current, metrics, equipped),
-    })),
-  };
+  return { ...result, items: withWearChecks(result.items, current, equipped) };
+}
+
+function handleTraderRankUniques(state, params) {
+  ensureBuildFromParams(state, params);
+  const { metrics: current, equipped_requirements: equipped, ...result } = dispatchTrader(state, 'rank_uniques', params);
+  return { ...result, uniques: withWearChecks(result.uniques, current, equipped) };
 }
 
 function handleTraderParseUrl(state, params) {
@@ -188,5 +194,6 @@ module.exports = {
   handleTraderListSlotMods,
   handleTraderGenerateQuery,
   handleTraderEvaluateResults,
+  handleTraderRankUniques,
   handleTraderParseUrl,
 };

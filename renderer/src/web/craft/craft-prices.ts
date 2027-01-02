@@ -25,6 +25,12 @@ export function readPrices(text: string | null, now: number): CraftPrices | null
   }
 }
 
+// What was spent, and how many materials are left out of it for having no quote. Null when nothing used has one.
+export function spentOn(used: { n: number; total: number | null }[]): { ex: number | null; unpriced: number } {
+  const priced = used.filter((u) => u.total !== null);
+  return { ex: priced.length || !used.length ? priced.reduce((s, u) => s + u.total!, 0) : null, unpriced: used.reduce((s, u) => s + (u.total === null ? u.n : 0), 0) };
+}
+
 // Another league: the pictures are the same, the prices are not.
 export function withoutPrices(info: Record<string, MaterialInfo>): Record<string, MaterialInfo> {
   return Object.fromEntries(Object.entries(info).map(([name, m]) => [name, { icon: m.icon, ex: null }]));

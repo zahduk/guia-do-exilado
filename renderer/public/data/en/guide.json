@@ -65,7 +65,10 @@
   ]
  },
  "a1-17": {
-  "title": "Talk to Una and go to Hunting Grounds"
+  "title": "Talk to Una and go to Hunting Grounds",
+  "notes": [
+   "The way is in the Cemetery of the Eternals, past Lachlann. If he is still alive, go back and defeat him first."
+  ]
  },
  "a1-18": {
   "title": "Defeat The Crowbell and head to Freythorn",
@@ -117,7 +120,11 @@
   "title": "Defeat Rudja, the Dread Engineer"
  },
  "a2-05": {
-  "title": "Travel to Traitor's Passage"
+  "title": "Travel to Traitor's Passage",
+  "notes": [
+   "First use the Desert Map to go to the Halani Gates and see the gates closed. Come back and talk to Risu and Asala.",
+   "On the Desert Map, Traitor's Passage shows up as Halani Gates."
+  ]
  },
  "a2-06": {
   "title": "Defeat Balbala, the Traitor",
@@ -150,19 +157,22 @@
   "title": "Cross to The Bone Pits"
  },
  "a2-15": {
-  "title": "Defeat Iktab and Ekbab and take the reliquary"
+  "title": "Defeat Iktab and Ekbab and take the Mastodon Tusks"
  },
  "a2-16": {
   "title": "Travel to Valley of the Titans"
  },
  "a2-17": {
-  "title": "Activate the reliquary and enter the Titan Grotto"
+  "title": "Activate the 3 Ancient Seals and enter the Titan Grotto"
  },
  "a2-18": {
-  "title": "Defeat Zalmarath, the Colossus"
+  "title": "Defeat Zalmarath, the Colossus and take the Flame Ruby"
  },
  "a2-19": {
-  "title": "Travel to Deshar"
+  "title": "Travel to Deshar",
+  "notes": [
+   "First get the Horn of the Vastiri from Zarka and sound it at the Halani Gates, by the sandstorm. Then talk to Asala."
+  ]
  },
  "a2-20": {
   "title": "Find the final letter and follow the Path of Mourning"
@@ -192,10 +202,7 @@
   "title": "Defeat Mighty Silverfist"
  },
  "a3-05": {
-  "title": "Cross Infested Barrens to Chimeral Wetlands",
-  "notes": [
-   "Note the entrance to Jiquani's Machinarium."
-  ]
+  "title": "Cross Infested Barrens to Chimeral Wetlands"
  },
  "a3-06": {
   "title": "Defeat Xyclucian, the Chimera"
@@ -204,25 +211,40 @@
   "title": "Defeat Blackjaw and take the Small Soul Cores"
  },
  "a3-08": {
-  "title": "Defeat Zicoatl and take the medallion"
+  "title": "Defeat Zicoatl and take the Large Soul Core",
+  "notes": [
+   "First summon Alva, find 2 Medium Soul Cores and power the two generators."
+  ]
  },
  "a3-11": {
-  "title": "Travel to Matlan Waterways"
+  "title": "Travel to Matlan Waterways",
+  "notes": [
+   "Go back to Jungle Ruins and use the Large Soul Core on the Stone Altar: the entrance opens there."
+  ]
  },
  "a3-12": {
-  "title": "Open the sluice gates and head to Drowned City"
+  "title": "Open the sluice gates and head to Drowned City",
+  "notes": [
+   "After the last lever, go back to camp, talk to Alva at the base of the ziggurat and go down to the Drowned City."
+  ]
  },
  "a3-13": {
   "title": "Find the entrance to Apex of Filth"
  },
  "a3-14": {
-  "title": "Defeat The Queen of Filth"
+  "title": "Defeat The Queen of Filth and take the Temple Door Idol"
  },
  "a3-15": {
-  "title": "Head to Temple of Kopec"
+  "title": "Head to Temple of Kopec",
+  "notes": [
+   "The door is in the camp: go back, show the Temple Door Idol to Alva and open the temple."
+  ]
  },
  "a3-16": {
-  "title": "Defeat Ketzuli, High Priest of the Sun"
+  "title": "Defeat Ketzuli, High Priest of the Sun",
+  "notes": [
+   "Then summon Alva: the platform rises to the camp. Enter the time portal and go down to Utzaal."
+  ]
  },
  "a3-17": {
   "title": "Defeat Viper Napuatzi in Utzaal"
@@ -233,17 +255,24 @@
  "a3-19": {
   "title": "Defeat Doryani",
   "notes": [
-   "End of Act 3."
+   "End of Act 3. In the camp, talk to Doryani, live through the cataclysm and talk to Alva to go to Kingsmarch."
   ]
  },
  "a4-01": {
-  "title": "Explore Kingsmarch and take the boat to Isle of Kin"
+  "title": "Explore Kingsmarch and take the boat to Isle of Kin",
+  "notes": [
+   "Talk to Doryani and Alva, take the Boat Charter from Rog and bring it to Makoru at the dock.",
+   "The islands can be done in another order. Eye of Hinekora only opens after Singing Caverns."
+  ]
  },
  "a4-02": {
   "title": "Cross Isle of Kin to Volcanic Warrens"
  },
  "a4-03": {
-  "title": "Complete Volcanic Warrens"
+  "title": "Defeat Krutog, Lord of Kin in Volcanic Warrens",
+  "notes": [
+   "If there is a weapon piece here, summon The Hooded One before you leave."
+  ]
  },
  "a4-04": {
   "title": "Sail to Kedge Bay"
@@ -252,7 +281,10 @@
   "title": "Cross Kedge Bay to Journey's End"
  },
  "a4-06": {
-  "title": "Complete Journey's End"
+  "title": "Defeat Captain Hartlin and then Omniphobia, Fear Manifest",
+  "notes": [
+   "After Hartlin, bring the Verisium to Dannig in Kingsmarch, come back with the Verisium Spikes and free Freya: Omniphobia appears."
+  ]
  },
  "a4-07": {
   "title": "Sail to Whakapanu Island"
@@ -261,7 +293,11 @@
   "title": "Cross to Singing Caverns"
  },
  "a4-09": {
-  "title": "Complete Singing Caverns"
+  "title": "Defeat Diamora, Song of Death in Singing Caverns",
+  "notes": [
+   "Free Matiki from the cage and talk to Matiki on the ship: that opens Eye of Hinekora.",
+   "If there is a weapon piece here, summon The Hooded One before you leave."
+  ]
  },
  "a4-10": {
   "title": "Sail to Abandoned Prison"
@@ -270,13 +306,20 @@
   "title": "Cross to Solitary Confinement"
  },
  "a4-12": {
-  "title": "Complete Solitary Confinement"
+  "title": "Defeat The Prisoner in Solitary Confinement",
+  "notes": [
+   "When the boss starts to heal, shoot a ballista from the edge of the arena.",
+   "If there is a weapon piece here, summon The Hooded One before you leave."
+  ]
  },
  "a4-13": {
   "title": "Sail to Shrike Island"
  },
  "a4-14": {
-  "title": "Complete Shrike Island"
+  "title": "Defeat Scourge of the Skies in Shrike Island",
+  "notes": [
+   "If there is a weapon piece here, summon The Hooded One before you leave."
+  ]
  },
  "a4-15": {
   "title": "Sail to Eye of Hinekora"
@@ -285,24 +328,27 @@
   "title": "Cross to Halls of the Dead"
  },
  "a4-17": {
-  "title": "Complete Halls of the Dead"
+  "title": "Defeat Yama the White in Halls of the Dead"
  },
  "a4-18": {
   "title": "Sail to Arastas"
  },
  "a4-19": {
-  "title": "Cross Arastas to The Excavation"
+  "title": "Cross Arastas and defeat Torvian, Hand of the Saviour"
  },
  "a4-20": {
-  "title": "Cross the excavation to Ngakanu"
+  "title": "Defeat Benedictus, First Herald of Utopia",
+  "notes": [
+   "Go on to the weapon and talk to The Hooded One. Return to Kingsmarch and talk to Rhodri to sail to Ngakanu."
+  ]
  },
  "a4-21": {
   "title": "Cross Ngakanu to Heart of the Tribe"
  },
  "a4-22": {
-  "title": "Complete Heart of the Tribe",
+  "title": "Defeat Tavakai, the Chieftain in Heart of the Tribe",
   "notes": [
-   "End of Act 4. Return to Kingsmarch and head to Oriath Harbour (Act 5)."
+   "End of Act 4. Return to Kingsmarch, talk to The Hooded One and to Makoru to go to Oriath Harbour (Act 5)."
   ]
  },
  "a5-01": {
@@ -350,7 +396,7 @@
  "a5-07b": {
   "title": "Destroy the Heart of the Blight and head to Gardens of Cecilia",
   "notes": [
-   "Summon Elwynian at the Source of the Blight and, after the fight, talk to Elwynian in The Hideaway to get the gem.",
+   "Summon Elwynian at the Source of the Blight and, after the fight, talk to Elwynian in The Hideaway to get the reward.",
    "The exit to Gardens of Cecilia is in The Hallowed Tombs."
   ]
  },
@@ -409,7 +455,7 @@
  "a6-02": {
   "title": "Complete the three dreams from Corrupted Expanse and enter Oriana's Dream",
   "notes": [
-   "Asala's Dream, Doryani's Dream and Tavakai's Dream can be done in any order: defeat the boss in each one and open the cocoon.",
+   "The three dreams can be done in any order: in each one, defeat the boss and open the cocoon.",
    "Bosses: Asala, the Divine Sekhema; Doryani, the Prodigium; Tavakai, the Ngakuramakoi.",
    "Once all three are done, talk to The Hooded One in Corrupted Expanse to open Oriana's Dream."
   ]

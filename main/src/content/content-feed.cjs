@@ -3,6 +3,7 @@
 // author's signature and kept on this computer, so what was opened once also opens without internet.
 const fs = require('node:fs');
 const path = require('node:path');
+const { readBytesCapped } = require('../app/read-capped.cjs');
 const { readIndex, readGuide, isImage } = require('./content-model.cjs');
 const { HASH_RE, MAX_IMAGE, CONTENT_MAX, imagesOf } = require('./content-rules.cjs');
 
@@ -56,15 +57,7 @@ class ContentFeed {
   async download(name, max) {
     const res = await this.fetch(BASE_URL + name, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error', cache: 'no-cache' });
     if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { status: res.status });
-    if (Number(res.headers.get('content-length')) > max) throw new Error('too big');
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of res.body) {
-      size += chunk.byteLength;
-      if (size > max) throw new Error('too big');
-      chunks.push(chunk);
-    }
-    return Buffer.concat(chunks);
+    return readBytesCapped(res, max, () => new Error('too big'));
   }
 
   // → { index, offline }. offline: the list is the last one saved here.

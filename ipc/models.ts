@@ -55,6 +55,13 @@ export interface ChatMacro {
   icon?: string;
 }
 
+// A row of the macro menu: `command` is the line it sends. `who` only with "{last}": the player's name, or null before any whisper.
+export interface MacroRow {
+  label: string;
+  command: string;
+  who?: string | null;
+}
+
 export type PobContext = 'MAP' | 'BOSS';
 export type PobSourceKind = 'xml' | 'code' | 'pobbin';
 
@@ -125,10 +132,11 @@ export interface FollowTree {
   classId?: number;
   ascendClassId?: number;
   nodes: number[];
-  // Points that only count with weapon set 1 or 2 (also listed in nodes).
+  // Points that only count with weapon set 1, 2 or 3 (also listed in nodes).
   set1?: number[];
   set2?: number[];
-  // Attribute picked on attribute points (Path of Building only).
+  set3?: number[];
+  // Attribute picked on attribute points (Path of Building and Maxroll).
   str?: number[];
   dex?: number[];
   int?: number[];
@@ -144,6 +152,8 @@ export interface FollowStage {
   userLevel: number | null;
   // The player skipped it (a branch of the build they do not take): no stage, notice, Caps or Alt+T for it.
   skipped?: boolean;
+  // The set the author left active in PoB2.
+  active?: boolean;
   groups: FollowGroup[];
   tree: FollowTree | null;
   items: FollowItem[];
@@ -362,14 +372,14 @@ export interface AppConfig {
   // ultrawide: 'auto' leaves out the black bars the game shows on a window wider than 21:9; 'never' = the game shows none.
   display: { ultrawide: UltrawideMode };
 
-  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; bestMods: boolean; defaultAll: boolean; restoreClipboard: boolean };
+  price: { enabled: boolean; league: string; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; bestMods: boolean; defaultAll: boolean; restoreClipboard: boolean };
   pob: PobConfig;
   // Set: Upgrader and the comparator use this character instead of the followed build.
   character?: CharacterConfig;
   macros: { items: ChatMacro[] };
   updates: { mode: 'auto' | 'check' | 'off' };
   ui: { lang: UiLang; gameNames: GameNamesMode; /** Set by hand: automatic detection no longer changes it. */ gameNamesManual?: boolean; /** 1 = original; default 1.1. */ appScale?: number; /** The first-run welcome on the Help page was closed. */ welcomed?: boolean; /** Main-window animations; default full. */ motion?: MotionLevel; /** Side menu shows icons only. */ sideMini?: boolean; /** Side menu kept open where it would shrink by itself (narrow window, Economy, Filter). */ sidePinned?: boolean; };
-  window: { escMenu: boolean; startMinimized: boolean; disableGpu?: boolean; gameTitle?: string; /** Saves every item read to debug-itens.log. */ debugItems?: boolean };
+  window: { escMenu: boolean; /** Keeps a hotkey's letter from the game while it is held. */ keyShield: boolean; startMinimized: boolean; disableGpu?: boolean; gameTitle?: string; /** Saves every item read to debug-itens.log. */ debugItems?: boolean };
   obs?: { enabled: boolean; port: number; key: string };
   // tiers = tier and roll bar next to each modifier of the item card.
   itemInfo: { enabled: boolean; omnikey: boolean; tiers: boolean };

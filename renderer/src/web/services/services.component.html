@@ -8,7 +8,7 @@
     @if (state.ownView()) {
       <button type="button" class="btn renew" (click)="state.refresh()" [disabled]="state.refreshing()" [attr.aria-busy]="state.refreshing() || null" [title]="'svc.refresh' | t" [attr.aria-label]="'svc.refresh' | t"><app-icon name="reset" [size]="16" /></button>
     } @else {
-      <button type="button" class="btn buy" (click)="state.creating.set(true)"><app-icon name="cart" [size]="16" /> {{ 'svc.new' | t }}</button>
+      <button type="button" class="btn buy" (click)="state.openCreate()"><app-icon name="cart" [size]="16" /> {{ 'svc.new' | t }}</button>
     }
   </app-page-head>
 

@@ -27,7 +27,12 @@ const mark = (k, ok) => {
 let uses = 0;
 
 const sideCount = (it, g) => it.mods.filter((m) => m.row.gen === g).length;
-const snap = (it) => JSON.stringify(it);
+// The engine never changes the item it gets: on a frozen one, trying to fails at that line of the engine.
+const freeze = (o) => {
+  if (o === null || typeof o !== 'object' || Object.isFrozen(o)) return;
+  Object.freeze(o);
+  Object.values(o).forEach(freeze);
+};
 
 // Rules that hold after any successful use.
 function check(it, d, ctx) {
@@ -192,12 +197,10 @@ function expected(st, d, mat) {
 }
 
 function use(st, d, mat, oms, label) {
-  const before = snap(st.item);
   const target = mat.action === 'mark' ? E.markTargets(st.item, mat)[0]?.uid : undefined;
   const r = E.apply(st.item, d, mat, oms, rnd, target);
   uses++;
   const ctx = `${d.slug} | ${st.item.base.name} | ilvl ${st.item.ilvl} | ${st.name} | ${mat.name}${oms.length ? ' + ' + oms.map((o) => o.name).join(' + ') : ''}`;
-  assert.equal(snap(st.item), before, `${ctx}: o item original mudou`);
   const exp = oms.some((o) => o.effect === 'blessed') ? undefined : oms.length ? (expected(st, d, mat) === false ? false : undefined) : expected(st, d, mat);
   if (exp !== undefined) assert.equal(r.ok, exp, `${ctx}: esperado ${exp ? 'funcionar' : 'recusar'} (${r.key ?? 'ok'})`);
   if (!r.ok) for (const lang of ['en', 'pt']) assert.ok(KEYS[lang].has(r.key), `${ctx}: aviso ${r.key} sem texto em ${lang}`);
@@ -287,6 +290,7 @@ for (const c of index.classes) {
     const deep = bi === 0 || bi === d.bases.length - 1;
     for (const ilvl of deep ? [45, 64, 82] : [82]) {
       for (const st of states(d, base, ilvl)) {
+        freeze(st.item);
         for (const mat of deep ? mats : E.CURRENCIES) {
           const key = mat.action === 'essence' ? (mat.tier === 'alloy' ? 'alloy' : 'essência ' + mat.tier) : mat.action === 'socket' ? 'soquete' : mat.action === 'desecrate' ? 'osso ' + mat.name.split(' ')[0] : mat.id;
           use(st, d, mat, [], key);

@@ -73,16 +73,20 @@ export class StatListComponent {
   }
 
   protected setMin(s: StatFilter, v: string): void {
+    const min = v === '' ? null : Number(v);
     this.closeTiers(s.key);
-    if (s.added && !s.lowerBetter) return this.state.changeMod(s, { ...atValue(s, v === '' ? null : Number(v)), max: s.max });
-    s.min = v === '' ? null : Number(v);
+    if (s.added && !s.lowerBetter) return this.state.changeMod(s, { ...atValue(s, min), max: s.max });
+    s.edited ||= min !== s.min;
+    s.min = min;
     this.state.touch();
   }
 
   protected setMax(s: StatFilter, v: string): void {
+    const max = v === '' ? null : Number(v);
     this.closeTiers(s.key);
-    if (s.added && s.lowerBetter) return this.state.changeMod(s, { ...atValue(s, v === '' ? null : Number(v)), min: s.min });
-    s.max = v === '' ? null : Number(v);
+    if (s.added && s.lowerBetter) return this.state.changeMod(s, { ...atValue(s, max), min: s.min });
+    s.edited ||= max !== s.max;
+    s.max = max;
     this.state.touch();
   }
 

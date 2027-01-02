@@ -129,6 +129,13 @@ test('delírio: sim vira grupo and, não vai para o grupo not, qualquer não fil
   assert.deepEqual(statsOf({ delirious: 'yes' }), [{ type: 'and', filters: [{ id: DELIRIOUS_STAT }] }]);
   assert.deepEqual(statsOf({ delirious: 'no', avoid: ['explicit.stat_Y'] }), [{ type: 'not', filters: [{ id: 'explicit.stat_Y' }, { id: DELIRIOUS_STAT }] }]);
   assert.equal(statsOf({ delirious: 'any' }), undefined);
+  // The filter of this search wins over a mark that says the opposite; both together would find nothing.
+  assert.deepEqual(statsOf({ delirious: 'yes', avoid: [DELIRIOUS_STAT] }), [{ type: 'and', filters: [{ id: DELIRIOUS_STAT }] }]);
+  assert.deepEqual(statsOf({ delirious: 'no', want: [DELIRIOUS_STAT, 'explicit.stat_X'] }), [
+    { type: 'count', value: { min: 1 }, filters: [{ id: 'explicit.stat_X' }] },
+    { type: 'not', filters: [{ id: DELIRIOUS_STAT }] },
+  ]);
+  assert.deepEqual(statsOf({ avoid: [DELIRIOUS_STAT] }), [{ type: 'not', filters: [{ id: DELIRIOUS_STAT }] }]);
 });
 
 test('corrompido, não corrompido e ambos', () => {
@@ -257,6 +264,13 @@ test('associa os mods do Guia aos ids e lista os que faltam', () => {
   assert.deepEqual(tradeIdsFor(['crit'], m, 'avoid').ids, ['explicit.stat_crit', 'explicit.stat_critdmg']);
 });
 
+test('delírio marcado vai para a busca do trade, uma vez só, e nenhum outro mod vira encantamento', () => {
+  const enchant = { id: 'enchant', entries: [...groups[1].entries, { id: 'enchant.stat_other', text: 'Area is haunted by ghosts' }] };
+  const m = matchWaystoneStats([{ id: '201', patterns: [['Players in Area are # Delirious']] }, { id: 'nope', patterns: [['Area is haunted by ghosts']] }], [groups[0], enchant]);
+  assert.deepEqual(tradeIdsFor(['201', 'nope'], m, 'avoid'), { ids: [DELIRIOUS_STAT], missing: ['nope'] });
+  assert.deepEqual(statsOf({ delirious: 'no', avoid: tradeIdsFor(['201'], m, 'avoid').ids }), [{ type: 'not', filters: [{ id: DELIRIOUS_STAT }] }]);
+});
+
 test('singular do site, forma oposta e grupo desecrated para os mods abissais', () => {
   const g = [
     {
@@ -359,7 +373,8 @@ if (siteStats) {
   test('dados do site: mod abissal pede o id desecrated, mod comum o explicit', () => {
     for (const d of defs) {
       const want = tradeIdsFor([d.id], m, 'want').ids[0];
-      const group = d.type === 'abyss' ? 'desecrated' : 'explicit';
+      // 201: the delirium that liquid emotions add.
+      const group = d.id === '201' ? 'enchant' : d.type === 'abyss' ? 'desecrated' : 'explicit';
       assert.ok(want.startsWith(group + '.'), `${d.id}: ${want}`);
     }
   });

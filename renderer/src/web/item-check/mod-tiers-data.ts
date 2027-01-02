@@ -15,7 +15,6 @@ export interface ClassMods {
   art: string[];
 }
 
-const modRows = (d: CraftClassData): CraftRow[] => [...d.mods, ...(d.desecrated ?? [])];
 const markedRows = (d: CraftClassData): ClassMods['rows'] => [...d.mods, ...(d.desecrated ?? []).map((r) => ({ ...r, own: true }))];
 
 // A failed load is tried again next time.
@@ -64,7 +63,7 @@ export function classTiers(slug: string): Promise<TierIndex | null> {
   if (!p) {
     p = craftClass(slug).then((d) => {
       if (!d) indexes.delete(slug);
-      return d ? buildIndex([modRows(d)]) : null;
+      return d ? buildIndex([d.mods, d.desecrated ?? []]) : null;
     });
     indexes.set(slug, p);
   }

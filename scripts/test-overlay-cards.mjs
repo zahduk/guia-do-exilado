@@ -13,8 +13,8 @@ const MONITOR = rect(0, 0, 2560, 1440);
 const desk = fakeDesktop({ monitors: [MONITOR] });
 const { BrowserWindow } = desk.electron;
 const windowing = (name) => `windowing/${name}.cjs`;
-const cards = ['compare-window', 'item-window', 'price-window', 'price-tip', 'price-backdrop'].map(windowing);
-const helpers = ['game-place', 'ultrawide', 'zoom', 'overlays', 'overlay-drag', 'overlay-resize', 'click-outside', 'overlay-show'].map(windowing);
+const cards = ['compare-window', 'item-window', 'price-window', 'price-tip', 'price-backdrop', 'requests-window'].map(windowing);
+const helpers = ['game-place', 'ultrawide', 'zoom', 'overlays', 'overlay-drag', 'overlay-resize', 'click-outside', 'overlay-show', 'overlay-card'].map(windowing);
 const { trackGameForOverlays } = requireMain(windowing('overlay-lifecycle'), {
   electron: desk.electron,
   real: ['app/shared.cjs', 'app/constants.cjs', 'character/character-profile.cjs', ...cards, ...helpers],
@@ -25,6 +25,7 @@ const price = require('../main/src/windowing/price-window.cjs');
 const item = require('../main/src/windowing/item-window.cjs');
 const tip = require('../main/src/windowing/price-tip.cjs');
 const compare = require('../main/src/windowing/compare-window.cjs');
+const requests = require('../main/src/windowing/requests-window.cjs');
 price.registerPriceIpc();
 item.registerItemIpc();
 tip.registerPriceTipIpc();
@@ -68,6 +69,29 @@ shared.config = {};
   ok(isInside(await priceAt({ x: 1800, y: 400 }, 300), MONITOR), 'preço com a janela do jogo passando da tela em cima e à direita: o cartão não sai da tela');
   desk.gameWindow = rect(-500, 100, 900, 700);
   ok(isInside(await priceAt({ x: 300, y: 400 }, 300), MONITOR), 'preço com a janela do jogo passando da tela à esquerda: o cartão não sai da tela');
+}
+
+// ---------- Price check: the keyboard is the game's, but for its number fields ----------
+{
+  desk.gameWindow = MONITOR;
+  desk.cursor = { x: 1700, y: 700 };
+  price.startPriceCheck(true);
+  price.takePendingPrice();
+  price.showPrice(RING, true);
+  await desk.wait(600);
+  const win = shared.priceWin;
+  const keyboard = () => (desk.front === win ? 'preço' : desk.front);
+  same([seen(win), keyboard()], [true, 'game'], 'preço: abre e o jogo continua com o teclado');
+  desk.front = 'taskbar';
+  await desk.wait(100);
+  same(keyboard(), 'game', 'preço: se outra janela pega o teclado logo que ele abre, o jogo recebe de volta');
+  desk.say(win, 'price:focus');
+  same(keyboard(), 'preço', 'preço: clicar num número traz o teclado para o campo');
+  desk.say(win, 'price:blur');
+  same([keyboard(), win.isVisible()], ['game', true], 'preço: sair do campo devolve o teclado ao jogo na hora, com o cartão aberto');
+  desk.say(win, 'price:focus');
+  price.hidePrice();
+  same([keyboard(), win.isVisible()], ['game', false], 'preço: fechar no meio da digitação devolve o teclado ao jogo');
 }
 
 // ---------- Wide screens: the panels stay at the edges up to 21:9, and after the black bars beyond that ----------
@@ -247,6 +271,35 @@ desk.plugMonitor([MONITOR, SECOND]);
   ok(seen(shared.priceWin) && backdrop().length === 1 && seen(backdrop()[0]), 'de volta ao jogo: a checagem de preço abre e escurece o jogo de novo');
   price.hidePrice();
   ok(!backdrop()[0].isVisible(), 'fechar o preço: o jogo volta a ficar claro');
+}
+
+// ---------- Out of the game for a while with a buyer still waiting ----------
+{
+  const poll = () => {
+    const inGame = desk.front === 'game';
+    trackGameForOverlays(inGame);
+    requests.setRequestsGameFocus(inGame);
+  };
+  const asked = { requests: [{ id: 'r1', player: 'Comprador', item: 'Anel de Rubi' }], sound: true };
+  const later = { ...asked, requests: [{ id: 'r2', player: 'Outro', item: 'Anel de Safira' }, ...asked.requests] };
+  desk.front = 'game';
+  poll();
+  requests.updateRequestsCard(asked, { ding: true });
+  await desk.wait(400);
+  ok(seen(shared.treqWin), 'pedidos de compra: o cartão aparece no jogo');
+  desk.front = 'navegador';
+  poll();
+  await desk.wait(2 * 60_000, 5000);
+  ok(shared.treqWin && !shared.treqWin.isVisible(), 'pedidos de compra: fora do jogo por 2 minutos fica só escondido');
+  await desk.wait(2 * 60_000, 5000);
+  same(shared.treqWin, null, 'pedidos de compra: fora do jogo por mais de 3 minutos a janela fecha');
+  requests.updateRequestsCard(later);
+  same(shared.treqWin, null, 'pedidos de compra: um pedido que chega fora do jogo não abre a janela');
+  desk.front = 'game';
+  poll();
+  await desk.wait(400);
+  ok(seen(shared.treqWin), 'pedidos de compra: de volta ao jogo o cartão aparece de novo');
+  same(shared.treqWin.webContents.heardOn('treq:card').at(-1), { ...later, ding: false }, 'pedidos de compra: nenhum pedido se perde e o som não toca de novo');
 }
 
 done();

@@ -1,5 +1,12 @@
 {
  "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken): lista de mapas e chefes. Sem imagens do jogo.",
+ "notRuns": [
+  "_hildacampsite",
+  "uniquemerchant",
+  "leagueportal",
+  "voidreliquary",
+  "hideout"
+ ],
  "maps": [
   {
    "id": "abyss",

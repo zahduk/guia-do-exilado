@@ -13,6 +13,7 @@ import { type Listing, type PricePlan } from '../filters/interfaces';
 import type { BulkRow, ExchangeResult, FetchedItem, ListingRow, NinjaRef } from './price.models';
 import { DIV_FROM, PAGE_SIZE, fullDate, groupListings, needMorePages, normalizedPrice, sellerStatus, timeAgo, toListingRows } from './listing-rows';
 import { ninjaLeagueSlug } from '../../background/ninja-slug';
+import { isPrivateLeague } from '../../background/private-league';
 
 export type { BulkRow, ListingRow, NinjaRef } from './price.models';
 
@@ -89,7 +90,7 @@ export class PriceService {
     if (this.cfg.config().price.league !== wanted) return this.resolveLeague();
     if (wanted) {
       // An ended league goes back to automatic; offline, or a private league "(PL12345)" the public list never shows, keeps the saved one.
-      if (!r.ok || !r.data.list.length || /\(PL\d+\)$/.test(wanted) || r.data.list.some((l) => l.id === wanted)) {
+      if (!r.ok || !r.data.list.length || isPrivateLeague(wanted) || r.data.list.some((l) => l.id === wanted)) {
         this.league.set(wanted);
         this.autoLeague.set(false);
         return null;
@@ -302,13 +303,26 @@ export class PriceService {
     this.travelling.set(true);
     const my = this.token;
     try {
-      const r = await bridge.price.travel(row.hideoutToken, row.id, this.queryId());
+      const r = await bridge.price.travel(row.hideoutToken, row.id, this.queryId(), { amount: row.amount, currency: row.currency });
       if (my !== this.token) return;
-      if (!r.ok && r.code === 'sold') this.listings.update((rows) => rows.map((x) => (x.id === row.id ? { ...x, gone: true } : x)));
-      this.travelMsg.set(r.ok && r.data.success ? { ok: true, text: this.i18n.t('price.travelOk') } : { ok: false, text: this.i18n.t('price.travelFail', { why: r.ok ? '' : r.error }) });
+      const rest = groupListings((row.rest ?? []).filter((x) => !x.gone));
+      if (r.ok && r.data.changed) {
+        this.swap(row.id, [...this.toRows([r.data.changed]), ...rest]);
+        return this.travelMsg.set({ ok: false, text: this.i18n.t('price.travelChanged') });
+      }
+      if (!r.ok && r.code === 'sold') {
+        this.swap(row.id, rest.length ? rest : [{ ...row, gone: true }]);
+        if (rest[0]?.hideoutToken) return this.travelMsg.set({ ok: false, text: this.i18n.t('price.travelNext') });
+      }
+      this.travelMsg.set(r.ok && r.data.success ? { ok: true, text: this.i18n.t('price.travelOk') } : { ok: false, text: this.i18n.t('price.travelFail', { why: r.ok ? this.i18n.t('live.sent.travelNo') : r.error }) });
     } finally {
       this.travelling.set(false);
     }
+  }
+
+  private swap(id: string, now: ListingRow[]): void {
+    this.listings.update((rows) => rows.flatMap((x) => (x.id === id ? now : [x])));
+    this.refreshDiv();
   }
 
   readonly bulkChips = computed(() => {
@@ -334,6 +348,12 @@ export class PriceService {
     return this.cfg.config().ui?.gameNames === 'pt' ? 'pt' : 'en';
   }
 
+  // The search of this plan on the site, without asking for it first.
+  siteUrl(plan: PricePlan, listing: Listing): string {
+    return tradeSiteUrl(searchSiteUrl(this.league(), '', buildSearchQuery(plan, listing, undefined, this.simplified())), this.siteLang());
+  }
+
+  // The last search.
   readonly tradeUrl = computed(() => {
     const req = this.lastRequest();
     if (!req) return '';
@@ -387,13 +407,6 @@ export class PriceService {
     this.total.set(s.data.total);
     this.queryId.set(s.data.id);
     const ids = s.data.result;
-    const toRows = (data: unknown) => toListingRows(data as FetchedItem[], {
-      accountName: this.cfg.config().price.accountName,
-      league: this.league(),
-      lang: this.i18n.lang(),
-      currency: (id) => this.data.currency(id),
-      toDiv: (id, amount) => this.toDiv(id, amount),
-    });
     // The first two pages go together; the list shows as soon as the first arrives.
     const pages = [ids.slice(0, PAGE_SIZE), ids.slice(PAGE_SIZE, 2 * PAGE_SIZE)].filter((p) => p.length);
     const done: ListingRow[][] = [];
@@ -409,7 +422,7 @@ export class PriceService {
           }
           return;
         }
-        done[i] = toRows(f.data);
+        done[i] = this.toRows(f.data);
         // Only the pages that arrived in order from the first one: page 2 alone would pass for the cheapest listings.
         const ready: ListingRow[] = [];
         for (let k = 0; k < pages.length && done[k]; k++) ready.push(...done[k]);
@@ -428,10 +441,20 @@ export class PriceService {
         return;
       }
       if (my !== this.token || !f.ok) return;
-      raw = [...raw, ...toRows(f.data)];
+      raw = [...raw, ...this.toRows(f.data)];
       fetched += PAGE_SIZE;
       this.showListings(raw);
     }
+  }
+
+  private toRows(data: unknown): ListingRow[] {
+    return toListingRows(data as FetchedItem[], {
+      accountName: this.cfg.config().price.accountName,
+      league: this.league(),
+      lang: this.i18n.lang(),
+      currency: (id) => this.data.currency(id),
+      toDiv: (id, amount) => this.toDiv(id, amount),
+    });
   }
 
   // Rows fetched before the currency prices arrived get their value now.

@@ -183,7 +183,7 @@ const REFUSED = PT_BR['live.sent.travelNo'];
   await answer(bad('Abra o jogo para sussurrar.'));
   same(c.note(), { key: 'b', text: 'Abra o jogo para sussurrar.' }, 'card: o sussurro não foi e o motivo aparece');
   calm();
-  for (const name of ['renew', 'remove']) {
+  for (const name of ['renew', 'stop']) {
     c[name]('s1', at());
     await answer(bad('Limite.'));
     same(c.note(), { key: 's1', text: 'Limite.' }, `card, ${name}: o motivo aparece`);

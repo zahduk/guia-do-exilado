@@ -72,6 +72,7 @@ export const MAP_MOD_LABELS: Record<string, string> = {
   '204': 'fragmentos de simulacro',
   '205': 'chance de mod extra em raros',
   '206': 'mods extras em únicos',
+  '207': 'mais monstros raros',
   '301': 'abissais dão mais experiência',
   '302': 'abismos extras',
   '303': 'mais monstros nos abismos',
@@ -103,6 +104,8 @@ export const CURRENT_WAYSTONE_MODS = new Set([
   '026', '027', '028', '029', '030', '031', '032', '033', '034', '035', '036', '037', '038', '039',
   '040', '041', '042', '043', '044', '047', '048', '049', '050', '051', '052', '053', '054',
   '055', '056', '057', '058', '059',
+  // Added by liquid emotions.
+  '201',
   '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317',
 ]);
 

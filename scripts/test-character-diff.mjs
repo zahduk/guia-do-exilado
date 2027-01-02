@@ -31,6 +31,21 @@ const self = diff.characterDiff(mine, stage, 'pob');
 same([self.missingSkills, self.missingSupports, self.missingNotables, self.extraNotables, self.missingSmall, self.extraSmall], [[], [], [], [], 0, 0], 'mesmo PoB = nada faltando');
 ok(self.hasTree && !self.partial, 'PoB completo tem árvore e não é parcial');
 
+// --- a gem bound to a monster: the build or the character may not say which one ---
+{
+  const gem = (name, support = false) => ({ name, support, enabled: true });
+  const compare = (wants, has) => {
+    const sides = [wants, has].map((gems) => gems.map((g) => (typeof g === 'string' ? gem(g) : g)));
+    const r = diff.characterDiff({ ...mine, skillSets: [{ active: true, groups: [{ enabled: true, gems: sides[1] }] }] }, { ...stage, groups: [{ enabled: true, gems: sides[0] }] }, 'pob');
+    return [r.missingSkills, r.missingSupports.flatMap((s) => s.supports)];
+  };
+  for (const [wants, has] of [['Spectre', 'Spectre: {0}'], ['Spectre', 'Spectre: Rust Skeleton'], ['Companion: Wolf', 'Companion: {0}'], ['Spectre: Vaal Guard', 'Spectre: Vaal Guard']]) {
+    same(compare([wants], [has]), [[], []], `${wants} na build e ${has} no personagem é a mesma gema`);
+  }
+  same(compare(['Spectre', gem('Feeding Frenzy', true)], ['Spectre: {0}']), [[], ['Feeding Frenzy']], 'e o suporte que falta nela aparece');
+  same(compare(['Spectre: Vaal Guard'], ['Spectre: Rust Skeleton']), [['Spectre: Vaal Guard'], []], 'outro monstro é outra gema');
+}
+
 // --- character behind the build ---
 const clone = structuredClone(mine);
 const set = clone.skillSets.find((s) => s.active) ?? clone.skillSets[0];
@@ -46,7 +61,7 @@ for (const g of set.groups) for (const x of g.gems) x.name = x.name.toUpperCase(
 const spec = clone.treeSpecs.find((s) => s.active) ?? clone.treeSpecs[0];
 const [n1, n2, n3] = stage.tree.nodes;
 spec.nodes = spec.nodes.filter((n) => n !== n1 && n !== n2 && n !== n3).concat([999001, 999002]);
-const names = { [n1]: { name: 'Notable B', notable: true }, [n2]: { name: 'Keystone A', keystone: true }, 999001: { name: 'Elsewhere', notable: true } };
+const names = { [n1]: { name: 'Notable B', notable: true }, [n2]: { name: 'Keystone A', keystone: true }, [n3]: { name: 'Small' }, 999001: { name: 'Elsewhere', notable: true }, 999002: { name: 'Small' } };
 const behind = diff.characterDiff(clone, stage, 'pob', (id) => names[id] ?? null);
 ok(behind.missingSkills.includes(otherSkill), `skill que falta: ${otherSkill}`);
 ok(!behind.missingSkills.includes(firstSkill), 'skill presente não falta (maiúsculas não importam)');
@@ -61,10 +76,28 @@ const siteStage = { ...stage, tree: { ...stage.tree, nodes: points } };
 const sameTree = diff.characterDiff(mine, siteStage, 'mobalytics', (id) => starts[id] ?? null);
 same([sameTree.extraNotables, sameTree.extraSmall, sameTree.missingSmall], [[], 0, 0], 'mesma árvore da etapa do site: nada fora da build');
 
+// --- PoB2 keeps the quest rewards among the points, but they are not on the passive tree ---
+const quest = { ...mine, treeSpecs: mine.treeSpecs.map((s) => ({ ...s, nodes: [...s.nodes, 7753, 7855] })) };
+const questTree = diff.characterDiff(quest, stage, 'pob', () => null);
+same([questTree.extraSmall, questTree.missingSmall], [0, 0], 'recompensas de missão não são pontos fora da build');
+same(diff.characterDiff(quest, stage, 'pob').extraSmall, 2, 'sem o PoB2 para ler a árvore, conta como veio');
+
 // --- turned-off groups of the build are alternatives ---
 const offStage = structuredClone(stage);
 offStage.groups = [{ label: '', enabled: false, gems: [{ name: 'Not Taken', support: false, level: 1, gameId: '' }] }, ...offStage.groups];
 ok(!diff.characterDiff(mine, offStage, 'pob').missingSkills.includes('Not Taken'), 'grupo desligado na build não conta');
+
+// --- the same support in another tier ---
+{
+  const gem = (name, support = false) => ({ name, support, level: 1, gameId: '', enabled: true });
+  const group = (...names) => ({ label: '', enabled: true, gems: [gem('Wolf Pack'), ...names.map((n) => gem(n, true))] });
+  const has = (...names) => ({ ...mine, skillSets: [{ id: '1', title: '', active: true, groups: [group(...names)] }] });
+  const wants = (...names) => ({ ...stage, groups: [group(...names)] });
+  const lacks = (have, want) => diff.characterDiff(has(...have), wants(...want), 'pob').missingSupports.map((r) => [r.supports, r.lower]);
+  same(lacks(['Feeding Frenzy II'], ['Feeding Frenzy I']), [], 'nível maior do mesmo suporte não falta');
+  same(lacks(['Feeding Frenzy I', 'Pierce'], ['Feeding Frenzy II', 'Pierce I']), [[[], [{ name: 'Feeding Frenzy II', have: 'Feeding Frenzy I' }]]], 'nível menor aparece como o que você tem');
+  same(lacks(['Brutality III'], ['Feeding Frenzy I']), [[['Feeding Frenzy I'], []]], 'outro suporte continua faltando');
+}
 
 // --- no tree on the build side ---
 const noTree = diff.characterDiff(mine, { ...stage, tree: null }, 'ninja');

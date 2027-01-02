@@ -66,7 +66,7 @@ const IDLE_END_MAX_MIN = 240;
 // Shorter than this is a quick peek, not a session.
 const MIN_SESSION_SECS = 60;
 // A sleeping PC or a stalled timer must not add a big jump at once.
-const MAX_STEP_MS = 5000;
+export const MAX_STEP_MS = 5000;
 // No "loaded" line after this long: the rest is not counted as loading.
 const MAX_LOAD_MS = 2 * 60 * 1000;
 
@@ -160,10 +160,14 @@ export function pushSession(list: readonly MapSession[], s: MapSession, max = MA
   return [s, ...list.filter((x) => x.id !== s.id)].slice(0, max);
 }
 
-export function mapsBetween<T extends SessionMap>(runs: readonly T[], start: number, end: number): SessionMap[] {
+// Time in the map without the time away from the keyboard; runs saved by older versions do not tell them apart.
+export const playedTime = (r: { secs: number; played?: number }): number => r.played ?? r.secs;
+
+export function mapsBetween<T extends SessionMap & { played?: number }>(runs: readonly T[], start: number, end: number): SessionMap[] {
   return runs
-    .filter((r) => r.at >= start && r.at <= end && r.secs > 0)
-    .map((r) => ({ mapId: r.mapId, level: r.level, at: r.at, secs: r.secs, deaths: r.deaths }));
+    .filter((r) => r.at >= start && r.at <= end)
+    .map((r) => ({ mapId: r.mapId, level: r.level, at: r.at, secs: playedTime(r), deaths: r.deaths }))
+    .filter((r) => r.secs > 0);
 }
 
 // After a history clear the map in progress starts again from zero with the same start: both parts are one map.

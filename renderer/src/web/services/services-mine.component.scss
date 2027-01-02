@@ -184,6 +184,14 @@
   }
 }
 
+.foot > .soon {
+  color: var(--warn);
+}
+
+.past p {
+  margin: 0;
+}
+
 .kind {
   color: var(--copper-2);
   font-size: var(--fs-xs);

@@ -123,9 +123,14 @@
         @if (run.needsBoss()) {
           <p class="rule"><app-icon name="info" [size]="15" />{{ 'temple.run.needBoss' | t }}</p>
         }
-        <button type="button" class="btn primary big stay" [attr.aria-busy]="run.solving()" [disabled]="run.solving() || (!run.hand().length && !run.inventory().length)" (click)="run.solve()">
-          <app-icon name="spark" [size]="18" />{{ (run.solving() ? 'temple.run.solving' : 'temple.run.solve') | t }}
-        </button>
+        <div class="end stay">
+          @if (run.canUndo()) {
+            <button type="button" class="btn" (click)="run.undo()"><app-icon name="undo" [size]="16" />{{ 'temple.undo' | t }}</button>
+          }
+          <button type="button" class="btn primary big" [attr.aria-busy]="run.solving()" [disabled]="run.solving() || (!run.hand().length && !run.inventory().length)" (click)="run.solve()">
+            <app-icon name="spark" [size]="18" />{{ (run.solving() ? 'temple.run.solving' : 'temple.run.solve') | t }}
+          </button>
+        </div>
       }
       @case ('plan') {
         <section class="card panel">
@@ -183,7 +188,12 @@
             <p class="rule"><app-icon name="info" [size]="15" />{{ 'temple.run.afterSpecial' | t }}</p>
           }
         </section>
-        <button type="button" class="btn primary big" (click)="run.nextTurn()"><app-icon name="check" [size]="18" />{{ 'temple.run.next' | t }}</button>
+        <div class="end">
+          @if (run.canUndo()) {
+            <button type="button" class="btn" (click)="run.undo()"><app-icon name="undo" [size]="16" />{{ 'temple.undo' | t }}</button>
+          }
+          <button type="button" class="btn primary big" (click)="run.nextTurn()"><app-icon name="check" [size]="18" />{{ 'temple.run.next' | t }}</button>
+        </div>
       }
     }
   </div>

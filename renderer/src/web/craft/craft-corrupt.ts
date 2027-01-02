@@ -1,6 +1,6 @@
 import type { ApplyResult, CraftClassData, CraftItem, CraftMod, CraftRow, Material } from './craft-types';
 import { MAX_CORRUPTED_QUALITY } from './craft-quality';
-import { addRandom, clone, decimalsOf, fail, makeMod, rangesOf, removeOne, roundTo, sourceRows, variantOf } from './craft-core';
+import { addRandom, clone, fail, makeMod, removeOne, rescale, sourceRows, variantOf } from './craft-core';
 
 // Vaal Orb, Architect's Orb and the Orbs of Sacrifice. The odds are not published: every outcome counts the same.
 
@@ -57,16 +57,13 @@ export function vaal(src: CraftItem, data: CraftClassData, rnd: () => number, al
     const m = addEnchant(item, data, rnd);
     if (m) added.push(m);
   } else if (outcome === 'values') {
-    for (const m of item.mods) {
-      if (m.fractured) continue;
-      const ranges = rangesOf(m.row.en);
-      m.vals = m.vals.map((v, i) => roundTo((v * (78 + int(45, rnd))) / 100, decimalsOf(v, ...(ranges[i] ?? []))));
-    }
+    for (const m of item.mods) if (!m.fractured) m.vals = rescale(m, rnd, Math.round);
   } else if (outcome === 'special') {
     if (caster) item.quality = { value: Math.min(MAX_CORRUPTED_QUALITY, Math.max(0, (src.quality?.value ?? 0) + int(21, rnd) - 10)) };
     else item.sockets++;
   }
-  return { ok: true, item, added, removed, rerolled: outcome === 'values', outcome };
+  const idle = (outcome === 'reroll' || outcome === 'values') && !changes(outcome);
+  return { ok: true, item, added, removed, rerolled: outcome === 'values' && !idle, outcome: idle ? 'nothing' : outcome };
 }
 
 export function architect(src: CraftItem, data: CraftClassData, rnd: () => number): ApplyResult {

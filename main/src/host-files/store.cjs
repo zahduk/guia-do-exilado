@@ -50,8 +50,17 @@ function writeOnDisk(file, text) {
 
 // For the files that are not a store: the content first, then the name, waiting for a program that holds the file for a moment.
 function replaceOnDisk(file, tmp, text) {
-  retryLocked(() => writeOnDisk(tmp, text), WRITE_WAIT_MS);
-  retryLocked(() => fs.renameSync(tmp, file), WRITE_WAIT_MS);
+  try {
+    retryLocked(() => writeOnDisk(tmp, text), WRITE_WAIT_MS);
+    retryLocked(() => fs.renameSync(tmp, file), WRITE_WAIT_MS);
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      /* still held: the error that matters is the first one */
+    }
+    throw err;
+  }
 }
 
 class JsonStore {

@@ -60,6 +60,28 @@ for (const id of tabs) {
     ok(placed.every((s) => s.x >= 0 && s.y >= 0 && s.x + s.size <= Math.floor((h * 37) / 60) + s.size && s.y + s.size <= h), `${id} ${h}p: slot fora do baú`);
   }
 }
+// The poe.ninja pictures are named <page>-<item id>: an item whose page the tab does not ask for shows no price.
+{
+  const pages = new Map();
+  for (const file of fs.readdirSync(path.join(root, 'renderer/public/icons/ninja'))) {
+    const [, page, id] = /^([a-z]+)-(.+)\.png$/.exec(file) ?? [];
+    if (id) pages.set(id, [...(pages.get(id) ?? []), page]);
+  }
+  const { names } = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/icons.json'), 'utf8'));
+  // Two runes with the same art share one picture, which has the id of only one of them.
+  const uses = Object.values(names).reduce((n, picture) => n.set(picture, (n.get(picture) ?? 0) + 1), new Map());
+  const ownId = (s) => (uses.get(names[s.name]) === 1 && /\/ninja\/[a-z]+-(.+)\.png$/.exec(names[s.name])?.[1]) || s.ninjaId;
+  let known = 0;
+  for (const id of tabs) {
+    const { slots, types } = data.tabs[id];
+    const asked = types.map((t) => t.toLowerCase());
+    const drawn = slots.filter((s) => pages.has(s.ninjaId));
+    known += drawn.length;
+    same(slots.filter((s) => ownId(s) !== s.ninjaId).map((s) => s.name), [], `${id}: itens com o preço de outro`);
+    same(drawn.filter((s) => !pages.get(s.ninjaId).some((p) => asked.includes(p))).map((s) => s.ninjaId), [], `${id}: itens sem preço, a página deles no poe.ninja não é pedida`);
+  }
+  ok(known > 300, `poucos itens com a página conhecida: ${known}`);
+}
 // Centres measured on the 2000x1125 screenshot of the game.
 {
   const at = (name) => sl.layoutTab(data.tabs.augments, 1125).slots.filter((s) => s.name === name).map((s) => [s.x + s.size / 2, s.y + s.size / 2])[0];

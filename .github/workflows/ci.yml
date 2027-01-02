@@ -1,4 +1,4 @@
-# Checks every push and pull request: IPC bridge, translations, security tests, the Angular build and all tests.
+# Checks every push and pull request: IPC bridge, names in the plain JavaScript, translations, security tests, the Angular build and all tests.
 # Tests that need the maintainer's local data (trade lists, item examples) skip themselves here.
 name: CI
 
@@ -29,6 +29,7 @@ jobs:
       # Electron is only downloaded on first use: tests starting together would race for it.
       - run: npx --no install-electron
       - run: npm run check:ipc
+      - run: npm run check:js
       - run: npm run check:i18n
       - run: npm run test:security
       - run: npm run build

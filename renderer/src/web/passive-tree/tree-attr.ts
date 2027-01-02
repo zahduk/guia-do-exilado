@@ -28,9 +28,10 @@ export function attrLabels(term: (key: string) => string): AttrLabels {
   return { names, letters: { str: names.str.charAt(0), dex: names.dex.charAt(0), int: names.int.charAt(0) } };
 }
 
-export function attrMap(lists: AttrLists): Map<number, Attr> {
+// Maxroll writes every choice of the tree in one list: only the attribute points get a letter.
+export function attrMap(lists: AttrLists, nodes: Readonly<Record<string, { attribute?: boolean }>>): Map<number, Attr> {
   const out = new Map<number, Attr>();
-  for (const k of ['str', 'dex', 'int'] as const) for (const id of lists[k] ?? []) out.set(id, k);
+  for (const k of ['str', 'dex', 'int'] as const) for (const id of lists[k] ?? []) if (nodes[String(id)]?.attribute) out.set(id, k);
   return out;
 }
 

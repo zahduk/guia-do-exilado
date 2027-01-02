@@ -148,6 +148,21 @@ try {
   assert.equal(heavy.wear_warnings[0]?.metric, 'strength');
   assert.deepEqual(heavy.wear_warnings, worn(heavyCopied), 'o anúncio avisa o mesmo que a comparação');
   assert.deepEqual(sold.wear_warnings, worn(copied));
+  // The same with a character at the resistance cap.
+  const cappedPath = path.join(dir, 'capped.xml');
+  fs.writeFileSync(cappedPath, xml.replace(/(<Config[^>]*>\s*(?:<ConfigSet[^>]*>)?)/, '$1<Input name="customMods" string="+70% to all Elemental Resistances"/>'));
+  const capped = { ...build, buildPath: cappedPath };
+  const loose = must(await worker.traderEvaluateResults({ ...capped, slotName: 'Body Armour', listings: [plate], league: 'Standard' })).items[0];
+  const [looseCopied] = must(await worker.evaluateItem({ ...capped, itemRaw: loose.item_raw })).slots;
+  assert.ok(loose.cap_warnings.length > 0, 'a couraça sem resistência tira o personagem do limite');
+  assert.deepEqual(loose.cap_warnings, looseCopied.presentation.warnings.filter((w) => w.code === 'RES_CAP_LOST'), 'o anúncio avisa a resistência que sai do limite, como a comparação');
+  assert.deepEqual(heavy.cap_warnings, [], 'quem não está no limite não o perde');
+  must(await worker.loadBuild(build));
+
+  // Rune sockets the seller left empty; a jewel socket is not one of them.
+  const socketed = { ...listing, item: { ...listing.item, sockets: [{ group: 0, type: 'rune' }, { group: 1, type: 'rune' }, { group: 2, type: 'rune' }, { group: 3, type: 'jewel' }], socketedItems: [{ typeLine: 'Iron Rune' }] } };
+  const cards = must(await worker.traderEvaluateResults({ ...build, slotName: 'Weapon 2', listings: [listing, { ...socketed, id: 'y' }], league: 'Standard' })).items.map((i) => [i.id, i.card.empty_sockets]);
+  assert.deepEqual(cards.sort(), [['x', 0], ['y', 2]], 'soquetes de runa vazios do anúncio');
 
   // With quest rewards on the tree the number is certain, and the item is at most a sidegrade.
   const oneQuest = onNewTree('quests-one', '7753,');
@@ -194,6 +209,27 @@ try {
     assert.ok(sheet > 0);
     assert.equal(sheet, (await amuletRows(on, AMULET)).find((r) => r.key === 'primary_offense').cur, 'dano da ficha e da comparação');
   }
+  // PoB multiplies one of its totals by Culling Strike: the listing and the comparison start from the damage on the sheet all the same.
+  const gems = (...names) => names.map((n) => `<Gem count="1" enableGlobal1="true" enableGlobal2="true" enabled="true" level="20" nameSpec="${n}" quality="0"/>`).join('');
+  const cull = path.join(dir, 'cull.xml');
+  const club = '<Item id="92">\nRarity: RARE\nTest Club\nFelled Greatclub\nItem Level: 82\nImplicits: 0\nAdds 50 to 90 Physical Damage\n</Item>';
+  fs.writeFileSync(
+    cull,
+    xml
+      .replace(/<SkillSet id="1">[\s\S]*?<\/SkillSet>/, `<SkillSet id="1"><Skill enabled="true" includeInFullDPS="nil" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">${gems('Sunder', 'Culling Strike I')}</Skill></SkillSet>`)
+      .replace('mainSocketGroup="8"', 'mainSocketGroup="1"')
+      .replace('<ItemSet ', () => `${club}<ItemSet `)
+      .replace(/itemId="\d+"( itemPbURL="" name="Weapon 1")/, 'itemId="92"$1')
+      .replace(/itemId="\d+"( itemPbURL="" name="Weapon 2")/, 'itemId="0"$1'),
+  );
+  const boss = { ...build, buildPath: cull, context: 'BOSS' };
+  const culling = must(await worker.loadBuild(boss)).build;
+  assert.ok(culling.metrics.CullMultiplier > 1, 'a build de teste elimina o chefe');
+  const speed = { ...listing.item, typeLine: 'Massive Mitts', baseType: 'Massive Mitts', grantedSkills: [], explicitMods: [{ description: '20% increased Attack Speed', domain: 'explicit' }] };
+  const fast = must(await worker.traderEvaluateResults({ ...boss, slotName: 'Gloves', listings: [{ ...listing, item: speed }], league: 'Standard' })).items[0];
+  const compared = (await amuletRows(boss, fast.item_raw)).find((r) => r.key === 'primary_offense');
+  assert.ok(fast.dps_pct > 1 && Math.abs(fast.dps_pct - compared.percent_delta) < 0.1, `golpe final: anúncio ${fast.dps_pct} x comparação ${compared.percent_delta}`);
+  assert.ok(Math.abs(fast.base_dps - culling.normalized.offense.primary_dps) < 0.01, `golpe final: anúncio parte de ${fast.base_dps}, ficha ${culling.normalized.offense.primary_dps}`);
   // The granted level of the equipped sceptre goes back after a listing with another level.
   const ring = { ...listing, item: { ...listing.item, typeLine: 'Sapphire Ring', baseType: 'Sapphire Ring', grantedSkills: [] } };
   const lowLevel = { ...listing, item: { ...listing.item, grantedSkills: [{ name: 'Grants Skill', values: [['Level 5 Purity of Lightning', 25]] }] } };
@@ -208,6 +244,43 @@ try {
   const query = must(await worker.traderGenerateQuery({ ...build, slotName: 'Weapon 1' }));
   assert.equal(query.category_query, 'weapon.wand');
   assert.equal(query.anonymous_post_body.query.stats[0].type, 'count');
+
+  // The options of the screen are in both searches, with login and without.
+  const queries = async (options) => {
+    const made = must(await worker.traderGenerateQuery({ ...build, slotName: 'Belt', ...options }));
+    return [made.post_body.query, made.anonymous_post_body.query];
+  };
+  for (const { filters } of await queries({ includeCorrupted: false, includeMirrored: false })) {
+    assert.deepEqual(filters.misc_filters.filters, { corrupted: { option: 'false' }, mirrored: { option: 'false' } }, 'corrompidos e espelhados ficam de fora');
+  }
+  for (const { filters } of await queries({ includeCorrupted: false, includeMirrored: true })) assert.deepEqual(filters.misc_filters.filters, { corrupted: { option: 'false' } });
+  for (const { filters } of await queries({ includeCorrupted: true, includeMirrored: true })) assert.equal(filters.misc_filters, undefined, 'com as duas marcadas, nada fica de fora');
+  const wanted = { id: 'explicit.stat_3299347043', text: '# to maximum Life', min: 50 };
+  const unwanted = { id: 'explicit.stat_1050105434', text: '# to maximum Mana', min: 10 };
+  for (const { status, stats, filters } of await queries({ tradeType: 'online', maxPrice: 5, maxPriceType: 'divine', maxLevel: 38, sockets: 2, requiredMods: [wanted], blockedMods: [unwanted] })) {
+    assert.equal(status.option, 'online', 'tipo de anúncio escolhido');
+    assert.deepEqual(filters.trade_filters.filters.price, { max: 5, option: 'divine' }, 'preço máximo');
+    assert.deepEqual(filters.req_filters.filters.lvl, { max: 38 }, 'nível máximo exigido');
+    assert.deepEqual(filters.equipment_filters.filters.rune_sockets, { min: 2 }, 'encaixes');
+    const group = (type) => stats.filter((g) => g.type === type).flatMap((g) => g.filters);
+    assert.deepEqual([group('and'), group('not')], [[{ id: wanted.id, value: { min: 50 } }], [{ id: unwanted.id, value: { min: 10 } }]], 'mods pedidos e mods recusados');
+  }
+
+  // Prices in another currency are compared in Divine Orbs; without its rate the price stays unknown.
+  const priced = [['one', 1, 'divine'], ['cheap', 100, 'exalted'], ['none', 3, 'chaos']].map(([id, amount, currency]) => ({ ...listing, id, listing: { price: { amount, currency } } }));
+  const { items: paid } = must(await worker.traderEvaluateResults({ ...build, slotName: 'Weapon 2', listings: priced, league: 'Standard', currencyRates: { exalted: 0.005 } }));
+  assert.deepEqual(Object.fromEntries(paid.map((i) => [i.id, i.price_div ?? null])), { one: 1, cheap: 0.5, none: null }, 'preço em Divine Orbs');
+
+  // An item sent from the comparison is searched for the slot it was compared with, when it fits there.
+  const slotFor = async (itemRaw, slotName) => {
+    const found = must(await worker.traderDetectSlot({ ...build, itemRaw, slotName }));
+    return [found.slot_name, found.node_id ?? null, found.needs_temp_baseline];
+  };
+  assert.deepEqual(await slotFor(text('Rings', 'Gold Ring', '+30 to maximum Life'), 'Ring 2'), ['Ring 2', null, true]);
+  assert.deepEqual(await slotFor(text('Jewels', 'Emerald', '10% increased Attack Speed'), 'Jewel 21984'), ['Jewel 21984', 21984, true]);
+  assert.deepEqual(await slotFor(text('Rings', 'Gold Ring', '+30 to maximum Life'), 'Belt'), ['Ring 1', null, true], 'onde não cabe, vale o espaço encontrado');
+  const ring1 = xml.match(/<Item id="8">\s*([^<]*)/)[1];
+  assert.deepEqual([await slotFor(ring1, 'Ring 1'), await slotFor(ring1, 'Ring 2')], [['Ring 1', null, false], ['Ring 2', null, true]], 'o anel 1 só é novidade no espaço do anel 2');
 
   // A main skill without damage: the player picks another one, and every number comes from it.
   const mute = path.join(dir, 'mute.xml');
@@ -379,6 +452,115 @@ try {
     must(await worker.traderEvaluateResults({ ...build, slotName, baselineItemRaw, listings: [listing], league: 'Standard' }));
     assert.deepEqual(must(await worker.loadBuild(build)).build.metrics, before, `${slotName}: a build não voltou igual`);
   }
+
+  // Upgrader listings: what PoB2 needs to be told, or it measures another item.
+  const sellIn = async (on, slotName, listings, options = {}) => {
+    const { items } = must(await worker.traderEvaluateResults({ ...on, slotName, listings, league: 'Standard', ...options }));
+    return Object.fromEntries(items.map((i) => [i.id, i]));
+  };
+  const ad = (id, base, mods, extra = {}) => ({ ...listing, id, item: { ...listing.item, typeLine: base, baseType: base, grantedSkills: [], explicitMods: mods.map((description) => ({ description, domain: 'explicit' })), ...extra } });
+  const baseId = (item) => /Base Type Id: .*?(\w+)$/m.exec(item.item_raw)?.[1];
+  // Forty names are of two to six different bases: the weapon numbers and the attributes tell them apart.
+  const hammer = (id, damage, crit, speed) =>
+    ad(id, 'Runeforged Kalguuran Forgehammer', ['+30 to maximum Life'], {
+      requirements: [{ name: 'Level', values: [['65', 0]], type: 62 }],
+      properties: [['[Physical] Damage', damage, 9], ['[Critical|Critical Hit] Chance', crit, 12], ['Attacks per Second', speed, 13]].map(([name, value, type]) => ({ name, values: [[value, 0]], type })),
+    });
+  const hammers = await sellIn(boss, 'Weapon 1', [hammer('fast', '59-99', '5.00%', '1.75'), hammer('heavy', '98-163', '5.00%', '1.45'), hammer('critical', '59-99', '10.00%', '1.45')]);
+  assert.deepEqual(['fast', 'heavy', 'critical'].map((id) => baseId(hammers[id])), ['FourOneHandMace14Verisium1', 'FourOneHandMace14Verisium2', 'FourOneHandMace14Verisium3'], 'martelos de mesmo nome');
+  assert.equal(new Set(Object.values(hammers).map((i) => i.dps_pct)).size, 3, 'cada martelo com o seu dano');
+  const mail = (id, attribute, type, value) => ad(id, 'Runemastered Grasping Mail', ['+30 to maximum Life'], { requirements: [{ name: 'Level', values: [['65', 0]], type: 62 }, { name: attribute, values: [[value, 0]], type }] });
+  // 89: with "20% reduced Attribute Requirements".
+  for (const value of ['112', '89']) {
+    const mails = await sellIn(build, 'Body Armour', [mail('Armour', '[Strength|Str]', 63, value), mail('Evasion Rating', '[Dexterity|Dex]', 64, value), mail('Energy Shield', '[Intelligence|Int]', 65, value)]);
+    for (const [defence, { card }] of Object.entries(mails)) {
+      assert.deepEqual(card.properties.map((p) => p.label).filter((l) => /Armour|Evasion|Energy/.test(l)), [defence], `cota de mesmo nome, ${value}: ${defence}`);
+    }
+  }
+  // Worn, it is searched for as the one it is.
+  const defenceOf = async (id) => must(await worker.traderGenerateQuery({ ...build, slotName: 'Body Armour', baselineItemRaw: `Rarity: RARE\nTest\nRunemastered Grasping Mail\nBase Type Id: Metadata/Items/Armours/BodyArmours/${id}\nImplicits: 0\n+30 to maximum Life` })).mod_weights.find((m) => m.text === '#% increased Armour, Evasion and Energy Shield')?.mean_stat_diff;
+  const [byArmour, byEvasion, byShield] = [await defenceOf('FourBodyStrDexInt3Verisium5'), await defenceOf('FourBodyStrDexInt3Verisium6'), await defenceOf('FourBodyStrDexInt3Verisium7')];
+  assert.ok(byShield > byEvasion && byEvasion > byArmour, `defesa da cota em uso: ${byArmour}, ${byEvasion}, ${byShield}`);
+
+  // A Time-Lost jewel is measured by itself: PoB2 kept something of the one tried just before it.
+  const timeLost = (id, base, mod) => ad(id, base, [mod], { properties: [{ name: 'Radius', values: [['Small', 0]], type: 24 }] });
+  const spell = timeLost('spell', 'Time-Lost Sapphire', 'Small Passive Skills in Radius also grant 3% increased Spell Damage');
+  const vital = timeLost('vital', 'Time-Lost Ruby', 'Small Passive Skills in Radius also grant 2% increased maximum Life');
+  const inSocket = { nodeId: 21984 };
+  const orders = [];
+  for (const list of [[spell, vital], [vital, spell]]) orders.push(await sellIn(build, 'Jewel 21984', list, inSocket));
+  for (const id of ['spell', 'vital']) {
+    const [one, two] = orders.map((o) => [o[id].dps_pct, o[id].ehp_pct]);
+    assert.deepEqual(one, two, `joia ${id}: a ordem dos anúncios não muda a conta`);
+    const same = must(await worker.evaluateItem({ ...build, itemRaw: orders[0][id].item_raw })).slots.find((s) => s.pob_slot === 'Jewel 21984');
+    assert.deepEqual(same.presentation.pob_lines, orders[0][id].compare_lines, `joia ${id}: linhas do PoB2`);
+    assert.ok(Math.abs(one[0] - percent(same, 'primary_offense')) < 0.05 && Math.abs(one[1] - percent(same, 'ehp')) < 0.05, `joia ${id}: anúncio ${one}, comparação ${percent(same, 'primary_offense')}, ${percent(same, 'ehp')}`);
+  }
+  assert.ok(orders[0].spell.dps_pct > 0 && orders[0].spell.ehp_pct === 0 && orders[0].vital.dps_pct === 0 && orders[0].vital.ehp_pct > 0, 'cada joia só com o que ela dá');
+  const radius = must(await worker.traderGenerateQuery({ ...build, slotName: 'Jewel 21984', jewelType: 'Radius', ...inSocket }));
+  assert.ok(radius.mod_weights.length > 3 && !radius.mod_weights.some((m) => /Minions have|Shock Duration/.test(m.text)), 'mod que não faz nada não entra na busca');
+  // The unique one takes the same care: every version of it is tried right after another.
+  const [dark] = must(await worker.traderRankUniques({ ...build, slotName: 'Jewel 21984', ...inSocket })).uniques.filter((u) => u.name === 'Against the Darkness');
+  const middle = dark.lines.map((l) => l.text.replace(/\((\d+)-(\d+)\)/, (_, min, max) => (Number(min) + Number(max)) / 2));
+  const copy = ad('dark', 'Time-Lost Diamond', middle, { rarity: 'Unique', name: dark.name, properties: [{ name: 'Radius', values: [['Small', 0]], type: 24 }] });
+  const { dark: darkSold } = await sellIn(build, 'Jewel 21984', [copy], inSocket);
+  assert.ok(Math.abs(dark.ehp_pct - darkSold.ehp_pct) < 0.05, `único: ${dark.ehp_pct} na lista, ${darkSold.ehp_pct} no anúncio`);
+
+  // A socket for jewels is not one for runes, and the player's own jewel stays in it.
+  const socketedXml = path.join(dir, 'jewel-socket.xml');
+  const blade = '<Item id="93">\nRarity: RARE\nTest Blade\nTwilight Longsword\nSockets: S J\nRune: None\nImplicits: 1\nBejewelled\n+30 to maximum Mana\n</Item>';
+  const ruby = '<Item id="94">\nRarity: RARE\nTest Gem\nRuby\nImplicits: 0\n6% increased maximum Life\n</Item>';
+  fs.writeFileSync(
+    socketedXml,
+    fs.readFileSync(buildPath, 'utf8')
+      .replace('<ItemSet ', () => `${blade}${ruby}<ItemSet `)
+      .replace(/<Slot itemId="\d+"( itemPbURL="" name="Weapon 1"\/>)/, '<Slot itemId="93"$1<Slot itemId="94" itemPbURL="" name="Weapon 1 Jewel Socket 1"/>')
+      .replace(/itemId="\d+"( itemPbURL="" name="Weapon 2")/, 'itemId="0"$1'),
+  );
+  const bejewelled = { ...build, buildPath: socketedXml };
+  const sockets = [{ group: 0, type: 'rune' }, { group: 1, type: 'jewel' }];
+  const { same: sameBlade, jewel: jewelFirst } = await sellIn(bejewelled, 'Weapon 1', [
+    ad('same', 'Twilight Longsword', ['+30 to maximum Mana'], { implicitMods: [{ description: 'Bejewelled' }], sockets }),
+    ad('jewel', 'Twilight Longsword', ['+30 to maximum Mana'], { implicitMods: [{ description: 'Bejewelled' }], sockets: sockets.toReversed(), socketedItems: [{ typeLine: 'Ruby', socket: 0, frameType: 2 }, { typeLine: 'Iron Rune', socket: 1, frameType: 5 }] }),
+  ]);
+  assert.deepEqual([sameBlade.dps_pct, sameBlade.ehp_pct, sameBlade.compare_lines], [0, 0, []], 'a mesma espada continua com a joia do jogador');
+  assert.deepEqual([sameBlade.card.sockets, sameBlade.card.empty_sockets, sameBlade.card.runes], [1, 1, ['']], 'o soquete de joia não é de runa');
+  assert.deepEqual([jewelFirst.card.sockets, jewelFirst.card.empty_sockets, jewelFirst.card.runes], [1, 0, ['Iron Rune']], 'a runa depois do soquete de joia');
+
+  // The skill an item grants comes in the list of what is socketed, with no socket (as the site answers).
+  const pack = { typeLine: 'Werewolf Pack', baseType: 'Werewolf Pack', support: false, frameType: 4 };
+  const howl = (id, socketedItems) => ad(id, 'Plumed Cap', ['+30 to maximum Life'], { rarity: 'Unique', name: "Alpha's Howl", sockets: [{ group: 0, type: 'rune' }], socketedItems });
+  const caps = await sellIn(build, 'Helmet', [howl('empty', [pack]), howl('rune', [{ typeLine: 'Greater Inspiration Rune', socket: 0, frameType: 5 }, pack]), howl('placed', [{ typeLine: 'Greater Inspiration Rune', frameType: 5 }, { ...pack, socket: 0 }])]);
+  assert.deepEqual(['empty', 'rune', 'placed'].map((id) => [caps[id].card.empty_sockets, caps[id].card.runes]), [[1, ['']], [0, ['Greater Inspiration Rune']], [0, ['Greater Inspiration Rune']]], 'a habilidade do item não é uma runa');
+
+  // Kalandra's Touch only exists mirrored: leaving the mirrored ones out would find none.
+  const miscOf = async (uniqueName) => must(await worker.traderGenerateQuery({ ...build, slotName: 'Ring 1', uniqueName })).post_body.query.filters.misc_filters.filters;
+  assert.deepEqual(await miscOf("Kalandra's Touch"), { identified: { option: 'true' } });
+  assert.deepEqual(await miscOf('Blackheart'), { identified: { option: 'true' }, mirrored: { option: 'false' } });
+  // PoB2 calls a foil unique RELIC: it is the one worn all the same.
+  const foil = 'Rarity: UNIQUE\nBlackheart\nIron Ring\nFoil Unique\nImplicits: 0\n+30 to maximum Life';
+  const rings = must(await worker.traderRankUniques({ ...build, slotName: 'Ring 1', baselineItemRaw: foil })).uniques;
+  assert.deepEqual(rings.filter((u) => 'mirrored' in u).map((u) => [u.name, u.mirrored]), [["Kalandra's Touch", true]], 'só ela é sempre espelhada');
+  assert.deepEqual(rings.filter((u) => u.worn).map((u) => u.name), ['Blackheart'], 'o único foil em uso');
+
+  // Flasks and charms are not searched: the answer says so, and the screen writes why.
+  const { slots } = must(await worker.traderGetMeta(build));
+  assert.deepEqual(slots.filter((s) => /^(Flask|Charm)/.test(s.slot_name)).map((s) => [s.slot_name, s.supported]), [['Charm 1', false], ['Charm 2', false], ['Charm 3', false], ['Flask 1', false], ['Flask 2', false]]);
+  const detected = async (itemRaw) => must(await worker.traderDetectSlot({ ...build, itemRaw }));
+  for (const [cls, base] of [['Life Flasks', 'Ultimate Life Flask'], ['Mana Flasks', 'Ultimate Mana Flask'], ['Charms', 'Ruby Charm']]) {
+    const { matched, reason, flask } = await detected(text(cls, base));
+    assert.deepEqual([matched, reason, flask], [false, 'not_equippable', true], base);
+  }
+  assert.equal((await detected(text('Quivers', 'Broadhead Quiver'))).flask, undefined);
+
+  // With nothing worn, the mods that raise the item's own defences are worth what they are on a plain armour.
+  const nude = path.join(dir, 'no-armour.xml');
+  fs.writeFileSync(nude, fs.readFileSync(buildPath, 'utf8').replace(/itemId="\d+"( itemPbURL="" name="Body Armour")/, 'itemId="0"$1'));
+  const armourQuery = async (options) => must(await worker.traderGenerateQuery({ ...build, buildPath: nude, slotName: 'Body Armour', ...options }));
+  const [nothing, plain] = [await armourQuery(), await armourQuery({ baselineItemRaw: 'Rarity: NORMAL\nVile Robe\nImplicits: 0' })];
+  const local = (query) => query.mod_weights.find((m) => m.text === '#% increased Armour, Evasion and Energy Shield')?.mean_stat_diff ?? 0;
+  assert.ok(local(plain) > 10 && local(nothing) > local(plain) * 0.5, `defesa do item com o espaço vazio: ${local(nothing)}, com uma armadura branca ${local(plain)}`);
+  assert.deepEqual([nothing.min_weight, nothing.current_stat_diff], [0, 0], 'espaço vazio: qualquer item é melhor');
   console.log('motor do PoB2: OK', `cetro ${sold.ehp_pct.toFixed(1)}% de vida efetiva nos dois caminhos`);
 } catch (err) {
   failed = true;

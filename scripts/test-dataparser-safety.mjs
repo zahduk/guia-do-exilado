@@ -1,9 +1,12 @@
 // Image download guard of the dataParser scripts (no network: fetch is faked).
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { checkHost, isImage, downloadImage } from '../dataParser/lib/safe-download.mjs';
 import { checkRegexData } from '../dataParser/import-poe2db-regex.mjs';
-import { addAugmentRules, addSkillTags, bases, checkCraftData, implicitPt, withPobLevel } from '../dataParser/import-poe2db-craft.mjs';
+import { addAugmentRules, addSkillTags, bases, checkCraftData, implicitPt, modRow, withPobLevel } from '../dataParser/import-poe2db-craft.mjs';
 
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')]);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -96,6 +99,24 @@ await test('craft importer adds the granted skill the Portuguese page leaves out
   assert.deepEqual(implicitPt(['Grants Skill: Parry'], []), ['Concede Habilidade: Aparar']);
   assert.deepEqual(implicitPt(['Grants Skill: Spear Throw'], ['Concede Habilidade: Arremessar Lança']), ['Concede Habilidade: Arremessar Lança']);
 });
+await test('craft importer keeps an Abyss modifier PoE2DB gives no weight for', () => {
+  const row = { ModFamilyList: ['AbyssRadiusJewelMod'], ModGenerationTypeID: '2', Level: '1', Name: 'of the Lightless', str: '1% increased maximum Mana' };
+  assert.equal(modRow(row, null, 'desecrated').w, 1);
+  assert.equal(modRow({ ...row, DropChance: '250' }, null, 'desecrated').w, 250);
+});
+await test('craft importer drops the stray minus of a range', () => {
+  const row = (str) => ({ ModFamilyList: ['CurseDuration'], ModGenerationTypeID: '2', Level: '65', DropChance: '1', Name: 'of Blood', str });
+  const out = modRow(row('Curse Skills have (30—-50)% reduced Skill Effect Duration'), row('Duração reduzida em (30—-50)%'), 'source');
+  assert.deepEqual([out.en, out.pt], ['Curse Skills have (30—50)% reduced Skill Effect Duration', 'Duração reduzida em (30—50)%']);
+  assert.equal(modRow(row('(-20—-10)% to Cold Resistance'), null, 'source').en, '(-20—-10)% to Cold Resistance');
+});
+await test('craft importer writes the text of the stats PoE2DB only names', () => {
+  const row = (str) => ({ ModFamilyList: ['AbyssJewelMod'], ModGenerationTypeID: '1', Level: '1', DropChance: '1', Name: 'Lightless', str });
+  const out = modRow(row('Minions have (4—8)% increased maximum Life<br>minion area of effect +% [3,6]'), row('Vida máxima dos lacaios aumentada em (4—8)%<br>minion area of effect +% [3,6]'), 'desecrated');
+  assert.deepEqual([out.en, out.pt], ['Minions have (4—8)% increased maximum Life\nMinions have (3—6)% increased Area of Effect', 'Vida máxima dos lacaios aumentada em (4—8)%\nLacaios têm a área de efeito aumentada em (3—6)%']);
+  const targe = tab('TargesItem', 'Runeforged Soaring Targe', 'Block chance: 25%', 'Requires: Level 75').replace('<div class="requirements">', '<div class="implicitMod">Maintain Ready Stance when you Parry<br>parry cant dash [1]<br>local weapon implicit hidden % base damage is fire [35]</div>$&');
+  assert.deepEqual(bases(targe)[0].implicit, ['Maintain Ready Stance when you Parry', 'local weapon implicit hidden % base damage is fire [35]']);
+});
 await test('craft importer reads from PoB2 which modifiers a wand cannot get', () => {
   const wand = () => ({ slug: 'Wands', kind: 'wand', bases: [{ name: 'Withered Wand' }, { name: 'Attuned Wand' }], mods: [{ gen: 2, lvl: 5, name: { en: 'of Coals' } }, { gen: 1, lvl: 1, name: { en: 'Beryl' } }] });
   const reqs = new Map([['Withered Wand', [{ tags: ['chaos_implicit_skill', 'no_fire_spell_mods', 'onehand', 'wand'] }]], ['Attuned Wand', [{ tags: ['wand'] }]]]);
@@ -140,9 +161,33 @@ await test('craft importer reads from PoB2 which augments are limited or socket-
 }`);
   assert.deepEqual(data.sockets.map((s) => [s.limit, s.bound]), [[undefined, undefined], ['Soul Core of Tzamoto', undefined], ['AldursLegacyLimit1', true], [undefined, true]]);
 });
+await test('boss importer finds the names with a title, and knows every one the guide names', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-bosses-'));
+  const file = path.join(dir, 'renderer/public/data/names-pt.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ monsters: { 'The Crowbell': 'O Sinorvo', Balbala: 'Balbala' } }));
+  // PoE2DB answers 404 to an address with a plain comma.
+  const site = `globalThis.setTimeout = (fn) => queueMicrotask(fn);
+    globalThis.fetch = async (url) => ({ ok: !url.includes(','), text: async () => '<title>' + (url.includes('Yama') ? 'Yama_the_White' : 'pt ' + decodeURIComponent(url.split('/').pop()).replace(/_/g, ' ')) + ' - PoE2DB</title>' });`;
+  try {
+    const run = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(site), path.resolve('dataParser/import-boss-names.mjs')], { cwd: dir, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    const { monsters } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(monsters['Rudja, the Dread Engineer'], 'pt Rudja, the Dread Engineer');
+    assert.equal(monsters['Balbala, the Traitor'], 'pt Balbala, the Traitor');
+    assert.equal(monsters['The Crowbell'], 'O Sinorvo', 'a name already there stays');
+    assert.equal(monsters['Yama the White'], undefined, 'a page without a translation has its address as the title');
+    const guide = JSON.parse(fs.readFileSync('renderer/public/data/guide.json', 'utf8'));
+    const titled = guide.acts.flatMap((a) => a.steps).filter((s) => s.kind === 'boss').flatMap((s) => s.title.match(/[A-Z]\w+, (?:the )?[A-Z]\w+(?: (?:of |the )*[A-Z]\w+)*/g) ?? []);
+    assert.ok(titled.length > 10);
+    assert.deepEqual(titled.filter((name) => !Object.keys(monsters).some((k) => k.endsWith(name))), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 await test('import scripts check every picture before saving it', () => {
   const dir = new URL('../dataParser/', import.meta.url);
-  const raw = fs.readdirSync(dir).filter((f) => /\.mjs$/.test(f) && /writeFileSync\([^\n]*arrayBuffer\(\)/.test(fs.readFileSync(new URL(f, dir), 'utf8')));
+  const raw = fs.readdirSync(dir).filter((f) => /\.mjs$/.test(f) && /\.arrayBuffer\(/.test(fs.readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(raw, [], 'use downloadImage() from lib/safe-download.mjs');
 });
 console.log(`${n} testes ok`);

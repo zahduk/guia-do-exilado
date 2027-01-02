@@ -35,6 +35,8 @@ let loginDone = null;
 let state = { loggedIn: false, account: '', checkedAt: 0 };
 // Set when the trade site refused the cookie; cleared only when the site confirms the login again.
 let expired = false;
+// The site said nobody is signed in with this cookie (it gives one to every visitor); cleared only when it confirms a login.
+let visitor = false;
 let signOuts = 0;
 
 function authSession() {
@@ -133,7 +135,10 @@ let expiredAt = 0;
 
 async function canSign() {
   if (expired && Date.now() - expiredAt > EXPIRED_RETRY_MS) expired = false;
-  return !expired && (await hasSiteCookie());
+  if (expired || !(await hasSiteCookie())) return false;
+  // Asked again in the background, at most once every STATUS_TTL_MS.
+  if (visitor) void status();
+  return !visitor;
 }
 
 // The ignore list answers only signed in (checked 18/12/2026): 200 = signed in, 401 = not; anything else (Cloudflare 403, site down) = null, last state kept.
@@ -178,6 +183,7 @@ async function status(force = false) {
       // Signed out while the site was answering: the answer is about a session that is gone.
       if (before !== signOuts) return publicState();
       if (site?.loggedIn) expired = false;
+      if (site) visitor = !site.loggedIn;
       state = site ? { ...site, checkedAt: Date.now() } : { ...state, checkedAt: unknownCheckedAt() };
     }
   } catch (err) {
@@ -265,6 +271,7 @@ function login() {
     if (!SITE_HOST_RE.test(u.hostname) || /^\/login/i.test(u.pathname)) return;
     if (/^\/my-account/i.test(u.pathname)) {
       expired = false;
+      visitor = false;
       state = { loggedIn: true, account: state.account, checkedAt: 0 };
     }
     const now = await status(true);
@@ -291,6 +298,7 @@ async function logout() {
   signOuts++;
   state = { loggedIn: false, account: '', checkedAt: Date.now() };
   expired = false;
+  visitor = false;
   dlog('trade login: saiu');
   return publicState();
 }

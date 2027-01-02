@@ -108,12 +108,15 @@ export class UpgraderComponent implements OnInit {
     if (!this.search.meta() && !this.search.loadingMeta()) this.search.syncMeta();
   }
 
+  // From the equipment: measured against what the character wears, whatever item was sent before.
   protected find(): void {
+    this.search.clearTempBaseline();
     this.tab.set('upgrade');
     void this.search.runSearch();
   }
 
   protected findByLink(): void {
+    this.search.clearTempBaseline();
     this.tab.set('upgrade');
     void this.search.runUrlSearch();
   }
@@ -128,7 +131,7 @@ export class UpgraderComponent implements OnInit {
     this.compare()?.test(raw, false);
   }
 
-  protected findBetter(raw: string): void {
-    this.pob.requestTradeUpgradeFromItem(raw);
+  protected findBetter(item: { raw: string; slotName: string }): void {
+    this.pob.requestTradeUpgradeFromItem(item.raw, Date.now(), item.slotName);
   }
 }

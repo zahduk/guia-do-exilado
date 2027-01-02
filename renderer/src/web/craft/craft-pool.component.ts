@@ -3,9 +3,10 @@ import { NgTemplateOutlet } from '@angular/common';
 import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
-import { addManual, chaosPoolItem, desecratedGroups, essenceType, genericText, poolGroups, sideMax, sideOf, tierOf, variantOf, waitsReveal } from './craft-engine';
+import { numberText } from '../ui/number-text';
+import { addManual, alchemyDraws, chaosDraws, desecratedGroups, essenceType, genericText, poolGroups, sideMax, sideOf, tierOf, variantOf } from './craft-engine';
 import type { PoolGroup } from './craft-engine';
-import { held } from './craft-core';
+import { held, variantKey } from './craft-core';
 import { catalysedWeight, shownMod } from './craft-quality';
 import type { CraftRow, Material, Rarity } from './craft-types';
 import { CraftState, MAX_HISTORY } from './craft.state';
@@ -76,16 +77,22 @@ export class CraftPoolComponent {
     const d = this.state.data();
     if (!it || !d) return { groups: [], totalWeight: 0 };
     const m = this.state.sel();
-    const os = this.state.omens().filter((o) => !waitsReveal(o));
+    const os = m ? this.state.omens().filter((o) => o.actions.includes(m.action)) : [];
     const adds = !m || ['transmute', 'augment', 'regal', 'alchemy', 'chaos', 'exalt'].includes(m.action);
     let rarity: Rarity = it.rarity;
     if (rarity === 'normal') rarity = m?.action === 'alchemy' ? 'rare' : 'magic';
-    else if (rarity === 'magic' && m?.action === 'regal') rarity = 'rare';
-    const side = adds && m && os.length && os.every((o) => o.actions.includes(m.action)) ? sideOf(os) : undefined;
+    else if (rarity === 'magic' && (m?.action === 'regal' || m?.action === 'alchemy')) rarity = 'rare';
+    const side = adds ? sideOf(os) : undefined;
     // Chaos: the omen picks the side that loses a modifier; the new one can land on either side.
-    if (m?.action === 'chaos') return poolGroups(chaosPoolItem(it, side), d, { minLvl: m.minLvl ?? 0, rarity });
-    const weight = m?.action === 'exalt' && os.some((o) => o.effect === 'catalysing') ? (catalysedWeight(it) ?? undefined) : undefined;
-    return poolGroups(it, d, { minLvl: adds ? (m?.minLvl ?? 0) : 0, side, rarity, weight });
+    if (m?.action === 'chaos') return poolGroups(it, d, { minLvl: m.minLvl ?? 0, rarity, draws: chaosDraws(it, side, os.some((o) => o.effect === 'whittling')) });
+    let weight = m?.action === 'exalt' && os.some((o) => o.effect === 'catalysing') ? (catalysedWeight(it) ?? undefined) : undefined;
+    if (os.some((o) => o.effect === 'homogenising')) {
+      const tags = new Set(it.mods.flatMap((x) => x.row.tags));
+      const own = weight ?? ((r: CraftRow) => r.w);
+      weight = (r) => (r.tags.some((x) => tags.has(x)) ? own(r) : 0);
+    }
+    const draws = m?.action === 'alchemy' && it.rarity !== 'rare' ? alchemyDraws(it, side) : undefined;
+    return poolGroups(it, d, { minLvl: adds ? (m?.minLvl ?? 0) : 0, side, rarity, weight, draws });
   });
 
   protected readonly poolShown = computed(() => this.pool().groups.filter((g) => this.matches(g, true)));
@@ -113,7 +120,7 @@ export class CraftPoolComponent {
     return (!q || g.lines.some((l) => hit(l.row))) && (!tag || g.rows.some((r) => r.row.tags.some((t) => tag.tags.includes(t))));
   }
 
-  // Version A rows: one line per family, tiers as chips, chance with a bar; families on the item go last.
+  // Version A rows: one line per family, tiers as chips, chance with a bar; families on the item go last, unless they can come back.
   private buildSides(groups: PoolGroup[], prefix: string): PoolSide[] {
     const it = this.state.item();
     const tm = this.state.tm();
@@ -154,7 +161,7 @@ export class CraftPoolComponent {
           gen,
           used: it ? it.mods.filter((m) => m.row.gen === gen).length : 0,
           max: it ? sideMax(it, gen, it.rarity === 'normal' ? 'rare' : it.rarity) : 0,
-          rows: [...rows.filter((r) => !r.g.onItem), ...rows.filter((r) => r.g.onItem)],
+          rows: [...rows.filter((r) => !r.g.onItem || r.g.chance), ...rows.filter((r) => r.g.onItem && !r.g.chance)],
         };
       });
   }
@@ -210,8 +217,8 @@ export class CraftPoolComponent {
     const m = this.state.sel();
     if (!m) return null;
     const os = this.state.omens().filter((o) => o.actions.includes(m.action));
-    const side = sideOf(os);
-    return { mat: m, omens: os, min: m.minLvl, side };
+    const side = os.find((o) => o.effect === 'sinistral' || o.effect === 'dextral');
+    return { mat: m, omens: os, min: m.minLvl, side: side && this.state.omenFx(side) };
   });
 
   protected pickTag(id: string): void {
@@ -241,8 +248,8 @@ export class CraftPoolComponent {
     return (d.sources ?? []).map((s) => {
       const fams = new Map<string, { key: string; gen: number; text: string; row: CraftRow }>();
       for (const r of s.rows) {
-        const k = r.fam + '|' + r.gen;
-        if (!fams.has(k)) fams.set(k, { key: k, gen: r.gen, text: genericText(r, this.state.lang()), row: r });
+        const k = variantKey(r);
+        if (r.w > 0 && !fams.has(k)) fams.set(k, { key: k, gen: r.gen, text: genericText(r, this.state.lang()), row: r });
       }
       const rows = [...fams.values()].filter((g) => !q || plainText(g.text).includes(q)).sort((a, b) => a.gen - b.gen || a.text.localeCompare(b.text));
       return { id: s.id, title: s.title[this.state.lang()] || s.title.en, rows };
@@ -268,7 +275,7 @@ export class CraftPoolComponent {
       this.state.say(this.i18n.t('craft.blocked', { why: this.i18n.t(res.key, res.params) }), 'err');
       return;
     }
-    this.state.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.state.used(), label: 'manual' }]);
+    this.state.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.state.used(), omens: this.state.omens(), label: 'manual' }]);
     this.state.item.set(res.item);
     this.state.flashUids(new Set(res.added.map((m) => m.uid)));
     this.state.say(this.i18n.t('craft.manualAdded', { mod: shownMod(res.item, res.added[0], this.state.lang()) }), 'ok');
@@ -276,11 +283,11 @@ export class CraftPoolComponent {
 
 
   protected pct(x: number): string {
-    return (x * 100).toLocaleString(this.i18n.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+    return numberText(x * 100, this.i18n.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
   }
 
-  protected tierNo(row: { fam: string; gen: 1 | 2; lvl: number }): number {
-    return tierOf(this.state.tm(), row as never);
+  protected tierNo(row: CraftRow): number {
+    return tierOf(this.state.tm(), row);
   }
 
   protected canAdd(row: CraftRow, onItem: boolean): boolean {

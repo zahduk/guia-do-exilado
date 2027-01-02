@@ -48,6 +48,7 @@ const near = (a, b, msg, eps = 1e-6) => ok(Math.abs(a - b) <= eps, `${msg}: ${a}
       2: { skill: 2, group: 1, orbit: 0, orbitIndex: 0, ...life, isSwitchable: true, options: { Lich: { name: 'Só outro nome' } } },
       3: { skill: 3, group: 1, orbit: 0, orbitIndex: 0, ...life, options: [{ name: 'Escolha', stats: ['nada'] }] },
       4: { skill: 4, group: 1, orbit: 0, orbitIndex: 0, ...life, isSwitchable: true, options: { Ranger: { ...life }, Witch: {} } },
+      5: { skill: 5, name: 'Recompensa', isQuestReward: true },
     },
     constants: { orbitRadii: [0], skillsPerOrbit: [1] },
   };
@@ -56,6 +57,7 @@ const near = (a, b, msg, eps = 1e-6) => ok(Math.abs(a - b) <= eps, `${msg}: ${a}
   fs.rmSync(dir, { recursive: true, force: true });
   ok(res.ok, `pasta do PoB2 lida: ${JSON.stringify(res).slice(0, 300)}`);
   const t = res.data;
+  same([t?.nodes['5'], t?.quest], [undefined, [5]], 'recompensa de missão fica fora do desenho, mas é conhecida');
   const at = (id, ...cls) => {
     const n = nodeFor(t, id, ...cls);
     return [n?.name, n?.stats?.[0]];
@@ -175,8 +177,11 @@ same(sceneMod.buildScene(toy, diffMod.diffSpecs([2, 6], []), null, null).nodes.m
 const sets = sceneMod.buildScene(toy, diffMod.diffSpecs([2, 3, 4], [2, 5, 6]), null, 1, { set1: [3], set2: [4, 5] });
 same(sets.nodes.map((n) => `${n.id}:${n.set}`).sort(), ['1:0', '2:0', '3:1', '4:2', '5:0'], 'conjuntos de arma: 3 no 1, 4 no 2, removido sem conjunto');
 same(sets.edges.map((e) => `${e.state}:${e.set}`).sort(), ['added:1', 'added:1', 'kept:0', 'removed:0'], 'linhas de um ponto do conjunto levam a cor dele');
-const attrs = sceneMod.buildScene(toy, diffMod.diffSpecs([2, 3, 4], [2, 5, 6]), null, 1, { str: [2], dex: [5], int: [4] });
-same(attrs.nodes.filter((n) => n.attr).map((n) => `${n.id}:${n.attr}`).sort(), ['2:str', '4:int'], 'atributo escolhido no ponto, removido sem marca');
+const third = sceneMod.buildScene(toy, diffMod.diffSpecs([2, 3, 4], [2, 5, 6]), null, 1, { set2: [4], set3: [3] });
+same(third.nodes.map((n) => `${n.id}:${n.set}`).sort(), ['1:0', '2:0', '3:3', '4:2', '5:0'], '3º conjunto de arma do Master at Arms');
+const toyAttrs = { ...toy, nodes: Object.fromEntries(Object.entries(toy.nodes).map(([id, n]) => [id, { ...n, attribute: id !== '3' }])) };
+const attrs = sceneMod.buildScene(toyAttrs, diffMod.diffSpecs([2, 3, 4], [2, 5, 6]), null, 1, { str: [2, 3], dex: [5], int: [4] });
+same(attrs.nodes.filter((n) => n.attr).map((n) => `${n.id}:${n.attr}`).sort(), ['2:str', '4:int'], 'atributo escolhido no ponto; removido ou ponto que não é de atributo, sem marca');
 
 // Hover on the Build do guia tree: nearest drawn node within its radius plus a few screen px.
 {
@@ -266,6 +271,17 @@ if (!real.ok) {
     ok(notable?.name && notable.stats?.length && notable.stats.every((s) => typeof s === 'string'), 'notável com nome e descrição');
     console.log(`árvore real 0_5: ${count} nós iguais ao PoB2, ${arcs} arcos, ${lines} linhas`);
   }
+}
+
+// Points of a stage as PoB2 counts them: a weapon set point is spent once, for a node in every set.
+{
+  const node = (id, extra = {}) => ({ id, ...extra });
+  const tree = { nodes: Object.fromEntries([node(1, { classesStart: ['Witch'] }), ...[2, 3, 4, 5, 6, 7].map((id) => node(id)), node(8, { ascendancy: 'Lich' })].map((n) => [n.id, n])) };
+  const count = (nodes, ...sets) => Object.values(followPaint.stagePoints(tree, new Set(nodes), sets.map((s) => new Set(s))));
+  same(count([1, 2, 3, 4, 5, 6, 7, 8], [4, 5, 6], [7]), [5, 1], 'os dois conjuntos de arma dividem os mesmos pontos');
+  same(count([2, 3, 4, 5, 6, 7], [3], [4, 5], [6, 7]), [3, 0], 'com três conjuntos, só o que usa mais pontos conta');
+  same(count([2, 3, 4, 5], [5, 6, 7]), [4, 0], 'ponto do conjunto que não é desta contagem não desconta nada');
+  same(count([2, 3, 4, 5, 6], [4, 5], [4, 5]), [5, 0], 'o mesmo ponto nos dois conjuntos conta uma vez');
 }
 
 // Newest tree (read from tree.lua): every node where PoB2 puts it, and the Shadow class present.

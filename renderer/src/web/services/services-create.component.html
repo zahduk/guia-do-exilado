@@ -44,7 +44,10 @@
         </div>
         <div class="f">
           <span class="lbl">{{ 'svc.new.character' | t }}</span>
-          <app-select [options]="linkOptions()" [value]="linkId()" [sort]="false" icon="check" (valueChange)="linkId.set(+$event)" [label]="'svc.new.character' | t" />
+          <app-select [options]="linkOptions()" [value]="linkId()" [sort]="false" icon="check" (valueChange)="pickedLink.set(+$event)" [label]="'svc.new.character' | t" />
+          @if (leagueWarning(); as w) {
+            <span class="small warn" role="status">{{ w.key | t: { league: w.league } }}</span>
+          }
         </div>
         <label class="f full">
           <span class="lbl">{{ (bulk() ? 'svc.new.item' : 'svc.new.name') | t }}</span>

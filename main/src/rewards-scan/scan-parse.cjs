@@ -16,7 +16,7 @@ const REMNANT_TITLE = /runeshape|combina(tions|coes|ções)/;
 const TITLE_X = 0.58;
 const TITLE_SPREAD = 0.2;
 
-const GRID = { cols: 12, rows: 10, cell: 0.0488, dx: -0.2928, dy: 0.1056, x: 0.2856, y: 0.2472 };
+const GRID = { cols: 12, rows: 10, cell: 0.0488, x: 0.2856, y: 0.2472 };
 // The item's slot in the Well, from the middle of the title.
 const SLOT = { dy: 0.131, w: 0.12, h: 0.21 };
 const WELL_WIDTH = 0.5;
@@ -31,6 +31,9 @@ const REWARD = /^\W{0,3}(\d{1,2}|[il|t!])\s?[x×]\s+\S{3}/i;
 // The Portuguese order is a guess until checked with a Portuguese client.
 const GEM_REWARD = /^(?:.{0,6}\s|\W{0,3})(skill|support|habilidade|refor[cç]o)(\s+(de\s+)?(level|n[ií]vel)\s+\d{1,2})?\s*[^\p{L}\p{N}\s]\s*\p{L}{3}/iu;
 const MIN_REWARDS = 2;
+// The game aligns the names to the right: they end here (534 to 536 pixels in a real 1080p capture).
+const NAMES_END = 0.495;
+const OFF_END = 0.01;
 
 const compact = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const midX = (l) => l.x + l.w / 2;
@@ -63,7 +66,8 @@ function overWellSlot(p, imgW, imgH, mid = 0) {
   return !!s && p.x >= s.x && p.x < s.x + s.width && p.y >= s.y && p.y < s.y + s.height;
 }
 
-const rewardCount = (lines) => lines.filter((l) => REWARD.test(l.t) || GEM_REWARD.test(l.t)).length;
+const isReward = (l) => REWARD.test(l.t) || GEM_REWARD.test(l.t);
+const rewardCount = (lines) => lines.filter(isReward).length;
 
 const inside = (l, r) => midX(l) >= r.x && midX(l) <= r.x + r.width && midY(l) >= r.y && midY(l) <= r.y + r.height;
 
@@ -91,7 +95,10 @@ function classifyScreen(lines, imgH, { left = 0, mid = 0, titled = false } = {},
   if (well) return { kind: 'well', header: well, lines: wellLines(list, well, imgH) };
   const inList = list.filter((l) => l.x - left >= LIST.left * imgH && l.x + l.w - left <= LIST.right * imgH && midY(l) >= LIST.top * imgH && midY(l) <= LIST.bottom * imgH);
   const named = titled || list.some((l) => REMNANT_TITLE.test(compact(l.t)) && midX(l) - left < LIST.right * imgH);
-  if (rewardCount(inList) >= (named ? 1 : MIN_REWARDS)) return { kind: 'remnant', header: null, lines: inList, titled: named };
+  const rewards = inList.filter(isReward);
+  // The chat is drawn over the list's lower part: a lone line only counts in line with the names.
+  const inLine = (named ? inList : rewards).some((l) => Math.abs((l.x + l.w - left) / imgH - NAMES_END) <= OFF_END);
+  if (inLine || rewards.length >= (named ? 1 : MIN_REWARDS)) return { kind: 'remnant', header: null, lines: inList, titled: named };
   return { kind: 'none', header: null, lines: [], titled: named };
 }
 
@@ -101,17 +108,11 @@ function wellLines(list, title, imgH) {
   return list.filter((l) => l !== title && l.y > title.y + title.h && Math.abs(midX(l) - cx) < 0.04 * imgH && l.w < WELL_WIDTH * imgH);
 }
 
-// In cells. The background drags the title's box: real captures move it up to 0.2, while the icons only bear 0.05.
-const TITLE_SLACK = 0.1;
-
-// Reward grid of the Ritual window: its usual place, tuned by the title only when both agree. The config can move it (experimental.json "ritualGrid").
-function ritualGrid(header, imgW, imgH, custom, mid = 0) {
+// Reward grid of the Ritual window: always at its own place. The background drags the title's box (up to 0.2 cells in real captures)
+// and the icons only bear 0.05. The config can move it (experimental.json "ritualGrid").
+function ritualGrid(imgW, imgH, custom, mid = 0) {
   const cell = (custom?.cellFrac || GRID.cell) * imgH;
-  const home = { x: mid + GRID.x * imgH, y: GRID.y * imgH };
-  const read = header ? { x: midX(header) + GRID.dx * imgH, y: midY(header) + GRID.dy * imgH } : home;
-  const slack = TITLE_SLACK * GRID.cell * imgH;
-  const at = Math.abs(read.x - home.x) < slack && Math.abs(read.y - home.y) < slack ? read : home;
-  return { x: custom?.left ? custom.left * imgW : at.x, y: custom?.top ? custom.top * imgH : at.y, cell, cols: GRID.cols, rows: GRID.rows };
+  return { x: custom?.left ? custom.left * imgW : mid + GRID.x * imgH, y: (custom?.top || GRID.y) * imgH, cell, cols: GRID.cols, rows: GRID.rows };
 }
 
 function wellSlot(header, imgW, imgH) {

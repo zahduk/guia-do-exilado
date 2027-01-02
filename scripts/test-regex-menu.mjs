@@ -77,9 +77,11 @@ setRegex({ saved: listed });
 // ---------- F6 in the game ----------
 const keys = new Map();
 // `leaves`: the player switches to another program right after this key.
-const game = { inFront: true, clipboard: '', busy: false, pressed: [], leaves: '' };
+const game = { inFront: true, clipboard: '', busy: false, pressed: [], leaves: '', held: false };
 // Ctrl+V gives what the clipboard has at that moment.
-const pressCtrl = (vk) => {
+// The first one is slow with a modifier held: it has to go up before.
+const pressCtrl = async (vk) => {
+  if (game.held) await new Promise((r) => setTimeout(r, 100, (game.held = false)));
   const key = String.fromCharCode(vk);
   game.pressed.push(key === 'V' ? game.clipboard : `Ctrl+${key}`);
   if (key === game.leaves) game.inFront = false;
@@ -123,6 +125,8 @@ bridge.regex.pick = (id, variant) => desk.say(null, 'regex:pick', id, variant);
     moved.push(regexItems().map((s) => s.name).join());
   }
   same(moved, ['Duas,Botas', 'Botas,Duas', 'Duas,Botas'], 'F6: descer e subir na lista muda o menu, só com as favoritas');
+  const names = (regexMenu) => (config.set({ ...config(), hotkeys: { regexMenu } }), [state.starTitle(), state.orderTitle(), order.title()]);
+  same([names('F4'), names('')], [['rxl.star F4', 'rxl.f6.order F4', 'rxl.f6.order F4'], ['rxl.starNoKey', 'rxl.f6.orderNoKey', 'rxl.f6.orderNoKey']], 'estrela e ordem dizem a tecla que o jogador escolheu, ou nenhuma');
 
   const menu = new QuickRegexComponent();
   const press = async (...list) => {
@@ -158,12 +162,26 @@ bridge.regex.pick = (id, variant) => desk.say(null, 'regex:pick', id, variant);
   same([await press('1'), menu.rows().map((r) => r.long)], [[], [true, false]], 'busca com mais de 250 letras: aparece apagada e não cola, porque o jogo cortaria no meio');
   same([await press('2', '1'), menu.rows().map((r) => r.long)], [[], [true, false]], 'e na lista dos textos dela também');
   same(await press('2', '2'), [FIND, '"curta"'], 'o texto que cabe continua valendo');
+  // The page already refuses it; the app must too.
+  setRegex({ saved: [search('fits', 'Cabe', ['x'.repeat(250)]), search('long', 'Longa', ['x'.repeat(251)])] });
+  shared.config = config();
+  const asked = async (id) => {
+    Object.assign(game, { clipboard: 'do jogador', pressed: [] });
+    bridge.regex.pick(id, 0);
+    await desk.wait(1000);
+    return [game.clipboard, game.pressed];
+  };
+  same([await asked('long'), await asked('fits')], [['do jogador', []], ['x'.repeat(250), [FIND, 'x'.repeat(250)]]], 'pedida direto ao app: 251 letras não vão para a área de transferência nem para o jogo, 250 vão');
   setRegex({ saved: before });
   shared.config = config();
 
   // A chat message puts the player's clipboard back a moment later: never between the copy and the Ctrl+V.
   chatRestore = setTimeout(() => (game.clipboard = 'do jogador'), 90);
   same(await press('2'), [FIND, '"s: boots"'], 'logo depois de uma mensagem no chat, cola a busca e não o que estava copiado');
+  game.held = true;
+  void openRegexMenu();
+  await desk.wait(40);
+  same(await asked('boots'), ['"s: boots"', [FIND, '"s: boots"']], 'clicar numa busca com Alt segurado: o texto só é colado depois de a busca do jogo abrir');
   game.busy = true;
   same(await press('2'), [], 'área de transferência ocupada: não digita nada no jogo');
   game.busy = false;

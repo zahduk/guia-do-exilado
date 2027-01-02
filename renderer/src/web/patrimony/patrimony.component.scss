@@ -340,6 +340,13 @@ input[type='text'] {
   color: var(--danger);
 }
 
+.err-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+
 .hero {
   flex: none;
   .bx-h {
@@ -455,6 +462,58 @@ input[type='text'] {
 
 .chart {
   @include spark.chart;
+  position: relative;
+  padding-left: 4.2rem;
+  svg,
+  i {
+    pointer-events: none;
+  }
+  // Highest and lowest value, at the height where the line has them.
+  .lim {
+    position: absolute;
+    left: 0;
+    width: 3.8rem;
+    height: 48px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: right;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .mark {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    margin: -5px 0 0 -5px;
+    border: 2px solid var(--title);
+    border-radius: 50%;
+    background: var(--copper);
+  }
+  // The tag says its own date, in the place of these.
+  .plot:has(.tag) + .ends {
+    visibility: hidden;
+  }
+  .tag {
+    position: absolute;
+    top: calc(100% + 2px);
+    padding: 2px 7px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+    pointer-events: none;
+    b {
+      color: var(--title);
+    }
+    &.end {
+      transform: translateX(-100%);
+    }
+  }
 }
 
 .chart-note {

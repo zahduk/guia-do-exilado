@@ -10,7 +10,7 @@
       @if (menuFor() === toolsMenu) {
         <div class="menu" role="menu" [style.top.px]="menuPos().top" [style.bottom.px]="menuPos().bottom" [style.left.px]="menuPos().left" [style.max-height.px]="menuPos().maxH">
           <button role="menuitem" (click)="openDialog({ mode: 'text', item: null })"><app-icon name="type" [size]="15" /> {{ 'rxl.new' | t }}</button>
-          <button role="menuitem" (click)="openDialog({ mode: 'order' })"><app-icon name="list" [size]="15" /> {{ 'rxl.f6.order' | t: { key: state.f6Key() } }}</button>
+          <button role="menuitem" (click)="openDialog({ mode: 'order' })"><app-icon name="list" [size]="15" /> {{ state.orderTitle() }}</button>
           <button role="menuitem" (click)="exportAll()" [title]="'rxl.exportHint' | t"><app-icon name="download" [size]="15" class="flip" /> {{ 'map.profile.export' | t }}</button>
           <button role="menuitem" (click)="openDialog({ mode: 'import' })"><app-icon name="download" [size]="15" /> {{ 'map.profile.import' | t }}</button>
         </div>
@@ -72,7 +72,7 @@
         <button class="go" [disabled]="!r.variants.length" (click)="copy(r)" [title]="r.name">{{ r.name }}</button>
       }
       @if (r.card) {
-        <button class="ib star" [class.on]="r.card.s.fav" (click)="state.toggleFav(r.id)" [title]="'rxl.star' | t: { key: state.f6Key() }" [attr.aria-label]="('rxl.star' | t: { key: state.f6Key() }) + ': ' + r.name" [attr.aria-pressed]="!!r.card.s.fav"><app-icon name="star" [size]="15" [filled]="!!r.card.s.fav" /></button>
+        <button class="ib star" [class.on]="r.card.s.fav" (click)="state.toggleFav(r.id)" [title]="state.starTitle()" [attr.aria-label]="state.starTitle() + ': ' + r.name" [attr.aria-pressed]="!!r.card.s.fav"><app-icon name="star" [size]="15" [filled]="!!r.card.s.fav" /></button>
       }
       <button class="ib" [class.on]="openId() === r.id" (click)="toggleDetails(r.id)" [title]="'rxl.details' | t" [attr.aria-label]="('rxl.details' | t) + ': ' + r.name" [attr.aria-expanded]="openId() === r.id"><app-icon name="search" [size]="14" /></button>
       @if (r.card?.trade) {
@@ -99,6 +99,9 @@
       </div>
     </div>
 
+    @if (r.card?.madeIn; as lang) {
+      <div class="note bad">{{ 'rxl.madeIn.' + lang | t }}</div>
+    }
     @if (tradeNote(); as n) {
       @if (n.id === r.id) {
         <div class="note" [class.bad]="!n.ok" role="status">

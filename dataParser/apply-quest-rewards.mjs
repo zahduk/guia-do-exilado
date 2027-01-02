@@ -12,36 +12,39 @@ const find = (act, name, includes) => {
   return q;
 };
 
+// The step where the player receives each reward. `items` keeps only part of it: the rest is given elsewhere or already shown as a bonus.
 const MAIN = {
   'a1-02': [{ act: 'Act 1', quest: 'Reaching Clearfell', from: 'Renly' }],
   'a1-08': [{ act: 'Act 1', quest: 'Secrets in the Dark', from: 'Renly' }],
   'a1-16': [{ act: 'Act 1', quest: 'Sorrow Among Stones' }],
-  'a1-18': [{ act: 'Act 1', quest: 'The Trail of Corruption' }],
   'a1-19': [{ act: 'Act 1', quest: 'Ominous Altars' }],
   'a1-20': [{ act: 'Act 1', quest: 'The Lost Lute', from: 'Una' }],
+  'a1-21': [{ act: 'Act 1', quest: 'The Trail of Corruption', from: 'Leitis' }],
   'a1-23': [{ act: 'Act 1', quest: 'The Mad Wolf of Ogham' }],
   'a2-02': [{ act: 'Act 2', quest: 'Earning Passage', from: 'Zarka' }],
+  'a2-09': [{ act: 'Act 2', quest: 'The Trail of Corruption', from: 'Zarka', items: 'Uncut Skill Gem Level 7' }],
   'a2-13': [{ act: 'Act 2', quest: 'The City of Seven Waters', from: 'Zarka' }],
   'a2-16': [{ act: 'Act 2', quest: 'A Theft of Ivory', from: 'Zarka' }],
   'a2-19': [
     { act: 'Act 2', quest: 'A Crown of Stone', from: 'Zarka' },
-    { act: 'Act 2', quest: 'The Trail of Corruption', from: 'Zarka' },
+    { act: 'Act 2', quest: 'The Trail of Corruption', from: 'Zarka', items: 'The Horn of the Vastiri' },
   ],
   'a3-19': [{ act: 'Act 3', quest: 'Legacy of the Vaal' }],
   'a4-01': [{ act: 'Act 4', quest: 'The Search' }],
+  'a4-06': [{ act: 'Act 4', quest: 'Dark Mists', includes: 'Tome', from: 'Tujen', items: '7500 Gold, Uncut Skill Gem Level 13' }],
   'a4-14': [{ act: 'Act 4', quest: 'Shrike Island' }],
-  // The Tome of this quest comes earlier, from Omniphobia in Journey's End (campaign-bonuses.json).
-  'a4-22': [{ act: 'Act 4', quest: 'Dark Mists', includes: 'Tome', without: 'Mist-shrouded Tome' }],
 };
 
 const OPTIONAL = {
   'a1-05': { match: /Devourer/, act: 'Act 1', quest: 'Treacherous Ground', from: 'Renly' },
   'a3-03': { match: /Venom/, act: 'Act 3', quest: 'The Slithering Dead' },
   'a3-12': { match: /Ignagduk/, act: 'Act 3', quest: 'Tribal Vengeance' },
-  'a3-17': { add: 'Tesouros de Utzaal (missão opcional)', act: 'Act 3', quest: 'Treasures of Utzaal' },
+  'a3-13': { match: /Mektul/, act: 'Act 3', quest: 'Treasures of Utzaal' },
   'a4-09': { add: 'Missão de Whakapanu Island', act: 'Act 4', quest: 'Whakapanu Island' },
   'a4-12': { add: 'Missão da Abandoned Prison', act: 'Act 4', quest: 'Abandoned Prison' },
 };
+
+const MAPPED = new Set(Object.values(MAIN).flatMap((list) => list.map((m) => m.quest)));
 
 let n = 0;
 for (const act of guide.acts) {
@@ -50,10 +53,15 @@ for (const act of guide.acts) {
       const byHand = (s.rewards || []).filter((r) => !MAIN[s.id].some((m) => m.quest === r.quest));
       s.rewards = MAIN[s.id].map((m) => {
         const q = find(m.act, m.quest, m.includes);
+        if (m.items && !q.reward.includes(m.items)) throw new Error('recompensa mudou: ' + m.act + ' ' + m.quest);
         n++;
-        return { quest: q.name, items: m.without ? q.reward.split(', ').filter((x) => x !== m.without).join(', ') : q.reward, ...(m.from ? { from: m.from } : {}) };
+        return { quest: q.name, items: m.items ?? q.reward, ...(m.from ? { from: m.from } : {}) };
       });
       s.rewards.push(...byHand);
+    } else if (s.rewards) {
+      // A quest moved to another step leaves nothing behind in the old one.
+      s.rewards = s.rewards.filter((r) => !MAPPED.has(r.quest));
+      if (!s.rewards.length) delete s.rewards;
     }
     const o = OPTIONAL[s.id];
     if (o) {

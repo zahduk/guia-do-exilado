@@ -192,6 +192,13 @@ textarea {
   }
 }
 
+.te {
+  flex: 1;
+  min-width: 0;
+  margin: 4px 0 4px 4px;
+  font-size: var(--fs-md);
+}
+
 .tk.done {
   i {
     border-color: var(--copper);

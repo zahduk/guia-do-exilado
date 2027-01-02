@@ -3,8 +3,8 @@
   @if (showRange || canQuality() || state.hiddenCount()) {
     <div class="rmode">
       @if (showRange) {
-        <button class="rm" [class.on]="state.isExact()" (click)="setExact(true)" [title]="'price.rangeExactHint' | t"><i></i>{{ 'price.rangeExact' | t }}</button>
-        <button class="rm" [class.on]="!state.isExact()" (click)="setExact(false)" [title]="'price.rangeBroadHint' | t: { n: state.broadPct() }"><i></i>{{ 'price.rangeBroad' | t: { n: state.broadPct() } }}</button>
+        <button class="rm" [class.on]="state.isExact()" (click)="state.setExact(true)" [title]="'price.rangeExactHint' | t"><i></i>{{ 'price.rangeExact' | t }}</button>
+        <button class="rm" [class.on]="!state.isExact()" (click)="state.setExact(false)" [title]="'price.rangeBroadHint' | t: { n: state.broadPct() }"><i></i>{{ 'price.rangeBroad' | t: { n: state.broadPct() } }}</button>
       }
       @if (state.hiddenCount()) {
         <button class="hid" [class.on]="state.showHidden()" (click)="state.showHidden.set(!state.showHidden())">{{ 'price.hidden' | t }} ({{ state.hiddenCount() }})</button>
@@ -48,7 +48,7 @@
       <button class="trade" [class.on]="watchOpen()" (click)="toggleWatch()" [title]="'live.watchHint' | t">{{ 'live.watch' | t }}</button>
     }
     @if (svc.tradeUrl()) {
-      <button class="trade site" (click)="state.openTrade()" [title]="'price.openSiteHint' | t"><app-icon name="cart" [size]="15" [stroke]="1.9" /> {{ 'price.openSite' | t }}</button>
+      <button class="trade site" (click)="openSite()" [title]="'price.openSiteHint' | t"><app-icon name="cart" [size]="15" [stroke]="1.9" /> {{ 'price.openSite' | t }}</button>
     }
     <button class="go" [class.hot]="state.dirty()" (click)="state.search()" [disabled]="svc.busy()">
       {{ (svc.busy() ? 'price.searching' : 'price.search') | t }}

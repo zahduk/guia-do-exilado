@@ -53,7 +53,7 @@
       <p class="muted">{{ 'eco2.byname.noPrice' | t }}</p>
     }
     @if (isUnique(p) || !p.row) {
-      <p class="muted small">{{ 'eco2.byname.rolls' | t }}</p>
+      <p class="muted small">{{ rollsNote() }}</p>
     }
     <div class="acts">
       <button class="btn small buy" (click)="openTrade(p)"><app-icon name="cart" [size]="14" /> {{ 'eco2.byname.openTrade' | t }}</button>

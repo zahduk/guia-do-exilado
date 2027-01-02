@@ -59,10 +59,11 @@
     <header class="head">
       @if (!t.editable) {
         <span class="lock" role="img" [attr.aria-label]="'lf.locked' | t" [title]="'lf.locked' | t"><app-icon name="shield" [size]="16" /></span>
-      } @else if (!t.enabled) {
+      } @else if (!t.enabled && !onlyDecorates(t)) {
         <button class="btn small" (click)="state.turnOn(t)" [disabled]="state.busy()" [appBusy]="state.busy()" [title]="'lf.off' | t">{{ 'lf.turnOn' | t }}</button>
       } @else {
-        <input type="checkbox" class="vis" [checked]="t.visibility !== 'Hide'" [disabled]="state.busy()" (change)="visibility(t, $any($event.target).checked)" [attr.aria-label]="('lf.visibility' | t) + ': ' + state.fullNameOf(t)" [title]="'lf.visibility' | t" />
+        @let box = onlyDecorates(t) ? 'lf.useDecor' : 'lf.visibility';
+        <input type="checkbox" class="vis" [checked]="isOn(t)" [disabled]="state.busy()" (change)="visibility(t, $any($event.target).checked)" [attr.aria-label]="(box | t) + ': ' + state.fullNameOf(t)" [title]="box | t" />
       }
 
       <button type="button" class="title" (click)="toggle(t)" [attr.aria-expanded]="open">

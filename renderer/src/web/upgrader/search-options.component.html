@@ -14,7 +14,7 @@
   }
   @if (s.statOptions().length) {
     <div class="pair add">
-      <app-select [options]="s.statOptions()" [value]="s.addStatKey()" (valueChange)="s.addStatKey.set($any($event))" [placeholder]="'pob.up.w.pick' | t" />
+      <app-select [options]="s.statOptions()" [value]="s.addStatKey()" (valueChange)="s.addStatKey.set($any($event))" [placeholder]="'pob.up.w.pick' | t" [label]="'pob.up.w.pick' | t" />
       <button class="btn small" [disabled]="!s.addStatKey()" (click)="s.addWeight()"><app-icon name="plus" [size]="14" /> {{ 'pob.up.w.add' | t }}</button>
     </div>
   }
@@ -41,9 +41,9 @@
     @if (s.activeSlot()?.is_jewel) {
       <div class="field">
         <span class="lbl">{{ 'pob.up.o.jewelType' | t }}</span>
-        <app-select [options]="s.jewelTypeOptions()" [value]="s.jewelType()" (valueChange)="s.setJewelType($any($event))" [sort]="false" />
+        <app-select [options]="s.jewelTypeOptions()" [value]="s.jewelType()" (valueChange)="s.setJewelType($any($event))" [sort]="false" [label]="'pob.up.o.jewelType' | t" />
       </div>
-    } @else {
+    } @else if (s.takesRunes()) {
       <label class="field">
         <span class="lbl">{{ 'pob.up.o.sockets' | t }}</span>
         <input type="number" min="0" max="6" [placeholder]="'pob.up.noLimit' | t" [ngModel]="s.minSockets()" (ngModelChange)="s.minSockets.set(s.numOrNull($event))" (change)="s.tidyLimits()" />
@@ -52,22 +52,19 @@
     @if (s.activeSlot()?.is_augmentable) {
       <div class="field" [title]="'pob.up.o.runes.d' | t">
         <span class="lbl">{{ 'pob.up.o.runes' | t }}</span>
-        <app-select [options]="s.behaviourOptions()" [value]="s.augmentBehaviour()" (valueChange)="s.augmentBehaviour.set($any($event))" [sort]="false" />
+        <app-select [options]="s.behaviourOptions()" [value]="s.augmentBehaviour()" (valueChange)="s.augmentPicked.set($any($event))" [sort]="false" [label]="'pob.up.o.runes' | t" />
       </div>
     }
     @if (s.activeSlot()?.is_amulet) {
       <div class="field" [title]="'pob.up.o.anoint.d' | t">
         <span class="lbl">{{ 'pob.up.o.anoint' | t }}</span>
-        <app-select [options]="s.behaviourOptions()" [value]="s.anointBehaviour()" (valueChange)="s.anointBehaviour.set($any($event))" [sort]="false" />
+        <app-select [options]="s.behaviourOptions()" [value]="s.anointBehaviour()" (valueChange)="s.anointPicked.set($any($event))" [sort]="false" [label]="'pob.up.o.anoint' | t" />
       </div>
     }
   </div>
   <div class="checks">
     <label class="check"><input type="checkbox" [ngModel]="s.includeCorrupted()" (ngModelChange)="s.includeCorrupted.set($event)" /> {{ 'pob.up.o.corrupted' | t }}</label>
     <label class="check"><input type="checkbox" [ngModel]="s.includeMirrored()" (ngModelChange)="s.includeMirrored.set($event)" /> {{ 'pob.up.o.mirrored' | t }}</label>
-    @if (s.slotUnique()) {
-      <label class="check" [title]="s.itemName(s.slotUnique())"><input type="checkbox" [ngModel]="s.onlyUnique()" (ngModelChange)="s.onlyUnique.set($event)" /> {{ 'pob.up.o.onlyUnique' | t }}</label>
-    }
   </div>
 </div>
 
@@ -75,7 +72,7 @@
   <h3>{{ 'pob.up.m.title' | t }}</h3>
   <p class="box-sub">{{ 'pob.up.m.sub' | t }}</p>
   <div class="pair">
-    <app-select [options]="s.modOptions()" [value]="s.modCandidate()" (valueChange)="s.modCandidate.set($any($event))" [placeholder]="'pob.up.m.pick' | t" />
+    <app-select [options]="s.modOptions()" [value]="s.modCandidate()" (valueChange)="s.modCandidate.set($any($event))" [placeholder]="'pob.up.m.pick' | t" [label]="'pob.up.m.pick' | t" />
     <input class="m-min" type="number" [placeholder]="'pob.up.m.min' | t" [ngModel]="s.modMin()" (ngModelChange)="s.modMin.set(s.numOrNull($event))" [attr.aria-label]="'pob.up.m.min' | t" />
   </div>
   <div class="pair">
@@ -102,8 +99,8 @@
 
 <div class="box wide url">
   <h3>{{ 'pob.up.url.title' | t }}</h3>
-  <p class="box-sub">{{ 'pob.up.url.sub' | t }}</p>
-  <input type="url" placeholder="https://pathofexile2.com/trade/search/..." [ngModel]="s.pasteUrl()" (ngModelChange)="s.pasteUrl.set($event)" [attr.aria-label]="'pob.up.url.title' | t" />
+  <p class="box-sub">{{ 'pob.up.url.sub' | t: { slot: s.slotName(s.activeSlot()) } }}</p>
+  <input type="url" placeholder="https://pathofexile2.com/trade/search/..." [ngModel]="s.pasteUrl()" (ngModelChange)="s.pasteUrl.set($event)" (keydown.enter)="linkSearch.emit()" [attr.aria-label]="'pob.up.url.title' | t" />
   <div class="acts-end">
     <button class="btn small primary" [disabled]="s.searching() || !s.pasteUrl().trim()" (click)="linkSearch.emit()">{{ 'pob.up.url.run' | t }}</button>
   </div>

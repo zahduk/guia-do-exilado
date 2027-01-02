@@ -7,7 +7,8 @@ export const CELL = 14;
 // The art comes in two sizes per cell.
 const ART_CELLS = [106, 78];
 const MIN_ALPHA = 140;
-const MIN_PIXELS = 25;
+// The smallest art, Serpent's Egg, has 22.
+const MIN_PIXELS = 20;
 // Real captures: right uniques score 0.80 or more with a lead of 0.20; wrong ones top at 0.63 with 0.06.
 const MIN_SCORE = 0.7;
 const MIN_LEAD = 0.1;

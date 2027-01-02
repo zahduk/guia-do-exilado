@@ -37,6 +37,7 @@ export class TempleStore {
   readonly goal = signal<Goal>('full');
   readonly tier4 = signal(true);
   readonly rules = signal(true);
+  readonly russian = signal(false);
   readonly specialOpen = signal(false);
   readonly board = signal<Board>(start());
   readonly brush = signal<RoomId | null>('path');
@@ -154,7 +155,7 @@ export class TempleStore {
     }
     const id = this.brush();
     if (!id) return;
-    const block = blockReason(b, i, id, this.mask(), this.rules());
+    const block = blockReason(b, i, id, this.mask(), this.rules(), this.russian());
     if (block) {
       this.flash(this.names.block(block));
       return;

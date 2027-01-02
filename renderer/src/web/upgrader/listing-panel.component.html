@@ -19,11 +19,14 @@
   <p class="note" role="status" [class.bad]="notice().bad">{{ notice().text }}</p>
 </app-item-card>
 <app-change-rows [rows]="rows()" />
-@for (w of wearWarnings(); track $index) {
+@for (w of warnings(); track $index) {
   <p class="spirit">{{ w }}</p>
 }
 @if (item().spirit_short; as s) {
   <p class="spirit" [class.maybe]="s.unverified">{{ (s.unverified ? 'compare.warn.SPIRIT_SHORTAGE_UNVERIFIED' : 'compare.warn.SPIRIT_SHORTAGE') | t: { n: s.missing } }}</p>
+}
+@if (emptySockets()) {
+  <p class="hint">{{ emptySockets() }}</p>
 }
 @if (lineCount()) {
   <button type="button" class="link-btn all" [attr.aria-expanded]="allOpen()" (click)="allOpen.set(!allOpen())">{{ (allOpen() ? 'pob.cmp.allHide' : 'pob.cmp.all') | t: { n: lineCount() } }}</button>

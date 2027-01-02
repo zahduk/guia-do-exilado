@@ -82,6 +82,7 @@ for (const [what, text, offline] of [
   ['changed payload', JSON.stringify({ payload: evil, sig: goodSig }), true],
   ['no signature', JSON.stringify({ payload: evil }), true],
   ['not JSON', '<html>', true],
+  ['over 3 MB', sign(index({ seq: 9, guides: [{ ...g, title: 'Grande' }], pad: 'x'.repeat(3 * 1024 * 1024) })), true],
   ['older list', sign(index({ seq: 4, guides: [{ ...g, title: 'Velho' }] })), false],
 ]) {
   site.set('index.json', text);

@@ -18,7 +18,7 @@ export const HELP_EN: HelpSection[] = [
         items: [
           'Open Guia do Exilado, then the game.',
           'Log in with a character. The app footer shows **Following your game**, with the character name, class and level.',
-          'If the footer says the log was not found, pick the Client.txt file in **Settings → Integrations**.',
+          'If the footer says the record was not found even with the game open, pick the Client.txt file in **Settings → Integrations**.',
         ],
       },
       { t: 'demo', demo: 'status', caption: 'Footer with the game connected: character, level and campaign timer.' },
@@ -101,7 +101,7 @@ export const HELP_EN: HelpSection[] = [
         t: 'p',
         text: 'The current step also shows on top of the game, in a small panel called the **HUD**. Clicks go through the panel: only the buttons take the mouse. Drag it by the picture of the act and close it with the X.',
       },
-      { t: 'demo', demo: 'hud', caption: 'HUD in Act 2: area boss, permanent bonus, next destination, times and level (red when below the area level).' },
+      { t: 'demo', demo: 'hud', caption: 'HUD in Act 2: area boss, permanent bonus, next destination, times and level (green when close to the area level, red when too far).' },
       { t: 'goto', label: 'Open the Campaign', route: '/campanha' },
     ],
   },
@@ -370,7 +370,7 @@ export const HELP_EN: HelpSection[] = [
         t: 'keys',
         rows: [
           { hk: 'zoneLayouts', text: 'Shows the layouts of the current area. Pick the one that matches your minimap.' },
-          { hk: 'passiveTree', text: 'Shows your build tree on top of the game tree. Green is a new point, white stays and red goes away.' },
+          { hk: 'passiveTree', text: 'Shows your build tree on top of the game tree. The legend on the panel gives the color of the new points, the ones you already have, the ones to remove and the ones of each weapon set.' },
           { hk: 'stashPrices', text: 'Press it with a special stash tab open, such as Currency or Essences, to see the price of each item. Press again to close.' },
           { hk: 'runeshape', text: 'Shows the possible rune rewards, with the price of each one.' },
         ],
@@ -413,6 +413,17 @@ export const HELP_EN: HelpSection[] = [
       },
       { t: 'tip', text: '**Tip:** the search looks through every category at once.' },
       { t: 'goto', label: 'Open the Economy', route: '/economia' },
+      { t: 'h', text: 'Stash Tracker' },
+      { t: 'p', text: 'Shows what your stash is worth and how much it changed. Only public tabs count, and rare items have no price.' },
+      {
+        t: 'steps',
+        items: [
+          'In the game, right-click the tab and tick **Public**.',
+          'In the app, type your account (Name#1234).',
+          'Click **Update**. You can update every 30 minutes.',
+        ],
+      },
+      { t: 'goto', label: 'Open the Stash Tracker', route: '/patrimonio' },
     ],
   },
   {
@@ -501,6 +512,24 @@ export const HELP_EN: HelpSection[] = [
     ],
   },
   {
+    id: 'servicos',
+    icon: 'users',
+    title: 'Services',
+    short: 'Hire other players, or buy and sell in bulk.',
+    intro: 'Players offer help in **Services** and sell in bulk in the **Market**. Payment is agreed between you, in game currency.',
+    blocks: [
+      {
+        t: 'list',
+        items: [
+          '**Hire or buy**: with the game open, click **Request** or **Whisper**. The rest is agreed in chat.',
+          '**Post a listing**: log in with Discord in **My listings**. It stays up for 7 days and shows on our Discord.',
+          '**Rate**: after the service, leave a rating in **History**.',
+        ],
+      },
+      { t: 'goto', label: 'Open Services', route: '/servicos' },
+    ],
+  },
+  {
     id: 'ferramentas',
     icon: 'sliders',
     title: 'Tools',
@@ -513,6 +542,11 @@ export const HELP_EN: HelpSection[] = [
         text: 'Macros send chat commands for you. [[hk:hideout]] takes you to your hideout and [[hk:macroMenu]] opens a menu with your commands, such as /exit and /dnd.',
       },
       { t: 'demo', demo: 'macros', caption: 'Macro menu with the saved chat commands.' },
+      { t: 'h', text: 'Live search' },
+      {
+        t: 'p',
+        text: 'Paste the link of a search from the trade site and the app lets you know when a new listing shows up. In the game, [[hk:liveSearch]] opens the list.',
+      },
       { t: 'h', text: 'Craft simulator' },
       {
         t: 'p',
@@ -530,6 +564,11 @@ export const HELP_EN: HelpSection[] = [
           '**Alarms**: create a timer or pick a time. The alert plays a sound and shows up on top of the game.',
           '**Notes**: a notebook with templates and a goal list. You can pin a note on top of the game.',
         ],
+      },
+      { t: 'h', text: 'Whiteboard' },
+      {
+        t: 'p',
+        text: 'Draw on top of the game and save it as an image. Pick the key in **Settings → General & interface → Whiteboard**.',
       },
       { t: 'goto', label: 'Open Macros', route: '/ferramentas' },
     ],

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { runner } from './item-fixtures.mjs';
 
-const { estimatePrice } = await import('../renderer/src/web/price-check/trade/price-estimate.ts');
+const { anyOfItsKind, estimatePrice } = await import('../renderer/src/web/price-check/trade/price-estimate.ts');
 const { test, done } = runner('preço estimado');
 const rows = (...divs) => divs.map((div, i) => ({ account: 's' + i, div, mine: false, gone: false }));
 
@@ -55,5 +55,12 @@ test('os meus, os vendidos e o vendedor repetido não contam', () => {
 test('só os 10 mais baratos, em qualquer ordem', () => {
   const e = estimatePrice(rows(...Array.from({ length: 20 }, (_, i) => 20 - i)), 500);
   assert.deepEqual([e.low, e.mid, e.high, e.n], [1, 5, 7, 10]);
+});
+
+test('raro ou mágico sem mod marcado: o preço é de qualquer item do tipo', () => {
+  const plan = (more = {}) => ({ mode: 'search', rarity: 'Rare', preset: 'pseudo', gem: null, isWaystone: false, stats: [{ enabled: false }, { enabled: false }], ...more });
+  assert.equal(anyOfItsKind(plan()), true);
+  assert.equal(anyOfItsKind(plan({ stats: [{ enabled: false }, { enabled: true }] })), false);
+  for (const more of [{ rarity: 'Unique' }, { rarity: 'Normal' }, { preset: 'base' }, { gem: 'x' }, { isWaystone: true }, { mode: 'bulk' }, { stats: [] }]) assert.equal(anyOfItsKind(plan(more)), false, JSON.stringify(more));
 });
 done();

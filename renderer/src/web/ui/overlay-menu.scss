@@ -43,6 +43,9 @@
   &.off {
     color: #a99c8a;
     cursor: default;
+    .visit {
+      color: inherit;
+    }
   }
 }
 
@@ -87,6 +90,10 @@
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+  // The player who gets the command matters more than the end of the macro's name.
+  &.who {
+    min-width: #{'calc-size(max-content, min(size, 55%))'};
+  }
   &.more {
     flex: none;
     min-width: 0;

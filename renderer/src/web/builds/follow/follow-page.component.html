@@ -27,6 +27,7 @@
             [starts]="follow.starts()"
             [bases]="follow.bases()"
             [current]="follow.current()"
+            [reached]="follow.reached()"
             [selected]="selected()"
             [level]="follow.level()"
             (pick)="pick($event)"
@@ -40,7 +41,7 @@
         <p class="tip">{{ imported() }}</p>
         @if (canRefresh()) {
           <div class="go">
-            <button type="button" class="btn renew" [disabled]="store.busy() || store.cooling()" [attr.aria-busy]="store.refreshing() || null" [title]="(store.cooling() ? 'follow.err.wait' : 'follow.head.refreshHint') | t" (click)="store.refresh()">
+            <button type="button" class="btn renew" [disabled]="store.busy() || store.cooling()" [attr.aria-busy]="store.refreshing() || null" [title]="(store.cooling() ? 'follow.err.wait' : 'follow.head.refreshHint') | t: site()" (click)="store.refresh()">
               <app-icon name="reset" [size]="15" /> {{ (store.cooling() && !store.busy() ? 'follow.head.wait' : 'follow.head.refresh') | t }}
             </button>
           </div>
@@ -61,10 +62,10 @@
 
     <div class="right">
       @if (store.busy()) {
-        <p class="banner" role="status"><app-icon name="hourglass" [size]="16" /> {{ (store.refreshing() ? 'follow.refresh.wait' : 'follow.import.wait') | t }}</p>
+        <p class="banner" role="status"><app-icon name="hourglass" [size]="16" /> {{ (store.refreshing() ? 'follow.refresh.wait' : 'follow.import.wait') | t: site() }}</p>
       } @else if (store.refreshed(); as res) {
         <p class="banner" role="status">
-          <app-icon [name]="res === 'done' ? 'circleCheck' : 'info'" [size]="16" /> {{ 'follow.refresh.' + res | t }}
+          <app-icon [name]="res === 'done' ? 'circleCheck' : 'info'" [size]="16" /> {{ 'follow.refresh.' + res | t: site() }}
           <button type="button" class="x" [attr.aria-label]="'follow.close' | t" (click)="store.clearError()">×</button>
         </p>
       } @else if (store.error(); as code) {
@@ -85,7 +86,7 @@
             <app-follow-gems [stage]="s" [prev]="prev()" />
           }
           @if (hasTree()) {
-            <app-follow-tree [tree]="s.tree!" [prevTree]="prev()?.tree ?? null" [className]="b.className" [ascName]="b.ascendancy" />
+            <app-follow-tree [tree]="s.tree!" [prevTree]="sharedTree() ? null : (prev()?.tree ?? null)" [shared]="sharedTree()" [className]="b.className" [ascName]="b.ascendancy" />
           }
           @if (s.notes.trim()) {
             <app-follow-notes [text]="s.notes" [heading]="'follow.notes.stage' | t" />

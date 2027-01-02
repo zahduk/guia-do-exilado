@@ -73,6 +73,18 @@ same(read(two, omens2, [...arts, ...bigTwin])[0], ['?', 0, 1, 2, 2], 'dois iguai
   const apart = [[7, 3]].reduce((p, [c, r]) => copyCell(p, 0, 1, c, r), ring);
   same(read(apart, [], gloves), [['cracklecreep', 5, 3, 1, 1], ['?', 7, 3, 1, 1]], 'desconhecido longe do anel não tira o nome dele');
 }
+// The smallest drawing of all, on the slot's blue.
+{
+  const [, x0, y0] = JSON.parse(fs.readFileSync(path.join(dir, 'unique-art.json'), 'utf8')).find(([name]) => name === "serpent's egg");
+  const egg = { ...two, bgra: new Uint8Array(two.bgra.length).fill(10) };
+  for (let y = 0; y < 28; y++)
+    for (let x = 0; x < 28; x++) {
+      const from = ((y0 + (y >> 1)) * sheet.w + x0 + (x >> 1)) * 4;
+      const a = sheet.bgra[from + 3] / 255;
+      egg.bgra.set([34, 3, 3].map((v, c) => sheet.bgra[from + c] * a + v * (1 - a)), ((3 * 28 + y) * egg.w + 5 * 28 + x) * 4);
+    }
+  same(read(egg, []), [["serpent's egg", 5, 3, 1, 1]], "Serpent's Egg: o menor desenho também ganha nome");
+}
 const full = { ...one, bgra: new Uint8Array(one.bgra) };
 for (let y = 28 * 5; y < 28 * 6; y++) for (let x = 28 * 6; x < 28 * 7; x++) full.bgra.set([20, 60, 200, 255], (y * full.w + x) * 4);
 same(art.takenCells(full).has(6 * 10 + 5), true, 'peça colorida que cobre o azul conta como ocupada');
@@ -97,10 +109,18 @@ const elmo = 'Classe do Item: Elmos\r\nRaridade: Raro\r\nOblívio Guardião\r\nT
 same(wellItem.wellItem(elmo, names), { slug: 'Helmets_int', base: 'Kamasan Tiara', lang: 'pt', gen: 2 }, 'item copiado em português, sem internet');
 const arco = 'Classe do Item: Arcos\nRaridade: Raro\nBrisa Mágoa\nArco Obliterador\n--------\nDano Físico: 49-91\n--------\nNível do Item: 80\n--------\nPrefixo Profanado\n';
 same(wellItem.wellItem(arco, names), { slug: 'Bows', base: 'Obliterator Bow', lang: 'pt', gen: 1 }, 'arco em português');
+const escudo = (cls, base, props) => wellItem.wellItem(`Classe do Item: ${cls}\nRaridade: Raro\nOblívio Guardião\n${base}\n--------\n${props}\n--------\nNível do Item: 81\n--------\nSufixo Profanado\n`, names);
+same(
+  [['Escudos Torreões', 'Escudo Torreão Lascado', 'Armadura: 40'], ['Escudos-brasão', 'Escudo-brasão Heráldico', 'Armadura: 20\nEscudo de Energia: 8'], ['Escudo-brasão', 'Escudo-brasão Heráldico', 'Armadura: 20\nEscudo de Energia: 8'], ['Tarjas', 'Tarja de Madeira Nobre', 'Armadura: 20\nEvasão: 18']].map((e) => escudo(...e)?.slug),
+  ['Tower_Shields', 'Crest_Shields', 'Crest_Shields', 'Targes'],
+  'os três tipos de escudo em português',
+);
 const classes = ['Helmets_int', 'Boots_int'].map((slug) => ({ slug, art: [], rows: [{ gen: 1, en: 'a' }, { gen: 2, en: 'b' }] }));
 same(wellItem.classesFor(w, classes).map((c) => [c.slug, c.rows.map((r) => r.en)]), [['Helmets_int', ['a']]], 'só a classe do item, só prefixos');
 same(wellItem.classesFor({ ...w, gen: 0 }, classes)[0].rows.length, 2, 'lado desconhecido: os dois');
 same(wellItem.classesFor(null, classes).length, 2, 'sem item: todas as classes');
+const heart = wellItem.wellItem(fs.readFileSync(path.join(root, 'scripts/fixtures/items/heart-of-the-well-unrevealed.txt'), 'utf8'));
+same([heart.unique, wellItem.classesFor(heart, [...classes, { ...classes[0], slug: 'Diamond' }])], [true, []], 'Heart of the Well: os mods são só dele, nenhuma classe serve');
 
 console.log(errors ? `${errors} erro(s)` : `únicos do Ritual e item do Well: ${checked} conferências OK`);
 process.exit(errors ? 1 : 0);

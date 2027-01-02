@@ -2,6 +2,7 @@
 // Reads the hourly Currency Exchange summary that the status repo's GitHub Action publishes.
 // Only when the player opens the tab or clicks Refresh: no timer, no Worker, nothing sent but the league name in the address.
 const { net } = require('electron');
+const { readCapped } = require('../app/read-capped.cjs');
 
 const BASE = 'https://raw.githubusercontent.com/zahduk/guia-do-exilado-status/economy/';
 const TIMEOUT_MS = 20000;
@@ -17,31 +18,6 @@ function remember(slug, value) {
   cache.delete(slug);
   cache.set(slug, { at: Date.now(), value });
   while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
-}
-
-// Stops reading as soon as the body passes the cap, so a huge reply never sits whole in memory.
-async function readCapped(res, max = MAX_BYTES) {
-  const declared = Number(res.headers?.get?.('content-length'));
-  if (Number.isFinite(declared) && declared > max) throw new Error('file too large');
-  if (!res.body?.getReader) {
-    const text = await res.text();
-    if (Buffer.byteLength(text) > max) throw new Error('file too large');
-    return text;
-  }
-  const reader = res.body.getReader();
-  const chunks = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(() => undefined);
-      throw new Error('file too large');
-    }
-    chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks, size).toString('utf8');
 }
 
 const leagueSlug = (league) =>
@@ -64,6 +40,7 @@ function clean(raw, league) {
     c: str(i?.c, 40),
     img: /^https:\/\/(web\.poecdn\.com|assets\.poe\.ninja)\//.test(i?.img) ? str(i.img, 400) : '',
     p: num(i?.p) ?? 0,
+    at: num(i?.at),
     c24: num(i?.c24),
     c7: num(i?.c7),
     c30: num(i?.c30),
@@ -110,9 +87,9 @@ async function economyHistory(league, force = false) {
     return null;
   }
   if (!res.ok) throw new Error('HTTP ' + res.status);
-  const value = clean(JSON.parse(await readCapped(res)), league);
+  const value = clean(JSON.parse(await readCapped(res, MAX_BYTES, () => new Error('file too large'))), league);
   remember(slug, value);
   return value;
 }
 
-module.exports = { economyHistory, leagueSlug, clean, readCapped };
+module.exports = { economyHistory, leagueSlug, clean };

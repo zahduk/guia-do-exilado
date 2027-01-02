@@ -45,7 +45,10 @@ export class ServicesFiltersComponent {
   });
   protected readonly priceKey = computed(() => (this.table().kind === 'sell' ? 'svc.filter.each' : 'svc.filter.price'));
   protected readonly priceHint = computed(() => {
-    if (!this.state.rates()) return 'svc.filter.sameCur';
+    // Same rule as the filter: both currencies need a rate.
+    const rates = this.state.rates();
+    const chosen = this.filter().currency;
+    if (!rates?.[chosen] || !COINS.some((c) => c !== chosen && rates[c])) return 'svc.filter.sameCur';
     return this.table().kind === 'sell' ? 'svc.filter.eachCur' : 'svc.filter.anyCur';
   });
   protected readonly maxShown = computed(() => amountText(this.filter().max, this.i18n.locale()));

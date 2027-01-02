@@ -3,7 +3,7 @@
   <p>{{ 'set.version.sub' | t }}</p>
 </header>
 
-<div class="set-row">
+<div class="set-row" data-sr-words="atualizar atualização update upgrade">
   <div class="set-label">
     <span class="t">{{ 'set.upd.mode' | t }}</span>
     <span class="d">{{ modeText() | t }}</span>
@@ -14,7 +14,7 @@
 </div>
 
 @if (updates.status(); as up) {
-  <div class="set-row">
+  <div class="set-row" data-sr-words="atualizar atualização novidades update changelog">
     <div class="set-label">
       <span class="t">{{ 'set.upd.version' | t: { v: up.current } }} <span class="kind">· {{ 'update.kind.' + up.kind | t }}</span></span>
       @switch (up.state) {
@@ -35,6 +35,8 @@
       } @else if (up.state !== 'downloading') {
         @if (up.installError && up.url; as url) {
           <button class="btn small quiet" (click)="openRelease(url)">{{ 'update.notes' | t }}</button>
+        } @else if (up.kind !== 'dev') {
+          <button class="btn small quiet" (click)="updates.openNotes(up.current)">{{ 'update.notes' | t }}</button>
         }
         <button class="btn small renew quiet" (click)="updates.check()"><app-icon name="reset" [size]="16" /> {{ 'update.checkNow' | t }}</button>
       }

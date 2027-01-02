@@ -98,12 +98,16 @@
         },
         {
           "t": "p",
-          "text": "Um filtro sincronizado fica salvo na sua conta e já aparece no jogo. Quando sai uma versão nova do filtro, o jogo baixa sem você fazer nada."
+          "text": "Um filtro sincronizado fica salvo na sua conta e já aparece no jogo. Ele não muda sozinho: quando sai um patch ou uma liga nova, abra o FilterBlade e sincronize de novo. A sincronização automática do site é paga."
+        },
+        {
+          "t": "p",
+          "text": "Se você não personaliza nada no FilterBlade, outra opção é seguir um filtro do **NeverSink** no site oficial do Path of Exile. Esse atualiza sozinho, e você faz os seus ajustes na aba **Filtro** do Guia do Exilado."
         },
         {
           "t": "callout",
           "kind": "info",
-          "text": "**Importante:** você também pode baixar o arquivo e colocar em **Documentos → My Games → Path of Exile 2**. Nesse caso, você precisa atualizar na mão, e a aba Filtro do Guia do Exilado não acha esse arquivo. Prefira a sincronização."
+          "text": "**Importante:** você também pode baixar o arquivo e colocar em **Documentos → My Games → Path of Exile 2**. Nesse caso, você precisa atualizar na mão, e a aba Filtro do Guia do Exilado não acha esse arquivo. Prefira sincronizar ou seguir o filtro."
         }
       ]
     },

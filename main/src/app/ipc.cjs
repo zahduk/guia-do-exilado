@@ -79,6 +79,8 @@ function registerAppIpc() {
     // Fields the main process acts on (log file, OBS key, PoB folder) are checked before saving.
     const next = sanitizeConfig(merged, prev);
     if (!next) return false;
+    // A value refused here goes back to the window that sent it, or it would keep showing its own.
+    const corrected = !isDeepStrictEqual(next, merged);
     // The HUD position is saved by the main process on drag end; the UI's copy must not restore the old one.
     if (next.hud && typeof next.hud === 'object') {
       next.hud = { ...next.hud, pos: prev?.hud?.pos ?? null, posH: prev?.hud?.posH, posW: prev?.hud?.posW, posV: prev?.hud?.posV };
@@ -150,7 +152,7 @@ function registerAppIpc() {
     hudWindow.applyHudLock();
     shared.lastEnvKey = '';
     gameFocus.pollEnv();
-    overlays.broadcastConfig(merged === raw ? e.sender : undefined);
+    overlays.broadcastConfig(merged === raw && !corrected ? e.sender : undefined);
     return true;
   });
   ipcMain.handle('state:get', () => shared.stateStore.read());

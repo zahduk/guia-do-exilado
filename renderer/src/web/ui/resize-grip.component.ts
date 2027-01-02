@@ -31,7 +31,8 @@ const ANSWER_WAIT_MS = 1000;
     :host {
       position: absolute;
       right: 0;
-      bottom: 0;
+      /* In sight even when a new row makes the card taller than the window. */
+      bottom: max(0px, 100% - 100vh);
       z-index: 6;
       cursor: nwse-resize;
     }

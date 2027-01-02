@@ -360,6 +360,14 @@ export class ToolsService {
     this.notes.update((l) => l.map((n) => (n.id === noteId ? { ...n, tasks: [...(n.tasks ?? []), { id: uid(), text: t, done: false }], updated: Date.now() } : n)));
   }
 
+  // An empty text changes nothing: the trash is what removes a task.
+  editTask(noteId: string, taskId: string, text: string): void {
+    const t = text.trim().slice(0, 120);
+    const old = this.notes().find((n) => n.id === noteId)?.tasks?.find((x) => x.id === taskId);
+    if (!t || !old || old.text === t) return;
+    this.notes.update((l) => l.map((n) => (n.id === noteId ? { ...n, tasks: (n.tasks ?? []).map((x) => (x.id === taskId ? { ...x, text: t } : x)), updated: Date.now() } : n)));
+  }
+
   toggleTask(noteId: string, taskId: string): void {
     this.notes.update((l) => l.map((n) => (n.id === noteId ? { ...n, tasks: (n.tasks ?? []).map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)), updated: Date.now() } : n)));
   }

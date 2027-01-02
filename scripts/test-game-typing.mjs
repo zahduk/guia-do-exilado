@@ -39,8 +39,13 @@ const stubs = {
     clipboardSequence: () => null,
     foregroundInfo: () => ({ poeFocused: pc.front === 'game' }),
     focusGameWindow: () => void (pc.open && (pc.front = 'game')),
-    sendChatPaste: async (_held, canSend) => canSend() && !!pc.game.push(pc.clip),
-    sendCtrlTap: (vk) => (pc.game.push(VK[vk]()), touch()),
+    sendChatPaste: async (canSend) => canSend() && !!pc.game.push(pc.clip),
+    // The first one is slow with a modifier held: it has to go up before.
+    sendCtrlTap: async (vk) => {
+      if (pc.held) await new Promise((r) => setTimeout(r, 100, (pc.held = false)));
+      pc.game.push(VK[vk]());
+      touch();
+    },
   },
   'app/constants.cjs': { RENDERER_DIR: '' },
   'host-files/store.cjs': { JsonStore: class { read = () => null; write = () => true } },
@@ -128,7 +133,16 @@ const act = (action, id = ids()[0], sender = cardPage) => click('treq:act', [id,
   };
   same([await key('invite'), await key('hideout'), await key('kick')], [['/invite Segundo'], ['/hideout Segundo'], []], 'atalhos: valem para o último comprador, não para o amigo que falou depois');
   same(requests.withLastWhisper('/invite {last}'), '/invite Amigo', 'macro com {last}: vale para quem sussurrou por último');
-  const [newest] = ids();
+  const [newest, older] = ids();
+  const byButton = {};
+  for (const action of ['invite', 'wait', 'trade', 'thanks', 'kick']) {
+    byButton[action] = [];
+    for (const id of [older, newest]) {
+      byButton[action].push((await act(action, id))[1].map((line) => /Comprador|Segundo/.exec(line)?.[0]).join());
+      await pass(1000);
+    }
+  }
+  same(byButton, Object.fromEntries(Object.keys(byButton).map((a) => [a, ['Comprador', 'Segundo']])), 'dois compradores esperando: cada botão vale para o comprador daquele card');
   await act('sold', newest);
   same(pc.card.requests.map((r) => r.player), ['Comprador'], 'vendido: só aquele pedido sai do card');
   await pass(50 * 60_000);
@@ -151,8 +165,10 @@ const act = (action, id = ids()[0], sender = cardPage) => click('treq:act', [id,
   const WHISPER = '@Vendedor_1 Hi, I would like to buy your Grim Reach listed for 5 divine in Standard';
   const sold = [`${WHISPER}\n/kick Vendedor_1`, '/kick Alguem', '@Vendedor_2 Hi', '@Vendedor_3 Hi\x16'];
   const hex = (n) => String(n).padStart(32, '0');
-  const listing = (id) => ({ id, item: { name: 'Grim Reach' }, listing: { whisper: sold[Number(id)], price: { amount: 5, currency: 'divine' } } });
-  shared.trade = { liveBlockedUntil: () => 0, data: async () => ({ static: [] }), fetchListings: async (list) => list.map(listing) };
+  const listing = (id) => ({ id, item: { name: 'Grim Reach' }, listing: { whisper: sold[Number(id)], hideout_token: 'convite-do-vendedor', price: { amount: 5, currency: 'divine' } } });
+  const trips = [];
+  const travelToHideout = async (token) => (trips.push(token), { success: true });
+  shared.trade = { liveBlockedUntil: () => 0, data: async () => ({ static: [] }), fetchListings: async (list) => list.map(listing), travelToHideout };
   const live = load('trade/trade-live-ipc.cjs');
   live.registerTradeLiveIpc();
   await click('live:add-link', [`${SITE}/trade/search/poe2/Standard/abcd1234`, 'Arco']);
@@ -163,6 +179,7 @@ const act = (action, id = ids()[0], sender = cardPage) => click('treq:act', [id,
   };
   await socket.onmessage({ data: JSON.stringify({ new: [0, 1, 2, 3].map(hex) }) });
   same(await whisper(0), ['O anúncio acabou de aparecer: clique de novo.', []], 'busca ao vivo: clique que caiu no anúncio que acabou de aparecer não sussurra');
+  same([(await handlers['live:travel']({}, hex(3))).error, trips], ['O anúncio acabou de aparecer: clique de novo.', []], 'busca ao vivo: nem leva o jogador ao hideout de um estranho');
   await pass(1000);
   pc.front = 'browser';
   same(await whisper(0), ['Abra o jogo para sussurrar.', []], 'busca ao vivo: fora do jogo não digita nada');
@@ -174,6 +191,7 @@ const act = (action, id = ids()[0], sender = cardPage) => click('treq:act', [id,
   same(pc.live.rows.map((r) => r.key), [1, 2, 3].map(hex), 'busca ao vivo: o anúncio já respondido sai do card');
   same(await whisper(2), ['Aguarde um instante.', []], 'busca ao vivo: dois sussurros seguidos esperam');
   same([pc.live.rows.map((r) => r.canWhisper), await whisper(1), await whisper(3)], [[false, true, false], ...Array(2).fill(['Esse anúncio não tem sussurro.', []])], 'busca ao vivo: anúncio com um comando ou tecla escondida no lugar do sussurro nunca é digitado');
+  same([(await handlers['live:travel']({}, hex(3))).ok, trips.length, pc.live.rows.map((r) => r.key)], [true, 1, [1, 2].map(hex)], 'busca ao vivo: clique de verdade vai ao hideout uma vez, e o anúncio sai do card');
   live.stopTradeLive();
 }
 
@@ -191,6 +209,48 @@ const act = (action, id = ids()[0], sender = cardPage) => click('treq:act', [id,
   await pass(2000);
 }
 
+// ---------- Macro menu: the number keys and the click ----------
+{
+  const bound = new Map();
+  const nothing = () => undefined;
+  const page = { on: nothing, setAlwaysOnTop: nothing, loadURL: nothing, setBounds: nothing, showInactive: nothing, hide: nothing, webContents: { on: nothing } };
+  let lines = [];
+  const menu = requireMain('windowing/macro-menu.cjs', {
+    electron: {
+      BrowserWindow: class {
+        constructor() {
+          return page;
+        }
+      },
+      ipcMain: { on: (channel, fn) => (handlers[channel] = fn) },
+      screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }) },
+      globalShortcut: { register: (key, press) => !!bound.set(key, press), unregister: (key) => bound.delete(key) },
+    },
+    real,
+    stubs: { ...stubs, 'windowing/overlays.cjs': { whenOverlayReady: async () => true, send: (_win, channel, items) => channel === 'macros:show' && (lines = items) } },
+  });
+  menu.registerMacroIpc();
+  play();
+  shared.config = { macros: { items: [{ label: 'Casa', command: '/hideout' }, { label: 'Sem texto', command: '' }, { label: 'Mortes', command: '/deaths' }, { label: 'Sair', command: '/exit' }] } };
+  const sent = [];
+  for (const n of [1, 2, 3]) {
+    await menu.openMacroMenu();
+    const press = bound.get(String(n));
+    press();
+    // The same key again and a click that arrives late.
+    press();
+    handlers['macros:run']({}, 2);
+    await pass(1000);
+    sent.push(typed());
+  }
+  same([lines.map((m) => m.label), sent], [['Casa', 'Mortes', 'Sair'], lines.map((m) => [m.command])], 'menu de macros: cada número manda a linha mostrada ao lado dele, uma vez só');
+  same([bound.size, menu.isMacroOpen()], [0, false], 'menu de macros: depois da escolha ele fecha e os números voltam para o jogo');
+  await menu.openMacroMenu();
+  handlers['macros:run']({}, 1);
+  await pass(1000);
+  same(typed(), ['/deaths'], 'menu de macros: o clique manda a linha clicada');
+}
+
 // ---------- Instill: the stash search ----------
 {
   load('anoints/anoints-ipc.cjs').registerAnointsIpc();
@@ -205,12 +265,34 @@ const act = (action, id = ids()[0], sender = cardPage) => click('treq:act', [id,
   const again = handlers['anoints:search']({}, '"paranoia"');
   same([await search(), (await again).ok], [[{ ok: false, reason: 'busy' }, ['Ctrl+F', 'colou: "paranoia"']], true], 'Instill: clique duplo cola uma vez só');
   await pass(1000);
+  pc.held = true;
+  same((await search())[1], ['Ctrl+F', 'colou: "ire|guilt"'], 'Instill: com Alt segurado, o texto só é colado depois de a busca abrir');
+  await pass(1000);
   Object.assign(pc, { front: 'guide', open: false });
   same(await search(), [{ ok: false, reason: 'no-game' }, []], 'Instill: jogo fechado, nenhuma tecla é mandada');
   await pass(1000);
   play();
   pc.leaves = 1;
   same(await search(), [{ ok: false, reason: 'no-game' }, ['Ctrl+F']], 'Instill: jogo saiu da frente no meio, o texto não é colado em outro programa');
+  await pass(1000);
+  play();
+  setTimeout(() => (pc.front = 'browser'), 30);
+  same(await search(), [{ ok: false, reason: 'no-game' }, []], 'Instill: jogo saiu da frente logo antes, nem o Ctrl+F vai para o outro programa');
+  await pass(1000);
+  play();
+  pc.clip = 'segredo do jogador';
+  void require('../main/src/shortcuts/chat.cjs').sendChatCommand('/hideout');
+  await pass(25);
+  await pass(1475);
+  pc.front = 'guide';
+  // A slow clipboard, and the macro's restore due while the search is being copied.
+  const { write, writeText } = clipboard;
+  const late = (fn, ms) => async (arg) => (await new Promise((r) => setTimeout(r, ms)), fn(arg));
+  Object.assign(clipboard, { write: late(write, 100), writeText: late(writeText, 30) });
+  same(await search(), [{ ok: true }, ['/hideout', 'Ctrl+F', 'colou: "ire|guilt"']], 'Instill: a macro de antes não devolve o texto do jogador no meio da busca');
+  Object.assign(clipboard, { write, writeText });
+  same(shared.suppressClipUntil > Date.now(), true, 'Instill: o texto copiado para a busca não é lido como item');
+  await pass(1000);
   play();
   same([await search('a'.repeat(251)), await search('ire\nguilt'), await search(null)], Array(3).fill([{ ok: false, reason: 'invalid' }, []]), 'Instill: texto que a busca do jogo não aceita não é colado');
 }

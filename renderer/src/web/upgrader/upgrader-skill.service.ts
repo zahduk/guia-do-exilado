@@ -52,7 +52,7 @@ export class UpgraderSkillService {
   readonly options = computed<SelectOption[]>(() => {
     const list = this.known();
     if (!list) return [];
-    const skills = list.map((s) => ({ value: s.id, label: `${this.gems.name(s.name)} · ${sheetNumber(s.dps, this.i18n.locale())}` }));
+    const skills = list.map((s) => ({ value: s.id, label: `${this.gems.name(s.name)}${s.part ? ` (${s.part})` : ''} · ${sheetNumber(s.dps, this.i18n.locale())}` }));
     const own = this.pob.weaponSet() ? this.pob.loadedBuild()?.build?.own_skill_fits : this.chosen();
     return own ? [{ value: '', label: this.i18n.t('upg.skill.own') }, ...skills] : skills;
   });

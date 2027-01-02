@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { fakeDesktop, isInside, rect } from './fixtures/fake-desktop.mjs';
 import { collector, requireMain } from './fixtures/test-harness.mjs';
@@ -20,9 +21,9 @@ const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-inicio-'));
 process.on('exit', () => fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5 }));
 const desk = fakeDesktop({ monitors: [BIG], userData });
 const windowing = (name) => `windowing/${name}.cjs`;
-const app = ['shared', 'constants', 'ipc', 'security', 'permissions', 'debug-log'].map((name) => `app/${name}.cjs`);
-const windows = ['main-window', 'hud-window', 'widgets', 'tree-window', 'macro-menu', 'regex-menu', 'requests-window', 'castles-window'].map(windowing);
-const helpers = ['refit', 'crash-reload', 'overlays', 'overlay-show', 'zoom', 'widget-place', 'game-place', 'ultrawide', 'overlay-resize', 'overlay-drag'].map(windowing);
+const app = ['shared', 'constants', 'ipc', 'security', 'permissions', 'debug-log', 'support-log', 'update-mode'].map((name) => `app/${name}.cjs`);
+const windows = ['main-window', 'main-place', 'hud-window', 'widgets', 'tree-window', 'macro-menu', 'regex-menu', 'requests-window', 'castles-window'].map(windowing);
+const helpers = ['refit', 'crash-reload', 'overlays', 'overlay-card', 'overlay-show', 'zoom', 'widget-place', 'game-place', 'ultrawide', 'overlay-resize', 'overlay-drag'].map(windowing);
 // The HUD was left on a second monitor that is no longer there.
 const config = { hud: { enabled: true, pos: { x: 3000, y: 700 }, posV: 3 }, tree: { enabled: true } };
 // The keys the app holds, and what a page asks Windows for.
@@ -33,14 +34,21 @@ let pageSaves = 0;
 const defaultSession = { flushStorageData: () => void pageSaves++, setPermissionRequestHandler: (fn) => (asked.request = fn), setPermissionCheckHandler: (fn) => (asked.check = fn) };
 const logged = () => fs.readFileSync(path.join(userData, 'debug.log'), 'utf8').trimEnd().split('\n').map((line) => line.replace(/^\S+ /, ''));
 let sitePage = null;
+let cleanings = 0;
+let updaterMode = null;
+const updates = { quit: 0, changed: 0 };
 const calls = [];
+// The player's text on its way back to the clipboard, after a chat message.
+let giveBack = null;
 requireMain('main.cjs', {
   electron: { ...desk.electron, globalShortcut, session: { defaultSession } },
   real: [...app, 'host-files/store.cjs', 'shortcuts/one-press.cjs', ...windows, ...helpers],
   stubs: {
     'app/win32.cjs': desk.win32,
     'host-files/config-items.cjs': { openConfig: () => config },
+    'app/updater.cjs': { Updater: class { constructor(_emit, _log, opts) { updaterMode = opts.mode; } async dropWithdrawn() {} installOnStart() {} tick() {} modeChanged() { updates.changed++; } installOnQuit() { updates.quit++; } cleanTemp() { cleanings++; } } },
     'trade/trade-check-window.cjs': { isCheckContents: (wc) => wc === sitePage },
+    'shortcuts/chat.cjs': { giveBackNow: () => giveBack },
   },
   calls,
 });
@@ -50,8 +58,90 @@ const shared = require('../main/src/app/shared.cjs');
 await desk.wait(300);
 const page = (win) => win?.webContents;
 
+ok(logged()[0].startsWith('inicio {') && logged()[0].includes('"screens":["2560x1440 100% (0, 0)"]'), 'início: a primeira linha do log diz quais são as telas');
 ok(page(shared.mainWin).state === 'ready' && shared.mainWin.isVisible(), 'início: a janela principal abre');
 ok(page(shared.hudWin)?.state === 'ready' && isInside(shared.hudWin.getBounds(), BIG), 'início: o HUD deixado num monitor que não existe mais abre dentro da tela');
+{
+  await desk.wait(20_000);
+  const early = cleanings;
+  await desk.wait(20_000);
+  same([early, cleanings], [0, 1], 'início: a limpeza dos instaladores antigos só começa bem depois, e uma vez');
+}
+
+// ---------- Tray icon ----------
+{
+  let click = null;
+  const Tray = class { setToolTip() {} setContextMenu() {} on(ev, fn) { if (ev === 'click') click = fn; } };
+  const image = { isEmpty: () => true };
+  const { createTray } = requireMain('windowing/tray.cjs', { electron: { ...desk.electron, app: { getLocale: () => 'pt-BR' }, Tray, Menu: { buildFromTemplate: (t) => t }, nativeImage: { createFromPath: () => image } }, real: ['app/shared.cjs', 'app/constants.cjs', 'windowing/main-window.cjs'] });
+  createTray();
+  // The click takes the focus from the Guide before the app hears of it.
+  const press = async () => {
+    shared.mainWin.blur();
+    await desk.wait(40);
+    click();
+    return [shared.mainWin.isVisible(), desk.front === shared.mainWin];
+  };
+  shared.mainWin.show();
+  desk.win32.focusGameWindow();
+  await desk.wait(2000);
+  same([await press(), await press(), await press()], [[true, true], [false, false], [true, true]], 'ícone da bandeja: com o Guia atrás do jogo, o clique traz ele para a frente; com ele na frente, esconde');
+  desk.win32.focusGameWindow();
+}
+
+// ---------- Choices about the start ----------
+{
+  const { createMainWindow } = require('../main/src/windowing/main-window.cjs');
+  const first = shared.mainWin;
+  const opened = async (window) => {
+    shared.config.window = window;
+    createMainWindow();
+    const win = shared.mainWin;
+    await desk.wait(1000);
+    const got = [page(win).state, win.isVisible()];
+    // Closing the main window ends the app.
+    win.removeAllListeners('closed');
+    win.destroy();
+    return got;
+  };
+  same([await opened({ startMinimized: true }), await opened({ startMinimized: false })], [['ready', false], ['ready', true]], 'iniciar minimizado: a tela carrega sem aparecer por cima do jogo');
+  shared.mainWin = first;
+  delete shared.config.window;
+  const mode = (updates) => ((shared.config.updates = updates), updaterMode());
+  same([mode({ autoCheck: false }), mode({ mode: 'off', autoCheck: true }), mode({ mode: 'check' }), mode(undefined)], ['off', 'off', 'check', 'auto'], 'atualização: o app segue a escolha das configurações, também a de uma versão antiga');
+  delete shared.config.updates;
+
+  const save = (updates) => desk.ask(shared.mainWin, 'config:set', { ...shared.config, updates });
+  await save({ mode: 'check' });
+  same([updaterMode(), updates.changed], ['check', 1], 'atualização: mudar a escolha nas configurações vale na hora');
+  await save({ mode: 'check' });
+  same(updates.changed, 1, 'atualização: salvar as configurações com a mesma escolha não conta como mudança');
+  await save(undefined);
+}
+
+// ---------- An update that goes in at the start: this app leaves, or it would hold the files being replaced ----------
+{
+  const start = async (install) => {
+    delete require.cache[require.resolve('../main/src/main.cjs')];
+    const calls = [];
+    const exits = [];
+    const { commandLine, requestSingleInstanceLock, whenReady, getPath, getVersion } = desk.electron.app;
+    const electronApp = Object.assign(new EventEmitter(), { commandLine, requestSingleInstanceLock, whenReady, getPath, getVersion, exit: (code) => void exits.push(code) });
+    requireMain('main.cjs', {
+      electron: { ...desk.electron, app: electronApp, globalShortcut, session: { defaultSession } },
+      stubs: { 'app/win32.cjs': desk.win32, 'host-files/store.cjs': { JsonStore: class {} }, 'app/updater.cjs': { Updater: class { async dropWithdrawn() {} installOnStart() { return install; } cleanTemp() {} tick() {} } } },
+      calls,
+    });
+    for (const ev of ['uncaughtException', 'unhandledRejection']) process.removeAllListeners(ev);
+    await desk.wait(300);
+    const early = exits.length;
+    await desk.wait(300);
+    const made = (fn) => calls.filter((c) => c[1] === fn).length;
+    return { opened: [made('createMainWindow'), made('registerHotkeys')], notices: made('notify'), early, exits };
+  };
+  same(await start(''), { opened: [1, 1], notices: 0, early: 0, exits: [] }, 'início sem atualização para instalar: o app abre');
+  for (const install of ['started', 'running']) same(await start(install), { opened: [0, 0], notices: 1, early: 0, exits: [0] }, `início com a atualização entrando (${install}): o app avisa e sai sem abrir`);
+}
 
 // ---------- The interface scale: the router's own address opens with the zoom Chromium kept from an earlier run ----------
 {
@@ -211,16 +301,32 @@ ok(page(shared.hudWin)?.state === 'ready' && isInside(shared.hudWin.getBounds(),
   }
   same([await screen(BIG), await screen(SMALL)], corners, 'alarme e nota que o jogador não moveu: ao mudar a tela, vão para o canto da nova');
 
+  const drag = async (kind, by) => {
+    const win = shared.widgetWins[kind];
+    desk.cursor = { x: win.getBounds().x + 10, y: win.getBounds().y + 10 };
+    desk.say(win, 'widget:drag-start', kind);
+    desk.cursor = { x: desk.cursor.x + by.x, y: desk.cursor.y + by.y };
+    await desk.wait(40);
+    desk.say(win, 'widget:drag-end', kind);
+  };
   const { alarm } = shared.widgetWins;
-  desk.cursor = { x: alarm.getBounds().x + 10, y: alarm.getBounds().y + 10 };
-  desk.say(alarm, 'widget:drag-start', 'alarm');
-  desk.cursor = { x: desk.cursor.x - 300, y: desk.cursor.y + 200 };
-  await desk.wait(40);
-  desk.say(alarm, 'widget:drag-end', 'alarm');
+  await drag('alarm', { x: -300, y: 200 });
   const home = alarm.getBounds();
   await screen(BIG);
   await screen(SMALL);
   same([home.x, home.y, alarm.getBounds()], [corners[1][0].x - 300, corners[1][0].y + 200, home], 'alarme que o jogador moveu: fica onde ele deixou');
+
+  // The app opened again: what it knows comes from the disk.
+  await drag('note', { x: 1200, y: 100 });
+  const sides = () => ['alarm', 'note'].map((kind) => page(shared.widgetWins[kind]).heardOn('widgets:state').at(-1).right);
+  const left = [places(), sides()];
+  await show([]);
+  require('../main/src/windowing/widgets.cjs').loadWidgetPositions(userData);
+  await show(running);
+  desk.say(shared.widgetWins.alarm, 'widgets:ready');
+  desk.say(shared.widgetWins.note, 'widgets:ready');
+  same([places(), sides()], left, 'alarme e nota: ao abrir o app de novo, estão onde o jogador deixou, abrindo para o mesmo lado');
+  same(left[1], [true, true], 'nota levada para a direita da tela: abre para a esquerda');
 }
 
 // ---------- The mouse over the HUD: looked at 5x more often only close to what is drawn ----------
@@ -325,6 +431,30 @@ ok(page(shared.hudWin)?.state === 'ready' && isInside(shared.hudWin.getBounds(),
   same([hud().x, hud().y], [x, y], 'HUD que o jogador moveu: de volta ao tamanho, no mesmo lugar');
 }
 
+// ---------- Never moved, with the game on the second monitor: they open there ----------
+{
+  const inside = (win, area) => isInside(win.getBounds(), area);
+  desk.plugMonitor([BIG, SIDE]);
+  await desk.wait(1000);
+  const running = [{ id: 'a', state: 'running' }];
+  const show = async (list) => {
+    desk.say(shared.mainWin, 'widgets:state', { alarmOverlay: true, alarms: list, notes: list });
+    await desk.wait(1000);
+  };
+  for (const kind of ['alarm', 'note']) desk.say(shared.mainWin, 'widget:reset-position', kind);
+  desk.say(shared.mainWin, 'hud:reset-position');
+  await show(running);
+  const { alarm, note } = shared.widgetWins;
+  same([alarm, note, shared.hudWin].map((w) => inside(w, BIG)), [true, true, true], 'sem o jogo aberto: alarme, nota e HUD no monitor principal');
+  desk.gameWindow = { ...SIDE };
+  await show([]);
+  await show(running);
+  same([shared.widgetWins.alarm, shared.widgetWins.note].map((w) => inside(w, SIDE)), [true, true], 'jogo no segundo monitor: alarme e nota abrem nele');
+  desk.say(shared.mainWin, 'hud:reset-position');
+  ok(inside(shared.hudWin, SIDE), 'jogo no segundo monitor: o Restaurar do HUD leva para ele');
+  desk.gameWindow = null;
+}
+
 // ---------- Crashed page ----------
 for (const [name, win] of [['janela principal', shared.mainWin], ['HUD', shared.hudWin], ['cápsula do alarme', shared.widgetWins.alarm]]) {
   const url = page(win).getURL();
@@ -363,6 +493,34 @@ for (const [name, win] of [['janela principal', shared.mainWin], ['HUD', shared.
   }
 }
 
+// ---------- Macro menu with "{last}": it shows who gets the command ----------
+{
+  const { openMacroMenu, isMacroOpen } = require('../main/src/windowing/macro-menu.cjs');
+  // The menu loads this one only when it opens, after the stubs above.
+  const { fillLastWhisper } = require('../main/src/trade/whisper-parse.cjs');
+  let lastWhisper = '';
+  const id = require.resolve('../main/src/trade/trade-requests-ipc.cjs');
+  require.cache[id] = { id, filename: id, loaded: true, exports: { withLastWhisper: (command) => fillLastWhisper(command, lastWhisper) } };
+  shared.config.macros = { items: [{ label: 'Sair', command: '/exit' }, { label: 'Convidar', command: '/invite {last}' }] };
+  const sent = () => calls.filter(([file, fn]) => file === 'shortcuts/chat.cjs' && fn === 'sendChatCommand').map(([, , [line]]) => line);
+  const open = async () => {
+    void openMacroMenu();
+    await desk.wait(300);
+    return page(shared.macroWin).heardOn('macros:show').at(-1);
+  };
+  const press = async (key) => (keys.get(key)(), await desk.wait(50));
+  same(await open(), [{ label: 'Sair', command: '/exit' }, { label: 'Convidar', command: '/invite {last}', who: null }], 'menu de macros sem sussurro: a linha diz que não há ninguém');
+  await press('2');
+  same([sent(), isMacroOpen()], [[], true], 'menu de macros sem sussurro: a tecla não envia nada e o menu continua aberto');
+  await press('1');
+  same([sent(), isMacroOpen()], [['/exit'], false], 'menu de macros: as outras linhas funcionam');
+  lastWhisper = 'Comprador';
+  same((await open())[1], { label: 'Convidar', command: '/invite Comprador', who: 'Comprador' }, 'menu de macros: mostra o nome de quem sussurrou por último');
+  lastWhisper = 'Amigo';
+  await press('2');
+  same(sent().at(-1), '/invite Comprador', 'menu de macros: outro sussurro com o menu aberto não troca quem recebe o comando');
+}
+
 // The cards the focus poll shows by itself: a page that always crashes must not open a new window every second.
 {
   const { syncRequestsCard, updateRequestsCard } = require('../main/src/windowing/requests-window.cjs');
@@ -388,6 +546,52 @@ for (const [name, win] of [['janela principal', shared.mainWin], ['HUD', shared.
     await desk.wait(300);
     ok(shared[win]?.isVisible(), `card de ${name} travado: volta depois da espera`);
   }
+}
+
+// ---------- The main window opens where the player left it ----------
+{
+  const main = require('../main/src/windowing/main-window.cjs');
+  const saved = () => JSON.parse(fs.readFileSync(path.join(userData, 'main-window.json'), 'utf8'));
+  const monitors = desk.electron.screen.getAllDisplays().map((d) => d.bounds);
+  const before = shared.mainWin;
+  desk.electron.app.quit = () => {};
+  // What the next start of the app would open. `front`: who has the keyboard.
+  const reopen = async (front) => {
+    if (shared.mainWin !== before) shared.mainWin.destroy();
+    desk.front = front;
+    main.createMainWindow();
+    await desk.wait(100);
+    return shared.mainWin;
+  };
+  const LEFT = rect(BIG.width + 100, 40, 1500, 900);
+  desk.plugMonitor([BIG, SIDE]);
+  before.setBounds(LEFT);
+  before.emit('resize');
+  await desk.wait(600);
+  same(saved(), { bounds: LEFT, maximized: false }, 'janela principal: o lugar e o tamanho ficam gravados');
+  let win = await reopen('taskbar');
+  same([win.getBounds(), win.isMaximized()], [LEFT, false], 'janela principal: abre onde estava, no segundo monitor');
+  win.maximize();
+  main.hideMain();
+  same(saved(), { bounds: LEFT, maximized: true }, 'janela principal: esconder grava que estava maximizada, com o tamanho de antes');
+  ok((await reopen('taskbar')).isMaximized(), 'janela principal: abre maximizada de novo');
+  win = await reopen('game');
+  same([win.isVisible(), win.isMaximized(), desk.front], [true, false, 'game'], 'janela principal: com o jogo na frente, abre atrás dele sem maximizar');
+  win.emit('move');
+  await desk.wait(600);
+  same(saved().maximized, true, 'janela principal: enquanto espera, continua gravada como maximizada');
+  main.showMain();
+  ok(win.isMaximized(), 'janela principal: maximiza quando o jogador abre');
+  desk.unplugMonitor([BIG]);
+  win = await reopen('taskbar');
+  same([win.at.width, win.at.height, isInside(win.getBounds(), BIG)], [1320, 820, true], 'janela principal: sem o segundo monitor, abre do tamanho normal na tela principal');
+  desk.changeResolution([SMALL]);
+  fs.writeFileSync(path.join(userData, 'main-window.json'), JSON.stringify({ bounds: rect(60, 30, 2300, 1300), maximized: false }));
+  win = await reopen('taskbar');
+  same(win.getBounds(), rect(0, 0, 1920, SMALL.height - 40), 'janela principal: resolução menor, encolhe para caber');
+  desk.changeResolution(monitors);
+  win.destroy();
+  shared.mainWin = before;
 }
 
 // ---------- A helper process that dies ----------
@@ -425,8 +629,29 @@ for (const [name, win] of [['janela principal', shared.mainWin], ['HUD', shared.
   same(onDisk('state'), { step: 3 }, 'fechar o app: a última gravação da tela, já com o app fechando, entra na hora');
   await desk.until(pending);
   same(onDisk('state'), { step: 3 }, 'fechar o app: uma gravação antiga no meio do caminho não volta por cima');
+  same(updates.quit, 0, 'atualização pronta: não entra com o app aberto');
   desk.electron.app.emit('will-quit');
+  same(updates.quit, 1, 'fechar o app: a atualização pronta é instalada, uma vez');
   same(logged().at(-1), 'fim', 'fechar o app: o log registra o fim');
+
+  const { app } = desk.electron;
+  let quits = 0;
+  app.quit = () => void quits++;
+  // True: the app stays open for now.
+  const close = () => {
+    let held = false;
+    app.emit('before-quit', { preventDefault: () => (held = true) });
+    return held;
+  };
+  same(close(), false, 'fechar o app sem nada para devolver à área de transferência: fecha na hora');
+  giveBack = new Promise((r) => setTimeout(r, 100));
+  const held = close();
+  await desk.wait(80);
+  const early = quits;
+  await desk.wait(40);
+  same([held, early, quits], [true, 0, 1], 'fechar o app logo depois de uma macro: espera o que o jogador tinha copiado voltar e fecha sozinho');
+  giveBack = new Promise(() => {});
+  same(close(), false, 'fechar o app: a área de transferência só segura a saída uma vez');
 }
 
 done();

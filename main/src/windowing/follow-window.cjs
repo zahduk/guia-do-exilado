@@ -6,12 +6,12 @@ const { foregroundInfo, isKeyDown } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
-const { applyZoom, kindZoom } = require('./zoom.cjs');
+const { applyZoom } = require('./zoom.cjs');
 const { placeOnGame, gameBounds } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
-const { createCardResize } = require('./overlay-resize.cjs');
+const { createOverlayCard } = require('./overlay-card.cjs');
 const { validCardState } = require('../follow/follow-payloads.cjs');
 
 // Left side of the game, below the top bar (clear of the flasks, the minimap and the HUD at the bottom).
@@ -74,26 +74,13 @@ function sendState() {
   overlays.send(shared.followWin, 'follow:state', { ...followState.last, current: followState.viewed });
 }
 
-function windowSize() {
-  const z = kindZoom('follow');
-  return { width: Math.round(followState.width * z), height: Math.round(followState.height * z) };
-}
-
-function placeFollowWindow() {
-  const size = windowSize();
-  const saved = overlayDrag.savedPos('follow');
-  if (saved) return shared.followWin.setBounds(overlayDrag.clampToScreen(saved.x, saved.y, size.width, size.height));
-  placeOnGame(shared.followWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-left', ...size });
-}
-
-const savePlace = (b) => overlayDrag.savePos('follow', b);
-const resize = createCardResize('follow', { getWin: () => shared.followWin, size: windowSize, onResized: savePlace });
-const drag = overlayDrag.createWindowDrag({
+const { place: placeFollowWindow, resize, drag, setPageSize } = createOverlayCard('follow', {
   getWin: () => shared.followWin,
-  onMoved: (b) => {
-    savePlace(b);
-    resize.sendSide();
-  },
+  state: followState,
+  min: MIN_SIZE,
+  max: MAX_SIZE,
+  firstPlace: (size) => placeOnGame(shared.followWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top-left', ...size }),
+  scrolls: true,
 });
 
 function isFollowPinned() {
@@ -207,16 +194,7 @@ function registerFollowWindowIpc() {
     placeFollowWindow();
     resize.sendSide();
   });
-  ipcMain.on('follow:size', (_e, width, height) => {
-    followState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || followState.width)));
-    followState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || followState.height)));
-    if (!shared.followWin || shared.followWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
-    if (followState.visible) placeFollowWindow();
-    else {
-      const b = shared.followWin.getBounds();
-      shared.followWin.setBounds({ x: b.x, y: b.y, ...windowSize() });
-    }
-  });
+  ipcMain.on('follow:size', (_e, width, height) => setPageSize(width, height));
 }
 
 overlayExclusive.registerOverlay('follow', { isOpen: isFollowOpen, close: closeFollow, isPinned: isFollowPinned });

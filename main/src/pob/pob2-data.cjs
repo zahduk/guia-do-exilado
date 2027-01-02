@@ -157,11 +157,15 @@ const CLASS_IDS = { Witch: 1, Ranger: 2, Warrior: 6, Sorceress: 7, Huntress: 8, 
 /** Node `group` is the 1-based index used by tree.json. */
 function trimTree(tree, version) {
   const nodes = {};
+  const quest = [];
   for (const n of Object.values(tree.nodes || {})) {
-    // PoB2 0.27 put quest rewards on the tree; they are not passive points, so the app leaves them out as before.
-    if (!n || n.isQuestReward) continue;
-    const id = Number(n.skill);
+    const id = Number(n?.skill);
     if (!Number.isInteger(id)) continue;
+    // PoB2 0.27 put quest rewards on the tree; they are not passive points, so the app leaves them out as before.
+    if (n.isQuestReward) {
+      quest.push(id);
+      continue;
+    }
     const out = {
       id,
       group: n.group ?? null,
@@ -207,6 +211,7 @@ function trimTree(tree, version) {
     classes,
     groups,
     nodes,
+    quest,
   };
 }
 
@@ -320,7 +325,10 @@ function parseGemsLua(text) {
     // A few names appear twice (old and new versions of a gem): the first one, as PoB2 lists them, wins, and keeps the other game ids.
     const first = out[name];
     if (!first) out[name] = info;
-    else if (info.gameId && info.gameId !== first.gameId) first.otherIds = [...(first.otherIds ?? []), info.gameId];
+    else {
+      first.tier ||= info.tier;
+      if (info.gameId && info.gameId !== first.gameId) first.otherIds = [...(first.otherIds ?? []), info.gameId];
+    }
   }
   return out;
 }

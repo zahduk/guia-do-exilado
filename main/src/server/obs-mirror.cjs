@@ -12,6 +12,7 @@ const overlays = require('../windowing/overlays.cjs');
 const { gameBounds } = require('../windowing/game-place.cjs');
 const widgets = require('../windowing/widgets.cjs');
 const priceTip = require('../windowing/price-tip.cjs');
+const macroMenu = require('../windowing/macro-menu.cjs');
 
 const TICK_MS = 200;
 /** A window that was told to record but sent nothing yet is asked again (its page may not have been listening). */
@@ -86,8 +87,8 @@ function solidBackground(win) {
   return win === shared.mainWin ? String(win.getBackgroundColor() || '') : '';
 }
 
-// Trade requests show buyers' names and prices: never on stream.
-const isPrivateWindow = (win) => win === shared.treqWin || priceTip.isTreqTip(win);
+// Trade requests show buyers' names and prices, and the macro menu may show the name of the last one: never on stream.
+const isPrivateWindow = (win) => win === shared.treqWin || priceTip.isTreqTip(win) || (win === shared.macroWin && macroMenu.showsName());
 
 // HUD, timer and notes show whenever on; other windows only while on screen. Focus is checked apart (focusAllows).
 function obsPlace(win) {

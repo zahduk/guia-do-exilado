@@ -91,6 +91,8 @@
           <span><b>{{ p.first ? p.total : '+' + p.added }} {{ ((p.first ? p.total : p.added) === 1 ? 'followCard.points1' : 'followCard.points') | t }}</b> {{ 'followCard.onTree' | t }}</span>
           @if (!p.first) {
             <span class="tot">{{ 'followCard.treeTotal' | t: { total: p.total } }}</span>
+          } @else if (p.shared) {
+            <span class="tot">{{ 'followCard.treeShared' | t }}</span>
           }
           <kbd>{{ keys().tree }}</kbd>
         </div>

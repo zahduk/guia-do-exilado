@@ -33,7 +33,7 @@ function runSnapshot() {
       if (!shared.macroWin) macroMenu.createMacroWindow();
       await overlays.whenOverlayReady(shared.macroWin, '.menu');
       macroMenu.markMacroShown();
-      overlays.send(shared.macroWin, 'macros:show', macroMenu.macroItems());
+      overlays.send(shared.macroWin, 'macros:show', macroMenu.menuRows());
       macroMenu.placeMacroWindow();
       shared.macroWin.showInactive();
       await new Promise((r) => setTimeout(r, 1500));

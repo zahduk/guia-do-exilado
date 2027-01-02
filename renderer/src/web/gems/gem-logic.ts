@@ -34,6 +34,13 @@ export const SEARCH_LIMIT = 250;
 
 const TIER = /\s+(?:I|II|III|IV|V)$/;
 
+// The game, poe.ninja and the name and picture files write "Oisín's Oath"; Path of Building and its catalog write "Oisin's Oath".
+const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '');
+
+export function plainKeys<T>(byName: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(byName).map(([name, v]) => [plain(name), v]));
+}
+
 export function normName(s: string): string {
   return String(s || '')
     .normalize('NFKC')
@@ -47,10 +54,17 @@ export function stripTier(s: string): string {
   return String(s || '').replace(TIER, '');
 }
 
+const TIERS = ['I', 'II', 'III', 'IV', 'V'];
+
+// 1 to 5; a gem without the number counts as the first tier.
+export function tierOf(s: string): number {
+  return Math.max(1, TIERS.indexOf((TIER.exec(String(s || ''))?.[0] ?? '').trim()) + 1);
+}
+
 // 3 = same name, 2 = same gem in another tier, 1 = copied is "X of Y" and the build has X, 0 = another gem.
 export function matchRank(buildName: string, copied: string): number {
-  const a = normName(buildName);
-  const b = normName(copied);
+  const a = normName(plain(buildName));
+  const b = normName(plain(copied));
   if (!a || !b) return 0;
   if (a === b) return 3;
   if (normName(stripTier(buildName)) === normName(stripTier(copied))) return 2;
@@ -130,16 +144,16 @@ export function gemTypeOf(gem: Pick<GemLike, 'name' | 'support'>, info?: GemInfo
 
 type InfoOf = (name: string) => GemInfoLike | null | undefined;
 
-// Skills granted by items or passives cannot be cut.
-function socketed(g: GroupLike): boolean {
-  return !g.source && g.gems.length > 0;
+// Skills granted by items or passives cannot be cut, only the supports socketed in them.
+function socketed(g: GroupLike, type: GemType): boolean {
+  return (!g.source || type === 'support') && g.gems.length > 0;
 }
 
 export function cutGroups(set: SetLike | undefined, type: GemType, infoOf: InfoOf): { index: number; group: GroupLike }[] {
   if (!set) return [];
   return set.groups
     .map((group, index) => ({ index, group }))
-    .filter(({ group }) => socketed(group) && group.gems.some((gem) => gemTypeOf(gem, infoOf(gem.name)) === type));
+    .filter(({ group }) => socketed(group, type) && group.gems.some((gem) => gemTypeOf(gem, infoOf(gem.name)) === type));
 }
 
 export function gemsOfType(groups: GroupLike[], type: GemType, infoOf: InfoOf): string[] {
@@ -161,13 +175,27 @@ export function groupGemNames(group: GroupLike): string[] {
 }
 
 // A tiered support missing from the list takes its base name plus the tier.
+// The maps here and below come from plainKeys.
 export function gameGemName(en: string, mode: 'en' | 'pt', ptByEn: Record<string, string>): string {
   if (mode !== 'pt' || !en) return en;
-  const exact = ptByEn[en];
+  const exact = ptByEn[plain(en)];
   if (exact) return exact;
   const tier = TIER.exec(en)?.[0] ?? '';
-  const base = tier ? ptByEn[stripTier(en)] : undefined;
+  const base = tier ? ptByEn[plain(stripTier(en))] : undefined;
   return base ? base + tier : en;
+}
+
+// "Spectre: Vaal Guard" and "Spectre" are "Spectre: {0}" in the catalog; the picture is the one of the gem that binds the monster.
+const boundTo = (en: string): string => en.split(':')[0];
+const BINDING_GEM: Record<string, string> = { spectre: 'bind spectre', companion: 'tame beast' };
+
+export function catalogGem<T>(catalog: Record<string, T>, en: string): T | undefined {
+  return catalog[plain(en)] ?? catalog[`${boundTo(en)}: {0}`];
+}
+
+export function gemIcon(icons: Record<string, string>, en: string): string {
+  const name = plain(en).toLowerCase();
+  return icons[name] ?? icons[plain(stripTier(en)).toLowerCase()] ?? icons[BINDING_GEM[boundTo(name)]] ?? '';
 }
 
 // The game splits words on spaces, so spaces become ".".

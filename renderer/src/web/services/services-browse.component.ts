@@ -36,7 +36,7 @@ export class ServicesBrowseComponent {
   protected readonly working = computed(() => !!this.state.loading() || this.state.refreshing());
   protected readonly types = computed(() => {
     const kind = this.kind();
-    const all = this.list() ?? [];
+    const all = this.table().all();
     return typesOf(kind).map((id) => ({ id, label: PANEL_LABEL[id] ?? typeKey(kind, id), full: typeKey(kind, id), n: all.filter((s) => s.type === id).length }));
   });
 

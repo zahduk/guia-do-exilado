@@ -1,7 +1,20 @@
 // What is in the sockets of an item copied from the game: the text has the effects, not the names, and sums equal runes into one line. Pure.
-import type { CraftSocket } from './craft-types';
+import type { CraftClassData, CraftSocket } from './craft-types';
 
 const NUMBER = /\d+(?:\.\d+)?/g;
+// Several effects come in one text ("+30 to Armour, +30 to Evasion Rating"), where the game writes one line for each.
+export const linesOf = (text: string): string[] => text.split(/\n|, (?!\w+,? and )(?=[-+\d\p{Lu}])/u);
+// PoE2DB ends some augments with the name of a hidden stat: "+1 Suffix Modifier allowed, local maximum mods allowed + [1]".
+const HIDDEN_STAT = /, (?:local|display) [^,]*\[\d+\]$/;
+
+export function withoutHiddenStats(data: CraftClassData): CraftClassData {
+  for (const s of data.sockets ?? []) {
+    s.en = s.en.replace(HIDDEN_STAT, '');
+    s.pt = s.pt.replace(HIDDEN_STAT, '');
+  }
+  return data;
+}
+
 const EFFECT = /(\d+)% increased effect of Socketed (?:Augment )?(?:Items|Augments|Runes)/i;
 
 // "60% increased effect of Socketed Augment Items" on the item makes every augment that much stronger.
@@ -30,7 +43,7 @@ export function runeLines(socketed: readonly CraftSocket[], factor: number, lang
     const text = boosted((lang === 'pt' && s.pt) || s.en, factor);
     const line = { name: s.name.en, count: 1, text };
     if (count === 1) return [line];
-    if (!s.en.split('\n').every(addsUp) || numbersIn(text).length !== numbersIn(s.en).length) return Array.from({ length: count }, () => line);
+    if (!linesOf(s.en).every(addsUp) || numbersIn(text).length !== numbersIn(s.en).length) return Array.from({ length: count }, () => line);
     return [{ ...line, count, text: text.replace(NUMBER, (n) => String(Math.round(Number(n) * count * 100) / 100)) }];
   });
 }
@@ -57,7 +70,7 @@ const same = (a: Sums, b: Sums): boolean => a.size === b.size && [...a].every(([
 export function solveRunes(lines: readonly string[], options: readonly CraftSocket[], sockets: number, factor: number): CraftSocket[] | null {
   const want = sumLines(lines);
   const usable = options
-    .map((s) => ({ s, lines: s.en.split('\n').map((l) => boosted(l, factor)) }))
+    .map((s) => ({ s, lines: linesOf(s.en).map((l) => boosted(l, factor)) }))
     .filter((o) => [...sumLines(o.lines).keys()].every((k) => want.has(k)));
   let best: CraftSocket[] | null = null;
   let bestCost = Infinity;

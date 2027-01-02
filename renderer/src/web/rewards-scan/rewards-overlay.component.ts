@@ -12,13 +12,13 @@ import { IconComponent } from '../ui/icon.component';
 import { ninjaImage } from '../ui/ninja-image';
 import { DEMO_EX_PER_DIV, DEMO_GEMS, DEMO_PRICES } from './rewards-scan-demo';
 import { gemKey, gemQuery, gemValue, type GemListing, type GemReward } from './gem-price';
-import { bestReward, remnantRows, type RemnantRow } from './remnant-match';
+import { bestReward, bestWord, remnantRows, rewardNames, type RemnantRow } from './remnant-match';
 import { addPrice, failKey, frac, pagesFor, progressSteps, ritualCardBox, ritualRows, wellCenter, type PriceLine, type RitualRow, type StepView } from './rewards-logic';
 import { findUniques, toItems, uniqueArts } from './ritual-art';
 import { narrowByArt } from './well-art';
 import { isPtItemText } from '../../parser/item-lang';
-import { classesFor, wellItem, type PtNames } from './well-item';
-import { askKey, bestChoice, classFits, classesDisagree, wellChoices, wellOptions, type WellChoice } from './well-match';
+import { classesFor, isWaystone, wellItem, type PtNames } from './well-item';
+import { askKey, bestChoice, classFits, classesDisagree, nobodyHas, plainOptions, wellChoices, wellOptions, type WellChoice } from './well-match';
 
 const DIVINE = 'Divine Orb';
 const EXALTED = 'Exalted Orb';
@@ -74,6 +74,10 @@ export class RewardsOverlayComponent implements OnDestroy {
   protected readonly scan = signal<RewardsScanPayload | null>(null);
   // null = still being worked out.
   protected readonly choices = signal<WellChoice[] | null>(null);
+  // How many options were read but have no tier.
+  private readonly plain = signal(0);
+  private readonly unique = signal(false);
+  private readonly noTiers = signal(false);
   // Base of the item copied from the Well.
   protected readonly base = signal('');
   private readonly uniques = signal<RewardsScanItem[]>([]);
@@ -101,7 +105,7 @@ export class RewardsOverlayComponent implements OnDestroy {
   protected readonly tagWidth = TAG_WIDTH;
   protected readonly tagChars = TAG_CHARS;
 
-  protected readonly ask = computed(() => askKey(this.choices() ?? [], this.scan()?.item));
+  protected readonly ask = computed(() => (this.unique() ? 'rscan.unique' : askKey(this.choices() ?? [], this.scan()?.item, this.plain())));
   protected readonly highlight = computed(() => bestChoice(this.choices() ?? []));
   protected readonly wellX = computed(() => this.left(wellCenter((this.choices() ?? []).map((c) => c.option), this.scan()?.header)));
 
@@ -115,7 +119,8 @@ export class RewardsOverlayComponent implements OnDestroy {
     const list = this.rewards();
     if (!s || s.kind !== 'remnant' || !list) return [];
     this.data.loaded(); // names in Portuguese arrive with the data
-    return remnantRows(s.lines, new Map(list.map((r) => [this.name(r.name), r.name])), this.prices(), this.gemNames(), this.gemPrices());
+    const names = rewardNames(list.map((r) => r.name), [...this.prices().values()].map((l) => l.name), (en) => this.data.ptName(en));
+    return remnantRows(s.lines, names, this.prices(), { imgH: s.imgH, left: s.left ?? 0 }, this.gemNames(), this.gemPrices());
   });
   private readonly gemNames = computed(() => {
     this.data.loaded();
@@ -124,6 +129,7 @@ export class RewardsOverlayComponent implements OnDestroy {
   });
   // While a gem is still being priced it could turn out to be the best, so nothing is marked yet.
   protected readonly bestRemnant = computed(() => (this.gemsLoading() ? null : bestReward(this.remnant())));
+  protected readonly bestRemnantWord = computed(() => bestWord(this.remnant()));
 
   protected readonly rows = computed<RitualRow[]>(() => {
     const s = this.scan();
@@ -143,15 +149,16 @@ export class RewardsOverlayComponent implements OnDestroy {
     if (s.kind === 'progress') return 'progress';
     if (s.kind === 'error') return 'fail';
     if (s.kind === 'ritual') return 'ritual';
-    if (s.kind === 'well') return this.choices() === null ? 'progress' : this.choices()?.length ? 'well' : 'fail';
-    if (s.kind === 'remnant') return this.rewards() === null ? 'progress' : this.remnant().length ? 'remnant' : 'fail';
+    if (s.kind === 'well') return this.choices() === null ? 'progress' : this.choices()?.length || this.unique() ? 'well' : 'fail';
+    // A reward newer than the app's list only gets its name with the prices.
+    if (s.kind === 'remnant') return this.remnant().length ? 'remnant' : this.rewards() === null || this.loading() ? 'progress' : 'fail';
     return 'fail';
   });
 
   protected readonly steps = computed<StepView[]>(() => progressSteps(this.scan()?.step ?? 'tiers'));
   protected readonly failText = computed(() => {
     const s = this.scan();
-    return s ? failKey(s.kind, s.error) : '';
+    return s ? failKey(s.kind, s.error, this.noTiers()) : '';
   });
 
   protected readonly time = computed(() => {
@@ -289,13 +296,21 @@ export class RewardsOverlayComponent implements OnDestroy {
   private async readWell(p: RewardsScanPayload, my: number): Promise<void> {
     const options = wellOptions(p.lines, { imgH: p.imgH, left: p.left ?? 0 });
     const item = wellItem(p.item, p.item && isPtItemText(p.item) ? await this.ptNames() : undefined);
-    const lang = item?.lang ?? (this.cfg.config().ui.gameNames === 'pt' ? 'pt' : 'en');
     const classes = await allClasses();
     const own = classesFor(item, classes);
-    const fits = classFits(options, own, lang, classes);
+    let lang = item?.lang ?? (this.cfg.config().ui.gameNames === 'pt' ? 'pt' : 'en');
+    let fits = classFits(options, own, lang, classes);
+    // The names in the app can be in another language than the game.
+    if (!item && !fits.length) {
+      lang = lang === 'pt' ? 'en' : 'pt';
+      fits = classFits(options, own, lang, classes);
+    }
     const choices = wellChoices(options, classesDisagree(fits) ? await narrowByArt(fits, p.slot).catch(() => fits) : fits);
     if (my !== this.shown) return;
     this.base.set(item && own !== classes ? item.base : '');
+    this.plain.set(plainOptions(options, classes, lang));
+    this.unique.set(!!item?.unique);
+    this.noTiers.set(isWaystone(item) ? options.length > 0 : !item && !!classes.length && nobodyHas(options, fits));
     this.choices.set(choices);
   }
 

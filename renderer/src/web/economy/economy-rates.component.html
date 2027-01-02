@@ -28,9 +28,13 @@
             <td class="num">
               <b><app-eco-amount [text]="pr.text" [src]="pr.icon" [name]="pr.alt" /></b>
             </td>
-            <td class="num" [class.up]="(r.c24 ?? 0) > 0" [class.down]="(r.c24 ?? 0) < 0">{{ h.pct(r.c24) }}</td>
-            <td class="num" [class.up]="(r.c7 ?? 0) > 0" [class.down]="(r.c7 ?? 0) < 0">{{ h.pct(r.c7) }}</td>
-            <td class="num" [class.up]="(r.c30 ?? 0) > 0" [class.down]="(r.c30 ?? 0) < 0">{{ h.pct(r.c30) }}</td>
+            @if (r.at) {
+              <td class="num" colspan="3"><span class="muted small">{{ h.whenText(r) }}</span></td>
+            } @else {
+              <td class="num" [class.up]="(r.c24 ?? 0) > 0" [class.down]="(r.c24 ?? 0) < 0">{{ h.pct(r.c24) }}</td>
+              <td class="num" [class.up]="(r.c7 ?? 0) > 0" [class.down]="(r.c7 ?? 0) < 0">{{ h.pct(r.c7) }}</td>
+              <td class="num" [class.up]="(r.c30 ?? 0) > 0" [class.down]="(r.c30 ?? 0) < 0">{{ h.pct(r.c30) }}</td>
+            }
             <td class="num">{{ h.num(r.vh) }}</td>
             <td>
               <svg class="spark" width="80" height="28" viewBox="0 0 110 34" preserveAspectRatio="none" aria-hidden="true">
@@ -64,7 +68,7 @@
         </span>
       </div>
       <div class="now">
-        <span class="muted small">{{ 'eco2.now' | t }}</span>
+        <span class="muted small">{{ h.whenText(d) }}</span>
         <b><app-eco-amount [text]="pr.text" [src]="pr.icon" [name]="pr.alt" /></b>
       </div>
       @if (chart(); as c) {
@@ -83,7 +87,7 @@
       } @else {
         <p class="muted">{{ 'eco2.noChart' | t }}</p>
       }
-      <p class="muted small vol">{{ 'eco2.volumeNote' | t }}</p>
+      <p class="muted small vol">{{ 'eco2.changeIn' | t: { cur: pr.alt } }} {{ 'eco2.volumeNote' | t }}</p>
     </aside>
   }
 </div>

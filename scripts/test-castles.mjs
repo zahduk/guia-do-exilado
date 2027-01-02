@@ -1,7 +1,9 @@
 // Usage: npm run test:castles
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { createRequire, registerHooks } from 'node:module';
+import { mock } from 'node:test';
 import { useAngularSignals } from './fixtures/angular-signals.mjs';
 import { installTsHarness, provide, requireMain } from './fixtures/test-harness.mjs';
 
@@ -59,7 +61,7 @@ function row(index, extra = {}) {
 }
 
 function reply(rows) {
-  return { data: rows, meta: { last_update: '2026-12-17T14:59:00Z' } };
+  return { data: rows, meta: { last_update: '2026-12-17T14:40:00Z' } };
 }
 
 function response(status, body) {
@@ -96,7 +98,7 @@ await test('endereço só no host e na pasta da API', () => {
 
 await test('resposta válida vira lista de castelos', () => {
   const r = parseReply(reply([row(2, { flags: { under_attack: true, blood_moon: 1, quiet: false } }), row(1, { relative_strength: 1, adjacent_castle_indices: [2, 2, 1] })]));
-  assert.equal(r.updatedAt, '2026-12-17T14:59:00.000Z');
+  assert.equal(r.updatedAt, '2026-12-17T14:40:00.000Z');
   assert.deepEqual(r.castles.map((c) => c.index), [1, 2]);
   const [a, b] = r.castles;
   assert.deepEqual(a, { index: 1, x: 1, y: 0, captured: '2026-12-17T10:00:00.000Z', faction: 'Ezomyte', account: 'Player1#1234', strength: 1, commanders: 10, adjacent: [2], flags: [], underAttack: false, bloodMoon: false });
@@ -170,7 +172,7 @@ await test('pedido sem dados pessoais, sem seguir redirecionamento', async () =>
   assert.ok(!/Cookie|Authorization/i.test(Object.keys(init.headers).join(',')));
 });
 
-await test('nunca consulta sozinho em menos de 5 min', async () => {
+await test('arquivo que não é dos últimos minutos: nunca consulta sozinho em menos de 5 min', async () => {
   const { w, clock, calls } = setup();
   w.update();
   await clock.advance(0);
@@ -184,6 +186,32 @@ await test('nunca consulta sozinho em menos de 5 min', async () => {
   assert.equal(calls.length, 5);
   const gaps = calls.slice(1).map((c, i) => c.at - calls[i].at);
   assert.ok(gaps.every((g) => g >= AUTO_MIN_MS), String(gaps));
+});
+
+await test('lê o arquivo da GGG logo depois de cada publicação: a notícia tem menos de um minuto e meio', async () => {
+  const { w, clock, calls, setReply } = setup();
+  // GGG's file of 26/12: written every 4 min 40 s, on the site 30 s later.
+  const start = clock.now() - 200_000;
+  const STEP = 280_000;
+  const shown = (now) => start + Math.floor((now - start - 30_000) / STEP) * STEP;
+  const ages = [];
+  setReply(() => {
+    ages.push(clock.now() - shown(clock.now()));
+    return response(200, { data: [row(1)], meta: { last_update: new Date(shown(clock.now())).toISOString() } });
+  });
+  w.update();
+  await clock.advance(0);
+  await clock.advance(60 * 60_000);
+  assert.ok(ages.slice(2).every((ms) => ms < 90_000), String(ages.map((ms) => ms / 1000)));
+  assert.ok(calls.length <= 15, `${calls.length} pedidos em uma hora`);
+  // A league whose file comes every 20 minutes, and a PC with the clock behind: the plain 5 minutes.
+  for (const late of [20 * 60_000, -3 * 60_000]) {
+    const other = setup();
+    other.setReply(() => response(200, { data: [row(1)], meta: { last_update: new Date(other.clock.now() - late).toISOString() } }));
+    other.w.update();
+    await other.clock.advance(0);
+    assert.equal(other.w.view().nextAt, other.clock.now() + AUTO_MIN_MS);
+  }
 });
 
 await test('só consulta quando algo precisa', async () => {
@@ -307,6 +335,9 @@ await test('um aviso por castelo e por acontecimento', () => {
   assert.deepEqual(pickNotifications(ev, list, {}, once), []);
   const recaptured = parseReply(reply([row(1, { flags: { under_attack: true }, captured: '2026-12-17T16:00:00Z' }), row(2)])).castles;
   assert.deepEqual(pickNotifications(ev, recaptured, {}, once).map((e) => e.kind), ['attacked']);
+  // Attacked, held and attacked again: the capture time is the same, and it is a new attack.
+  const again = [{ ...ev[0], at: 2 }];
+  assert.deepEqual([pickNotifications(again, list, {}, once).length, pickNotifications(again, list, {}, once).length], [1, 0]);
   assert.deepEqual(pickNotifications(ev, list, { notifyAttack: false, notifyLost: false }, new NotifyOnce()), []);
   assert.deepEqual(pickNotifications(ev, list, { notifyAttack: false }, new NotifyOnce()).map((e) => e.kind), ['lost']);
 });
@@ -384,6 +415,9 @@ await test('guerra chegou perto: vizinho do meu castelo trocou de facção, um a
   assert.deepEqual(near.map((a) => [a.index, a.faction, a.previousFaction, a.near]), [[2, 'Karui', 'Ezomyte', 1]]);
   assert.deepEqual(nearbyCaptures([], after, me), []);
   assert.deepEqual(nearbyCaptures(before, after, ''), []);
+  // The player's own faction taking the neighbour is good news, not an alarm.
+  const ally = parseReply(reply([row(1, { account: me, adjacent_castle_indices: [2] }), row(2, { account: 'New#5555' })])).castles;
+  assert.deepEqual(nearbyCaptures(after, ally, me), []);
   const once = new NotifyOnce();
   assert.equal(pickAlerts(near, 'near', {}, once).length, 1);
   assert.equal(pickAlerts(near, 'near', {}, once).length, 0);
@@ -431,6 +465,7 @@ registerHooks({
   resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && /\.ts(\?|$)/.test(ctx.parentURL ?? '') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
 const data = await import('../renderer/src/web/castles/castles-data.ts');
+const { castlePower } = await import('../renderer/src/web/castles/castles-power.ts');
 
 await test('liga: nome curto das quatro', () => {
   const names = ['Conquerors of Wraeclast', 'HC Conquerors of Wraeclast', 'SSF Conquerors of Wraeclast', 'HC SSF Conquerors of Wraeclast'];
@@ -481,9 +516,26 @@ await test('melhor alvo: só inimigos vizinhos, pelo index oficial', () => {
   assert.deepEqual(best[0].from.map((c) => c.index), [78]);
   assert.equal(best[0].join, null);
   assert.equal(best[0].split, null);
-  assert.ok(Math.abs(best[0].score - (0.45 * 0.9 + 0.2 + 0.15 / 4)) < 1e-9);
-  assert.deepEqual(data.bestTargets(list, 'Ezomyte', 1).map((b) => b.castle.index), [81]);
+  assert.ok(Math.abs(best[0].score - (0.55 * (1 - 0.1 / 0.9) + 0.1 + 0.15 / 4)) < 1e-9);
+  assert.deepEqual(data.bestTargets(list, 'Ezomyte', undefined, 1).map((b) => b.castle.index), [81]);
   assert.deepEqual(data.bestTargets([], 'Ezomyte'), []);
+});
+
+await test('melhor alvo: pesa o poder do castelo, maior na facção com poucos castelos, e pula o que já está sob ataque', () => {
+  const karui = Array.from({ length: 30 }, (_, i) => C(20 + i, 'Karui', { strength: 1, adjacent: i ? [] : [1] }));
+  const maraketh = Array.from({ length: 12 }, (_, i) => C(60 + i, 'Maraketh', { strength: 0.9, commanders: i === 1 ? 0 : 10, underAttack: i === 1, adjacent: i < 2 ? [1] : [] }));
+  const list = [C(1, 'Ezomyte', { adjacent: [20, 60, 61] }), ...karui, ...maraketh];
+  const held = new Map([['Ezomyte', 1], ['Karui', 30], ['Maraketh', 12]]);
+  assert.deepEqual(data.bestTargets(list, 'Ezomyte', (c) => castlePower(c, held)).map((b) => b.castle.index), [20, 60]);
+  assert.deepEqual(data.bestTargets(list, 'Ezomyte').map((b) => b.castle.index), [60, 20], 'só pela força seria o contrário');
+});
+
+await test('melhor alvo: sem nenhum, a tela diz se é porque todos estão sob ataque', () => {
+  const enemies = (...busy) => [C(1, 'Ezomyte', { adjacent: [2, 3] }), ...[2, 3].map((i) => C(i, 'Karui', { adjacent: [1], underAttack: busy.includes(i) })), C(4, 'Karui', { adjacent: [], underAttack: true })];
+  assert.deepEqual(data.bestTargets(enemies(2, 3), 'Ezomyte'), []);
+  assert.equal(data.noTargetKey(enemies(2, 3), 'Ezomyte'), 'castles.target.busy');
+  assert.equal(data.noTargetKey(enemies(2, 3), 'Maraketh'), 'castles.target.none');
+  assert.equal(data.noTargetKey([C(1, 'Ezomyte', { adjacent: [] }), C(4, 'Karui', { adjacent: [], underAttack: true })], 'Ezomyte'), 'castles.target.none', 'o atacado não encosta nos seus');
 });
 
 await test('melhor alvo: junta grupos seus e corta o inimigo', () => {
@@ -497,7 +549,7 @@ await test('melhor alvo: junta grupos seus e corta o inimigo', () => {
     C(6, 'Ezomyte', { adjacent: [5] }),
     C(7, 'Ezomyte', { adjacent: [3] }),
   ];
-  const byId = new Map(data.bestTargets(list, 'Ezomyte', 10).map((b) => [b.castle.index, b]));
+  const byId = new Map(data.bestTargets(list, 'Ezomyte', undefined, 10).map((b) => [b.castle.index, b]));
   assert.deepEqual([...byId.keys()].sort(), [2, 3, 4]);
   assert.deepEqual(byId.get(3).split, [1, 1]);
   assert.equal(byId.get(3).join, null);
@@ -554,7 +606,7 @@ await test('liga escolhida nas configurações que já acabou: a guerra é a da 
     read = () => null;
     write = () => true;
   }
-  const real = ['app/shared.cjs', 'castles/castles.cjs', 'castles/castles-history.cjs', 'castles/castle-names.cjs', 'castles/castles-report.cjs', 'trade/league.cjs'];
+  const real = ['app/shared.cjs', 'castles/castles.cjs', 'app/read-capped.cjs', 'castles/castles-history.cjs', 'castles/castle-names.cjs', 'castles/castles-report.cjs', 'trade/league.cjs'];
   const castles = requireMain('castles/castles-ipc.cjs', { electron, real, stubs: { 'host-files/store.cjs': { JsonStore } } });
   castles.registerCastlesIpc();
   const shared = require('../main/src/app/shared.cjs');
@@ -577,6 +629,71 @@ await test('liga escolhida nas configurações que já acabou: a guerra é a da 
     castles.stopCastles();
   }
   assert.deepEqual(asked, ['Liga que acabou'], 'ao abrir: a lista só é pedida quando há uma liga escolhida');
+});
+
+await test('aba Castelos aberta com o app escondido: as consultas param e voltam quando ele aparece; os avisos pedidos continuam', async () => {
+  const heard = new EventEmitter();
+  let asked = 0;
+  const electron = {
+    app: { getPath: () => 'nowhere' },
+    ipcMain: { handle: () => {}, on: (c, fn) => void heard.on(c, fn) },
+    net: { fetch: async (url) => (decodeURIComponent(url).endsWith('/Conquerors of Wraeclast') ? (asked++, response(200, reply([row(1)]))) : response(404)) },
+  };
+  class JsonStore {
+    read = () => null;
+    write = () => true;
+  }
+  delete require.cache[require.resolve('../main/src/castles/castles-ipc.cjs')];
+  const real = ['app/shared.cjs', 'castles/castles.cjs', 'castles/castles-history.cjs', 'castles/castle-names.cjs', 'castles/castles-report.cjs', 'trade/league.cjs'];
+  const war = requireMain('castles/castles-ipc.cjs', { electron, real, stubs: { 'host-files/store.cjs': { JsonStore } } });
+  const shared = require('../main/src/app/shared.cjs');
+  const win = Object.assign(new EventEmitter(), { shown: true, min: false, isDestroyed: () => false, isVisible: () => win.shown, isMinimized: () => win.min });
+  const turn = (event, state) => {
+    Object.assign(win, state);
+    win.emit(event);
+  };
+  // Checks of the player's league in the next `min` minutes.
+  const checks = async (min) => {
+    const before = asked;
+    for (let i = 0; i < min * 2; i++) {
+      mock.timers.tick(30_000);
+      await flush();
+      await flush();
+    }
+    return asked - before;
+  };
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2026, 11, 17, 15) });
+  try {
+    Object.assign(shared, { mainWin: win, trade: null, config: { castles: { notifyAttack: true, notifyLost: true } } });
+    war.registerCastlesIpc();
+    war.startCastles();
+    const page = { sender: new EventEmitter() };
+    heard.emit('castles:watch', page, true);
+    assert.ok((await checks(11)) >= 2, 'na tela: consulta a cada 5 minutos');
+    turn('hide', { shown: false });
+    assert.equal(await checks(60), 0, 'na bandeja: não consulta');
+    turn('show', { shown: true });
+    assert.equal(await checks(1), 1, 'de volta à tela: consulta na hora');
+    turn('minimize', { min: true });
+    assert.equal(await checks(60), 0, 'minimizado: não consulta');
+    turn('restore', { min: false });
+    assert.equal(await checks(1), 1, 'restaurado: consulta na hora');
+    for (const [name, castles, wanted] of [
+      ['minha conta e avisos', { account: 'Zed#0001' }, true],
+      ['card no jogo', { card: true }, true],
+      ['amigo seguido', { follow: ['Bia#2222'] }, true],
+      ['amigo seguido, aviso de perda desligado', { follow: ['Bia#2222'], notifyLost: false }, false],
+    ]) {
+      shared.config.castles = castles;
+      turn('hide', { shown: false });
+      assert.equal((await checks(60)) >= 11, wanted, `na bandeja com ${name}`);
+      turn('show', { shown: true });
+    }
+  } finally {
+    war.stopCastles();
+    mock.timers.reset();
+    shared.mainWin = null;
+  }
 });
 
 class CastlesService {}

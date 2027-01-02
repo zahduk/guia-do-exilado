@@ -218,6 +218,8 @@ export class SessionTrackerService {
     if (missing) this.startAreaDone = true;
     if (!this.startAreaDone && !blind && env.poeFocused && areaId) this.startAreaDone = this.maps.resume(areaId, this.log.areaLevel() ?? 0, this.log.areaSeed());
     if (shouldAutoOpen({ hasOpen: !!this.state.open, focusDetection: !blind, poeFocused: env.poeFocused, gameMissing: missing, idleSec: env.idleSec, areaId, atLogin: this.atLogin })) this.open(now, null);
+    // The session had already ended with the player away from the keyboard: the map ends with the game.
+    if (gameGone && !this.state.open) this.maps.flush();
     const before = this.state.open ? this.state.open.time : null;
     const { state, ended } = tick(this.state, {
       now,
@@ -234,6 +236,7 @@ export class SessionTrackerService {
     if (state.open && before && state.open.time !== before) {
       this.liveSecs += 1;
       this.current.set(state.open);
+      this.maps.play(now);
     }
     if (state.open && Date.now() - this.lastSave >= SAVE_EVERY_MS) {
       this.save();

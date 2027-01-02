@@ -106,10 +106,11 @@ const AUG_CATEGORY: Record<string, string> = {
   'Body Armours': 'Body Armour',
   Gloves: 'Gloves',
   Boots: 'Boots',
-  'Tower Shields': 'Shield',
-  'Crest Shields': 'Shield',
-  Targes: 'Shield',
+  'Tower Shields': 'TowerShield',
+  'Crest Shields': 'CrestShield',
 };
+// The rune list has "Shield" for what fits every shield, plus one name for each class that 1.0 split from it.
+const SPLIT_SHIELDS = /^(Tower Shields|Crest Shields|Targes)$/;
 export const AUG_CLASSES = new Set([
   'Helmets',
   'Body Armours',
@@ -139,9 +140,10 @@ export const AUG_CLASSES = new Set([
   'Two Hand Axes',
   'Talismans',
 ]);
-export function augCategoryOf(itemClass: string): string | null {
+export function augCategoryOf(itemClass: string): string[] | null {
   if (!AUG_CLASSES.has(itemClass)) return null;
-  return AUG_CATEGORY[itemClass] ?? itemClass.replace(/s$/, '');
+  const own = AUG_CATEGORY[itemClass] ?? itemClass.replace(/s$/, '');
+  return SPLIT_SHIELDS.test(itemClass) ? ['Shield', own] : [own];
 }
 
 // Supports where the level weighs a lot on the price.

@@ -11,6 +11,17 @@ import type { Board, Cell, Goal, InventoryItem, RoomId } from './temple-types';
 export type RunPhase = 'edit' | 'cards' | 'plan' | 'after';
 const SAVE_MS = 700;
 
+// The temple as it was before "Já coloquei no jogo" or "Próxima rodada".
+interface Round {
+  phase: RunPhase;
+  board: Board;
+  hand: readonly Cell[];
+  inventory: readonly InventoryItem[];
+  plan: EnginePlan | null;
+  lost: ReadonlySet<number>;
+  turn: number;
+}
+
 // The player's own temple, round by round.
 @Injectable({ providedIn: 'root' })
 export class TempleRunStore {
@@ -34,6 +45,10 @@ export class TempleRunStore {
   readonly mask = signal(ALL_EXITS);
   readonly selected = signal<number | null>(null);
   readonly specialOpen = signal(false);
+
+  // One wrong click on those buttons can be taken back until the player goes on with the new round.
+  private readonly past = signal<readonly Round[]>([]);
+  readonly canUndo = computed(() => this.past().length > 0 && (this.phase() === 'after' || this.phase() === 'cards'));
 
   readonly shown = computed(() => this.plan()?.board ?? this.board());
   readonly needsBoss = computed(() => this.goal() === 'rush' && !this.board().some((c) => c?.id === 'architect' || c?.id === 'access'));
@@ -101,6 +116,7 @@ export class TempleRunStore {
   }
 
   toggleTier4(): void {
+    this.past.set([]);
     this.board.update((b) => this.switchTiers(b, !this.tier4()));
     this.tier4.update((on) => !on);
     if (this.phase() === 'plan') this.solve();
@@ -108,6 +124,7 @@ export class TempleRunStore {
 
   // --- Edit rooms: free placement, since the temple in the game is what it is.
   startEdit(): void {
+    this.past.set([]);
     this.plan.set(null);
     this.phase.set('edit');
   }
@@ -181,6 +198,7 @@ export class TempleRunStore {
 
   // --- Cards and medallions.
   addCard(id: RoomId, mask = ALL_EXITS): void {
+    this.past.set([]);
     if (this.hand().length < HAND_MAX) this.hand.update((h) => [...h, tile(id, 1, mask)]);
   }
 
@@ -189,10 +207,12 @@ export class TempleRunStore {
   }
 
   addMedallion(item: InventoryItem): void {
+    this.past.set([]);
     if (this.inventory().length < MEDALLION_MAX) this.inventory.update((v) => [...v, item]);
   }
 
   dropMedallion(n: number): void {
+    this.past.set([]);
     this.inventory.update((v) => v.filter((_, i) => i !== n));
   }
 
@@ -219,6 +239,7 @@ export class TempleRunStore {
   placed(): void {
     const plan = this.plan();
     if (!plan) return;
+    this.keepRound();
     this.inventory.update((v) => spentInventory(v, plan));
     this.board.set(plan.board);
     this.hand.set([]);
@@ -226,6 +247,24 @@ export class TempleRunStore {
     // After a reroll the same round goes on with the new cards.
     if (plan.reroll) this.phase.set('cards');
     else this.startAfter();
+  }
+
+  private keepRound(): void {
+    const round = { phase: this.phase(), board: this.board(), hand: this.hand(), inventory: this.inventory(), plan: this.plan(), lost: this.lost(), turn: this.turn() };
+    this.past.update((v) => [...v, round]);
+  }
+
+  undo(): void {
+    const r = this.past().at(-1);
+    if (!r || !this.canUndo()) return;
+    this.past.update((v) => v.slice(0, -1));
+    this.board.set(r.board);
+    this.hand.set(r.hand);
+    this.inventory.set(r.inventory);
+    this.lost.set(r.lost);
+    this.turn.set(r.turn);
+    this.plan.set(r.plan);
+    this.phase.set(r.phase);
   }
 
   private startAfter(): void {
@@ -241,6 +280,7 @@ export class TempleRunStore {
   }
 
   nextTurn(): void {
+    this.keepRound();
     this.board.set(afterRun(this.board(), this.lost(), this.cap()));
     this.lost.set(new Set());
     this.turn.update((t) => t + 1);

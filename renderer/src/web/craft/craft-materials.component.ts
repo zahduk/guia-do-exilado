@@ -61,10 +61,10 @@ export class CraftMaterialsComponent {
     return t;
   });
 
-  // The saved tab may be one this class does not have.
+  // The chosen tab waits when the class has no such materials.
   protected readonly tab = computed(() => {
-    const saved = this.state.matTab();
-    return saved === 'all' || this.tabs().some((t) => t.id === saved) ? saved : 'currencies';
+    const id = this.state.matTab();
+    return id === 'all' || this.tabs().some((t) => t.id === id) ? id : 'currencies';
   });
 
   // A search looks in every tab; otherwise only the chosen one ('all' shows them all).
@@ -120,19 +120,17 @@ export class CraftMaterialsComponent {
   protected chooseOmen(o: Omen): void {
     const cur = this.state.omens();
     if (cur.some((x) => x.id === o.id)) {
-      this.state.omens.set(cur.filter((x) => x.id !== o.id));
+      this.state.switchOffOmens([o.id]);
       return;
     }
     const side = o.effect === 'sinistral' || o.effect === 'dextral';
-    this.state.omens.set([...cur.filter((x) => (waitsReveal(x) || waitsReveal(o) || x.actions.some((a) => o.actions.includes(a))) && !(side && (x.effect === 'sinistral' || x.effect === 'dextral')) && !(isLord(o) && isLord(x))), o]);
+    const stays = (x: Omen): boolean => (waitsReveal(x) || waitsReveal(o) || x.actions.some((a) => o.actions.includes(a))) && !(side && (x.effect === 'sinistral' || x.effect === 'dextral')) && !(isLord(o) && isLord(x));
+    this.state.switchOffOmens(cur.filter((x) => !stays(x)).map((x) => x.id));
+    this.state.omens.update((v) => [...v, o]);
   }
 
   protected omenOn(o: Omen): boolean {
     return this.state.omens().some((x) => x.id === o.id);
-  }
-
-  protected clearOmens(): void {
-    this.state.omens.set([]);
   }
 
   protected tierShort(m: Material): string {

@@ -1,11 +1,12 @@
 // Usage: npm run icons:castles
 import fs from 'node:fs';
 import path from 'node:path';
+import { downloadImage } from './lib/safe-download.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const outDir = path.join(root, 'renderer', 'public', 'art', 'castles');
 const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/zahduk/guia-do-exilado)';
-const HOSTS = new Set(['web.poecdn.com']);
+const HOSTS = ['web.poecdn.com'];
 const MAX_BYTES = 5 * 1024 * 1024;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,11 +25,7 @@ for (const [name, url] of FILES) {
     continue;
   }
   try {
-    if (!HOSTS.has(new URL(url).hostname)) throw new Error('site fora da lista');
-    const res = await fetch(url, { headers: { 'User-Agent': UA } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (!/^image\//.test(res.headers.get('content-type') ?? '')) throw new Error('não é imagem');
-    const buf = Buffer.from(await res.arrayBuffer());
+    const buf = await downloadImage(url, { hosts: HOSTS, headers: { 'User-Agent': UA } });
     if (buf.length < 100 || buf.length > MAX_BYTES) throw new Error(`tamanho estranho (${buf.length} bytes)`);
     fs.writeFileSync(dest, buf);
     console.log('ok  ', name, `${Math.round(buf.length / 1024)} KB`);

@@ -72,7 +72,7 @@ import { IconComponent } from '../ui/icon.component';
   `,
 })
 export class PobHelpComponent {
-  protected readonly steps = ['1', '2', 'skill', '3', '4', '5'];
+  protected readonly steps = ['1', '2', 'skill', '3', '4', '5', '6'];
   protected readonly score = [1, 2];
   protected readonly tips = [1, 2];
 }

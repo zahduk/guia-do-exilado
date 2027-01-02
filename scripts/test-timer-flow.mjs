@@ -2,6 +2,7 @@
 // Campaign timer (TimerService) driven by log events and a fake clock: pauses, act splits, end of campaign,
 // new character, saved state round trip and CSV. The restart rules alone are in test-timer-reset.mjs.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createApp, clock, bridgeCalls, defaultConfig, formatSeconds, TIMER_ACTS } from './leveling-harness.mjs';
 
 let checked = 0;
@@ -459,6 +460,24 @@ await test('reset clears the run and is saved at once', () => {
   assert.equal(bridgeCalls.stateSets.at(-1).timer.run, null);
 });
 
+await test('fechar o app: o passo do guia e os últimos segundos do cronômetro são gravados', async () => {
+  const listen = globalThis.addEventListener;
+  let close;
+  globalThis.addEventListener = (name, fn) => name === 'beforeunload' && (close = fn);
+  const { app, t, play, go } = boot();
+  await app.state.load();
+  globalThis.addEventListener = listen;
+  app.engine().init();
+  app.level('Zed', 1);
+  go('g1_1', 'g1_town');
+  bridgeCalls.stateSets.length = 0;
+  play(3);
+  assert.equal(bridgeCalls.stateSets.length, 0, 'durante o jogo a gravação espera');
+  close?.();
+  const last = bridgeCalls.stateSets.at(-1);
+  assert.deepEqual([last?.guide.stepId, last?.timer.run.acts[0], t.run().acts[0]], ['a1-02', 3, 3]);
+});
+
 // ---------- CSV ----------
 
 await test('CSV: header with the acts, one row per run, current run first, quotes escaped', async () => {
@@ -489,6 +508,48 @@ await test('CSV: file open in Excel marks the failure and passes the error on; t
 await test('formatSeconds: minutes, hours, rounding down, negatives', () => {
   const cases = [[0, '00:00'], [0.99, '00:00'], [59.99, '00:59'], [60, '01:00'], [3599, '59:59'], [3600, '1:00:00'], [36_061, '10:01:01'], [-5, '00:00']];
   for (const [s, want] of cases) assert.equal(formatSeconds(s), want, String(s));
+});
+
+await test('opacidade do painel: muda enquanto o controle anda, e só grava ao soltar', async () => {
+  const web = '../renderer/src/web/';
+  const { Injector } = await import('@angular/core');
+  const { HudSyncService } = await import(web + 'leveling/hud-sync.service.ts');
+  const { LevelService } = await import(web + 'leveling/level.service.ts');
+  const { ToolsService } = await import(web + 'tools/tools.service.ts');
+  const hud = { opacity: 0.9, showTimers: true, layout: 'panel', scale: 1, sizes: {} };
+  const app = createApp({ config: { ...defaultConfig(), hud, regex: { saved: [] }, hotkeys: {} } });
+  const saved = [];
+  app.cfg.patch = (section, values) => {
+    saved.push(values);
+    app.setConfig((c) => Object.assign(c[section], values));
+  };
+  const deps = [];
+  const sync = Injector.create({
+    parent: app.injector,
+    providers: [
+      { provide: ToolsService, useValue: { hudAlarms: () => [] } },
+      { provide: LevelService, useFactory: () => new LevelService(), deps },
+      { provide: HudSyncService, useFactory: () => new HudSyncService(), deps },
+    ],
+  }).get(HudSyncService);
+  const shown = () => sync.snapshot().opacity;
+  for (const step of ['0.8', '0.6', '0.5']) {
+    sync.setOpacity(step, false);
+    assert.equal(shown(), Number(step));
+  }
+  assert.deepEqual(saved, []);
+  sync.setOpacity('0.5', true);
+  assert.deepEqual([saved, shown()], [[{ opacity: 0.5 }], 0.5]);
+  // Dragged and brought back: no `change` comes, and the next change of the settings must still show.
+  sync.setOpacity('0.7', false);
+  sync.setOpacity('0.5', false);
+  app.setConfig((c) => (c.hud.opacity = 1));
+  assert.deepEqual([saved.length, shown()], [1, 1]);
+  // On the screen: moving only shows, letting go saves.
+  const page = fs.readFileSync(new URL(web + 'settings/settings-overlays.component.html', import.meta.url), 'utf8');
+  const [slider] = page.match(/<input[^>]*settings\.hudOpacity.*?\/>/) ?? [''];
+  assert.match(slider, /\(input\)="hudSync\.setOpacity\([^"]*, false\)"/);
+  assert.match(slider, /\(change\)="hudSync\.setOpacity\([^"]*, true\)"/);
 });
 
 await test('progresso gravado em formato errado: a campanha abre sem a parte estragada', async () => {

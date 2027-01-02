@@ -12,6 +12,8 @@ export interface TierStep {
 // steps[0] is T1 (highest level), as in the game.
 export interface Ladder {
   key: string;
+  // Keys of every line of the modifier: "+# to Armour" is a line of three modifiers of one family, each with its own tiers.
+  whole: string;
   steps: TierStep[];
   // How many item classes share this exact ladder.
   classes: number;
@@ -56,29 +58,32 @@ export function slotsOf(line: string): [number, number][] {
   });
 }
 
-const signature = (l: Ladder): string => l.key + '|' + JSON.stringify(l.steps.map((s) => s.ranges));
+const wholeKey = (lines: string[]): string => lines.map(lineKey).join('\n');
 
-// One ladder per family and line of a modifier; rows of several classes merge when the ladders are the same.
+const signature = (l: Ladder): string => l.key + '|' + l.whole + '|' + JSON.stringify(l.steps.map((s) => s.ranges));
+
+// One ladder per modifier text of a family and line of it; rows of several classes merge when the ladders are the same.
 // lang 'pt' keys the lines by the Portuguese game text (screen of a Portuguese client).
 export function buildIndex(classes: CraftRow[][], lang: 'en' | 'pt' = 'en'): TierIndex {
   const merged = new Map<string, Ladder>();
   for (const rows of classes) {
-    const groups = new Map<string, Map<number, [number, number][]>>();
+    const groups = new Map<string, Pick<Ladder, 'key' | 'whole'> & { steps: Map<number, [number, number][]> }>();
     for (const r of rows) {
-      (lang === 'pt' && r.pt ? r.pt : r.en).split('\n').forEach((line, i) => {
+      const lines = (lang === 'pt' && r.pt ? r.pt : r.en).split('\n');
+      const whole = wholeKey(lines);
+      lines.forEach((line, i) => {
         // Fixed-value tiers ("+3 to Level of all Projectile Skills") count too; a line without numbers has no tier.
         const ranges = slotsOf(line);
         if (!ranges.length) return;
         const key = lineKey(line);
-        const g = r.fam + '|' + r.gen + '|' + i + '|' + key;
-        const steps = groups.get(g) ?? groups.set(g, new Map()).get(g)!;
+        const g = r.fam + '|' + r.gen + '|' + i + '|' + whole;
+        const { steps } = groups.get(g) ?? groups.set(g, { key, whole, steps: new Map() }).get(g)!;
         if (!steps.has(r.lvl)) steps.set(r.lvl, ranges);
       });
     }
     const seen = new Set<string>();
-    for (const [g, steps] of groups) {
-      const key = g.split('|').slice(3).join('|');
-      const ladder: Ladder = { key, classes: 1, steps: [...steps].sort((a, b) => b[0] - a[0]).map(([lvl, ranges]) => ({ lvl, ranges })) };
+    for (const { key, whole, steps } of groups.values()) {
+      const ladder: Ladder = { key, whole, classes: 1, steps: [...steps].sort((a, b) => b[0] - a[0]).map(([lvl, ranges]) => ({ lvl, ranges })) };
       const sig = signature(ladder);
       if (seen.has(sig)) continue;
       seen.add(sig);
@@ -126,13 +131,19 @@ export function lookupLine(index: TierIndex, text: string, key = lineKey(text)):
   return best?.info ?? null;
 }
 
-// Tier count of the line's ladder that holds this tier (for "T2 of 8").
-export function tierCount(index: TierIndex, text: string, tier: number): number | null {
-  const fits = (index.get(lineKey(text)) ?? []).filter((l) => l.steps.length >= tier);
-  if (!fits.length) return null;
-  const values = lineValues(text);
-  const exact = fits.find((l) => tierOfValues(l, values)?.tier === tier);
-  return (exact ?? fits.sort((a, b) => b.classes - a.classes)[0]).steps.length;
+// Tier count of the modifier's ladder that holds this tier (for "T2 of 8"), from the first of its lines that has one.
+export function tierCount(index: TierIndex, lines: string[], tier: number): number | null {
+  const whole = wholeKey(lines);
+  for (const text of lines) {
+    const all = (index.get(lineKey(text)) ?? []).filter((l) => l.steps.length >= tier);
+    const own = all.filter((l) => l.whole === whole);
+    const fits = own.length ? own : all;
+    if (!fits.length) continue;
+    const values = lineValues(text);
+    const exact = fits.find((l) => tierOfValues(l, values)?.tier === tier);
+    return (exact ?? fits.sort((a, b) => b.classes - a.classes)[0]).steps.length;
+  }
+  return null;
 }
 
 // "T1 of 1 tiers" reads wrong: a single tier has its own text (key + '.one').

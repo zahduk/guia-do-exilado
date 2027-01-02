@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const hostDir = path.resolve(import.meta.dirname, '..', 'main', 'src', 'host-files');
 const realPaths = require(path.join(hostDir, 'poe-paths.cjs'));
 
-const fake = { running: null, folders: [], gameFolders: async () => fake.folders, sent: [], played: [], idle: 0, areaChanges: 0, dlogs: [], handlers: {}, dialog: { canceled: true, filePaths: [] } };
+const fake = { running: null, folders: [], gameFolders: async () => fake.folders, sent: [], played: [], portuguese: 0, idle: 0, areaChanges: 0, dlogs: [], handlers: {}, dialog: { canceled: true, filePaths: [] } };
 const stubs = {
   electron: {
     ipcMain: { handle: (ch, fn) => (fake.handlers[ch] = fn) },
@@ -20,6 +20,7 @@ const stubs = {
   },
   '../app/win32.cjs': { runningGameFolder: () => fake.running },
   '../app/lang.cjs': { tr: (pt) => pt },
+  '../app/game-lang.cjs': { gameIsPortuguese: () => fake.portuguese++ },
   '../app/debug-log.cjs': { dlog: (...args) => fake.dlogs.push(args) },
   '../windowing/overlays.cjs': { send: (_win, ch, ev) => fake.sent.push({ ch, ev }) },
   '../patrimony/stash-setup-ipc.cjs': { onAreaEntered: () => undefined },
@@ -328,12 +329,37 @@ await test('controller: only new lines of the player count, never the history, a
   assert.deepEqual(events().filter((e) => ['passive', 'away', 'back'].includes(e.type)).map((e) => e.type), ['away', 'back']);
 });
 
+await test('a live level line in Portuguese says the game is in Portuguese; an old one or one in English does not', async () => {
+  reset();
+  fake.portuguese = 0;
+  const LEVEL = (text) => `${T} [INFO Client 2772] : ${text}`;
+  const { game, file } = install('Idioma', [AREA('g1_1'), LEVEL('Fulano (Druida) chegou ao nível 2')]);
+  fake.folders = [game];
+  await session.startWatcher();
+  await settle();
+  assert.equal(fake.portuguese, 0, 'history');
+  const add = async (line) => {
+    fs.appendFileSync(file, line + '\n');
+    for (const t of timersOf(500)) t.cb();
+    await settle();
+  };
+  await add(LEVEL('Fulano (Druid) is now level 3'));
+  assert.equal(fake.portuguese, 0, 'English');
+  await add(LEVEL('Fulano (Druida) chegou ao nível 4'));
+  assert.equal(fake.portuguese, 1, 'Portuguese');
+});
+
 await test('pick dialog: canceled gives null, a chosen file gives its path', async () => {
   fake.dialog = { canceled: true, filePaths: [] };
   assert.equal(await fake.handlers['log:pick'](), null);
   assert.deepEqual(fake.dialogOpts.filters[0].extensions, ['txt']);
   fake.dialog = { canceled: false, filePaths: ['D:\\Jogos\\Path of Exile 2\\logs\\Client.txt'] };
-  assert.equal(await fake.handlers['log:pick'](), 'D:\\Jogos\\Path of Exile 2\\logs\\Client.txt');
+  assert.deepEqual(await fake.handlers['log:pick'](), { file: 'D:\\Jogos\\Path of Exile 2\\logs\\Client.txt', problem: '' });
+  // Regression: a file the config refuses changed nothing and said nothing.
+  for (const [file, problem] of [['D:\\logs\\Client - Copia.txt', 'name'], ['\\\\NAS\\PoE2\\logs\\Client.txt', 'network'], ['Z:\\PoE2\\logs\\LatestClient.txt', '']]) {
+    fake.dialog = { canceled: false, filePaths: [file] };
+    assert.deepEqual(await fake.handlers['log:pick'](), { file, problem }, file);
+  }
 });
 
 await test('a failing search is logged, not thrown', async () => {

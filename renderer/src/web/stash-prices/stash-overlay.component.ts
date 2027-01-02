@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
 import { bridge, type StashShow } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
+import { isPrivateLeague } from '../background/private-league';
 import { I18n, TPipe } from '../i18n/i18n';
 import { TAB_ICON, UNIT_ICON } from './stash-art';
 import { bestIds, formatPrice, layoutTab, passesMin, tabIds, validTab, type CoreCurrency, type PriceText, type StashTabsData } from './stash-layout';
@@ -228,7 +229,7 @@ export class StashOverlayComponent implements OnDestroy {
     const wanted = this.cfg.config().price.league;
     const l = await bridge.price.leagues();
     // Same rule as the price check: only a league that ended gives way to the current one.
-    if (wanted && (!l.ok || !l.data.list.length || /\(PL\d+\)$/.test(wanted) || l.data.list.some((x) => x.id === wanted))) return wanted;
+    if (wanted && (!l.ok || !l.data.list.length || isPrivateLeague(wanted) || l.data.list.some((x) => x.id === wanted))) return wanted;
     if (l.ok) this.league = l.data.suggested;
     else if (!this.league) throw new Error(l.error);
     return this.league;

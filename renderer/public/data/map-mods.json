@@ -21,6 +21,9 @@
    "patterns": [
     [
      "# increased Rarity of Items found in this Area"
+    ],
+    [
+     "# increased Rarity of Items found in Map"
     ]
    ]
   },
@@ -58,6 +61,9 @@
    "patterns": [
     [
      "# increased Pack size"
+    ],
+    [
+     "# increased Pack Size in Map"
     ]
    ]
   },
@@ -90,6 +96,9 @@
    "patterns": [
     [
      "# increased Magic Monsters"
+    ],
+    [
+     "Map has # increased Magic Monsters"
     ]
    ]
   },
@@ -827,6 +836,9 @@
    "patterns": [
     [
      "# increased Precursor Tablets found in Area"
+    ],
+    [
+     "# increased Tablets found in Area"
     ]
    ]
   },
@@ -845,6 +857,9 @@
    "patterns": [
     [
      "Rare Monsters have a # chance to have an additional Modifier"
+    ],
+    [
+     "Rare Monsters have a # Surpassing chance to have an additional Modifier"
     ]
    ]
   },
@@ -854,6 +869,18 @@
    "patterns": [
     [
      "Unique Monsters have # additional Modifier"
+    ],
+    [
+     "Unique Monsters have # additional Rare Modifier"
+    ]
+   ]
+  },
+  {
+   "id": "207",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Map has # increased number of Rare Monsters"
     ]
    ]
   },

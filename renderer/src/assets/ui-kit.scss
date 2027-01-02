@@ -229,23 +229,6 @@ html.motion-off *::after {
     border-color: rgba(255, 220, 180, 0.1);
   }
 
-  // Short copper line with a glowing diamond at its start.
-  .copper-rule {
-    position: relative;
-    margin-left: 12px;
-    &::before {
-      content: '';
-      position: absolute;
-      left: -12px;
-      top: -3px;
-      width: 7px;
-      height: 7px;
-      transform: rotate(45deg);
-      background: var(--copper);
-      box-shadow: 0 0 8px var(--ember);
-    }
-  }
-
   .toast {
     animation: ui-rise 0.4s var(--ease-out);
   }

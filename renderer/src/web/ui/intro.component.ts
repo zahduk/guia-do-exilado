@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { ConfigService } from '../background/config.service';
 import { EmblemComponent } from './emblem.component';
 
 // Once per app run (the window can be reopened several times).
@@ -72,21 +73,21 @@ export class IntroComponent implements OnInit {
   protected readonly show = signal(false);
   protected readonly leaving = signal(false);
   private timers: ReturnType<typeof setTimeout>[] = [];
-  private readonly onVisible = (): void => {
-    if (document.visibilityState === 'visible') this.start();
-  };
+  private readonly cfg = inject(ConfigService);
+  private readonly onFocus = (): void => this.start();
 
   ngOnInit(): void {
     if (played) return;
-    // The app opens hidden in the tray: the animation starts only when the window shows.
-    if (document.visibilityState === 'visible') this.start();
-    else document.addEventListener('visibilitychange', this.onVisible);
+    // The app opens hidden in the tray: the animation starts only when the window shows, which gives it the focus.
+    // document.hidden stays false there (backgroundThrottling is off in the main window).
+    if (this.cfg.config().window.startMinimized && !document.hasFocus()) window.addEventListener('focus', this.onFocus);
+    else this.start();
   }
 
   private start(): void {
     if (played) return;
     played = true;
-    document.removeEventListener('visibilitychange', this.onVisible);
+    window.removeEventListener('focus', this.onFocus);
     this.show.set(true);
     this.timers.push(setTimeout(() => this.finish(), SHOW_MS));
   }

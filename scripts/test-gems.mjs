@@ -104,6 +104,11 @@ const info = {
 const infoOf = (n) => info[n] ?? null;
 same(gl.gemTypeOf({ name: 'Ice Shot', support: false }, info['Ice Shot']), 'skill', 'gema de habilidade');
 same(gl.gemTypeOf({ name: 'Herald of Ice', support: false }, info['Herald of Ice']), 'spirit', 'gema espiritual (persistente)');
+{
+  const entry = (id, tier) => `\n\t["${id}"] = {\n\t\tname = "Skeletal Sniper",\n\t\tgameId = "${id}",\n\t\ttags = {\n\t\t\tpersistent = true,\n\t\t},\n\t\tTier = ${tier},\n\t},`;
+  const sniper = parseGemsLua(`return {${entry('Old', 0)}${entry('New', 1)}\n}`)['Skeletal Sniper'];
+  same([sniper.tier, gl.gemTypeOf({ name: 'Skeletal Sniper', support: false }, sniper)], [1, 'spirit'], 'gema que o PoB2 lista duas vezes, a antiga sem o nível');
+}
 same(gl.gemTypeOf({ name: 'Fork', support: true }, null), 'support', 'reforço pelo arquivo da build');
 same(gl.gemTypeOf({ name: 'Unknown', support: false }, null), 'skill', 'sem dados do PoB2: habilidade');
 
@@ -119,6 +124,9 @@ const withSpirit = {
 same(gl.cutGroups(withSpirit, 'skill', infoOf).map((g) => g.index), [0], 'brutas de habilidade: grupos com habilidade (item de fora não entra)');
 same(gl.cutGroups(withSpirit, 'support', infoOf).map((g) => g.index), [0], 'brutas de reforço: grupos com reforço');
 same(gl.cutGroups(withSpirit, 'spirit', infoOf).map((g) => g.index), [2], 'brutas espirituais: grupos persistentes');
+// PoB2 0.28 keeps the supports of an item's skill in the item's own group.
+const granted = { id: 10, title: '', active: true, groups: [{ label: '', enabled: true, slot: 'Weapon 1', source: 'Item:4:Wand', gems: [{ name: 'Ice Shot', support: false, enabled: true, level: 18 }, { name: 'Fork', support: true, enabled: true, level: 1 }] }] };
+same(['skill', 'support'].map((type) => gl.cutGroups(granted, type, infoOf).length), [0, 1], 'habilidade do item não se corta, os reforços dela sim');
 same(gl.cutGroups(undefined, 'skill', infoOf), [], 'sem conjunto');
 same(gl.gemsOfType(withSpirit.groups, 'support', infoOf), ["Garukhan's Resolve", 'Rapid Attacks II'], 'todos os reforços da build');
 same(gl.gemsOfType([...withSpirit.groups, ...withSpirit.groups], 'skill', infoOf), ['Tornado Shot'], 'sem repetir');
@@ -131,11 +139,26 @@ if (fs.existsSync(gemsLua)) {
   same(['Herald of Ice', 'Raging Spirits', 'Cast on Critical', 'Archmage', 'Skeletal Warrior', 'Blink'].map(typeOf), Array(6).fill('spirit'), 'PoB2: gemas espirituais');
   same(['Ice Shot', 'Arc', 'Ball Lightning', 'Tornado Shot'].map(typeOf), Array(4).fill('skill'), 'PoB2: gemas de habilidade');
   same(typeOf('Shock Conduction I'), 'support', 'PoB2: reforço');
+  // The build names the monster; the picture and the colour are found by "Companion: {0}" and "Spectre: {0}".
+  const bound = (n) => { const i = gl.catalogGem(real, n); return [gl.gemTypeOf({ name: n, support: false }, i), i?.color]; };
+  same(['Companion: Vaal Guard', 'Spectre: Vaal Guard'].map(bound), [['spirit', 'green'], ['spirit', 'blue']], 'PoB2: companheiro e espectro são espirituais, com a cor da gema');
+  same(['Skeletal Arsonist', 'Skeletal Sniper', 'Skeletal Storm Mage', 'Tame Beast'].map(typeOf), Array(4).fill('spirit'), 'PoB2: esqueletos e Tame Beast são espirituais');
 } else console.log('(PoB2 não instalado: parte com o Gems.lua real pulada)');
 
 same(gl.gameGemName('Ice Shot', 'en', ptByEn), 'Ice Shot', 'jogo em inglês');
 same(gl.gameGemName('Ice Shot', 'pt', ptByEn), 'Disparo de Gelo', 'jogo em português');
 same(gl.gameGemName('Unknown Gem', 'pt', ptByEn), 'Unknown Gem', 'sem nome pt: inglês');
+// The name and picture files write "Oisín's Oath", Path of Building and its catalog "Oisin's Oath".
+{
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data', file), 'utf8'));
+  const [names, icons, catalog] = [gl.plainKeys(ptByEn), gl.plainKeys(read('gem-icons.json').names), read('gem-catalog.json').gems];
+  for (const [plain, accented] of [["Oisin's Oath", "Oisín's Oath"], ["Morrigan's Insight", "Mórrigan's Insight"]]) {
+    for (const name of [plain, accented]) {
+      same([gl.gameGemName(name, 'pt', names), !!gl.gemIcon(icons, name), !!gl.catalogGem(catalog, name)?.support], [ptByEn[accented], true, true], `${name}: nome em português, imagem e cor`);
+    }
+    same([gl.matchRank(plain, accented), gl.copiedToEnglish(ptByEn[accented], 'pt', gl.reverseNames(names))], [3, [plain]], `${plain} copiada do jogo é a mesma da build`);
+  }
+}
 same(gl.gameGemName('Fork IV', 'pt', ptByEn), ptByEn.Fork + ' IV', 'nível que falta: nome base + nível');
 
 same(gl.searchTerm("Garukhan's Resolve"), "garukhan's.resolve", 'termo com apóstrofo');

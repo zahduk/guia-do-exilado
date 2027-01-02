@@ -19,22 +19,28 @@ globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
 // Local files; the class list is cut short to keep the test fast.
 const localFile = (url) => {
   const json = JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer/public', url), 'utf8'));
-  return url.endsWith('index.json') ? { ...json, classes: json.classes.filter((c) => ['Helmets_int', 'Rings'].includes(c.slug)) } : json;
+  return url.endsWith('index.json') ? { ...json, classes: json.classes.filter((c) => ['Helmets_int', 'Rings', 'Quivers', 'Diamond'].includes(c.slug)) } : json;
 };
-globalThis.fetch = async (url) => ({ ok: true, json: async () => localFile(url) });
+// One unique, two cells wide and tall, stands for the app's art list. RGBA at 14 pixels per cell, as the page draws it.
+const drawing = Array.from({ length: 28 * 28 }, (_, k) => [37, 91, 53].map((n) => 60 + ((n * ((k >> 1) % 14) * ((k / 56) | 0)) % 180)).concat(255)).flat();
+globalThis.Image = class { naturalWidth = 212; naturalHeight = 212; async decode() {} };
+globalThis.OffscreenCanvas = class { getContext = () => ({ drawImage() {}, getImageData: () => ({ data: drawing }) }); };
+globalThis.fetch = async (url) => ({ ok: true, json: async () => (url === 'data/unique-icons.json' ? { names: { "obern's bastion": 'obern.webp' } } : localFile(url)) });
 
 // ---------- poe.ninja ----------
 // In Divine. Rates: how many of each currency a Divine is worth.
 const market = {
-  Aldur: { exalted: 300, vaal: 0.5, 'Adaptive Alloy': 2, "Arcanist's Etcher": 0.01, "Armourer's Scrap": 0.02 },
+  Aldur: { exalted: 300, vaal: 0.5, 'Adaptive Alloy': 2, "Arcanist's Etcher": 0.01, "Armourer's Scrap": 0.02, 'Rune of Tomorrow': 0.05 },
   Standard: { exalted: 1000, vaal: 1.5, 'Adaptive Alloy': 0.001, "Arcanist's Etcher": 3 },
   'Minha Liga (PL123)': { exalted: 100, vaal: 7 },
 };
+// The same unique on its plain base and on the one a rune improves, as poe.ninja lists them.
+const boots = [['Stacked Sabatons', 0.003], ['Runemastered Stacked Sabatons', 0.28]].map(([base, value]) => [base, { name: "Obern's Bastion", base, value, image: '' }]);
 const net = { online: true, list: true, broken: [], waiting: [], hold: false };
 const page = (league, cat) => {
   if (!net.online || net.broken.includes(cat)) return { ok: false, error: 'sem internet' };
   const { exalted, ...lines } = market[league];
-  const list = cat === 'Currency' ? Object.entries(lines).map(([name, value]) => [name, { name, value, image: '' }]) : [];
+  const list = cat === 'Currency' ? Object.entries(lines).map(([name, value]) => [name, { name, value, image: '' }]) : cat === 'UniqueArmours' ? boots : [];
   return { ok: true, data: { rates: { exalted }, lines: Object.fromEntries(list) } };
 };
 const calls = [];
@@ -63,7 +69,7 @@ const bridge = {
   runes: { onShow: listen('runes'), focus: async () => bridge.keyboard, blur: tell('blur'), close: tell('close'), pin: tell('pin'), size() {} },
   rewardsScan: { onShow: listen('scan'), onClosed: listen('scanClosed'), painted() {}, close: tell('close') },
   stash: { onShow: listen('stash') },
-  live: { onCard: listen('live') },
+  live: { onCard: listen('live'), stop: async (id) => (calls.push(['stop', id]), { ok: true }), tip() {} },
   treq: { onCard: listen('card'), act: (id, action) => (calls.push(['act', id, action]), bridge.answer()), item: (id) => (calls.push(['item', id]), bridge.item()), tip: tell('tip'), pin: tell('pin'), close: tell('close') },
 };
 const took = () => calls.splice(0);
@@ -92,7 +98,7 @@ const config = signal({ price: { league: 'Aldur', coreCurrency: 'exalted' }, run
 const setLeague = (league) => config.set({ ...config(), price: { ...config().price, league } });
 provide(ElementRef, { nativeElement: {} });
 provide(tokens.ConfigService, { config });
-provide(tokens.DataService, { load: async () => {}, loaded: () => true, gameName: (en) => en, namesPt: () => ({ uniques: { 'Seed of Cataclysm': 'Semente do Cataclismo' }, bases: {} }) });
+provide(tokens.DataService, { load: async () => {}, loaded: () => true, gameName: (en) => en, ptName: () => undefined, namesPt: () => ({ uniques: { 'Seed of Cataclysm': 'Semente do Cataclismo' }, bases: {} }) });
 provide(tokens.IconsService, { load: async () => {}, get: (n) => n && `${n}.png` });
 provide(tokens.I18n, { t: (k, p) => (p ? `${k} ${Object.values(p)}` : k), lang: () => 'en', locale: () => 'en-US' });
 provide(tokens.FollowArtService, { load() {}, isUnique: (n) => n === 'Seed of Cataclysm', itemIcon: ({ name }) => name });
@@ -198,6 +204,18 @@ const release = async (list) => {
   same(c.mode(), 'progress', 'recompensas: mostra que está lendo até a lista carregar');
   await wait(50);
   same([c.mode(), c.remnant().map((r) => [r.name, r.qty, r.div]), c.bestRemnant()?.name], ['remnant', [['Adaptive Alloy', 6, 12], ["Arcanist's Etcher", 4, 0.04]], 'Adaptive Alloy'], 'recompensas: preço pela quantidade e a melhor');
+  setLeague('Standard');
+  scan('remnant', { lines: [line('1x Rune of Tomorrow', 100)] });
+  await wait(50);
+  const unlisted = c.mode();
+  net.hold = true;
+  setLeague('Aldur');
+  scan('remnant', { lines: [line('1x Rune of Tomorrow', 100)] });
+  await wait(50);
+  const early = c.mode();
+  net.hold = false;
+  await release(net.waiting);
+  same([unlisted, early, c.mode(), c.remnant().map((r) => [r.name, r.div])], ['fail', 'progress', 'remnant', [['Rune of Tomorrow', 0.05]]], 'recompensas: runa mais nova que a lista do app vale pelo nome que vem com os preços');
   ritual();
   await wait(50);
   same([shown(), c.topRow()?.name], [[['Adaptive Alloy', '2', true], ["Arcanist's Etcher", '3', false]], 'Adaptive Alloy'], 'ritual: o que vale mais primeiro, com destaque só acima do mínimo');
@@ -248,6 +266,17 @@ const release = async (list) => {
   ritual();
   same(c.noPrices(), false, 'ritual: o aviso da leitura anterior não aparece na nova');
   await wait(50);
+
+  // The grid's picture: a named Omen in the first cell and a unique at column 3, row 1.
+  setLeague('Aldur');
+  const picture = { w: 336, h: 280, cols: 12, rows: 10, bgra: new Uint8Array(336 * 280 * 4).fill(10) };
+  const dot = (x, y, bgr) => picture.bgra.set(bgr, (y * picture.w + x) * 4);
+  for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) dot(x, y, [90, 40, 40]);
+  for (let y = 0; y < 56; y++) for (let x = 0; x < 56; x++) dot(84 + x, 28 + y, drawing.slice(((y >> 1) * 28 + (x >> 1)) * 4).slice(0, 3).reverse());
+  const omen = { name: 'omen of light', cat: 'ritual', x: 548, y: 267, size: 50 };
+  scan('ritual', { items: [omen], picture, grid: { x: 548, y: 267, cell: 50, cols: 12, rows: 10 } });
+  await wait(50);
+  same(c.rows().map((r) => [r.name, r.item.x, r.item.y, r.div]), [["Obern's Bastion", 698, 317, 0.003], ['Omen of Light', 548, 267, null]], 'ritual: o único achado na foto fica no lugar dele, com o preço da base comum, e o Omen conta uma vez só');
 
   // Gems have no poe.ninja page: the trade site prices them, one at a time.
   setLeague('Aldur');
@@ -323,6 +352,41 @@ const release = async (list) => {
   await wait(50);
   same([c.mode(), c.choices().map((x) => [x.rank, c.tierText(x)])], ['well', [[1, 'T2'], [2, 'T2']]], 'poço: tiers na ordem');
   same([c.highlight(), c.ask()], [null, 'rscan.unread'], 'poço: com uma opção sem leitura, nenhuma é a melhor e o card avisa');
+  const quiver = 'Item Class: Quivers\nRarity: Rare\nFoo Bar\nVisceral Quiver\n--------\nItem Level: 81\n--------\nDesecrated Prefix\n';
+  scan('well', { item: quiver, lines: [option('+30 TO ACCURACY RATING', 517), option('INCREASES AND REDUCTIONS TO PROJECTILE SPEED ALSO APPLY TO DAMAGE WITH BOWS', 598), option('22% INCREASED PROJECTILE SPEED', 679)] });
+  await wait(50);
+  same([c.choices().length, c.ask()], [2, ''], 'poço: opção sem número não pede outra leitura');
+  // With the mouse on the item only its own class counts: the same three options give other tiers on a ring.
+  const tiara = fs.readFileSync(path.join(ROOT, 'scripts/fixtures/items/tiara-unrevealed-prefix.txt'), 'utf8');
+  const elmo = 'Classe do Item: Elmos\nRaridade: Raro\nOblívio Guardião\nTiara Kamasana\n--------\nEscudo de Energia: 203 (augmented)\n--------\nNível do Item: 81\n--------\nPrefixo Profanado\n';
+  const read = async (item, ...texts) => {
+    scan('well', { item, lines: texts.map((t, i) => option(t, [517, 598, 679][i])) });
+    await wait(50);
+    return [c.choices().map((x) => c.tierText(x)), c.ask(), c.base()];
+  };
+  const three = ['17% INCREASED RARITY OF ITEMS FOUND', '+28 TO MAXIMUM MANA', '+30 TO ACCURACY RATING'];
+  const alone = await read(undefined, ...three);
+  same([alone[0].some((t) => t === '?' || t.includes('–')), alone[1]], [true, 'rscan.hover'], 'poço: sem o item a classe fica em dúvida e o card pede o mouse nele');
+  same(await read(tiara, ...three), [['T1', 'T8', 'T9'], '', 'Kamasan Tiara'], 'poço: com o item, um tier só para cada opção, os do capacete');
+  same(await read(elmo, 'RARIDADE DE ITENS ENCONTRADOS AUMENTADA EM 17%', '+28 DE MANA MÁXIMO', '+30 DE PRECISÃO'), [['T1', 'T8', 'T9'], '', 'Kamasan Tiara'], 'poço: item em português com o app em inglês, os mesmos tiers');
+  const heart = fs.readFileSync(path.join(ROOT, 'scripts/fixtures/items/heart-of-the-well-unrevealed.txt'), 'utf8');
+  for (const lines of [['5% INCREASED SKILL SPEED', '12% INCREASED MANA COST EFFICIENCY', '12% INCREASED SKILL EFFECT DURATION'], ['4% INCREASED SKILL EFFECT DURATION', '7% INCREASED LIFE REGENERATION RATE', '+1% TO MAXIMUM FIRE RESISTANCE']]) {
+    scan('well', { item: heart, lines: lines.map((t, i) => option(t, [517, 598, 679][i])) });
+    await wait(50);
+    same([c.mode(), c.choices(), c.ask()], ['well', [], 'rscan.unique'], 'poço: Heart of the Well tem mods próprios, sem tier de Diamond nem erro de leitura');
+  }
+  // The app has no tiers for waystones: pressing again cannot help.
+  const waystone = 'Item Class: Waystones\nRarity: Rare\nGrim Path\nWaystone (Tier 15)\n--------\nItem Level: 79\n--------\nDesecrated Prefix\n';
+  const fail = async (item, ...texts) => {
+    // Centred for any length.
+    scan('well', { item, lines: texts.map((t, i) => ({ t, x: 628 - t.length * 4, y: [517, 598, 679][i], w: t.length * 8, h: 30 })) });
+    await wait(50);
+    return [c.mode(), c.failText()];
+  };
+  const area = ['AREA CONTAINS 2 ADDITIONAL ABYSSES', 'ABYSSES SPAWN 80% INCREASED MONSTERS', '15% INCREASED RARITY OF ITEMS FOUND'];
+  same([await fail(waystone, ...area), await fail(undefined, ...area.slice(0, 2), 'AREA CONTAINS 1 ADDITIONAL INCUBATOR QUEEN')], [['fail', 'rscan.err.noTiers'], ['fail', 'rscan.err.noTiers']], 'poço: waystone lida, com ou sem o mouse nela, avisa que não tem os tiers');
+  same([await fail(tiara, ...area.slice(0, 2)), await fail(undefined, area[0]), await fail(waystone)], [['fail', 'rscan.err.failed'], ['fail', 'rscan.err.failed'], ['fail', 'rscan.err.failed']], 'poço: com opções que não deu para ler, continua pedindo outra leitura');
+  same((await read(undefined, 'RARIDADE DE ITENS ENCONTRADOS AUMENTADA EM 17%', '+28 DE MANA MÁXIMO', '+30 DE PRECISÃO'))[0].length, 3, 'poço: jogo em português sem o item e com o app em inglês, as três opções');
   scan('well', { lines: [option('+28 TO MAXIMUM MANA', 517)] });
   same(c.mode(), 'progress', 'poço: outra leitura não mostra os tiers da anterior enquanto calcula');
 
@@ -372,11 +436,11 @@ const release = async (list) => {
   same([shown(), c.message()], [['vaal orb 150 ex'], ''], 'baú: liga escolhida que acabou, usa a atual');
   setLeague('Minha Liga (PL123)');
   await open();
-  same(shown(), ['vaal orb 7 div'], 'baú: liga privada fica, mesmo fora da lista do site');
+  same([shown(), c.message()], [['vaal orb 7 div'], ''], 'baú: liga privada fica, mesmo fora da lista do site');
   net.list = false;
   setLeague('Standard');
   await open();
-  same(shown(), ['vaal orb 1.5 div'], 'baú: sem a lista de ligas, fica a escolhida');
+  same([shown(), c.message()], [['vaal orb 1.5 div'], ''], 'baú: sem a lista de ligas, fica a escolhida');
   net.list = true;
   c.ngOnDestroy();
 }
@@ -385,6 +449,9 @@ const release = async (list) => {
 {
   const live = new LiveCardComponent();
   same(ready, 1, 'busca ao vivo: o card deixa prontas as listas em português da caixa do item');
+  live.stop('s1', { screenX: 1, screenY: 1 });
+  await wait();
+  same([took(), typeof live.remove], [[['stop', 's1']], 'undefined'], 'busca ao vivo: no card dá para desligar, apagar só na aba');
   clearInterval(live.timer);
   const c = new RequestsCardComponent();
   same(ready, 2, 'pedidos: o card deixa prontas as listas em português da caixa do item');

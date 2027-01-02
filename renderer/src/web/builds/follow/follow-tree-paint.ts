@@ -1,15 +1,16 @@
 // Whole tree in grey with the stage's points on top: white = taken before, orange = new in this stage. Pure, no Angular.
 import { paintAttrBadge, type Attr, type AttrLetters } from '../../passive-tree/tree-attr';
-import { LINE_WIDTH, NODE_RADIUS, connector, nodeKind, nodePosition, visibleIn, type GeoNode, type GeoTree, type Point, type Segment } from '../../passive-tree/tree-geometry';
+import { LINE_WIDTH, NODE_RADIUS, addSegment, connector, nodeKind, nodePosition, visibleIn, type GeoNode, type GeoTree, type Point } from '../../passive-tree/tree-geometry';
 
 export interface TreeStagePaint {
   tree: GeoTree;
   nodes: ReadonlySet<number>;
   before: ReadonlySet<number>;
   startNode: number | null;
-  // Points that only count with weapon set 1 or 2.
+  // Points that only count with weapon set 1, 2 or 3.
   set1?: ReadonlySet<number>;
   set2?: ReadonlySet<number>;
+  set3?: ReadonlySet<number>;
   // Attribute picked on attribute points, with its letter in the game language.
   attrs?: ReadonlyMap<number, Attr>;
   letters?: AttrLetters;
@@ -22,37 +23,39 @@ const GREY_NODE = '#3a342c';
 const KEPT = '#e4ded3';
 const ADDED = '#ff9b4a';
 const START = '#e8b04a';
-// Weapon set 1 red and set 2 green, as in the game and in Path of Building.
+// Weapon set 1 red and set 2 green, as in the game and in Path of Building; its blue for set 3 is too close to the Alt+T points already taken.
 const SET1 = '#e5484d';
 const SET2 = '#45d483';
+const SET3 = '#b388ff';
+const SET_COLOR = { 1: SET1, 2: SET2, 3: SET3 } as const;
 // Tree units around the stage's points, so a small stage is not zoomed in too far.
 const MIN_SPAN = 5000;
 const MIN_SPAN_ASC = 1500;
 const PAD = 0.12;
 
-function addSegment(ctx: CanvasPath, s: Segment): void {
-  if (s.kind === 'line') {
-    ctx.moveTo(s.x1, s.y1);
-    ctx.lineTo(s.x2, s.y2);
-    return;
-  }
-  ctx.moveTo(s.cx + s.r * Math.cos(s.start), s.cy + s.r * Math.sin(s.start));
-  ctx.arc(s.cx, s.cy, s.r, s.start, s.end, s.ccw);
-}
-
 const shown = (n: GeoNode | undefined, asc: string | null): n is GeoNode => !!n && visibleIn(n, asc);
 
 // Main-tree points of the stage (the ascendancy sits elsewhere on the tree and is only counted).
-export function stagePoints(tree: GeoTree, nodes: ReadonlySet<number>): { main: number; ascendancy: number } {
+// As in PoB2, a weapon set point pays for one node in every set, so only the set with the most of them counts.
+export function stagePoints(tree: GeoTree, nodes: ReadonlySet<number>, sets: readonly ReadonlySet<number>[] = []): { main: number; ascendancy: number } {
   let main = 0;
   let ascendancy = 0;
+  let inAny = 0;
+  const inSet = sets.map(() => 0);
   for (const id of nodes) {
     const n = tree.nodes[String(id)];
     if (!n || n.onlyImage || n.classesStart?.length || n.ascendancyStart) continue;
     if (n.ascendancy) ascendancy++;
-    else main++;
+    else {
+      main++;
+      // A site build can list the same node in two sets.
+      if (sets.some((s) => s.has(id))) inAny++;
+      sets.forEach((s, i) => {
+        if (s.has(id)) inSet[i]++;
+      });
+    }
   }
-  return { main, ascendancy };
+  return { main: main - inAny + Math.max(0, ...inSet), ascendancy };
 }
 
 function frame(tree: GeoTree, ids: Iterable<number>, asc: string | null): { cx: number; cy: number; span: number } | null {
@@ -176,7 +179,8 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
   const added = new Path2D();
   const set1 = new Path2D();
   const set2 = new Path2D();
-  const setOf = (id: number) => (p.set1?.has(id) ? 1 : p.set2?.has(id) ? 2 : 0);
+  const set3 = new Path2D();
+  const setOf = (id: number) => (p.set1?.has(id) ? 1 : p.set2?.has(id) ? 2 : p.set3?.has(id) ? 3 : 0);
   const nodes = Object.values(p.tree.nodes);
   const pos = new Map<number, Point>();
   // The class start counts as taken before: its first line is new only when the point it reaches is.
@@ -198,7 +202,7 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
       if (!seg) continue;
       const both = taken.has(n.id) && taken.has(c.id);
       const set = both ? setOf(n.id) || setOf(c.id) : 0;
-      addSegment(!both ? grey : set === 1 ? set1 : set === 2 ? set2 : wasBefore(n.id) && wasBefore(c.id) ? kept : added, seg);
+      addSegment(!both ? grey : set === 1 ? set1 : set === 2 ? set2 : set === 3 ? set3 : wasBefore(n.id) && wasBefore(c.id) ? kept : added, seg);
     }
   }
   ctx.strokeStyle = GREY_LINE;
@@ -209,6 +213,7 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
     [added, ADDED],
     [set1, SET1],
     [set2, SET2],
+    [set3, SET3],
   ] as const) {
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.lineWidth = Math.max(px(4.5), LINE_WIDTH * 2);
@@ -242,7 +247,7 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
     }
     ctx.arc(at.x, at.y, Math.max(px(kind === 'normal' ? 3 : 4.5), r), 0, Math.PI * 2);
     const set = setOf(n.id);
-    ctx.fillStyle = set === 1 ? SET1 : set === 2 ? SET2 : p.before.has(n.id) ? KEPT : ADDED;
+    ctx.fillStyle = set ? SET_COLOR[set] : p.before.has(n.id) ? KEPT : ADDED;
     ctx.fill();
     // A weapon set point new in this stage keeps the orange "new" ring.
     const freshSet = set && !p.before.has(n.id);

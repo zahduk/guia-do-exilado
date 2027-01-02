@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal, type OnDestroy } from '@angular/core';
 import { bridge } from '../background/bridge';
-import { ConfigService } from '../background/config.service';
+import { ConfigService, defaultHotkeys } from '../background/config.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import type { AppConfig } from '../background/models';
 import { MOVED_NOTE_MS, movedTexts } from './hotkey-moved';
 import { isLayoutKey, keyLabel, singleKeyName } from './key-label';
 import { assignHotkey, swappedActions } from './hotkey-swap';
-import { isOverlayKey } from './overlay-keys';
+import { isGameKey, isOverlayKey } from './overlay-keys';
 
 export type HotkeyName = keyof AppConfig['hotkeys'];
 
@@ -37,6 +37,8 @@ const ELECTRON_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Capslock|NumLock|
   />
   @if (overlayClash()) {
     <small class="warn" role="note">{{ 'settings.hk.overlay' | t }}</small>
+  } @else if (gameClash()) {
+    <small class="warn" role="note">{{ 'settings.hk.game' | t }}</small>
   }
   @for (m of moved(); track m) {
     <small class="moved" role="status">{{ m }}</small>
@@ -127,6 +129,8 @@ export class HotkeyFieldComponent implements OnDestroy {
   protected readonly short = computed(() => keyLabel(this.value()));
   // Keys inside an open overlay are read by that window, so the graphics card overlay cannot take them.
   protected readonly overlayClash = computed(() => !this.single() && !this.waiting() && isOverlayKey(this.value()));
+  // Not for the key the app itself comes with.
+  protected readonly gameClash = computed(() => !this.single() && !this.waiting() && this.value() !== defaultHotkeys()[this.name()] && isGameKey(this.value()));
 
   protected capture(ev: KeyboardEvent): void {
     if (ev.key === 'Tab') return; // Tab / Shift+Tab move between fields (never captured)
@@ -143,7 +147,7 @@ export class HotkeyFieldComponent implements OnDestroy {
       return;
     }
     if (ev.key === 'Escape' || ev.key === 'Backspace' || ev.key === 'Delete') {
-      this.cfg.patch('hotkeys', { [name]: '' } as never);
+      this.cfg.patch('hotkeys', { [name]: '' });
       (ev.target as HTMLElement | null)?.blur?.();
       return;
     }
@@ -183,9 +187,9 @@ export class HotkeyFieldComponent implements OnDestroy {
   }
 
   private assign(key: string, ev: KeyboardEvent): void {
-    const hotkeys = this.cfg.config().hotkeys as unknown as Record<string, string>;
+    const hotkeys = this.cfg.config().hotkeys;
     this.showMoved(swappedActions(hotkeys, this.name(), key));
-    this.cfg.patch('hotkeys', assignHotkey(hotkeys, this.name(), key) as never);
+    this.cfg.patch('hotkeys', assignHotkey(hotkeys, this.name(), key));
     // Done: the field shows the new key instead of "press a key".
     (ev.target as HTMLElement | null)?.blur?.();
   }

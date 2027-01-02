@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { DataService } from '../../../background/data.service';
-import { gameGemName, stripTier } from '../../../gems/gem-logic';
+import { catalogGem, gameGemName, gemIcon, plainKeys } from '../../../gems/gem-logic';
 import { gemColor, type GemColor } from './follow-card-view';
 
 interface CatalogGem {
@@ -35,21 +35,20 @@ export class FollowGemData {
     this.started = true;
     this.data.load().catch(() => undefined);
     void fetchMap<CatalogGem>('data/gem-catalog.json', 'gems').then((v) => this.catalog.set(v));
-    void fetchMap<string>('data/gem-icons.json', 'names').then((v) => this.icons.set(v));
-    void fetchMap<string>('data/gem-names-pt.json', 'gems').then((v) => this.ptByEn.set(v));
+    void fetchMap<string>('data/gem-icons.json', 'names').then((v) => this.icons.set(plainKeys(v)));
+    void fetchMap<string>('data/gem-names-pt.json', 'gems').then((v) => this.ptByEn.set(plainKeys(v)));
   }
 
   color(en: string): GemColor {
-    return gemColor(this.catalog()[en]?.color);
+    return gemColor(catalogGem(this.catalog(), en)?.color);
   }
 
   isSupport(en: string, fallback = false): boolean {
-    return this.catalog()[en]?.support ?? fallback;
+    return catalogGem(this.catalog(), en)?.support ?? fallback;
   }
 
   icon(en: string): string {
-    const icons = this.icons();
-    return icons[en.toLowerCase()] ?? icons[stripTier(en).toLowerCase()] ?? '';
+    return gemIcon(this.icons(), en);
   }
 
   name(en: string): string {

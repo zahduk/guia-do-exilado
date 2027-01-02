@@ -267,6 +267,16 @@ ok(st.items.every((i) => model.SLOT_ORDER.includes(i.slot) || /^(flask|charm)\d$
   same(pobFollow.activeStageFromPobXml(offXml).groups.map((g) => g.gems.length), [3, 2], 'Meu personagem continua mostrando todas as gemas dele');
 }
 
+// --- skills granted by an item: PoB2 0.28 keeps the supports the player sockets in them in the item's own group ---
+{
+  const gem = (name, id, on = true) => `<Gem nameSpec="${name}" ${id} level="1" enabled="${on}"/>`;
+  const granted = (name, ...supports) => `<Skill enabled="true" slot="Weapon 1" source="Item:4:Adonia&apos;s Ego, Siphoning Wand">${gem(name, 'skillId="PinnacleOfPowerPlayer"')}${supports.join('')}</Skill>`;
+  const support = (name, on) => gem(name, `gemId="Metadata/Items/Gems/SupportGem${name.replace(/ /g, '')}"`, on);
+  const grantedXml = `<PathOfBuilding2><Build className="Sorceress" level="90"/><Skills activeSkillSet="1"><SkillSet id="1">${granted('Pinnacle of Power', support('Heightened Charges'))}${granted('Power Siphon')}${granted('Wither', support('Chain', false))}</SkillSet></Skills></PathOfBuilding2>`;
+  const shown = (groups) => groups.map((g) => g.gems.map((x) => x.name));
+  same(shown(pobFollow.buildFromPobXml(grantedXml, { id: 'granted' }).stages.flatMap((s) => s.groups)), [['Pinnacle of Power', 'Heightened Charges']], 'reforços encaixados na habilidade do item aparecem; sem reforço, ela fica de fora');
+}
+
 // --- stage pairing by title, by position and shared single sets ---
 const pairs = pobFollow.pairStages(
   [{ title: 'Act 1' }, { title: 'Act 2' }, { title: 'Endgame' }],
@@ -438,6 +448,8 @@ const late = [mk('Act 1'), mk('Early Endgame'), mk('Level 90+')];
 same([{ level: 70, act: 9 }, { level: 92, act: 9 }].map((p) => stage.currentStageIndex(late, p, acts)), [1, 2], 'etapa de endgame não fica na frente de uma etapa de nível depois dela');
 const swap = [mk('Do 52 ao 58'), mk('59+'), mk('59+ Flameblast Swap (Opcional)')];
 same(stage.currentStageIndex(swap, 60, acts), 1, 'mesmo nível: a etapa opcional não toma o lugar da principal');
+const chase = [mk('Mapping', { level: 65 }), mk('Endgame: Late Mapping', { level: 65 }), mk('Endgame: Chase/Optional')];
+same([{ level: 70, act: 9 }, { level: 100, act: 9 }].map((p) => stage.currentStageIndex(chase, p, acts)), [1, 1], 'etapa de endgame opcional não toma o lugar da principal ao entrar nos mapas');
 const seq = [mk('Campaign: Level 2: Clearfell'), mk('Campaign: Level 3: Defeat Devourer'), mk('Campaign: Level 3 to 5')];
 same(stage.currentStageIndex(seq, 4, acts), 2, 'mesmo nível em sequência: vale a última');
 
@@ -524,8 +536,19 @@ same([[1, 13], [13, 28], [59, 60], [59, 59], [60, null]].map(([a, b]) => stage.l
 // --- what changed between stages ---
 const a = { ...mk('a'), groups: [{ label: '', enabled: true, gems: [{ name: 'Ice Shot', support: false, level: 1, gameId: '' }, { name: 'Pierce I', support: true, level: 1, gameId: '' }] }], tree: { version: '0_5', nodes: [1, 2] } };
 const b = { ...mk('b'), groups: [{ label: '', enabled: true, gems: [{ name: 'Ice Shot', support: false, level: 1, gameId: '' }, { name: 'Chain', support: true, level: 1, gameId: '' }] }], tree: { version: '0_5', nodes: [1, 2, 3, 4] } };
-same(stage.diffStages(a, b), { addedGems: ['Chain'], removedGems: ['Pierce I'], addedNodes: 2 }, 'o que mudou da etapa anterior');
-same(stage.diffStages(null, b), { addedGems: [], removedGems: [], addedNodes: 0 }, 'primeira etapa não tem diferença');
+same(stage.diffStages(a, b), { addedGems: ['Chain'], removedGems: ['Pierce I'] }, 'o que mudou da etapa anterior');
+{
+  const points = (n, from = 1) => ({ version: '', nodes: Array.from({ length: n }, (_, i) => from + i) });
+  const list = [{ tree: points(93) }, { tree: points(93) }, { tree: points(93) }, { tree: points(120) }];
+  same([stage.sharesTree(list, 0, -1, 1), stage.sharesTree(list, 1, 0, 6), stage.sharesTree(list, 2, 1, 31), stage.sharesTree(list, 3, 2, 60)], [true, true, true, false], 'a mesma árvore em várias etapas, com mais pontos do que o nível dá');
+  same(stage.sharesTree(list, 2, 1, 65), false, 'com nível para todos os pontos eles já podem estar pegos');
+  same([stage.sharesTree(list, 1, 0, null), stage.sharesTree([{ tree: points(93) }, { tree: points(90, 50) }], 0, -1, 1)], [false, false], 'etapa sem nível, ou árvore só desta etapa');
+  const sets = { ...points(80), set1: points(24).nodes, set2: points(24, 25).nodes };
+  same(stage.sharesTree([{ tree: sets }, { tree: sets }], 1, 0, 25), false, 'ponto de conjunto de arma conta uma vez só');
+  const three = { ...points(104), set1: sets.set1, set2: sets.set2, set3: points(24, 49).nodes };
+  same([25, 20].map((level) => stage.sharesTree([{ tree: three }, { tree: three }], 1, 0, level)), [false, true], 'também com três conjuntos de armas');
+}
+same(stage.diffStages(null, b), { addedGems: [], removedGems: [] }, 'primeira etapa não tem diferença');
 
 // --- one build for the whole app: followed build = Upgrader build (PoB file), Caps / Alt+T sets ---
 const followPob = require('../main/src/follow/follow-pob.cjs');
@@ -630,8 +653,27 @@ const turnedOff = { groups: twoLinks.groups.map((g, i) => (i === 2 ? { ...g, ena
 same(stage.diffStages(twoLinks, turnedOff).removedGems, ['Herald of Ash'], 'grupo que foi desligado conta como saída');
 same(stage.noticeGroups(before, twoLinks), [{ skill: 'Explosive Grenade', isNew: false, supports: ['Short Fuse I'] }], 'aviso: mesma skill em dois grupos junta os suportes');
 
+// --- PoB whose sets say no level: opens on the one the author left active ---
+{
+  const set = (title, i) => `<SkillSet id="${i + 1}" title="${title}"><Skill enabled="true"><Gem nameSpec="Spark" level="1"/></Skill></SkillSet>`;
+  const opened = (list, active) => {
+    const xml = `<PathOfBuilding2><Build level="92" className="Witch"/><Skills activeSkillSet="${active}">${list.map(set).join('')}</Skills></PathOfBuilding2>`;
+    const { stages } = store.cleanBuild(pobFollow.buildFromPobXml(xml, { id: 'a-1' }));
+    return stage.currentStageIndex(stages, { level: 5, act: 1 }, acts);
+  };
+  same(opened(['', '', 'Lowlife', ''], 3), 2, 'PoB sem níveis: abre no conjunto que o autor deixou ativo');
+  same([opened(['Leveling', 'Budget', 'Rich'], 3), opened(['Act 3', 'Rich'], 2), opened(['Campanha', 'Endgame'], 2), opened(['Level 10', 'Rich'], 2)], [0, 0, 0, 0], 'PoB com etapa de campanha, ato, endgame ou nível: o conjunto ativo não conta');
+}
+
 // --- Alt+B card: the same stage as the main window ---
 const view = await import('../renderer/src/web/builds/follow/card/follow-card-view.ts');
+{
+  // 1 = class start, 6 = ascendancy, 9 = quest reward (PoB2 has it among the points, the tree does not).
+  const tree = { nodes: { 1: { id: 1, classesStart: ['Witch'] }, 2: { id: 2 }, 3: { id: 3 }, 4: { id: 4 }, 5: { id: 5 }, 6: { id: 6, ascendancy: 'Lich' } } };
+  const [first, second] = [{ nodes: [1, 2] }, { nodes: [1, 2, 3, 4, 5, 6, 9], set1: [4], set2: [5] }];
+  same([view.treePoints(tree, second, first), view.treePoints(tree, first, null)], [{ total: 3, added: 2 }, { total: 1, added: 0 }], 'card: total e pontos novos só da árvore, com os conjuntos de arma contados uma vez');
+  same(view.treePoints(null, second, first), { total: 7, added: 5 }, 'card sem PoB2: conta o que veio na build');
+}
 const lv = (level) => ({ groups: [], level, act: null, userLevel: null, title: '' });
 const order = [lv(1), lv(15), lv(30), lv(null), lv(59)];
 const startsOf = order.map((x) => stage.stageStart(x, acts));

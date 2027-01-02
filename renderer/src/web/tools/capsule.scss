@@ -187,6 +187,12 @@ button {
     animation: glow 1s ease-in-out infinite;
   }
 }
+.round {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
 .wide {
   height: 32px;
   padding: 0 13px;

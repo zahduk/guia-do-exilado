@@ -1,5 +1,5 @@
 // Usage: npm run test:vendor-options
-// Vendor search: the "+# to level of skills" options shown for each item class, compared with the modifiers the app's own data has for it.
+// Vendor search: the options shown for each item class, compared with the modifiers and base lines the app's own data has for it.
 // A failure after a data update means a class won or lost one of them, and the list in vendor-regex.ts has to follow.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,6 +28,24 @@ for (const lang of ['en', 'pt'])
 const trap = skills.find((o) => o.id === 'trap');
 ok(shows(trap, 'wands', 'amulets'), 'com duas classes escolhidas, basta uma delas ter o modificador');
 ok(skills.every((o) => shows(o)), 'sem classe escolhida, todas as opções aparecem');
+
+// Every other group, in the modifiers and base implicits of the craft data. An option may show where nothing rolls it (runes and uniques), never the other way round.
+const craftDir = path.join(ROOT, 'renderer', 'public', 'data', 'craft');
+// On sceptres these lines are for allies and minions, not for the player.
+const FOR_ALLIES = ['defmods:life', 'res:allres', 'speed:aspd'];
+for (const cls of VENDOR_CLASSES.flatMap((g) => g.options)) {
+  const name = new RegExp(`^${cls.en.replaceAll(' ', '_')}(_(str|dex|int))*\\.json$`);
+  const files = fs.readdirSync(craftDir).filter((f) => name.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(craftDir, f), 'utf8')));
+  if (cls.id !== 'shields') ok(files.length, `${cls.pt}: tem dados do craft`);
+  for (const lang of ['en', 'pt']) {
+    const texts = files.flatMap((d) => [...d.mods.map((m) => m[lang]), ...d.bases.flatMap((b) => (lang === 'pt' ? b.ptImplicit : b.implicit) ?? [])]);
+    const rolled = texts.flatMap((t) => t.split('\n')).map((l) => l.replace(/\(([\d.]+)—[\d.]+\)/g, '$1'));
+    const hidden = VENDOR_GROUPS.filter((g) => !['rarity', 'defence', 'props'].includes(g.id)).flatMap((g) =>
+      g.options.filter((o) => !optionAllowed(new Set([cls.id]), g.id, o.id) && rolled.some((l) => new RegExp(optPattern(o, lang), 'i').test(l))).map((o) => `${g.id}:${o.id}`),
+    );
+    same(hidden.filter((k) => cls.id !== 'sceptres' || !FOR_ALLIES.includes(k)), [], `${lang}: opções que somem com ${cls.pt}, embora a classe tenha a linha`);
+  }
+}
 
 // The Portuguese names use the words of the game: each one is in a single line the option finds.
 {

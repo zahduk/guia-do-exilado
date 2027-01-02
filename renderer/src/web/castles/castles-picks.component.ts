@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import type { Castle, CastleFaction } from '../../../../ipc/types';
 import { I18n, TPipe } from '../i18n/i18n';
 import { SelectComponent } from '../ui/select.component';
-import { ACCOUNT_RE, type BestTarget, FACTIONS, enemyNeighbours, inDanger } from './castles-data';
+import { ACCOUNT_RE, type BestTarget, FACTIONS, enemyNeighbours, inDanger, noTargetKey } from './castles-data';
 import { CastlesMedalComponent } from './castles-medal.component';
 import { CastlesRowComponent } from './castles-row.component';
 import { enemiesText, pct, shortNum } from './castles-text';
@@ -29,6 +29,7 @@ export class CastlesPicksComponent {
   protected readonly bad = computed(() => !!this.draft().trim() && !ACCOUNT_RE.test(this.draft().trim()));
 
   protected readonly best = computed<BestTarget | null>(() => this.svc.targets()[0] ?? null);
+  protected readonly noTarget = computed(() => noTargetKey(this.svc.castles(), this.svc.myFaction()));
   protected readonly others = computed(() => this.svc.targets().slice(1));
 
   // In danger first, then the weakest.

@@ -67,6 +67,25 @@ test('cada mod indesejado vira um termo "!" próprio', () => {
   assert.deepEqual(r.cut, []);
 });
 
+test('relíquia sem tipo escolhido: cada mod acha só relíquias, e não botas com vida e mana', () => {
+  const relic = load('relic');
+  const boots = {
+    en: 'Item Class: Boots\nRarity: Rare\n+80 to maximum Life\n+60 to maximum Mana\n+40 to maximum Energy Shield\n25% increased Movement Speed',
+    pt: 'Classe do Item: Botas\nRaridade: Raro\n+80 de vida máxima\n+60 de mana máximo\n+40 de escudo de energia máximo\nVelocidade de movimento aumentada em 25%',
+  };
+  const head = { en: 'Item Class: Relics\nRarity: Magic\n', pt: 'Classe do Item: Relíquias\nRaridade: Mágico\n' };
+  for (const lang of ['en', 'pt']) {
+    const tokens = modTokens(relic, lang);
+    for (const l of statLines(relic)) {
+      const { text } = selectionSearch({ kind: 'relic', sel: sel({ mods: { [l.key]: 0 } }), data: relic, tokens, lang });
+      assert.ok(stashMatches(text, head[lang] + l[lang].replace(/#/g, '7')), `${text} acha "${l[lang]}"`);
+      assert.ok(!stashMatches(text, boots[lang]), `${text} ("${l[lang]}") não pode achar botas`);
+    }
+    const typed = selectionSearch({ kind: 'relic', sel: sel({ bases: ['Urn Relic'] }), data: relic, tokens, lang }).text;
+    assert.equal(typed, `"${tokens.base('Urn Relic')}"`, 'com tipo escolhido, só o nome da base');
+  }
+});
+
 test('"pelo menos": 1 é igual a "qualquer um", todos é igual a "todos" e 2 de 3 vira três pares', () => {
   const tokens = modTokens(tablet, 'en');
   const picked = [XP, EFF, STONES].map((key) => ({ key, gen: 1, min: 0 }));

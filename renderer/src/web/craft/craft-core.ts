@@ -45,18 +45,25 @@ export function rangesOf(text: string): [number, number][] {
 
 export const decimalsOf = (...values: number[]): number => Math.max(...values.map((v) => String(v).split('.')[1]?.length ?? 0));
 
-export const roundTo = (value: number, decimals: number): number => Math.round(value * 10 ** decimals) / 10 ** decimals;
-
 // Some texts write the range from high to low ("(5—3)% less").
 export const roll = (a: number, b: number, rnd: () => number): number => {
   const min = Math.min(a, b);
   const max = Math.max(a, b);
   const dec = decimalsOf(min, max);
-  if (dec) return roundTo(min + rnd() * (max - min), dec);
+  if (dec) return Math.round((min + rnd() * (max - min)) * 10 ** dec) / 10 ** dec;
   return Math.floor(min + rnd() * (max - min + 1));
 };
 
 export const rollValues = (row: CraftRow, rnd: () => number): number[] => rangesOf(row.en).map(([a, b]) => roll(a, b, rnd));
+
+// Each value by its own 78%..122% (1% steps), with the decimals of its range.
+export function rescale(m: CraftMod, rnd: () => number, round: (n: number) => number): number[] {
+  const ranges = rangesOf(m.row.en);
+  return m.vals.map((v, i) => {
+    const one = 10 ** decimalsOf(...(ranges[i] ?? [v]));
+    return round((Math.round(v * one) * (78 + Math.floor(rnd() * 45))) / 100) / one;
+  });
+}
 
 export function modText(m: CraftMod, lang: 'en' | 'pt'): string {
   const t = lang === 'pt' && m.row.pt ? m.row.pt : m.row.en;
@@ -112,7 +119,8 @@ export const fitsItem = (item: CraftItem, r: CraftRow): boolean => fitsBase(item
 export function eligibleRows(item: CraftItem, data: CraftClassData, opts: { minLvl?: number; side?: 1 | 2; rarity?: Rarity } = {}): CraftRow[] {
   const fams = famsOf(item);
   const rarity = opts.rarity ?? item.rarity;
-  const rows = poolOf(item, data).filter((r) => r.w > 0 && fitsItem(item, r) && r.lvl <= item.ilvl && !fams.has(r.fam) && (!opts.side || r.gen === opts.side) && slotOpen(item, r.gen, rarity));
+  const open = { 1: slotOpen(item, 1, rarity), 2: slotOpen(item, 2, rarity) };
+  const rows = poolOf(item, data).filter((r) => r.w > 0 && fitsItem(item, r) && r.lvl <= item.ilvl && !fams.has(r.fam) && (!opts.side || r.gen === opts.side) && open[r.gen]);
   return aboveMinimum(rows, opts.minLvl ?? 0, item.ilvl);
 }
 
@@ -147,8 +155,10 @@ export function addRandom(item: CraftItem, data: CraftClassData, rnd: () => numb
   return m;
 }
 
+export const removable = (item: CraftItem, side?: 1 | 2): CraftMod[] => item.mods.filter((m) => !m.fractured && (!side || m.row.gen === side));
+
 export function removeOne(item: CraftItem, rnd: () => number, side?: 1 | 2, lowest = false, onlySrc?: CraftMod['src']): CraftMod | null {
-  const cand = item.mods.filter((m) => !m.fractured && (!side || m.row.gen === side) && (!onlySrc || held(m).src === onlySrc));
+  const cand = removable(item, side).filter((m) => !onlySrc || held(m).src === onlySrc);
   if (!cand.length) return null;
   const m = lowest ? cand.reduce((a, b) => (b.row.lvl < a.row.lvl ? b : a)) : cand[Math.floor(rnd() * cand.length)];
   item.mods.splice(item.mods.indexOf(m), 1);

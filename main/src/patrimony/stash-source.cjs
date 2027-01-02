@@ -6,7 +6,7 @@ const { leagueEnded } = require('../trade/league.cjs');
 const { cleanAccount, pricesUsable } = require('./patrimony.cjs');
 
 const CURRENCY_PAGES = ['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium', 'Forgemarks'];
-const UNIQUE_PAGES = ['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueFlasks', 'UniqueCharms', 'UniqueJewels', 'UniqueRelics', 'UniqueTablets'];
+const UNIQUE_PAGES = ['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueFlasks', 'UniqueCharms', 'UniqueJewels', 'UniqueSanctumRelics', 'UniqueTablets'];
 // poe.ninja pages asked at the same time.
 const PRICE_PARALLEL = 4;
 
@@ -31,6 +31,7 @@ async function currentLeague() {
 
 async function loadPrices(league, signal, types) {
   const pages = {};
+  const failed = [];
   let oldest = 0;
   const queue = [...types];
   const worker = async () => {
@@ -43,12 +44,15 @@ async function loadPrices(league, signal, types) {
         pages[type] = page;
         if (page.at && (!oldest || page.at < oldest)) oldest = page.at;
       } catch (err) {
+        // poe.ninja has no such page (any more): its items have no price. Every league has the Currency one.
+        if (err?.status === 404 && type !== 'Currency') pages[type] = { lines: {}, rates: {} };
+        else failed.push(type);
         dlog('patrimônio: preços não vieram', { type, msg: String(err?.message || err).slice(0, 120) });
       }
     }
   };
   await Promise.all(Array.from({ length: PRICE_PARALLEL }, worker));
-  return { pages, at: oldest || Date.now(), ok: pricesUsable(pages, types.length) };
+  return { pages, failed, at: oldest || Date.now(), ok: pricesUsable(pages, types.length) };
 }
 
 const SITE = 'https://web.poecdn.com';

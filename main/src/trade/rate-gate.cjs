@@ -57,10 +57,10 @@ class RateGate {
   }
 
   // `reserve` keeps that many slots free in every rule (long readings leave room for the price check).
-  waitMs(reserve = 0) {
+  waitMs(reserve = 0, confirming = false) {
     const now = Date.now();
     for (const r of this.rules) this.prune(r, now);
-    return this.peekMs(now, reserve);
+    return this.holding(now, reserve, confirming).wait;
   }
 
   // Same answer as waitMs() without touching any list.
@@ -69,9 +69,11 @@ class RateGate {
   }
 
   // The wait and the rule behind it (null = the site itself said how long).
-  holding(now = Date.now(), reserve = 0) {
+  // `confirming` = the click the site asked for: it skips the app's own pause between two clicks, never a rule of the site (those have a key).
+  holding(now = Date.now(), reserve = 0, confirming = false) {
     let held = { wait: Math.max(0, this.blockedUntil - now), rule: null };
     for (const r of this.rules) {
+      if (confirming && !r.key && r.max === 1) continue;
       const max = Math.max(1, r.max - this.kept(r, reserve | 0));
       const live = r.hits.filter((t) => inWindow(t, r.period, now));
       const wait = live.length >= max ? live[live.length - max] + r.period * 1000 - now : 0;

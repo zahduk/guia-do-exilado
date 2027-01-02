@@ -5,9 +5,14 @@
       <app-icon name="bag" [size]="20" /> <b>{{ usedCount() }}</b>
     </button>
     <span class="cost">
-      <b><app-craft-price [amount]="totalEx()" /></b>
+      @if (spent().ex !== null) {
+        <b><app-craft-price [amount]="spent().ex" /></b>
+      }
       @if (totalDiv() >= 0.01) {
         <small><app-craft-price [amount]="totalDiv()" orb="Divine Orb" /></small>
+      }
+      @if (spent().unpriced; as n) {
+        <small class="none">{{ loading() ? ('busy.price' | t) : ('craft.unpriced' | t: { n }) }}</small>
       }
     </span>
   </div>

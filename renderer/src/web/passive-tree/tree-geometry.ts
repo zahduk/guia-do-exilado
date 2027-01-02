@@ -9,6 +9,7 @@ export interface GeoNode {
   notable?: boolean;
   keystone?: boolean;
   jewel?: boolean;
+  attribute?: boolean;
   onlyImage?: boolean;
   ascendancy?: string;
   ascendancyStart?: boolean;
@@ -114,4 +115,14 @@ export function nodeKind(node: GeoNode): NodeKind {
 export function visibleIn(node: GeoNode, ascendancy: string | null): boolean {
   if (node.onlyImage) return false;
   return ascendancy ? node.ascendancy === ascendancy : !node.ascendancy;
+}
+
+export function addSegment(ctx: CanvasPath, s: Segment): void {
+  if (s.kind === 'line') {
+    ctx.moveTo(s.x1, s.y1);
+    ctx.lineTo(s.x2, s.y2);
+    return;
+  }
+  ctx.moveTo(s.cx + s.r * Math.cos(s.start), s.cy + s.r * Math.sin(s.start));
+  ctx.arc(s.cx, s.cy, s.r, s.start, s.end, s.ccw);
 }

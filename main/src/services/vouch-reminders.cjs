@@ -34,6 +34,8 @@ function cleanItem(raw, now) {
     createdAt,
     // Asked again later: the reminder counts from the last time, the server's 14 days from the first.
     askedAt: Math.max(past(raw.askedAt, now), createdAt),
+    // Bought less than a day after the last rating: the server refuses another one before this. 0 = none.
+    from: past(raw.from, now + RATED_MS),
     // Rated or dismissed. It stays until it expires, so the history never brings it back.
     gone: raw.gone === true,
   };
@@ -68,7 +70,13 @@ const load = (raw, pcNow) => {
   return clean(raw, Math.min(pcNow, server), Math.max(pcNow, server));
 };
 
-const wasRated = (state, character, now) => state.rated.some((x) => x.owner === state.owner && x.character === character && now - x.at < RATED_MS);
+const ratedAt = (state, character, now) => state.rated.find((x) => x.owner === state.owner && x.character === character && now - x.at < RATED_MS)?.at ?? 0;
+const wasRated = (state, character, now) => ratedAt(state, character, now) > 0;
+
+function keep(state, raw, now) {
+  const item = cleanItem({ ...raw, owner: state.owner }, now);
+  return item ? clean({ ...state, items: [item, ...state.items] }, now) : state;
+}
 
 // request: cleaned reply of the server. type: category of the listing, for the picture ('' when unknown).
 function add(state, request, type, now) {
@@ -76,16 +84,19 @@ function add(state, request, type, now) {
   // Rated some time after it was asked: the request date is close enough and never moves.
   if (request.vouched) return finish(state, request.id, request.character, past(request.createdAt, now));
   // Another character of someone rated: out of the list, not `gone`, so the history brings it back once it can be rated.
-  if (request.ratedSeller) return { ...state, items: state.items.filter((x) => x.id !== request.id || x.gone) };
+  if (request.ratedSeller) return { ...state, items: state.items.filter((x) => x.id !== request.id || x.gone || x.from > now) };
   if (state.items.some((x) => x.id === request.id) || wasRated(state, request.character, now)) return state;
-  const item = cleanItem({ ...request, type, owner: state.owner }, now);
-  return item ? clean({ ...state, items: [item, ...state.items] }, now) : state;
+  return keep(state, { ...request, type }, now);
 }
 
 // The player just asked. Until it is rated, the server gives the same request back for 14 days, so one dismissed before counts again from now.
 function ask(state, request, type, now) {
-  const old = request && !request.vouched && state.items.find((x) => x.id === request.id);
-  if (!old?.gone || request.ratedSeller || wasRated(state, old.character, now)) return add(state, request, type, now);
+  if (!request || request.vouched) return add(state, request, type, now);
+  const old = state.items.find((x) => x.id === request.id);
+  // Rated as another character or on Discord: nobody here knows when, but it was at most now.
+  const rated = ratedAt(state, request.character, now) || (request.ratedSeller ? now : 0);
+  if (!old && rated) return keep(state, { ...request, type, from: rated + RATED_MS }, now);
+  if (!old?.gone || rated) return add(state, request, type, now);
   return { ...state, items: state.items.map((x) => (x === old ? { ...x, askedAt: now, gone: false } : x)) };
 }
 
@@ -100,7 +111,7 @@ const dismiss = (state, id) => ({ ...state, items: state.items.map((x) => (x.id 
 function finish(state, id, character, at) {
   const who = character || state.items.find((x) => x.id === id)?.character || '';
   const known = state.rated.find((x) => x.owner === state.owner && x.character === who);
-  const sameDay = (x) => who && x.owner === state.owner && x.character === who && x.askedAt < at + RATED_MS;
+  const sameDay = (x) => who && x.owner === state.owner && x.character === who && Math.max(x.askedAt, x.from) < at + RATED_MS;
   const items = state.items.map((x) => (x.id === id || sameDay(x) ? { ...x, gone: true } : x));
   if (!who || (known && known.at >= at)) return { ...state, items };
   return { ...state, items, rated: [{ owner: state.owner, character: who, at }, ...state.rated.filter((x) => x !== known)] };
@@ -118,9 +129,9 @@ const signOut = (state) => (state.owner ? { ...state, owner: '' } : state);
 const open = (state, now) =>
   state.items
     .filter((x) => !x.gone && x.owner === state.owner && now - x.createdAt < KEEP_MS)
-    .map(({ id, character, title, type, createdAt, askedAt }) => ({ id, character, title, type, askedAt, until: createdAt + KEEP_MS }));
+    .map(({ id, character, title, type, createdAt, askedAt, from }) => ({ id, character, title, type, askedAt, from, until: createdAt + KEEP_MS }));
 
 // For the page, which only knows this computer's clock.
-const forPc = (state, pcNow) => open(state, pcNow + state.skew).map((x) => ({ ...x, askedAt: x.askedAt - state.skew, until: x.until - state.skew }));
+const forPc = (state, pcNow) => open(state, pcNow + state.skew).map((x) => ({ ...x, askedAt: x.askedAt - state.skew, from: x.from - state.skew, until: x.until - state.skew }));
 
 module.exports = { EMPTY, FINAL_CODES, skewOf, withSkew, load, forPc, clean, add, ask, sync, dismiss, finish, signIn, signOut, open, wasRated };

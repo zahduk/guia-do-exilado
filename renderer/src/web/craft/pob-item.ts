@@ -203,11 +203,11 @@ function pobToGameText(raw: string, data: CraftClassData): string {
   const fixed = own.filter((l) => !isRune(l));
   const isEnchant = (l: Line): boolean => l.tags.includes('{enchant}');
   const implicits = fixed.filter((l) => !isEnchant(l));
-  const enchantRows = byText((add) => add(sourcesOf(data, true), ''));
   const scoped = dataFor(data, base);
+  const enchantRows = byText((add) => add(sourcesOf(scoped, true), ''));
   const tiers = tierMap(scoped);
   const sideCap = (gen: number): number => sideMax({ slug: scoped.slug, base, ilvl: 82, rarity: 'rare', mods: [], sockets: 0, socketed: runesOf(raw, scoped), cap: rareCap(scoped) }, gen as 1 | 2);
-  const mods = readMods(after.slice(count).filter((l) => !FLAG.test(l)).map(readLine), data, sideCap);
+  const mods = readMods(after.slice(count).filter((l) => !FLAG.test(l)).map(readLine), scoped, sideCap);
   const sections = [
     [`Item Class: ${data.title.en}`, `Rarity: ${rarity[0].toUpperCase()}${rarity.slice(1)}`, ...(rarity === 'rare' ? [lines[1]] : []), base.name].join('\n'),
     catalystLabel(field('Catalyst')) && Number(field('CatalystQuality')) > 0

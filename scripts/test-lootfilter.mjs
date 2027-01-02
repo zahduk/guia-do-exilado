@@ -9,6 +9,8 @@ const require = createRequire(import.meta.url);
 const { parseFilter, serializeFilter, stripOnlineHeader, findTier } = require('../main/src/lootfilter/filter-parser.cjs');
 const { applyIntents, validateIntent } = require('../main/src/lootfilter/filter-intents.cjs');
 const { buildView } = require('../main/src/lootfilter/filter-view.cjs');
+const { landsOn } = require('../main/src/lootfilter/filter-landing.cjs');
+const { bringIntents } = require('../main/src/lootfilter/filter-changes.cjs');
 const { readHeader, listOnlineFilters } = require('../main/src/lootfilter/filter-paths.cjs');
 
 let errors = 0;
@@ -296,10 +298,10 @@ test('base lists that exclude (!=) are not edited', () => {
 });
 
 test('adding a base only where the block already lists bases', () => {
-  const ok = applyIntents(sample(), [intent({ type: 'add-base', target: { type: 'currency', tier: 't3' }, base: 'Vaal Orb' })]);
+  const ok = applyIntents(sample(), [intent({ type: 'add-base', target: { type: 'currency', tier: 't3' }, base: 'Chaos Orb' })]);
   assert.equal(ok.unresolved.length, 0);
-  assert.match(blockText(ok.filter, 'currency', 't3'), /"Regal Orb" "Vaal Orb"$/m);
-  const bad = applyIntents(sample(), [intent({ type: 'add-base', target: { type: 'decorators->rare', tier: 'border' }, base: 'Vaal Orb' })]);
+  assert.match(blockText(ok.filter, 'currency', 't3'), /"Regal Orb" "Chaos Orb"$/m);
+  const bad = applyIntents(sample(), [intent({ type: 'add-base', target: { type: 'decorators->rare', tier: 'border' }, base: 'Chaos Orb' })]);
   assert.equal(bad.unresolved.length, 1);
   assert.equal(bad.unresolved[0].reason, 'no-base-list');
 });
@@ -574,7 +576,7 @@ test('a PC clock set back never removes the copy just made', () => {
   }
 });
 
-const { mergeIntents, withoutLook } = require('../main/src/lootfilter/filter-changes.cjs');
+const { hidesAsOff, mergeIntents, withoutLook } = require('../main/src/lootfilter/filter-changes.cjs');
 const look = await import('../renderer/src/web/lootfilter/lootfilter-look.ts');
 
 const T1 = { type: 'currency', tier: 't1' };
@@ -789,6 +791,125 @@ Show # $type->currency $tier->rest
   assert.equal(tierOf(parseFilter(text), { type: 'currency', tier: 'rest' }).overrides, undefined);
 });
 
+test('a rule without a tag that comes first is told, even with no situation', () => {
+  // As FilterBlade writes the player's own rules: a comment and a bare Show or Hide.
+  const text = `# FilterBlade: Conditional Entry
+Hide
+	BaseType == "Exalted Orb"
+
+# FilterBlade: Conditional Entry
+Show
+	BaseType == "Regal Orb"
+	Continue
+
+Show # $type->currency $tier->c
+	Class == "Stackable Currency"
+	BaseType == "Exalted Orb" "Regal Orb"
+
+Show
+	BaseType == "Chaos Orb"
+
+Show # $type->currency $tier->d
+	BaseType == "Vaal Orb"
+`;
+  const f = parseFilter(text);
+  assert.deepEqual(tierOf(f, { type: 'currency', tier: 'c' }).overrides, [{ type: '', tier: '', visibility: 'Hide', bases: ['Exalted Orb'], when: [] }]);
+  assert.equal(tierOf(f, { type: 'currency', tier: 'd' }).overrides, undefined);
+});
+
+// ---------- Where an item goes when it leaves a list ----------
+const LADDER = `Show # $type->exotic $tier->quality
+	Quality >= 21
+	Rarity Normal Magic Rare
+
+Show # $type->currency->stacked $tier->six
+	StackSize >= 6
+	Class == "Stackable Currency"
+	BaseType == "Exalted Orb" "Regal Orb"
+
+Show # $type->currency->stacked $tier->three
+	StackSize >= 3
+	Class == "Stackable Currency"
+	BaseType == "Exalted Orb"
+
+Show # $type->currency $tier->c
+	Class == "Incubators" "Stackable Currency"
+	BaseType == "Exalted Orb" "Divine Orb" "Vaal Orb"
+
+Hide # $type->currency $tier->exhide
+	Class == "Incubators" "Stackable Currency"
+	BaseType == "Exalted Orb"
+
+Show # $type->uniques $tier->rest
+	Rarity Unique
+
+Show # $type->rings $tier->all
+	Class == "Rings"
+
+Show # $type->currency $tier->restex
+	Class == "Incubators" "Stackable Currency"
+
+Show # $type->rr $tier->rings
+	BaseType == "Gold Ring" "Ruby Ring"
+	Rarity Rare
+	Class == "Rings"
+
+Show # $type->rr $tier->any
+	Class == "Rings"
+`;
+const landingOf = (text, target, base) => {
+  const f = parseFilter(text);
+  const from = f.blocks.find((b) => b.tag && b.tag.type === target.type && b.tag.tier === target.tier);
+  const { filter } = applyIntents(f, [intent({ type: 'remove-base', target, base })]);
+  const rule = landsOn(filter.blocks, from, base);
+  return rule && [rule.tag ? rule.tag.tier : '', rule.visibility];
+};
+const IN_C = { type: 'currency', tier: 'c' };
+
+test('an item taken out of a list goes to the hiding list, or to "not in the list"', () => {
+  assert.deepEqual(landingOf(LADDER, IN_C, 'Exalted Orb'), ['exhide', 'Hide']);
+  assert.deepEqual(landingOf(LADDER, IN_C, 'Divine Orb'), ['restex', 'Show']);
+});
+
+test('a rule without a tag counts too', () => {
+  assert.deepEqual(landingOf('Hide\n\tBaseType "Divine"\n\n' + LADDER, IN_C, 'Divine Orb'), ['', 'Hide']);
+});
+
+test('a rule with Continue is not where the item lands', () => {
+  assert.deepEqual(landingOf('Show\n\tBaseType "Divine"\n\tSetFontSize 40\n\tContinue\n\n' + LADDER, IN_C, 'Divine Orb'), ['restex', 'Show']);
+});
+
+test('nothing is said when it is not certain', () => {
+  // Stacks of six: whether the rule for three takes them depends on the drop. A rule by item level could take some.
+  assert.equal(landingOf(LADDER, { type: 'currency->stacked', tier: 'six' }, 'Exalted Orb'), null);
+  assert.equal(landingOf('Show\n\tItemLevel >= 80\n\n' + LADDER, IN_C, 'Divine Orb'), null);
+  // Gear: the rarity and the mods of the drop decide.
+  assert.equal(landingOf(LADDER, { type: 'rr', tier: 'rings' }, 'Gold Ring'), null);
+  assert.equal(landingOf('Show # $type->currency $tier->c\n\tClass == "Stackable Currency"\n\tBaseType == "Divine Orb" "Vaal Orb"\n', IN_C, 'Divine Orb'), null);
+});
+
+// ---------- The changes of another filter ----------
+test('changes from another strictness: only the ones that fit and change something here', () => {
+  const target = (tier) => ({ type: 'currency', tier });
+  const list = [
+    { type: 'set-visibility', target: target('t3'), visibility: 'Hide' },
+    { type: 'set-visibility', target: target('trash'), visibility: 'Hide' },
+    { type: 'move-base', target: target('t1'), from: 't2', base: 'Exalted Orb' },
+    { type: 'set-sound', target: target('gone'), sound: null },
+    { type: 'remove-base', target: target('t2'), base: 'Item que não existe' },
+  ].map(intent);
+  assert.deepEqual(bringIntents(sample(), list), [list[0], list[2]]);
+  assert.equal(list.length, 5);
+});
+
+test('changes from another filter: a hide that means nothing here is not counted, and one that does comes as the tier switched off', () => {
+  const at = (tier) => ({ type: 'decorators->rare', tier });
+  const hide = (tier) => intent({ type: 'set-visibility', target: at(tier), visibility: 'Hide' });
+  // "large" is already off in the online filter.
+  assert.deepEqual(bringIntents(sample(), [hide('large')]), []);
+  assert.deepEqual(bringIntents(sample(), [hide('border')]), [intent({ type: 'set-enabled', target: at('border'), enabled: false })]);
+});
+
 test('the file text given to the merge counts the same as serializing the base', () => {
   const base = sample();
   const incoming = [action(T3, 'SetFontSize', ['20']), action(T3, 'SetFontSize', ['38'])];
@@ -874,11 +995,70 @@ test('a tier that lost its last item is switched on again with the last one take
   assert.deepEqual(play(base, [out('b', 'Orb C'), on('rules')]).list, [out('b', 'Orb C'), on('rules')]);
 });
 
+test('turning a tier off again after moving an item out of it takes the item from no other tier', () => {
+  const base = parseFilter(['#Show # $type->cur $tier->low', '#\tBaseType == "Orb A" "Orb B"', '', 'Show # $type->cur $tier->stacks', '\tStackSize >= 10', '\tBaseType == "Orb C"', '', 'Hide # $type->cur $tier->exhide', '\tBaseType == "Orb C" "Orb A"', ''].join('\n'));
+  const low = (enabled) => intent({ type: 'set-enabled', target: { type: 'cur', tier: 'low' }, enabled });
+  const lists = (r) => Object.fromEntries(r.filter.blocks.map((b) => [(b.enabled ? '' : 'off ') + b.tag.tier, b.conditions.find((c) => c.key === 'BaseType').values.join()]));
+  const steps = [low(true), move('cur', 'Orb A', 'low', 'stacks'), low(false)];
+  const off = play(base, steps);
+  assert.deepEqual(lists(off), { 'off low': 'Orb B', stacks: 'Orb C,Orb A', exhide: 'Orb C,Orb A' });
+  assert.deepEqual(off.unresolved, []);
+  // On once more: the item is still only where it was moved to.
+  assert.deepEqual(lists(play(base, [...steps, low(true)])), { low: 'Orb B', stacks: 'Orb C,Orb A', exhide: 'Orb C,Orb A' });
+});
+
 test('a move saved by an older version that no longer applies gives way to a new one', () => {
   const base = parseFilter(MANY);
   const broken = [move('cur', 'Orb A', 'b', 'd')];
   assert.equal(applyIntents(base, broken).unresolved[0].reason, 'ambiguous');
   assert.deepEqual(mergeIntents(base, broken, [move('cur', 'Orb A', 'a', 'b')]), [move('cur', 'Orb A', 'a', 'b')]);
+});
+
+// The game refuses the whole filter over one name it does not know.
+test('an item the new version of the filter no longer lists stays out of the copy, and its change is kept', () => {
+  const target = { type: 'currency', tier: 't1' };
+  const changes = [
+    move('currency', 'Regal Orb', 't3', 't1'),
+    intent({ type: 'add-base', target, base: 'Regal Orb' }),
+    intent({ type: 'remove-base', target: { type: 'currency', tier: 't3' }, base: 'Regal Orb' }),
+  ];
+  const without = parseFilter(SAMPLE.replace(' "Regal Orb"', ''));
+  for (const change of changes) {
+    assert.deepEqual(applyIntents(sample(), [change]).unresolved, [], change.type);
+    const { filter, unresolved } = applyIntents(without, [change]);
+    assert.deepEqual([unresolved.map((u) => u.reason), /Regal Orb/.test(serializeFilter(filter))], [['base-gone'], false], change.type);
+  }
+  // Moved again on the new version, with the name already out of every tier.
+  const again = play(without, [changes[0], move('currency', 'Regal Orb', 't1', 't2')]);
+  assert.deepEqual([again.list.length, again.unresolved.map((u) => u.reason), /Regal Orb/.test(serializeFilter(again.filter))], [1, ['base-gone'], false]);
+  // Taken out and put back by the player: the online filter still lists it.
+  assert.deepEqual(applyIntents(sample(), [changes[2], changes[0]]).unresolved, []);
+});
+
+test('a saved hide on a tier with Continue counts as the tier switched off', () => {
+  const at = (tier, type = 'decorators->rare') => ({ type, tier });
+  const hide = (target) => intent({ type: 'set-visibility', target, visibility: 'Hide' });
+  const enabled = (target, on) => intent({ type: 'set-enabled', target, enabled: on });
+  const base = sample();
+  const plain = [hide(at('t3', 'currency')), hide(at('gone'))];
+  assert.equal(hidesAsOff(base, plain), plain);
+  assert.deepEqual(hidesAsOff(base, [hide(at('border')), ...plain]), [...plain, enabled(at('border'), false)]);
+  // Off in the online filter, switched on and then hidden: nothing is left to change.
+  assert.deepEqual(hidesAsOff(base, [enabled(at('large'), true), hide(at('large'))]), []);
+  // Hidden by the filter itself: left as it is.
+  const hidden = parseFilter(SAMPLE.replace('Show # $type->decorators->rare $tier->border', 'Hide # $type->decorators->rare $tier->border'));
+  assert.deepEqual(hidesAsOff(hidden, [hide(at('border'))]), [hide(at('border'))]);
+});
+
+test('switching a tier off and on again drops the hide an older version saved for it', () => {
+  const target = { type: 'decorators->rare', tier: 'border' };
+  const hide = intent({ type: 'set-visibility', target, visibility: 'Hide' });
+  const other = intent({ type: 'set-visibility', target: T3, visibility: 'Hide' });
+  const enabled = (on) => intent({ type: 'set-enabled', target, enabled: on });
+  const base = sample();
+  const off = mergeIntents(base, [hide, other], [enabled(false)]);
+  assert.deepEqual(off, [other, enabled(false)]);
+  assert.deepEqual(hidesAsOff(base, mergeIntents(base, off, [enabled(true)])), [other]);
 });
 
 test('a name the filter writes with a space at the end can be taken out and put back', () => {

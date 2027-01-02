@@ -1,6 +1,6 @@
 // Defences and weapon numbers of the card: the base with the local modifiers, augments and quality (the formulas of Path of Building). Pure.
 import { shownMod } from './craft-quality';
-import { type RuneLine, augmentFactor, boosted, runeLines } from './craft-runes';
+import { type RuneLine, augmentFactor, boosted, linesOf, runeLines } from './craft-runes';
 import type { CraftItem } from './craft-types';
 
 const N = String.raw`(\d+(?:\.\d+)?)`;
@@ -21,7 +21,7 @@ export const itemRuneLines = (it: CraftItem, lang: 'en' | 'pt'): RuneLine[] => r
 function localLines(it: CraftItem): string[] {
   const own = ownLines(it);
   const factor = augmentFactor(own);
-  return [...own, ...it.socketed.flatMap((s) => s.en.split('\n').map((l) => boosted(l, factor)))];
+  return [...own, ...it.socketed.flatMap((s) => linesOf(s.en).map((l) => boosted(l, factor)))];
 }
 
 const round = (v: number, places = 0): number => Math.round(v * 10 ** places + 1e-6) / 10 ** places;

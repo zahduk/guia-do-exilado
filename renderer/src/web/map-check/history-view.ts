@@ -1,9 +1,10 @@
 // Pure helpers of the Maps and sessions screen.
 import type { I18n } from '../i18n/i18n';
 import type { AtlasMap, MapRun } from './map-tracker.service';
+import { playedTime } from './session-core';
 import { type GainItem, type SessionGain, itemValue } from './session-gain';
 
-type MapVisit = Pick<MapRun, 'mapId' | 'level' | 'at' | 'secs'>;
+type MapVisit = Pick<MapRun, 'mapId' | 'level' | 'at' | 'secs' | 'played'>;
 
 export interface MapRow {
   map: AtlasMap;
@@ -33,23 +34,24 @@ export function waystoneIcon(areaLevel: number): string {
   return `icons/misc/Waystone_Tier_${Math.max(1, Math.min(MAX_TIER, areaLevel - TIER_BASE))}.png`;
 }
 
-export function finishedRuns(maps: readonly AtlasMap[], runs: readonly MapRun[]): MapRun[] {
-  const known = new Set(maps.map((m) => m.id));
-  return runs.filter((r) => r.secs > 0 && known.has(r.mapId));
+type FindMap = (mapId: string) => AtlasMap | undefined;
+
+export function finishedRuns(runs: readonly MapRun[], find: FindMap): MapRun[] {
+  return runs.filter((r) => playedTime(r) > 0 && find(r.mapId));
 }
 
-export function mapRows(maps: readonly AtlasMap[], runs: readonly MapVisit[]): MapRow[] {
+export function mapRows(runs: readonly MapVisit[], find: FindMap): MapRow[] {
   const byMap = new Map<string, MapVisit[]>();
   for (const r of runs) {
     const own = byMap.get(r.mapId);
     if (own) own.push(r);
     else byMap.set(r.mapId, [r]);
   }
-  return maps
-    .flatMap((map) => {
-      const own = byMap.get(map.id) ?? [];
-      if (!own.length) return [];
-      return [{ map, count: own.length, avg: Math.round(own.reduce((sum, r) => sum + r.secs, 0) / own.length), topLevel: Math.max(...own.map((r) => r.level)), last: Math.max(...own.map((r) => r.at)) }];
+  return [...byMap]
+    .flatMap(([id, own]) => {
+      const map = find(id);
+      if (!map) return [];
+      return [{ map, count: own.length, avg: Math.round(own.reduce((sum, r) => sum + playedTime(r), 0) / own.length), topLevel: Math.max(...own.map((r) => r.level)), last: Math.max(...own.map((r) => r.at)) }];
     })
     .sort((a, b) => b.count - a.count || b.last - a.last);
 }

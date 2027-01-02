@@ -98,9 +98,10 @@ export function progressSteps(step: RewardsScanStep): StepView[] {
   ];
 }
 
-// Message key of a failed reading; capture/no-engine/failed come from the app, the rest from the OCR helper.
-export function failKey(kind: string, error: string): string {
+// Message key of a failed reading; capture/no-engine/failed come from the app, the rest from the OCR helper. noTiers = the Well's options were read.
+export function failKey(kind: string, error: string, noTiers = false): string {
   if (kind === 'none') return 'rscan.nothing';
+  if (kind === 'well' && noTiers) return 'rscan.err.noTiers';
   // The window was found, but nothing in it could be read.
   if (kind !== 'error') return 'rscan.err.failed';
   if (error === 'capture') return 'rscan.err.capture';

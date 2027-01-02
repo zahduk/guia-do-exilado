@@ -1,12 +1,14 @@
 // Turns a saved search into what its row and details in the saved-searches view show.
+import type { MapModDef } from '../../parser/map-parser';
 import type { SavedModSel, SavedString, SavedVendorSel } from '../background/models';
+import { mapSearchLang } from '../map-check/map-regex';
 import { BASE_CLASSES } from './base-classes';
 import { type ModLang, type RegexModData, statLines } from './mod-regex';
-import { rarityOptions } from './mod-search';
+import { KIND_CLASS, rarityOptions } from './mod-search';
 import type { ModKind } from './mod-selection';
 import { CLASS_ICON, CLASS_ITEM, savedIcon } from './regex';
 import { isModSel } from './saved-sel';
-import { MOVE_SPEED_NAME, VENDOR_CLASSES, VENDOR_GROUPS } from './vendor-regex';
+import { MOVE_SPEED_NAME, VENDOR_CLASSES, VENDOR_GROUPS, optPattern } from './vendor-regex';
 
 export interface LibChip {
   // b = base/type/rarity/uses, w = wanted, x = avoided.
@@ -28,6 +30,8 @@ export interface LibCard {
   editable: boolean;
   // Set when the trade can be opened with the same choices.
   trade: { kind: ModKind; sel: SavedModSel } | null;
+  // Made with the game in this other language: it finds nothing in the current one.
+  madeIn: ModLang | null;
 }
 
 export interface CardDeps {
@@ -36,6 +40,7 @@ export interface CardDeps {
   // Null while the file loads (the keys are shown meanwhile).
   data: (fileId: string) => RegexModData | null;
   selOf: (s: SavedString) => SavedString['sel'];
+  mapMods: () => MapModDef[];
   currency?: (id: string) => string;
 }
 
@@ -109,10 +114,23 @@ export function customCategory(s: SavedString, t: CardDeps['t']): string {
   return [...Object.values(GROUP_LABEL), 'rxl.ready'].some((k) => t(k) === s.category) ? '' : s.category;
 }
 
+const CLASSES = [...VENDOR_CLASSES.flatMap((g) => g.options), ...BASE_CLASSES];
+const classPieces = (lang: ModLang): string[] => [...CLASSES.map((c) => optPattern(c, lang)), KIND_CLASS.tablet[lang], KIND_CLASS.relic[lang]];
+const CLASS_PIECES: Record<ModLang, string[]> = { en: classPieces('en'), pt: classPieces('pt') };
+
+// The item class (or the map lines) in the text tells the language; without them there is no telling.
+function madeIn(s: SavedString, group: LibGroup, d: CardDeps): ModLang | null {
+  const other: ModLang = d.lang === 'pt' ? 'en' : 'pt';
+  const text = s.variants.join('|');
+  if (group === 'map') return mapSearchLang(text, d.mapMods()) === other ? other : null;
+  const has = (lang: ModLang) => CLASS_PIECES[lang].some((p) => `|${text.replaceAll('"', '|')}|`.includes(`|${p}|`));
+  return has(other) && !has(d.lang) ? other : null;
+}
+
 export function libCard(s: SavedString, d: CardDeps): LibCard {
   const sel = d.selOf(s);
   const group = libGroup(s);
-  const base = { s, group, ...picture(s, group, sel) };
+  const base = { s, group, ...picture(s, group, sel), madeIn: madeIn(s, group, d) };
   if (s.kind && s.kind !== 'map' && sel && isModSel(sel)) return { ...base, chips: modChips(s.kind, sel, d), editable: true, trade: { kind: s.kind, sel } };
   if (!s.kind && sel && !isModSel(sel)) return { ...base, chips: vendorChips(sel, d), editable: true, trade: null };
   const typed = customCategory(s, d.t);

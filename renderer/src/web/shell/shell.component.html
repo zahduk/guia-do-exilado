@@ -80,6 +80,7 @@
     @switch (log.shownStatus()) {
       @case ('ok') { {{ 'log.watching' | t }} }
       @case ('not-found') { {{ 'log.notFound' | t }} }
+      @case ('open-game') { {{ 'log.openGame' | t }} }
       @case ('error') { {{ 'log.error' | t }} }
       @default { {{ 'log.waiting' | t }} }
     }
@@ -110,7 +111,7 @@
       <div class="st-item update">
         <app-icon name="download" [size]="15" />
         @if (!up.installError) {
-          <span>{{ (up.state === 'ready' ? 'update.ready' : 'update.available') | t: { v: up.latest ?? '' } }}</span>
+          <span [title]="up.state === 'ready' ? ('update.ready' | t: { v: up.latest ?? '' }) : ''">{{ (up.state === 'ready' ? 'update.readyShort' : 'update.available') | t: { v: up.latest ?? '' } }}</span>
         }
         @switch (up.state) {
           @case ('downloading') {
@@ -132,6 +133,13 @@
             }
           }
         }
+      </div>
+    } @else if (updates.justUpdated(); as version) {
+      <div class="st-item update">
+        <app-icon name="check" [size]="15" />
+        <span>{{ 'update.done' | t: { v: version } }}</span>
+        <button class="link" (click)="updates.openNotes(version)">{{ 'update.notes' | t }}</button>
+        <button class="link muted" (click)="updates.noteSeen()">{{ 'update.done.close' | t }}</button>
       </div>
     }
   }

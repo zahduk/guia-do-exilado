@@ -334,12 +334,12 @@ async function pasteSearch(text) {
   dlog('gemas: busca colada', { tamanho: text.length });
   // Checked again right before each key, so keys never go to another window.
   if (!foregroundInfo().poeFocused) return;
-  setTimeout(() => {
+  setTimeout(async () => {
     if (!foregroundInfo().poeFocused) return dlog('gemas: jogo perdeu o foco antes de colar');
-    sendCtrlTap(0x46);
+    await sendCtrlTap(0x46, () => foregroundInfo().poeFocused);
     setTimeout(() => {
       if (!foregroundInfo().poeFocused) return dlog('gemas: jogo perdeu o foco antes de colar');
-      sendCtrlTap(0x56);
+      void sendCtrlTap(0x56, () => foregroundInfo().poeFocused);
     }, PASTE_WAIT_BEFORE_PASTE);
   }, PASTE_WAIT_BEFORE_FIND);
 }

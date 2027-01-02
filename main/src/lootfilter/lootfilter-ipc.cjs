@@ -13,8 +13,9 @@ const paths = require('./filter-paths.cjs');
 const lfStore = require('./filter-store.cjs');
 const { parseFilter, serializeFilter, stripOnlineHeader } = require('./filter-parser.cjs');
 const { applyIntents, validateIntent, cleanTarget } = require('./filter-intents.cjs');
-const { mergeIntents, withoutLook } = require('./filter-changes.cjs');
+const { hidesAsOff, mergeIntents, bringIntents, withoutLook } = require('./filter-changes.cjs');
 const { buildView } = require('./filter-view.cjs');
+const { landsOn } = require('./filter-landing.cjs');
 const sounds = require('./alert-sounds.cjs');
 const { JsonStore } = require('../host-files/store.cjs');
 const storeProblem = require('../host-files/store-problem.cjs');
@@ -34,6 +35,7 @@ let cache = { key: '', filter: null, text: '' };
 let lastSendAt = 0;
 let lastCheckAt = 0;
 let lastUpdateSent = null;
+let awaitingUpdate = null;
 
 function gameDir() {
   const saved = lfStore.getData().gameDir;
@@ -69,6 +71,15 @@ function loadBase(online) {
   return cache.filter;
 }
 
+// The filter `/itemfilter` last gave the game; null when this one was never applied.
+function inGame(name) {
+  const { applied, fetched } = lfStore.getData();
+  if (!applied[name]) return null;
+  if (!fetched) return lfStore.lastApplied() === name ? 'copy' : 'other';
+  if (fetched !== name) return 'other';
+  return awaitingUpdate ? null : 'original';
+}
+
 function status() {
   const dir = gameDir();
   const online = dir ? paths.listOnlineFilters(dir) : [];
@@ -83,6 +94,7 @@ function status() {
     activeMissing: !!data.active && !current,
     changes: data.active ? lfStore.intentsFor(data.active.name).length : 0,
     appliedAt: applied ? applied.at : null,
+    inGame: current ? inGame(current.name) : null,
     updateAvailable: !!applied && applied.hash !== current.hash,
     pending: !!current && (applied ? applied.changes !== lfStore.changesKey(lfStore.intentsFor(current.name)) : lfStore.intentsFor(current.name).length > 0),
     localName: paths.LOCAL_NAME,
@@ -93,7 +105,8 @@ function view() {
   const ctx = activeOnline();
   if (ctx.error) return { error: ctx.error };
   const intents = lfStore.intentsFor(ctx.online.name);
-  const { filter, unresolved } = applyIntents(loadBase(ctx.online), intents);
+  const base = loadBase(ctx.online);
+  const { filter, unresolved } = applyIntents(base, intents);
   return {
     name: ctx.online.name,
     version: ctx.online.version,
@@ -102,7 +115,39 @@ function view() {
     ...buildView(filter),
     intents,
     unresolved: unresolved.map((u) => ({ index: u.index, reason: u.reason })),
+    landed: landedOf(filter, intents, new Set(unresolved.map((u) => u.index))),
+    bring: intents.length ? null : bringFrom(base, ctx.online.name),
   };
+}
+
+// For each item the player took out of a list: the rule that catches it now, when that is certain.
+function landedOf(filter, intents, unresolved) {
+  return intents.flatMap((intent, index) => {
+    if (intent.type !== 'remove-base' || unresolved.has(index)) return [];
+    const from = filter.blocks.find((b) => b.tag && b.tag.type === intent.target.type && b.tag.tier === intent.target.tier);
+    const rule = from ? landsOn(filter.blocks, from, intent.base) : null;
+    return rule ? [{ index, type: rule.tag?.type ?? '', tier: rule.tag?.tier ?? '', hidden: rule.visibility === 'Hide' }] : [];
+  });
+}
+
+// Another filter with changes that fit here, such as another strictness of the same author. Only offered while this one has none.
+function bringFrom(base, name) {
+  const found = Object.entries(lfStore.getData().intents)
+    .filter(([other, list]) => other !== name && list.length)
+    .map(([other, list]) => ({ name: other, changes: bringIntents(base, list).length, total: list.length }))
+    .filter((f) => f.changes > 0 && f.changes * 2 >= f.total)
+    .sort((a, b) => b.changes - a.changes);
+  return found[0] ?? null;
+}
+
+// Copied, never moved: going back to the other filter finds its changes as they were.
+function bring(from) {
+  const ctx = activeOnline();
+  if (ctx.error) return { error: ctx.error };
+  const list = typeof from === 'string' && Object.hasOwn(lfStore.getData().intents, from) ? lfStore.intentsFor(from) : [];
+  if (!list.length || from === ctx.online.name || lfStore.intentsFor(ctx.online.name).length) return { error: 'invalid' };
+  lfStore.setIntents(ctx.online.name, bringIntents(loadBase(ctx.online), list));
+  return view();
 }
 
 function edit(raw) {
@@ -183,7 +228,9 @@ async function focusAndSend(command) {
 async function applyToGame() {
   const ctx = activeOnline();
   if (ctx.error) return { error: ctx.error };
-  const intents = lfStore.intentsFor(ctx.online.name);
+  // Changes saved by an older version are only rewritten here, on the player's click.
+  const saved = lfStore.intentsFor(ctx.online.name);
+  const intents = hidesAsOff(loadBase(ctx.online), saved);
   const { filter, unresolved } = applyIntents(loadBase(ctx.online), intents);
   const target = paths.localFilterPath(ctx.dir);
   try {
@@ -193,6 +240,7 @@ async function applyToGame() {
     dlog('lootfilter: erro ao gravar', { code: errorCode(err) });
     return { error: 'write-failed' };
   }
+  if (intents !== saved) lfStore.setIntents(ctx.online.name, intents);
   lfStore.markApplied(ctx.online.name, ctx.online.hash, lfStore.changesKey(intents));
   checkForUpdate(true);
   const sent = await sendToGame(`/itemfilter ${paths.LOCAL_NAME}`);
@@ -210,12 +258,22 @@ async function fetchUpdate() {
   const sent = await sendToGame(command);
   dlog('lootfilter: buscar atualização', { sent });
   // The game downloads the new version in the next seconds; unref so these never keep the app open.
-  if (sent) for (const ms of FETCH_RECHECK_MS) setTimeout(() => checkForUpdate(true), ms).unref();
+  if (sent) {
+    lfStore.markFetched(ctx.online.name);
+    const asked = (awaitingUpdate = {});
+    for (const ms of FETCH_RECHECK_MS) {
+      const last = ms === FETCH_RECHECK_MS.at(-1);
+      setTimeout(() => {
+        if (last && awaitingUpdate === asked) awaitingUpdate = null;
+        checkForUpdate(true, last);
+      }, ms).unref();
+    }
+  }
   return { sent, command };
 }
 
-// Cheap: a file is only read again when its date or size changed.
-function checkForUpdate(force = false) {
+// Cheap: a file is only read again when its date or size changed. `answer`: also tells the screen that nothing new came.
+function checkForUpdate(force = false, answer = false) {
   if (!force && Date.now() - lastCheckAt < CHECK_GAP_MS) return;
   lastCheckAt = Date.now();
   if (!lfStore.getData().active) return;
@@ -226,7 +284,7 @@ function checkForUpdate(force = false) {
     dlog('lootfilter: conferir versão falhou', { code: errorCode(err) });
     return;
   }
-  if (updateAvailable === lastUpdateSent) return;
+  if (updateAvailable === lastUpdateSent && (updateAvailable || !answer)) return;
   // Without the main window the answer is not marked as sent: the next check tells it again.
   if (!shared.mainWin || shared.mainWin.isDestroyed()) return;
   lastUpdateSent = updateAvailable;
@@ -352,6 +410,7 @@ function registerLootfilterIpc() {
   ipcMain.handle('lootfilter:edit', call(edit));
   ipcMain.handle('lootfilter:undo', call(undo));
   ipcMain.handle('lootfilter:reset-look', call(resetLook));
+  ipcMain.handle('lootfilter:bring', call(bring));
   ipcMain.handle(
     'lootfilter:reset',
     call((categories) => {

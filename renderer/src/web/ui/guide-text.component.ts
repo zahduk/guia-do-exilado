@@ -55,7 +55,7 @@ export class GuideTextComponent {
   // "Sonho de Asala" is an area, "Asala, the Divine Sekhema" and "Derrote Doryani" a boss: nobody to talk to there.
   private insideName(text: string, at: number): boolean {
     if (/(?:^|\s)(?:Derrote|Mate|Defeat|Kill)\s$/i.test(text.slice(0, at))) return true;
-    if (/^\p{L}+, the \p{Lu}/u.test(text.slice(at))) return true;
+    if (/^\p{L}+, (?:the|[ao]) \p{Lu}/u.test(text.slice(at))) return true;
     return this.data.areas().some((a) => {
       // In a sentence the article changes: "Os Portões Halani", "pelos Portões Halani".
       const name = this.data.gameName(a.name, 'areas').replace(/^(?:Os|As|O|A) /, '');

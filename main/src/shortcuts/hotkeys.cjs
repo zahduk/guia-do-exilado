@@ -1,6 +1,6 @@
 'use strict';
 const { globalShortcut } = require('electron');
-const { foregroundInfo, sendItemCopy, isKeyDown, keyRepeatDelayMs, vkOf } = require('../app/win32.cjs');
+const { foregroundInfo, sendItemCopy, copyItemAfterRelease, modifiersOf, isKeyDown, keyRepeatDelayMs, vkOf } = require('../app/win32.cjs');
 const { createPressGuard } = require('./one-press.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
@@ -9,6 +9,7 @@ const clipboardWatch = require('./clipboard-watch.cjs');
 const escapeKey = require('./escape-key.cjs');
 const gameFocus = require('./game-focus.cjs');
 const { guideHoldKey, openGuideKey } = require('./guide-keys.cjs');
+const keyShield = require('./key-shield.cjs');
 const macroMenu = require('../windowing/macro-menu.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const compareWindow = require('../windowing/compare-window.cjs');
@@ -44,6 +45,9 @@ const whiteboardWindow = require('../windowing/whiteboard-window.cjs');
 const rewardsScan = require('../rewards-scan/rewards-scan.cjs');
 const rewardsWindow = require('../rewards-scan/rewards-window.cjs');
 
+// Keys of a config saved before these actions existed.
+const DEFAULTS = { omnikey: 'Capslock', followBuild: 'Alt+B', liveSearch: 'F8' };
+
 // Windows repeats a held hotkey: each one runs once per press (ESC has its own hold logic).
 const pressGuard = createPressGuard({ isKeyDown, vkOf, repeatDelayMs: keyRepeatDelayMs });
 
@@ -58,7 +62,11 @@ function isLayoutKey(accel) {
   return key.length === 1 && !/^[A-Za-z0-9=-]$/.test(key);
 }
 
-function tryRegister(accel, fn) {
+// The Guide takes the keyboard from the game: its letter has nowhere to go.
+const TAKES_KEYBOARD = { shield: false };
+const shieldOn = () => shared.config?.window?.keyShield !== false;
+
+function tryRegister(accel, fn, { shield = true } = {}) {
   if (SENT_KEYS.has(String(accel).toLowerCase().replace(/\s+/g, ''))) {
     dlog('atalho ignorado (tecla reservada)', { key: accel });
     return false;
@@ -71,6 +79,7 @@ function tryRegister(accel, fn) {
   try {
     // register() returns false (no error) when another program already uses the combination.
     const onKey = () => {
+      if (shield && shieldOn()) keyShield.holdLetter(accel);
       shared.lastHotkeyAt = Date.now();
       fn();
     };
@@ -111,21 +120,26 @@ function registerHotkeys() {
 
   globalShortcut.unregisterAll();
   pressGuard.reset();
-  if (!shared.hotkeysActive) return;
-  shared.hotkeyConflicts = new Set(); // only rebuilt on a real registration: the warning stays visible when the player opens the Guide
   const hk = shared.config?.hotkeys || {};
+  if (!shared.hotkeysActive) {
+    // Only rebuilt on a real registration: the warning stays visible when the player opens the Guide, until they change that key.
+    const used = new Set([...Object.values({ ...DEFAULTS, ...hk }), guideHoldKey(), openGuideKey()].map((k) => String(k || '').toLowerCase()));
+    shared.hotkeyConflicts = new Set([...shared.hotkeyConflicts].filter((k) => used.has(k.toLowerCase())));
+    return;
+  }
+  shared.hotkeyConflicts = new Set();
   const bindFn = (accel, fn, opts) => (accel ? tryRegister(accel, pressGuard.oncePerPress(accel, fn, opts)) : false);
-  bindFn(hk.hideout, () => chat.sendChatCommand('/hideout', hk.hideout).catch((err) => dlog('hideout: erro', { msg: err.message })));
+  bindFn(hk.hideout, () => chat.sendChatCommand('/hideout').catch((err) => dlog('hideout: erro', { msg: err.message })));
   if (shared.config?.window?.escMenu !== false) {
     // The hold key tells a tap from a hold by itself, so it skips the press guard.
     const holdKey = guideHoldKey();
-    if (holdKey) tryRegister(holdKey, escapeKey.onEscHotkey);
+    if (holdKey) tryRegister(holdKey, escapeKey.onEscHotkey, TAKES_KEYBOARD);
     // Old configs may give the open key to another action too: that one wins, with no conflict warning.
     const openKey = openGuideKey();
     const others = Object.entries(hk)
       .filter(([k]) => k !== 'openGuide' && k !== 'guideHold')
       .map(([, v]) => String(v || '').toLowerCase());
-    if (openKey && openKey.toLowerCase() !== holdKey.toLowerCase() && !others.includes(openKey.toLowerCase())) bindFn(openKey, escapeKey.onOpenHotkey);
+    if (openKey && openKey.toLowerCase() !== holdKey.toLowerCase() && !others.includes(openKey.toLowerCase())) tryRegister(openKey, pressGuard.oncePerPress(openKey, escapeKey.onOpenHotkey), TAKES_KEYBOARD);
   }
   // Logged, so "pressed and nothing opened" can be explained.
   bindFn(hk.macroMenu, () => {
@@ -151,20 +165,20 @@ function registerHotkeys() {
   if (shared.config?.runes?.enabled !== false) bindFn(hk.runeshape, () => runesWindow.toggleRunes());
 
   // --- slot: follow ---
-  if (shared.config?.follow?.enabled !== false) bindFn(hk.followBuild ?? 'Alt+B', () => followWindow.toggleFollow());
+  if (shared.config?.follow?.enabled !== false) bindFn(hk.followBuild ?? DEFAULTS.followBuild, () => followWindow.toggleFollow());
 
   // --- slot: live ---
-  bindFn(hk.liveSearch ?? 'F8', () => liveWindow.toggleLivePanel());
+  bindFn(hk.liveSearch ?? DEFAULTS.liveSearch, () => liveWindow.toggleLivePanel());
 
   // --- slot: whiteboard ---
   if (shared.config?.whiteboard?.enabled === false) whiteboardWindow.closeWhiteboard();
   else bindFn(hk.whiteboard, () => whiteboardWindow.toggleWhiteboard());
 
-  // --- slot: treq --- (empty by default; the held key is passed so the paste is not mixed with it)
-  bindFn(hk.lastWhisperInvite, () => tradeRequestsIpc.lastWhisperAction('invite', hk.lastWhisperInvite));
-  bindFn(hk.lastWhisperTrade, () => tradeRequestsIpc.lastWhisperAction('trade', hk.lastWhisperTrade));
-  bindFn(hk.lastWhisperHideout, () => tradeRequestsIpc.lastWhisperAction('hideout', hk.lastWhisperHideout));
-  bindFn(hk.lastWhisperThanks, () => tradeRequestsIpc.lastWhisperAction('thanks', hk.lastWhisperThanks));
+  // --- slot: treq --- (empty by default)
+  bindFn(hk.lastWhisperInvite, () => tradeRequestsIpc.lastWhisperAction('invite'));
+  bindFn(hk.lastWhisperTrade, () => tradeRequestsIpc.lastWhisperAction('trade'));
+  bindFn(hk.lastWhisperHideout, () => tradeRequestsIpc.lastWhisperAction('hideout'));
+  bindFn(hk.lastWhisperThanks, () => tradeRequestsIpc.lastWhisperAction('thanks'));
 
   // --- slot: rewards --- (off and without a key by default; one press = one capture)
   if (rewardsScan.rewardsScanOn() && hk.rewardsScan) {
@@ -183,17 +197,22 @@ function registerHotkeys() {
   bind(hk.prev, { type: 'prev' });
   bind(hk.next, { type: 'next' });
   bind(hk.pause, { type: 'pause' });
-  const omnikey = hk.omnikey ?? 'Capslock';
+  const omnikey = hk.omnikey ?? DEFAULTS.omnikey;
   if (omnikey && shared.config?.itemInfo?.omnikey !== false) {
     const ok = bindFn(omnikey, () => {
       // One player key = one Ctrl+C, only with PoE2 in front.
       const fg = foregroundInfo();
       dlog('omnikey', { poeFocused: fg.poeFocused, cls: fg.className });
       if (!fg.poeFocused) return;
-      shared.forceShowUntil = Date.now() + 1500;
+      const waitCopy = () => {
+        shared.forceShowUntil = Date.now() + 1500;
+        clipboardWatch.expectCopy();
+      };
+      // With Shift in the hotkey the game only copies once the chord is let go (same as price and compare).
+      if (modifiersOf(omnikey).includes('shift')) return void copyItemAfterRelease(omnikey, waitCopy, () => foregroundInfo().poeFocused);
       sendItemCopy();
-      clipboardWatch.expectCopy();
-    });
+      waitCopy();
+    }, { fakesRelease: /(?:^|\+)\s*c\s*$/i.test(omnikey) });
     dlog('omnikey registrada', { key: omnikey, ok });
   }
   if (hk.toggleHud) {
@@ -205,6 +224,7 @@ function registerHotkeys() {
       gameFocus.pollEnv();
     });
   }
+  if (shieldOn()) keyShield.prepareShield();
 }
 
 Object.assign(exports, { registerHotkeys });

@@ -175,6 +175,21 @@ test('evaluateItem: no compatible slot gives ITEM_UNSUPPORTED (English) or the l
   throwsCode(() => evaluate(fakeHost({ compatible: [] }), { item_raw: PT_BOOTS }), 'UNSUPPORTED_GAME_LANGUAGE');
 });
 
+test('evaluateItem: an off hand the weapon does not allow, or a jewel without a socket, says why', () => {
+  const none = (type) => fakeHost({ item: { name: 'x', base_name: 'y', rarity: 'RARE', type }, compatible: [], resolved: [] });
+  for (const type of ['Shield', 'Targe', 'Tower Shield', 'Buckler', 'Focus', 'Quiver']) throwsCode(() => evaluate(none(type)), 'ITEM_OFFHAND_TAKEN');
+  throwsCode(() => evaluate(none('Jewel')), 'ITEM_NO_JEWEL_SOCKET');
+  for (const type of ['Flask', 'Charm']) throwsCode(() => evaluate(none(type)), 'ITEM_UNSUPPORTED');
+});
+
+test('evaluateItem: a gain and a loss that cancel out are not the same as an equal item', () => {
+  const tradeOff = (candidate) => evaluate(fakeHost({ slots: [{ slot: 'Ring 1', candidate }] })).presentation;
+  const both = tradeOff({ CombinedDPS: 900, TotalDPS: 900, TotalEHP: 11200 });
+  assert.deepEqual([both.verdict, both.score, both.trade_off], ['SIDEGRADE', 50, true]);
+  const same = tradeOff({});
+  assert.deepEqual([same.verdict, same.score, same.trade_off], ['SIDEGRADE', 50, false]);
+});
+
 test('evaluateItem: a weapon PoB cannot swap back (bow in a dagger build) gets its own code; other items keep RESTORE_FAILED', () => {
   const restoreFails = (item) => {
     const host = fakeHost({ item, slots: [{ slot: 'Weapon 1', candidate: {} }] });

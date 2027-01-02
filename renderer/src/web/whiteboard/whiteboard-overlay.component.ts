@@ -24,7 +24,7 @@ import {
   type WbShape,
   type WbTool,
 } from './whiteboard-board';
-import { appendPoint, boardSvg, hitShape, shapePath, toFraction, type WbSize } from './whiteboard-shapes';
+import { appendStroke, boardSvg, hitShape, shapePath, toFraction, type WbSize } from './whiteboard-shapes';
 
 type Pos = { x: number; y: number };
 
@@ -363,12 +363,13 @@ export class WhiteboardOverlayComponent implements AfterViewInit, OnDestroy {
   }
 
   protected move(ev: PointerEvent): void {
-    if (this.erasing) return this.eraseAt(ev.clientX, ev.clientY);
+    const between = ev.getCoalescedEvents();
+    const path = between.length ? between : [ev];
+    if (this.erasing) return path.forEach((e) => this.eraseAt(e.clientX, e.clientY));
     const d = this.draft();
     if (!d) return;
     const s = this.size();
-    const p = toFraction(ev.clientX, ev.clientY, s);
-    const points = d.kind === 'pen' ? appendPoint(d.points, p, s) : [d.points[0], p];
+    const points = d.kind === 'pen' ? appendStroke(d.points, path.map((e) => toFraction(e.clientX, e.clientY, s)), s) : [d.points[0], toFraction(ev.clientX, ev.clientY, s)];
     if (points !== d.points) this.draft.set({ ...d, points });
   }
 

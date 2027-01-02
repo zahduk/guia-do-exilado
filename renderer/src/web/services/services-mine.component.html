@@ -20,7 +20,7 @@
   <section class="mine-head">
     <div class="sec-head">
       <h3><app-icon name="scroll" [size]="15" /> {{ 'svc.mine' | t }}</h3>
-      <button class="btn small buy" [disabled]="allFull()" (click)="state.creating.set(true)"><app-icon name="cart" [size]="14" /> {{ 'svc.new' | t }}</button>
+      <button class="btn small buy" [disabled]="allFull()" (click)="state.openCreate()"><app-icon name="cart" [size]="14" /> {{ 'svc.new' | t }}</button>
     </div>
     <p class="muted small">{{ 'svc.mine.d' | t }}</p>
     <div class="meters">
@@ -63,10 +63,10 @@
         </p>
         <app-svc-hours [schedule]="s.schedule" />
         <p class="muted small char">
-          {{ s.character }}
+          {{ s.character }} · {{ s.league }}
         </p>
         <div class="foot">
-          <span class="muted small"><app-icon name="clock" [size]="12" /> {{ s.expiresAt > state.now() ? ('svc.expires' | t: { t: expires(s) }) : ('svc.expired' | t) }}</span>
+          <span class="small" [class.muted]="!endsSoon(s)" [class.soon]="endsSoon(s)"><app-icon name="clock" [size]="12" /> {{ 'svc.expires' | t: { t: expires(s) } }}</span>
           <span class="grow"></span>
           <button class="btn small renew quiet" [disabled]="!!state.busy()" [appBusy]="state.busy()" (click)="state.renew(s.id)" [title]="'svc.renew.d' | t"><app-icon name="reset" [size]="13" /> {{ 'svc.renew' | t }}</button>
           <button class="btn small ghost danger" [disabled]="!!state.busy()" [appBusy]="state.busy()" (click)="remove(s.id)" [title]="'svc.mine.remove' | t"><app-icon name="trash" [size]="13" /> {{ 'svc.mine.remove' | t }}</button>
@@ -79,6 +79,26 @@
       <p class="empty">{{ 'svc.mine.empty' | t }}</p>
     }
   </div>
+
+  @if (state.offAir().length) {
+    <section class="card past">
+      <div class="sec-head">
+        <h3><app-icon name="reset" [size]="15" /> {{ 'svc.past' | t }}</h3>
+      </div>
+      <p class="muted small">{{ 'svc.past.d' | t }}</p>
+      @for (a of state.offAir(); track a.id) {
+        <div class="row">
+          <app-svc-pic [type]="a.type" [title]="a.kind === 'sell' ? a.title : ''" />
+          <b class="title">{{ a.title }}</b>
+          <span class="muted small">{{ typeKey(a.kind, a.type) | t }}</span>
+          <span class="grow"></span>
+          <app-svc-price [amount]="a.amount" [currency]="a.currency" size="sm" />
+          <button class="btn small" (click)="state.openCreate(a)"><app-icon name="reset" [size]="13" /> {{ 'svc.past.again' | t }}</button>
+          <button class="ic del" (click)="state.forgetAd(a.id)" [title]="'svc.past.forget' | t" [attr.aria-label]="'svc.past.forget' | t"><app-icon name="trash" [size]="15" /></button>
+        </div>
+      }
+    </section>
+  }
 
   <section class="card account">
     <div class="sec-head">

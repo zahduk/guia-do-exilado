@@ -38,12 +38,20 @@ function saveConfig() {
   overlays.broadcastConfig();
 }
 
-function sizeFor({ from, bounds, size, left, spec }, cursor) {
+// The height of the screen is the limit of a card that does not scroll: its corner would be cut too.
+// Never under the size it has now: a card already taller than the screen would shrink when pulled to grow.
+function largest(kind, spec, area) {
+  const now = overlaySize(kind);
+  return spec.fits ? Math.min(SIZE_MAX, Math.max(now, (area.height / spec.size().height) * now)) : SIZE_MAX;
+}
+
+function sizeFor(job, cursor) {
+  const { from, bounds, size, left, spec } = job;
   const dx = (cursor.x - from.x) * (left ? -1 : 1);
   const dy = cursor.y - from.y;
   const { width: w, height: h } = bounds;
   const grown = spec.sideways ? dx / w : (dx * w + dy * h) / (w * w + h * h);
-  return Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.round(size * (1 + grown) * 1000) / 1000));
+  return Math.max(SIZE_MIN, Math.round(Math.min(job.max, size * (1 + grown)) * 1000) / 1000);
 }
 
 // The corner across from the one being pulled stays where it is.
@@ -79,7 +87,7 @@ function begin({ kind, spec, win }, from) {
   finish();
   const bounds = win.getBounds();
   const area = screen.getDisplayMatching(bounds).workArea;
-  active = { kind, spec, win, from, bounds, area, size: overlaySize(kind), left: leftSide(spec, win), changed: false, timer: null };
+  active = { kind, spec, win, from, bounds, area, size: overlaySize(kind), max: largest(kind, spec, area), left: leftSide(spec, win), changed: false, timer: null };
   shared.resizing = true;
   spec.begin?.(bounds);
   return active;
@@ -132,6 +140,7 @@ function sendSide(win) {
 
 // `kind`: the size it changes. `size()`: the window's size now. `place(at, area, bounds)`: puts the window there.
 // `begin` and `end` get the window's bounds. `sideways`: only the width counts (a wide and low window).
+// `fits`: the whole window has to fit the height of the screen.
 function createResize(kind, spec) {
   resizers.set(kind, spec);
   return {
@@ -146,13 +155,13 @@ function createResize(kind, spec) {
   };
 }
 
-// The overlays that keep the place of their top left corner.
-function createCardResize(kind, { getWin, size, onResized }) {
+// The overlays that keep the place of their top left corner. `scrolls`: what does not fit scrolls inside.
+function createCardResize(kind, { getWin, size, onResized, scrolls = false }) {
   const put = (at, area) => {
     const { width, height } = size();
     getWin().setBounds(overlayDrag.clampToArea(area, at.x, at.y, width, height));
   };
-  return createResize(kind, { getWin, size, place: put, end: onResized });
+  return createResize(kind, { getWin, size, place: put, end: onResized, fits: !scrolls });
 }
 
 function targetOf(e) {

@@ -12,7 +12,7 @@ const { ok, same, done } = collector('textos das telas');
 const WEB = path.join(ROOT, 'renderer/src/web');
 const { PT_BR } = await import('../renderer/src/web/i18n/pt-BR.ts');
 const { EN } = await import('../renderer/src/web/i18n/en.ts');
-const { GAME_TERMS } = await import('../renderer/src/web/background/game-terms.ts');
+const { GAME_TERMS, resolveGameMarkers } = await import('../renderer/src/web/background/game-terms.ts');
 const LANGS = Object.entries({ português: PT_BR, inglês: EN });
 const icons = new Set(iconNames());
 const problems = [];
@@ -137,5 +137,9 @@ for (const file of files) {
   checkLoose(file, source);
 }
 same([...new Set(problems)], [], 'todo texto pedido pelas telas existe nos dois idiomas, com seus valores, e todo ícone existe');
+// "uma joia raro": after a feminine word these terms need ":f".
+const MASCULINE = Object.values(GAME_TERMS).filter((x) => x.ptF).map((x) => x.pt.toLowerCase());
+const mixed = new RegExp(`\\buma \\p{L}+ (?:${MASCULINE.join('|')})(?!\\p{L})`, 'iu');
+same(Object.keys(PT_BR).filter((k) => mixed.test(resolveGameMarkers(PT_BR[k], 'pt', 'pt-BR', (n) => n))), [], 'termo do jogo no feminino depois de "uma ..."');
 ok(used.keys > 2500 && used.parts > 150 && used.loose > 2500 && used.icons > 200, `as telas foram lidas (${JSON.stringify(used)})`);
 done();

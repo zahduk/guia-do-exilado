@@ -159,6 +159,11 @@ async function afterNoItem() {
   return session && !session.done ? close(now === '' || looksLikeItem(now)) : null;
 }
 
+// The player copied something else himself: the old text must not go back over it.
+function dropSave() {
+  if (session && !session.done) close(false);
+}
+
 function lateCopyExpected() {
   return inLateWindow() && session.expected > 0;
 }
@@ -177,4 +182,4 @@ function resetClipRestore() {
   restoring = null;
 }
 
-Object.assign(exports, { beforeCopy, copySaved, afterItem, afterNoItem, lateCopyExpected, takeLateCopy, restoreEnabled, resetClipRestore, LATE_COPY_MS, SAVE_WAIT_MS });
+Object.assign(exports, { beforeCopy, copySaved, afterItem, afterNoItem, dropSave, lateCopyExpected, takeLateCopy, restoreEnabled, resetClipRestore, LATE_COPY_MS, SAVE_WAIT_MS });

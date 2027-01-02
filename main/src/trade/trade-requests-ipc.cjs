@@ -12,7 +12,7 @@ const { notify } = require('../app/notify.cjs');
 const { RENDERER_DIR } = require('../app/constants.cjs');
 const chat = require('../shortcuts/chat.cjs');
 const requestsWindow = require('../windowing/requests-window.cjs');
-const { parseTradeMessage, buildCommand, fillLastWhisper } = require('./whisper-parse.cjs');
+const { parseTradeMessage, unknownShape, buildCommand, fillLastWhisper } = require('./whisper-parse.cjs');
 const { pruneExpired, msUntilExpiry, addRequest, noteWhisper } = require('./request-list.cjs');
 const { readRequestItem, createItemCache } = require('./request-item.cjs');
 const { cleanAccount } = require('../patrimony/patrimony.cjs');
@@ -107,7 +107,11 @@ function onWhisper(ev) {
   if (!ev || ev.initial || !ev.player) return;
   const trade = parseTradeMessage(ev.text);
   lastWhisper = noteWhisper(lastWhisper, ev.player, !!trade);
-  if (!trade) return;
+  if (!trade) {
+    const shape = unknownShape(ev.text);
+    if (shape) dlog('pedido de compra em formato desconhecido', { forma: shape });
+    return;
+  }
   const added = addRequest(requests, { ...trade, player: ev.player, guild: ev.guild || '' }, Date.now(), () => `r${++seq}`);
   requests = added.list;
   dlog('pedido de compra', { tipo: trade.kind, idioma: trade.lang, conferido: trade.checked });
@@ -115,11 +119,11 @@ function onWhisper(ev) {
   push({ ding: cfg().sound !== false && added.isNew });
 }
 
-async function send(command, heldAccelerator = '') {
+async function send(command) {
   if (!command || Date.now() < lockUntil) return 'busy';
   if (!foregroundInfo().poeFocused) return 'no-game';
   lockUntil = Date.now() + CLICK_LOCK_MS;
-  const sent = await chat.sendChatCommand(command, heldAccelerator).catch((err) => {
+  const sent = await chat.sendChatCommand(command).catch((err) => {
     dlog('pedidos de compra: erro', { msg: err.message });
     return false;
   });
@@ -145,10 +149,10 @@ async function cardAction(id, action) {
 }
 
 // Hotkeys: the last buyer (last trade request whisper), so a friend's chat in between does not steal the key.
-function lastWhisperAction(action, heldAccelerator) {
+function lastWhisperAction(action) {
   if (!KEY_ACTIONS.has(action)) return;
   if (!lastWhisper.trade) return dlog('último comprador: nenhum pedido ainda');
-  void send(buildCommand(action, lastWhisper.trade, replyText(action)), heldAccelerator);
+  void send(buildCommand(action, lastWhisper.trade, replyText(action)));
 }
 
 // F3 macros: "{last}" becomes whoever whispered last (any whisper); null = nobody yet, nothing is sent.

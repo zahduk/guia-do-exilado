@@ -302,11 +302,13 @@ const globalShortcut = {
 const calls = [];
 const fg = { available: true, poeFocused: true, className: 'POEWindowClass' };
 let copies = 0;
+// Copies left for when the player lets go of the hotkey.
+const afterRelease = [];
 const hotkeys = requireMain('shortcuts/hotkeys.cjs', {
   electron: { globalShortcut },
   real: ['app/shared.cjs', 'shortcuts/one-press.cjs', 'shortcuts/guide-keys.cjs'],
   stubs: {
-    'app/win32.cjs': { foregroundInfo: () => fg, sendItemCopy: () => copies++, isKeyDown: () => false, keyRepeatDelayMs: () => 250, vkOf: (k) => (k ? 0x41 : 0) },
+    'app/win32.cjs': { foregroundInfo: () => fg, sendItemCopy: () => copies++, copyItemAfterRelease: (...args) => afterRelease.push(args), modifiersOf: (k) => k.toLowerCase().split('+').slice(0, -1), isKeyDown: () => false, keyRepeatDelayMs: () => 250, vkOf: (k) => (k ? 0x41 : 0) },
     'shortcuts/chat.cjs': { sendChatCommand: async () => undefined },
     'windowing/stash-window.cjs': { toggleStash: async () => undefined },
     'rewards-scan/rewards-scan.cjs': { rewardsScanOn: () => shared.config?.rewardsScan?.enabled === true, scanOnce: async () => undefined, prepareRewardsScan: () => undefined, stopRewardsScan: () => undefined },
@@ -395,6 +397,19 @@ for (const sym of ["Alt+'", 'Ctrl+;', 'Alt+[', 'Alt++']) {
   ok(r.keys.includes('F7'), 'main: as outras continuam');
 }
 {
+  // The Guide in front: the warning stays, and goes as soon as the player changes the refused key.
+  taken.add('f5');
+  const other = (hotkeys) => run({ ...base, hotkeys: { ...DEFAULT_HOTKEYS, ...hotkeys } }, { active: false }).conflicts;
+  same([run(base).conflicts, other({}), other({ hideout: 'F10' })], [['F5'], ['F5'], []], 'main: aviso de tecla recusada some quando ela é trocada, sem esperar o jogo');
+  taken.clear();
+  taken.add('f8');
+  const old = { ...DEFAULT_HOTKEYS };
+  delete old.liveSearch;
+  run({ ...base, hotkeys: old });
+  same(run({ ...base, hotkeys: old }, { active: false }).conflicts, ['F8'], 'main: a tecla padrão de um atalho novo continua no aviso');
+  taken.clear();
+}
+{
   const before = shared.hotkeyConflicts;
   run(base, { active: true });
   const again = run(base);
@@ -419,6 +434,17 @@ for (const sent of ['Ctrl+Alt+C', 'ctrl + c', 'CTRL+V', 'Ctrl+A']) {
   registered.get('capslock').fn();
   fg.poeFocused = true;
   same(copies, 1, 'omnikey: com outra janela na frente não copia');
+  // With Shift down the game copies nothing: the copy waits for the player to let go, and the card for the copy.
+  for (const [key, waits] of [['Shift+F2', true], ['Ctrl+Shift+X', true], ['Ctrl+E', false], ['Alt+X', false]]) {
+    run({ ...base, hotkeys: { ...DEFAULT_HOTKEYS, omnikey: key } });
+    Object.assign(shared, { forceShowUntil: 0 });
+    afterRelease.length = copies = 0;
+    registered.get(norm(key)).fn();
+    const looked = () => [calls.filter(([, fn]) => fn === 'expectCopy').length, shared.forceShowUntil > Date.now()];
+    const [atPress, args] = [looked(), afterRelease[0] ?? []];
+    args[1]?.();
+    same([copies, args[0], args[2]?.(), atPress, looked()], waits ? [0, key, true, [0, false], [1, true]] : [1, undefined, undefined, [1, true], [1, true]], `omnikey: ${key} ${waits ? 'copia quando o jogador solta' : 'copia na hora'}`);
+  }
   same(run({ ...base, itemInfo: { enabled: true, omnikey: false } }).keys.includes('Capslock'), false, 'omnikey desligada: Caps Lock livre');
   const noKey = { ...DEFAULT_HOTKEYS };
   delete noKey.omnikey;
@@ -448,11 +474,17 @@ for (const sent of ['Ctrl+Alt+C', 'ctrl + c', 'CTRL+V', 'Ctrl+A']) {
 
 // Keys taken by graphics card overlays: the field warns, the defaults never use one.
 {
-  const { isOverlayKey } = await import(web + 'ui/overlay-keys.ts');
+  const { isGameKey, isOverlayKey } = await import(web + 'ui/overlay-keys.ts');
   same(Object.entries(DEFAULT_HOTKEYS).filter(([, k]) => isOverlayKey(k)), [], 'padrão sem tecla de overlay da placa de vídeo');
   same(['Alt+R', 'Alt+Z', 'Alt+F9', 'Ctrl+Shift+S', 'F12', 'alt+r', 'F9', 'Alt+T', ''].map(isOverlayKey), [true, true, true, true, true, true, false, false, false], 'lista de teclas de overlay (maiúsculas não importam)');
   const warn = (hotkeys, single = false) => field('runeshape', hotkeys, single).c.overlayClash();
   same([warn({ runeshape: 'Alt+R' }), warn({ runeshape: 'F9' }), warn({ runeshape: 'F12' }, true)], [true, false, false], 'campo avisa com tecla de overlay');
+  // The game's own keys: only F8 (its screenshot) is also a default of ours.
+  same(Object.entries(DEFAULT_HOTKEYS).filter(([, k]) => isGameKey(k)), [['liveSearch', 'F8']], 'teclas padrão que o jogo também usa');
+  const game = (hotkeys, single = false) => field('runeshape', hotkeys, single).c.gameClash();
+  same([game({ runeshape: 'Ctrl+E' }), game({ runeshape: 'Ctrl+D' }), game({ runeshape: 'F9' }), game({ runeshape: 'F1' }, true)], [true, false, false, false], 'campo avisa com tecla padrão do jogo');
+  const live = (key) => field('liveSearch', { liveSearch: key }).c.gameClash();
+  same([live('F8'), live('F1'), game({ runeshape: 'F8' })], [false, true, true], 'F8 não avisa na Busca ao vivo, onde já vem de fábrica; nos outros avisa');
   const keys = Object.values(DEFAULT_HOTKEYS).filter((k) => k && !['Q', 'E', '=', '-', 'Up', 'Down', 'Left', 'Right'].includes(k));
   same(keys.length, new Set(keys).size, 'padrão sem tecla repetida');
 }

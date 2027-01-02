@@ -3,7 +3,7 @@ import { DataService } from '../background/data.service';
 import { LogWatcherService } from '../background/log-watcher.service';
 import type { LevelState } from '../background/models';
 
-// Log data only: character level ("is now level") and area level ("Generating level N"). Safe range: 3 + level/16.
+// Log data only: character level ("is now level") and area level ("Generating level N"). Safe range, above or below: 3 + level/16.
 @Injectable({ providedIn: 'root' })
 export class LevelService {
   private log = inject(LogWatcherService);
@@ -22,7 +22,6 @@ export class LevelService {
     const d = this.diff();
     const c = this.charLevel();
     if (d == null || c == null) return 'none';
-    if (d > 0) return d === 1 ? 'warn' : 'danger';
     const gap = 3 + Math.floor(c / 16) - Math.abs(d);
     if (gap > 0) return 'ok';
     if (gap === 0) return 'edge';

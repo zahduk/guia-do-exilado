@@ -5,6 +5,6 @@
   </div>
 } @else if (state.mapInfo(); as mp) {
   <app-item-verdict [mp]="mp" />
-} @else if (state.item()) {
+} @else if (state.item() && state.itemCard()) {
   <app-item-tiles />
 }

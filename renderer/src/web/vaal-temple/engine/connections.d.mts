@@ -7,6 +7,7 @@ export function direction(i: number, j: number): number;
 export function canExtendFrom(c: Cell): boolean;
 export function pathAnchor(c: Cell): boolean;
 export function connects(a: Cell | null, b: Cell | null, i: number, j: number): boolean;
+export function holds(a: Cell | null, b: Cell | null, i: number, j: number): boolean;
 export function linked(b: Board, i: number): number[];
 export function reachable(b: Board, from?: number): Set<number>;
 export function needsConnection(c: Cell | null): boolean;

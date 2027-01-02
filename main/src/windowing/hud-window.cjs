@@ -9,10 +9,11 @@ const layoutWindow = require('./layout-window.cjs');
 const overlays = require('./overlays.cjs');
 const { createResize } = require('./overlay-resize.cjs');
 const { reloadOnCrash } = require('./crash-reload.cjs');
+const { gameDisplay } = require('./game-place.cjs');
 const { emptyAbove, drawnPart, fitDrawn } = require('./widget-place.cjs');
 
 function defaultHudPosition() {
-  const { bounds } = screen.getPrimaryDisplay();
+  const { bounds } = gameDisplay();
   return {
     x: Math.round(bounds.x + (bounds.width - hudSize().width) / 2),
     y: Math.round(bounds.y + bounds.height - hudSize().height),
@@ -43,13 +44,16 @@ let hudEmpty = null;
 // Top where the player left it, and how far below it the window is now so that a tall step fits the screen.
 let hudHome = 0;
 let hudShift = 0;
+// Bottom of the window at that place, when a pull starts.
+let homeBottom = 0;
 
 // It sticks to the bottom, so it grows upwards.
 const resize = createResize('hud', {
   getWin: () => shared.hudWin,
   sideways: true,
   size: hudSize,
-  begin() {
+  begin(bounds) {
+    homeBottom = hudHome + bounds.height;
     shared.hudWin.setIgnoreMouseEvents(false);
     hudHit = true;
   },
@@ -61,7 +65,7 @@ const resize = createResize('hud', {
     shared.hudWin.setBounds({ x: clampHudX(at.x, size.width, near), y, ...size });
   },
   end() {
-    hudShift = 0;
+    hudShift = shared.hudWin.getPosition()[1] - (homeBottom - hudSize().height);
     saveHudPosition();
   },
 });

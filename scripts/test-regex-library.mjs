@@ -76,6 +76,11 @@ for (const lang of ['en', 'pt']) {
     const r = buildVendorRegex(sel({ lang, options: [o] }));
     ok(r.text.length <= SEARCH_LIMIT && !r.over && quoted(r.text).every(compiles), `vendor ${lang}: opção ${o} cabe e compila (${r.text})`);
   }
+  // Regression: "Todas" on the Portuguese skill levels was 585 characters.
+  for (const g of VENDOR_GROUPS) {
+    const r = buildVendorRegex(sel({ lang, options: g.options.map((o) => `${g.id}:${o.id}`) }));
+    ok(!r.over, `vendor ${lang}: todas as opções de ${g.id} juntas cabem (${r.text.length})`);
+  }
 }
 
 // The over flag always matches the length (random selections).
@@ -114,7 +119,7 @@ for (const [label, s, want] of [
   ['velocidade NaN', { moveSpeed: NaN }, ''],
   ['nível de item 1000', { minItemLevel: 1000 }, '"m level: 99"'],
   ['requisito 0', { maxReqLevel: 0 }, ''],
-  ['requisito 500', { maxReqLevel: 500 }, '"s: level ([1-9]|[1-8]\\d|9[0-9])\\b"'],
+  ['requisito 500', { maxReqLevel: 500 }, '"m level:|s: level" "!s: level 99"'],
 ]) {
   const r = buildVendorRegex(sel(s));
   same(r.text, want, `vendor: ${label}`);
@@ -133,6 +138,28 @@ for (const [label, s, want] of [
     }
   }
   same(bad, 0, 'vendor: atLeast/atMost certos de 0 a 99');
+}
+// Maximum required level: an item anyone can wear has no "Requires" line, and currency must stay dark.
+for (const [lang, cls, rarity, req, ilvl, orb] of [
+  ['en', 'Item Class: Amulets', 'Rarity: Magic', 'Requires: Level', 'Item Level: 8', 'Item Class: Stackable Currency\nRarity: Currency\nChaos Orb\nStack Size: 1/20'],
+  ['pt', 'Classe do Item: Amuletos', 'Raridade: Mágico', 'Requer: Nível', 'Nível do Item: 8', 'Classe do Item: Moedas Empilháveis\nRaridade: Moeda\nOrbe do Caos\nTamanho da Pilha: 1/20'],
+]) {
+  const finds = (text, item) => quoted(text).every((t) => (t[0] === '!' ? !new RegExp(t.slice(1), 'i').test(item) : new RegExp(t, 'i').test(item)));
+  const item = (level) => [cls, rarity, ...(level ? [`${req} ${level}, 20 Des`] : []), ilvl].join('\n');
+  let bad = 0;
+  for (let n = 1; n <= 98; n++) {
+    for (const classes of [[], ['amulets']]) {
+      const s = { lang, classes, maxReqLevel: n };
+      const { text } = buildVendorRegex(sel(s));
+      for (const level of [0, 1, n, n + 1, 99]) if (finds(text, item(level)) !== level <= n) bad++;
+      if (finds(text, orb)) bad++;
+      // A gem or a rune has a requirement and no item level.
+      for (const level of [1, n, n + 1, 99]) if (!classes.length && finds(text, [rarity, `${req} ${level}`].join('\n')) !== level <= n) bad++;
+      const old = [...(classes.length ? [`"${lang === 'pt' ? 'm: am' : 's: am'}"`] : []), `"${lang === 'pt' ? 'r: n.vel' : 's: level'} ${atMost(n)}\\b"`].join(' ');
+      if (refreshSavedText(old) !== text || recoverVendorSel(old)?.maxReqLevel !== n || recoverVendorSel(text)?.maxReqLevel !== n) bad++;
+    }
+  }
+  same(bad, 0, `vendor ${lang}: requisito máximo acha também o item sem requisito, a gema e a runa, e as buscas já salvas passam a achar`);
 }
 
 // Portuguese and English class names: each pattern finds its own class line.
@@ -185,6 +212,10 @@ same(optionAllowed(new Set(['wands', 'sceptres']), 'defmods', 'spirit'), true, '
       // Regression: lib-spellskills in Portuguese was 337 characters (six generator patterns side by side); copying was refused.
       ok(text && text.length <= SEARCH_LIMIT, `biblioteca ${e.id} ${lang}: tem texto e cabe (${text.length})`);
       ok(quoted(text).length > 0 && quoted(text).every(compiles) && text.replace(/"[^"]*"/g, '').trim() === '', `biblioteca ${e.id} ${lang}: só termos entre aspas válidos`);
+    }
+    for (const lang of ['en', 'pt']) {
+      const r = buildVendorRegex(sel({ lang, classes: e.sel.classes, options: e.sel.mods, moveSpeed: e.sel.moveSpeed ? 10 : 0 }));
+      ok(!r.over, `biblioteca ${e.id} ${lang}: aberta no Criar também cabe (${r.text.length})`);
     }
     ok(e.pt.name && e.en.name && e.pt.desc && e.en.desc, `biblioteca ${e.id}: nome e descrição nos dois idiomas`);
     ok(['essentials', 'class'].includes(e.section), `biblioteca ${e.id}: seção conhecida`);
@@ -324,9 +355,40 @@ const SAMPLE = [
   const item = { name: 'X', variants: ['"x"'] };
   same(await importText(c, JSON.stringify({ kind: 'regex-collection', items: [item, item, { ...item, name: 'Outro nome' }] })), 'regex.saved.importedSkip {"n":1,"s":2}', 'importar: repetidas na mesma coleção entram uma vez');
 }
+{
+  // A collection made with the game in English, imported with it in Portuguese.
+  const c = makeComponents([]);
+  c.cfg.update((x) => ({ ...x, ui: { ...x.ui, gameNames: 'pt' } }));
+  const text = JSON.stringify({ kind: 'regex-collection', items: [SAMPLE[0], { name: 'À mão', variants: ['"s: boo"'] }] });
+  await importText(c, text);
+  same(c.cfg.config().regex.saved.map((s) => s.variants[0]), ['"m: bo" "^velocidade de movimento aumentada em (3\\d|[4-9]\\d)%"', '"s: boo"'], 'importar de outro idioma: a busca do Criar passa para o do jogo, a escrita à mão fica');
+  same(await importText(c, text), 'regex.saved.importedSkip {"n":0,"s":2}', 'importar de novo de outro idioma: nada duplicado');
+}
+{
+  // A collection exported by an older version, with patterns that hit the wrong items.
+  const c = makeComponents([]);
+  c.cfg.update((x) => ({ ...x, ui: { ...x.ui, gameNames: 'pt' } }));
+  const text = JSON.stringify({ kind: 'regex-collection', items: [{ name: 'Bestas', variants: ['"s: cr"'], sel: { ...vendorEmpty, classes: ['crossbows'] } }, { name: 'À mão', variants: ['"ridade: m" "minha"'] }] });
+  await importText(c, text);
+  same(c.cfg.config().regex.saved.map((s) => s.variants[0]), ['"m: be"', '"ridade: m.g" "minha"'], 'importar de uma versão antiga: os trechos velhos já entram corrigidos, e no idioma do jogo');
+  same(await importText(c, text), 'regex.saved.importedSkip {"n":0,"s":2}', 'importar de novo de uma versão antiga: nada duplicado');
+}
+{
+  const lib = REGEX_LIBRARY.find((e) => e.id === 'lib-life');
+  const c = makeComponents([{ id: 'x', name: 'Life', category: '', variants: [lib.text] }]);
+  provide(tokens.I18n, { lang: () => 'pt-BR', t: (k) => k });
+  const state = new RegexState();
+  state.flash = () => undefined;
+  const entry = () => state.libAll().find((e) => e.id === 'lib-life');
+  ok(state.isLibSaved(entry()), 'pronta salva no idioma do jogo: já está nas suas');
+  c.cfg.update((x) => ({ ...x, ui: { ...x.ui, gameNames: 'pt' } }));
+  ok(state.isLibSaved(entry()), 'pronta salva no outro idioma: também conta como salva');
+  state.saveLibrary(entry());
+  same(c.cfg.config().regex.saved.map((s) => s.variants[0]), [lib.text], 'e não fica com duas');
+}
 // ---------- My searches: category, picture, boxes and hand-written text ----------
 {
-  const deps = { lang: 'en', t: (k) => k, data: () => null, selOf: (s) => s.sel };
+  const deps = { lang: 'en', t: (k) => k, data: () => null, selOf: (s) => s.sel, mapMods: () => [] };
   const mod = { cls: 'rings', bases: ['Ruby Ring'], attr: '', rarity: [], mods: {}, mode: 'any', minUses: 0, minItemLevel: 0, allMods: false };
   const card = (o) => libCard({ id: 'x', name: 'x', category: '', variants: ['"x"'], ...o }, deps);
   same(card({ category: 'Mapas' }).group, 'map', 'categoria: Mapas das versões antigas vai para Mapas');
@@ -466,6 +528,18 @@ for (const [label, text] of [
 
 // ---------- Waystones (map-regex.ts) ----------
 const mapDefs = JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer', 'public', 'data', 'map-mods.json'), 'utf8')).mods;
+// Searches that do not follow the game language say in which one they were made; in doubt they say nothing.
+for (const [lang, other, base, tablet] of [['en', 'pt', '"s: ri" "m life"', '"s: tab" "irradi"'], ['pt', 'en', '"m: an" "vida m"', '"m: t.bua" "irradi"']]) {
+  const madeIn = (game, kind, ...variants) => libCard({ id: 'x', name: 'x', category: '', kind, variants }, { lang: game, t: (k) => k, data: () => null, selOf: () => undefined, mapMods: () => mapDefs }).madeIn;
+  const props = map.MAP_PROPS.map((p) => (lang === 'pt' ? p.ptPrefix : p.prefix) + map.atLeastNum(53) + '%');
+  const tokens = [...map.buildMapTokens(mapDefs, lang).values(), ...props];
+  const wrong = tokens.filter((t) => madeIn(lang, 'map', `"!${t}"`) !== null || ![lang, null].includes(madeIn(other, 'map', `"!${t}"`)));
+  same(wrong, [], `buscas de mapas (${lang}): nenhum trecho é tomado pelo outro idioma`);
+  const long = [`"!${tokens.slice(20, 40).join('|')}" "${props[0]}"`];
+  const texts = [['map', ...long], ['map', `"${props[0]}"`], ['base', base], ['tablet', tablet], [undefined, base], [undefined, '"minha"', base]];
+  same(texts.map(([kind, ...v]) => [madeIn(lang, kind, ...v), madeIn(other, kind, ...v)]), texts.map(() => [null, lang]), `buscas feitas com o jogo em ${lang}: só avisa quando o jogo está no outro idioma`);
+  same([madeIn(other, 'map', '"minha"'), madeIn(other, undefined, '"minha"'), madeIn(other, 'relic')], [null, null, null], 'escrita à mão, sem nada que diga o idioma: não avisa');
+}
 const MAP_COMMON = ['waystone tier', 'item quantity', 'item rarity', 'monster pack size', 'item level', 'corrupted'];
 for (const lang of ['en', 'pt']) {
   const tk = map.buildMapTokens(mapDefs, lang);

@@ -33,7 +33,7 @@ export const KINDS: { id: string; label: string; slug: string; icon: string; ima
   { id: 'UniqueFlasks', label: 'eco.kind.UniqueFlasks', slug: 'unique-flasks', icon: 'heart', image: KIND_IMG('WzksMTQseyJmIjoiMkRJdGVtcy9GbGFza3MvVW5pcXVlcy9MYXZpYW5nYXNTcGlyaXQiLCJ3IjoxLCJoIjoyLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIiwibGV2ZWwiOjF9XQ/ef79cd6b0d/LaviangasSpirit.png'), section: 'eco.uniques' },
   { id: 'UniqueCharms', label: 'eco.kind.UniqueCharms', slug: 'unique-charms', icon: 'bolt', image: KIND_IMG('WzI1LDE0LHsiZiI6IjJESXRlbXMvQ2hhcm1zL1VuaXF1ZXMvUnVieVVuaXF1ZUNoYXJtIiwidyI6MSwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/f88d02b00c/RubyUniqueCharm.png'), section: 'eco.uniques' },
   { id: 'UniqueJewels', label: 'eco.kind.UniqueJewels', slug: 'unique-jewels', icon: 'globe', image: KIND_IMG('WzI1LDE0LHsiZiI6IjJESXRlbXMvSmV3ZWxzL1VuaXF1ZXMvR3JhbmRTcGVjdHJ1bV9SdWJ5IiwidyI6MSwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/8d964b3e88/GrandSpectrum_Ruby.png'), section: 'eco.uniques' },
-  { id: 'UniqueRelics', label: 'eco.kind.UniqueRelics', slug: 'unique-relics', icon: 'bookmark', image: KIND_IMG('WzI1LDE0LHsiZiI6IjJESXRlbXMvUmVsaWNzL1JlbGljVW5pcXVlMXgzIiwidyI6MSwiaCI6Mywic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/9a0c871b8b/RelicUnique1x3.png'), section: 'eco.uniques' },
+  { id: 'UniqueSanctumRelics', label: 'eco.kind.UniqueSanctumRelics', slug: 'unique-relics', icon: 'bookmark', image: KIND_IMG('WzI1LDE0LHsiZiI6IjJESXRlbXMvUmVsaWNzL1JlbGljVW5pcXVlMXgzIiwidyI6MSwiaCI6Mywic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/9a0c871b8b/RelicUnique1x3.png'), section: 'eco.uniques' },
   { id: 'UniqueTablets', label: 'eco.kind.UniqueTablets', slug: 'unique-tablets', icon: 'map', image: KIND_IMG('WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUHJlY3Vyc29yVGFibGV0cy9QcmVjdXJzb3JUYWJsZXRBYnlzc1VuaXF1ZTEiLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/a5c2d8a638/PrecursorTabletAbyssUnique1.png'), section: 'eco.uniques' },
 ];
 
@@ -44,6 +44,8 @@ export interface Row {
   // Uniques only.
   base?: string;
   listings?: number | null;
+  // Currency Exchange items only: value traded per hour, in Divine.
+  volume?: number | null;
   icon: string;
   div: number;
   ex: number | null;
@@ -228,6 +230,7 @@ export class EconomyState {
       name: l.name,
       base: l.base,
       listings: l.listings,
+      volume: l.volume,
       icon: l.base ? ninjaImage(l.image) : this.icons.get(l.name) || ninjaImage(l.image),
       div: l.value,
       ex: exRate ? l.value * exRate : null,

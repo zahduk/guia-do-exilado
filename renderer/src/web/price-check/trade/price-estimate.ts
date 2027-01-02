@@ -1,4 +1,5 @@
 // Estimated value from the listings of the search on screen. Pure: no Angular; nothing is sent anywhere.
+import type { PricePlan } from '../filters/interfaces';
 import type { ListingRow } from './price.models';
 
 const SAMPLE = 10;
@@ -57,4 +58,10 @@ export function estimatePrice(rows: readonly Row[], total: number): PriceEstimat
   const low = prices[0];
   const high = prices[n < MID.listings ? n - 1 : Math.floor((n - 1) * 0.75)];
   return { low, mid: prices[(n - 1) >> 1], high, n, level: levelOf(n, total, high / low) };
+}
+
+// A rare or magic item searched with no mod on: the listings are of any item of its kind, so many of them prove nothing about this one.
+export function anyOfItsKind(plan: Pick<PricePlan, 'mode' | 'rarity' | 'preset' | 'gem' | 'isWaystone' | 'stats'>): boolean {
+  const moddable = (plan.rarity === 'Rare' || plan.rarity === 'Magic') && plan.preset !== 'base' && !plan.gem && !plan.isWaystone;
+  return plan.mode === 'search' && moddable && plan.stats.length > 0 && !plan.stats.some((s) => s.enabled);
 }

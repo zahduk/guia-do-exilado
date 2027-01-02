@@ -1,5 +1,5 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, inject, linkedSignal, signal } from '@angular/core';
-import { bridge, type FollowCardState } from '../../../background/bridge';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { bridge, type FollowCardState, type Pob2Tree } from '../../../background/bridge';
 import { ConfigService } from '../../../background/config.service';
 import type { FollowItem } from '../../../background/models';
 import { buildSearches } from '../../../gems/gem-logic';
@@ -10,7 +10,8 @@ import { keyLabel } from '../../../ui/key-label';
 import { OverlayHeroComponent } from '../../../ui/overlay-hero.component';
 import { GemChainComponent } from '../../../gems/gem-chain.component';
 import { demoFollowCardState } from '../follow-demo';
-import { levelStageIndex, nextStart, nextSummary, stageChange, stageSteps, type GemColor } from './follow-card-view';
+import { sharesTree } from '../follow-stage';
+import { levelStageIndex, nextStart, nextSummary, stageChange, stageSteps, treePoints, type GemColor } from './follow-card-view';
 import { FollowGemData } from './follow-gem-data';
 import { FollowArtService } from '../follow-art.service';
 import { FollowItemTips } from '../follow-item-tip.service';
@@ -99,10 +100,7 @@ export class FollowCardComponent implements AfterViewInit, OnDestroy {
     return n ? Math.max(0, Math.min(n - 1, cur)) : -1;
   });
   protected readonly stage = computed(() => this.stages()[this.index()] ?? null);
-  private readonly here = computed(() => {
-    const at = this.state()?.here;
-    return at != null && at >= 0 ? at : levelStageIndex(this.starts(), this.level());
-  });
+  private readonly here = computed(() => this.state()?.here ?? levelStageIndex(this.starts(), this.level()));
   protected readonly steps = computed(() => stageSteps(this.stages(), this.starts(), this.here(), this.level()));
   protected readonly maxBigDots = MAX_BIG_DOTS;
   // More stages than this and the names would not fit: only the dots stay.
@@ -147,8 +145,13 @@ export class FollowCardComponent implements AfterViewInit, OnDestroy {
 
   protected readonly points = computed(() => {
     const tree = this.stage()?.tree;
-    return tree ? { added: this.change().addedNodes, total: tree.nodes.length, first: this.base() < 0 } : null;
+    const read = this.pobTree();
+    if (!tree || read?.version !== tree.version) return null;
+    const shared = sharesTree(this.stages(), this.index(), this.base(), this.start());
+    return { ...treePoints(read.data, tree, this.stages()[this.base()]?.tree ?? null), first: shared || this.base() < 0, shared };
   });
+  // Tells the passive points from what else a build lists (class start, ascendancy, quest rewards); data = null without PoB2.
+  private readonly pobTree = signal<{ version: string; data: Pob2Tree | null } | null>(null);
 
   protected readonly items = computed(() => (this.stage()?.items ?? []).slice(0, MAX_ITEMS));
   // Hover detail of an item; cleared when the stage changes under the mouse.
@@ -156,7 +159,7 @@ export class FollowCardComponent implements AfterViewInit, OnDestroy {
   protected readonly notes = computed(() => (this.stage()?.notes ?? '').trim());
 
   protected readonly next = computed(() => {
-    const sum = nextSummary(this.stages(), this.index(), (n) => this.gems.isSupport(n));
+    const sum = nextSummary(this.stages(), this.index(), (n) => this.gems.isSupport(n), this.pobTree()?.data);
     if (!sum) return null;
     const title = this.stages()[this.index() + 1]?.title ?? '';
     const level = this.starts()[this.index() + 1] ?? null;
@@ -173,6 +176,10 @@ export class FollowCardComponent implements AfterViewInit, OnDestroy {
     this.gems.load();
     this.art.load();
     this.subs.push(bridge.follow.onState((s) => this.state.set(s)));
+    effect(() => {
+      const version = this.stage()?.tree?.version;
+      if (version != null && version !== untracked(this.pobTree)?.version) void this.readTree(version);
+    });
     if (this.demo) this.state.set(demoFollowCardState(this.cfg.config().ui?.lang === 'en'));
   }
 
@@ -185,6 +192,11 @@ export class FollowCardComponent implements AfterViewInit, OnDestroy {
     this.subs.forEach((u) => u());
     this.ro?.disconnect();
     if (this.copiedTimer) clearTimeout(this.copiedTimer);
+  }
+
+  private async readTree(version: string): Promise<void> {
+    const r = await bridge.pob2.tree(version || undefined).catch(() => null);
+    if (this.stage()?.tree?.version === version) this.pobTree.set({ version, data: r?.ok ? r.data : null });
   }
 
   // Taller than the window: the body scrolls, and the hidden part still counts so the window can grow.

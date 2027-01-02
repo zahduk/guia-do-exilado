@@ -28,7 +28,8 @@ process.on('exit', () => {
 // What the engine did since the last look.
 let read = 0;
 const engine = () => {
-  const lines = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  // The last piece may still be half written.
+  const lines = fs.readFileSync(log, 'utf8').split('\n').slice(0, -1).map((l) => JSON.parse(l));
   return lines.slice(read, (read = lines.length));
 };
 const engineCalls = (...names) => engine().map(([name]) => name).filter((name) => names.includes(name));
@@ -52,7 +53,7 @@ const electron = {
   },
   ipcMain: { handle: (channel, fn) => (handlers[channel] = fn), on() {} },
 };
-const real = ['pob/pob-worker.cjs', 'pob/pob-trust.cjs', 'pob/pob-build-data.cjs', 'pob/pob2-data.cjs', 'pob/pob-discovery.cjs', 'pob/lua-table.cjs', 'host-files/store.cjs', 'trade/trade-site.cjs', 'app/shared.cjs', 'app/lang.cjs', 'app/security.cjs'];
+const real = ['pob/pob-worker.cjs', 'pob/pob-trust.cjs', 'pob/pob-build-data.cjs', 'pob/pob2-data.cjs', 'pob/unique-search.cjs', 'pob/pob-discovery.cjs', 'pob/lua-table.cjs', 'host-files/store.cjs', 'trade/trade-site.cjs', 'app/shared.cjs', 'app/lang.cjs', 'app/security.cjs'];
 const pobIpc = requireMain('pob/pob-ipc.cjs', { electron, real, stubs: { 'windowing/overlays.cjs': { send: (win, channel, data) => heard.push([win === shared.mainWin ? 'app' : 'overlay', channel, data]) } } });
 const ask = (channel, ...args) => handlers[channel]({ sender: shared.mainWin.webContents }, ...args);
 const heardOn = (channel) => heard.splice(0).filter(([, c]) => c === channel);
@@ -130,13 +131,14 @@ const item = (text) => `Item Class: Rings\nRarity: Rare\nGale Loop\nRuby Ring\n-
   let sent = null;
   let trouble = null;
   let meanwhile = null;
+  let listings = [{ id: 'a' }, { id: 'b', spirit: -5 }];
   shared.trade = {
     async searchUpgradesPaginated(opts) {
       if (trouble) throw trouble;
       sent = opts;
       await meanwhile?.();
       opts.onProgress({ stage: 'fetching', fetched: 2, total: 40 });
-      return { items: [{ id: 'a' }, { id: 'b', spirit: -5 }], finalQuery: {}, queryId: 'Q1', total: 40, fetchedCount: 2, usedAnonymousFallback: true, sessionExpired: true, authenticated: false };
+      return { items: listings, finalQuery: {}, queryId: 'Q1', total: 40, fetchedCount: 2, converted: true, usedAnonymousFallback: true, sessionExpired: true, authenticated: false };
     },
     ninja: async () => ({ lines: { exalted: { value: 0.005 }, chaos: { value: 0 } } }),
   };
@@ -148,15 +150,53 @@ const item = (text) => `Item Class: Rings\nRarity: Rare\nGale Loop\nRuby Ring\n-
   same([found.data.queryId, found.data.total, found.data.league, found.data.items.map((i) => [i.id, i.spirit_short?.missing ?? 0])], ['Q1', 40, 'Runes of Aldur', [['a', 0], ['b', 5]]], 'busca: os anúncios voltam, com o aviso do que deixa sem Espírito');
   same([found.data.equippedLabel, found.data.currencyRates], ['Ring do conjunto 2', { divine: 1, exalted: 0.005 }], 'busca: medida no conjunto escolhido, com as moedas que têm preço');
   same([found.data.usedAnonymousFallback, found.data.sessionExpired, found.data.authenticated], [true, true, false], 'busca: diz que saiu sem o login do site');
+  same(found.data.converted, false, 'busca: simplificar a busca do próprio app não é trocar o link do jogador');
+  const keeps = async (minWeight) => (await search({ minWeight }), sent.keepMinimum);
+  same([await keeps(5), await keeps(0), await keeps(undefined)], [true, false, false], 'busca: a nota mínima que o jogador digitou não é baixada');
   const [count, not] = sent.anonymousPostBody.query.stats;
   same([sent.postBody.query.stats[0].type, count.type, count.value, count.filters.length + not.filters.length, count.filters[0].id], ['weight', 'count', { min: 3 }, 12, 'explicit.stat_19'], 'busca sem login: no máximo 12 filtros, começando pelo mod que mais ajuda');
 
   same((await search({ slotName: 'Belt' })).code, 'TYPE_MODS_FAILED', 'busca: o erro do motor chega à tela');
   trouble = Object.assign(new Error('Muitas buscas.'), { status: 429, retry: 60 });
   same(await search(), { ok: false, error: 'Muitas buscas.', code: 'TRADER_ERROR', status: 429, retry: 60 }, 'busca: o site pediu para esperar, e a tela sabe quanto');
+  trouble = Object.assign(new Error('Abra a verificação.'), { status: 403, blocked: true, code: 'blocked' });
+  same(await search(), { ok: false, error: 'Abra a verificação.', code: 'TRADER_BLOCKED', status: 403, retry: 0 }, 'busca: o site pediu a verificação, e a tela sabe que pode abrir a janela dela');
   trouble = null;
+
+  listings = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
+
+  // Currency prices of poe.ninja: they come with the search, and one that hangs holds the list for 3 seconds only.
+  const uniques = () => search({ rarity: 'unique', copiesOf: 'Astramentis' });
+  Object.assign(shared.trade, { data: async () => null, precheck: async () => {}, cachedSearch: () => null, hasLogin: async () => true, search: async () => ({ id: 'q', total: 1, result: ['a'] }), fetchListings: async () => [{ id: 'a' }] });
+  const prices = (res) => [res.data?.ratesKnown, res.data?.currencyRates];
+  same([prices(await search()), prices(await uniques())], Array(2).fill([true, { divine: 1, exalted: 0.005 }]), 'preço das moedas: veio, também na busca de únicos');
   shared.trade.ninja = async () => Promise.reject(new Error('sem internet'));
-  same((await search()).data?.currencyRates, { divine: 1 }, 'busca: sem os preços das moedas os anúncios ainda aparecem');
+  same([prices(await search()), prices(await uniques())], Array(2).fill([false, { divine: 1 }]), 'preço das moedas: sem ele os anúncios ainda aparecem, e a tela sabe');
+  shared.trade.ninja = async () => ({ lines: {} });
+  same(prices(await search()), [false, { divine: 1 }], 'preço das moedas: liga sem preço nenhum é o mesmo que não ter vindo');
+  let asked = false;
+  let early = false;
+  shared.trade.ninja = () => ((asked = true), new Promise(() => {}));
+  meanwhile = () => (early = asked);
+  mock.timers.enable({ apis: ['setTimeout'] });
+  for (const [name, run] of [['', search], [' na busca de únicos', uniques]]) {
+    let res = null;
+    void run().then((r) => (res = r));
+    const answer = async (ms) => {
+      for (const end = performance.now() + ms; !res && performance.now() < end; ) await new Promise((r) => setImmediate(r));
+      return res;
+    };
+    await answer(300);
+    mock.timers.tick(2900);
+    const waited = !(await answer(300));
+    mock.timers.tick(100);
+    await answer(5000);
+    same([waited, res && prices(res)], [true, [false, { divine: 1 }]], `preço das moedas que não chega${name}: espera 3 segundos e mostra a lista`);
+  }
+  mock.timers.reset();
+  same(early, true, 'preço das moedas: pedido junto com a busca, não depois dela');
+  meanwhile = null;
+  shared.trade.ninja = async () => ({ lines: {} });
 
   // The engine opens again for the pasted link.
   await pobIpc.shutdownPobWorker();
@@ -165,6 +205,7 @@ const item = (text) => `Item Class: Rings\nRarity: Rare\nGale Loop\nRuby Ring\n-
   const LINK = ' https://pathofexile2.com/trade/search/Runes%20of%20Aldur/abc ';
   const byLink = await link(LINK);
   same([byLink.data?.league, sent.league, sent.adjustWeight, byLink.data?.equippedLabel], ['Runes of Aldur', 'Runes of Aldur', false, 'Ring do conjunto 2'], 'link colado: busca na liga do link, sem mexer nos filtros do jogador');
+  same(byLink.data?.converted, true, 'link colado: diz quando o site só aceitou uma busca mais simples que a do link');
   same(engineCalls('build loaded', 'set_active_item_set'), ['build loaded', 'set_active_item_set'], 'link colado: a build é montada uma vez só, já no conjunto escolhido');
   // The comparison card uses the player's character: another file, with other sets.
   const compare = () => ask('pob:evaluate', { ...build, buildPath: characterPath, itemSet: '7', itemRaw: item('x') });

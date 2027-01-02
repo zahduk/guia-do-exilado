@@ -9,3 +9,11 @@
     <p><button class="btn small" (click)="open()">{{ 'set.hk.moved.go' | t }}</button></p>
   </div>
 </div>
+
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'set.hk.shield' | t }}</span>
+    <span class="d">{{ 'set.hk.shield.d' | t }}</span>
+  </div>
+  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().window.keyShield" (change)="state.patchBool('window', 'keyShield', $event)" /></div>
+</label>

@@ -378,6 +378,8 @@ function evaluateSlotEntry({ parsedItem, pobSlot, productSlot, displayLabel, bas
     verdict: judged.verdict,
     verdict_label: VERDICT_LABELS[judged.verdict] || judged.verdict,
     score: judged.score,
+    // Held at 50 by a gain and a loss, not because nothing changes.
+    trade_off: judged.conflict && judged.verdict === 'SIDEGRADE',
   };
   return {
     pob_slot: pobSlot,
@@ -433,6 +435,12 @@ function parseItem(host, itemRaw) {
   }
 }
 
+// The build decides these: a weapon that leaves the other hand free, or a jewel socket on the tree.
+function noSlotCode(kind) {
+  if (/shield|targe|buckler|focus|quiver/i.test(kind)) return 'ITEM_OFFHAND_TAKEN';
+  return /jewel/i.test(kind) ? 'ITEM_NO_JEWEL_SOCKET' : 'ITEM_UNSUPPORTED';
+}
+
 function compatibleSlotsFor(host, parsed, itemRaw) {
   let slots = Array.isArray(parsed?.compatible_slots) ? parsed.compatible_slots.slice() : [];
   if (!slots.length) {
@@ -445,7 +453,7 @@ function compatibleSlotsFor(host, parsed, itemRaw) {
     throw new PobError('UNSUPPORTED_GAME_LANGUAGE', 'Copied item is not in English.', { language: langHit.language });
   }
   throw new PobError(
-    'ITEM_UNSUPPORTED',
+    noSlotCode(`${parsed?.item?.type || ''} ${parsed?.category || ''}`),
     `No compatible PoB2 equipment or jewel slot found for '${parsed?.display_name || parsed?.category || 'item'}'.`,
     { category: parsed?.category || '', item: parsed?.item || null },
   );

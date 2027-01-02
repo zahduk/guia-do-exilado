@@ -248,7 +248,9 @@ assert.deepEqual(sc.normalizeSession({ id: '1', start: 1, end: 2, time: {}, maps
   };
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) };
-  globalThis.fetch = async () => ({ json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer/public/data/atlas-maps.json'), 'utf8')) });
+  const atlas = JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer/public/data/atlas-maps.json'), 'utf8'));
+  let newMaps = [];
+  globalThis.fetch = async () => ({ json: async () => ({ ...atlas, maps: [...atlas.maps, ...newMaps] }) });
   let onLog;
   let onEnv;
   const bridge = { isElectron: true, log: { onEvent: (f) => (onLog = f), restart: async () => ({ file: 'x' }) }, env: { onUpdate: (f) => (onEnv = f) }, sessions: { reveal() {} } };
@@ -256,6 +258,9 @@ assert.deepEqual(sc.normalizeSession({ id: '1', start: 1, end: 2, time: {}, maps
   class DataService {}
   class I18n {}
   installTsHarness({ virtual: { '../background/bridge': { bridge }, './bridge': { bridge }, '../background/config.service': { ConfigService }, './config.service': { ConfigService }, '../background/data.service': { DataService }, '../i18n/i18n': { I18n } } });
+  // Kept to run by hand, as the page does after each change.
+  let effects = [];
+  globalThis.__harnessModules['@angular/core'].effect = (fn) => void effects.push(fn);
   provide(ConfigService, { config: () => ({ log: { character: '' }, sessions: { idleMin: 30, summary: false } }) });
   provide(DataService, {});
   provide(I18n, {});
@@ -280,8 +285,9 @@ assert.deepEqual(sc.normalizeSession({ id: '1', start: 1, end: 2, time: {}, maps
   };
   // `keep`: the same profile, like closing and opening the app.
   const boot = async (keep = false) => {
-    if (keep) store.set('gde.maptracker.v1', JSON.stringify(app.maps.runs()));
+    if (keep) for (const fn of effects) fn();
     else store.clear();
+    effects = [];
     const log = new LogWatcherService();
     provide(LogWatcherService, log);
     log.start();
@@ -342,6 +348,9 @@ assert.deepEqual(sc.normalizeSession({ id: '1', start: 1, end: 2, time: {}, maps
   env({ gameMissing: true });
   secs(1);
   assert.deepEqual(app.sess.sessions()[0].maps.map((m) => m.secs), [100, 130], 'a sessão fechada guarda os mapas');
+  const kept = [app.sess.sessions(), app.maps.runs()];
+  await boot(true);
+  assert.deepEqual([app.sess.sessions(), app.maps.runs()], kept, 'fechar e abrir o app: as sessões e o histórico continuam lá');
 
   // First death in a map, then a clear: the death is not lost.
   await boot();
@@ -411,6 +420,35 @@ assert.deepEqual(sc.normalizeSession({ id: '1', start: 1, end: 2, time: {}, maps
   const arenas = [['ritualleagueboss', 40], ['breachdomain_01', 50], ['steppe', 100]];
   assert.deepEqual(runs(), arenas, 'chefes do Ritual e da Fenda entram no histórico; o do Abismo soma no mapa; a campanha fica fora');
   assert.deepEqual(open(), arenas, 'a sessão conta os mesmos mapas');
+
+  // A map newer than the app's list. Campsites and merchants stay out, also a new one.
+  await boot();
+  env();
+  for (const [areaId, seed, stay] of [
+    ['MapNewPatchMap', '1', 200],
+    ['hideoutfelled', '9', 5],
+    ['MapNewPatchMap', '1', 100],
+    ['Map_HildaCampsite', '2', 30],
+    ['MapUniqueMerchant07_Tundra', '3', 30],
+    ['MapNewPatchMap_NoBoss', '4', 50],
+    ['mapsteppe', '5', 60],
+    ['hideoutfelled', '9', 0],
+  ]) {
+    enter(areaId, seed);
+    secs(stay);
+  }
+  const newer = [['NewPatchMap', 300], ['NewPatchMap', 50], ['steppe', 60]];
+  assert.deepEqual(runs(), newer, 'mapa que o app ainda não conhece entra no histórico');
+  assert.deepEqual(open(), newer, 'e na conta da sessão');
+  const { finishedRuns, mapRows } = await import(web + 'map-check/history-view.ts');
+  const rows = () => mapRows(finishedRuns(app.maps.runs(), (id) => app.maps.find(id)), (id) => app.maps.find(id)).map((r) => [r.map.id, r.map.name, r.count]);
+  assert.deepEqual(rows(), [['NewPatchMap', 'New Patch Map', 2], ['steppe', 'Steppe', 1]], 'aparece com um nome legível');
+  // The app update that brings the map also gives its name to what was saved.
+  newMaps = [{ id: 'newpatchmap', name: 'The New Map', boss: 'x' }];
+  await boot(true);
+  assert.deepEqual(rows(), [['newpatchmap', 'The New Map', 2], ['steppe', 'Steppe', 1]], 'ganha o nome certo quando a lista chega');
+  assert.equal(app.maps.find('NewPatchMap').name, 'The New Map', 'também nas sessões já fechadas');
+  newMaps = [];
 
   // War battles, a lord's castle and a Simulacrum go to the history under their own name.
   await boot();
@@ -539,12 +577,86 @@ assert.deepEqual(sc.normalizeSession({ id: '1', start: 1, end: 2, time: {}, maps
     await boot(true);
     assert.deepEqual(runs(), saved, `valor salvo: ${bad}`);
   }
+  env();
   enter('mapsteppe', '2');
   secs(30);
   assert.ok(JSON.parse(store.get(TRIP)), 'a visita em andamento está salva');
   now += 61 * MIN;
   enter('hideoutfelled', '9');
-  assert.equal(store.get(TRIP), 'null', 'visita longa demais é descartada');
+  assert.equal(store.get(TRIP), 'null', 'e sai de lá quando entra no histórico');
+  assert.deepEqual(runs(), [...saved, ['steppe', 30]], 'mais de uma hora sem jogar: só o tempo de antes entra no histórico');
+  enter('mapsteppe', '3');
+  now += 59 * MIN;
+  enter('hideoutfelled', '9');
+  assert.deepEqual(runs().at(-1), ['steppe', 59 * 60], '59 minutos ainda contam');
+  // The app closed after more than an hour in the same map.
+  await boot();
+  enter('mapsteppe', '1');
+  env();
+  secs(30);
+  now += 61 * MIN;
+  secs(30);
+  await boot(true);
+  near(runs(), 60, 'mais de uma hora sem jogar e o app fechou: fica só o tempo jogado');
+
+  // Away from the keyboard inside a map: the session and the list of all maps show only what was played.
+  const away = (n) => {
+    for (let i = 1; i <= n; i++) {
+      env({ idleSec: i });
+      secs(1);
+    }
+    env();
+  };
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(5 * 60);
+  away(20 * 60);
+  secs(1);
+  enter('hideoutfelled', '9');
+  enter('mapmire', '2');
+  secs(5 * 60);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(runs(), [['steppe', 25 * 60 + 1], ['mire', 5 * 60]]);
+  const [longest, other] = app.sess.mapsOf(app.sess.current()).map((m) => m.secs);
+  assert.ok(longest < 6 * 60 && other === 5 * 60, `tempo parado fora da média da sessão: ${longest} s`);
+  const listed = mapRows(finishedRuns(app.maps.runs(), (id) => app.maps.find(id)), (id) => app.maps.find(id));
+  assert.deepEqual(Object.fromEntries(listed.map((r) => [r.map.id, r.avg])), { steppe: longest, mire: other }, 'a lista de todos os mapas mostra o mesmo tempo da sessão');
+
+  // Updated in the middle of a map: what the version before saved has no time played apart.
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(8 * 60);
+  const trip = JSON.parse(localStorage.getItem(TRIP));
+  assert.ok(trip.played > 0);
+  localStorage.setItem(TRIP, JSON.stringify({ ...trip, played: undefined }));
+  await boot(true);
+  assert.equal(app.sess.summaryOf(app.sess.current()).maps, 1, 'o mapa aberto na atualização continua na sessão');
+
+  // A break in the middle of a long map must not lose the map nor its deaths.
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(20 * 60);
+  onLog({ type: 'death', character: 'Kaelith', initial: false });
+  away(25 * 60);
+  secs(20 * 60);
+  enter('hideoutfelled', '9');
+  assert.deepEqual(app.maps.runs().map((r) => [r.secs, r.deaths]), [[65 * 60, 1]], 'mais de uma hora no mapa com uma pausa no meio');
+  assert.equal(app.sess.summaryOf(app.sess.current()).maps, 1, 'e a sessão conta o mapa');
+
+  // The session ended by itself and then the game was closed: the time with it closed is not map time.
+  await boot();
+  env();
+  enter('mapsteppe', '1');
+  secs(5 * 60);
+  away(31 * 60);
+  env({ gameMissing: true, poeFocused: false, idleSec: 9999 });
+  secs(20 * 60);
+  env();
+  onLog({ type: 'login' });
+  assert.ok(runs()[0][1] <= 36 * 60 + 1, `jogo fechado não é tempo no mapa: ${runs()[0][1]} s`);
 
   // The spreadsheet: every column with its own name, in both languages.
   await boot();

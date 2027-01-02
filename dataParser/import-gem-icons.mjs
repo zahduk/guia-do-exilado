@@ -1,6 +1,7 @@
 // Usage: npm run icons:gems (two list pages, then each picture once; files already saved are skipped)
 import fs from 'node:fs';
 import path from 'node:path';
+import { withoutAccents } from './lib/gem-names.mjs';
 import { downloadImage } from './lib/safe-download.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -27,7 +28,8 @@ for (const page of PAGES) {
   const pic = /<a[^>]*href="(?:\/us\/)?([A-Za-z0-9_%-]+)"[^>]*>\s*<img[^>]*src="(https:\/\/cdn\.poe2db\.tw\/image\/[^"]+\.webp)"/gi;
   for (let m; (m = pic.exec(html)); ) if (!picBySlug.has(m[1])) picBySlug.set(m[1], m[2]);
   const name = /<a class="gem(?:_\w+|item)"[^>]*href="\/us\/([^"]+)">([^<]+)<\/a>/g;
-  for (let m; (m = name.exec(html)); ) slugByName.set(decode(m[2]), m[1]);
+  // PoB2, where the builds come from, writes "Oisín's Oath" without the accent: both names lead to the picture.
+  for (let m; (m = name.exec(html)); ) for (const n of [decode(m[2]), withoutAccents(decode(m[2]))]) slugByName.set(n, m[1]);
   await sleep(1200);
 }
 

@@ -45,13 +45,13 @@ function decodePlan(hash) {
   return json;
 }
 
-// an = [[node, set]]: set 1 or 2 = only with that weapon set.
+// an = [[node, set]]: set 1, 2 or 3 = only with that weapon set.
 function treeOf(spec) {
   const pairs = arr(spec?.an).filter((p) => Array.isArray(p) && Number.isInteger(p[0]) && p[0] > 0);
   if (!pairs.length) return null;
   const nodes = [...new Set(pairs.map((p) => p[0]))];
   const ids = (want) => pairs.filter((p) => p[1] === want).map((p) => p[0]);
-  return { version: '', nodes, ...model.treeSets({ set1: ids(1), set2: ids(2) }) };
+  return { version: '', nodes, ...model.treeSets({ set1: ids(1), set2: ids(2), set3: ids(3) }) };
 }
 
 // A slot entry: planner number (older plans, looked up in gemIndex), game id, or { id, level }.
@@ -74,7 +74,7 @@ function groupsOf(skillSet, gemIndex) {
           if (!gem) return null;
           const known = common.gemById(gem.gameId);
           return {
-            name: known?.name || common.humanizeGameId(gem.gameId),
+            name: common.gemLabel(known) || common.humanizeGameId(gem.gameId),
             support: known ? known.support : i > 0,
             level: gem.level,
             gameId: gem.gameId,

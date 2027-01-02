@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
+import { ConfigService } from '../background/config.service';
 import { copyTradeRegex } from '../background/trade-regex-copy';
 import { I18n, TPipe } from '../i18n/i18n';
 import { BusyDirective } from '../ui/busy.directive';
@@ -22,6 +23,7 @@ export class MapsActionsComponent {
   private readonly maps = inject(MapInfoService);
   private readonly trade = inject(WaystoneTradeService);
   private readonly i18n = inject(I18n);
+  private readonly cfg = inject(ConfigService);
 
   // Shows the magnifier that opens the regex text, on the screen that hides it.
   readonly lens = input(false);
@@ -29,6 +31,10 @@ export class MapsActionsComponent {
   protected readonly busy = signal(false);
   protected readonly done = signal<'' | 'copy' | 'save' | 'star'>('');
   protected readonly canUse = computed(() => !!this.state.search().text);
+  protected readonly starTitle = computed(() => {
+    const key = this.cfg.config().hotkeys.regexMenu;
+    return key ? this.i18n.t('rxb.saveF6', { key }) : this.i18n.t('rxb.saveF6NoKey');
+  });
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {

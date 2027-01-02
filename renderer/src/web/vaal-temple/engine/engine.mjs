@@ -7,6 +7,7 @@ import {
   coord,
   adj,
   connects,
+  holds,
   canExtendFrom,
   direction,
   linked,
@@ -24,7 +25,7 @@ import {
   extendChain,
   obsoletePath,
 } from './snake.mjs'
-export { coord, adj, connects, canExtendFrom, direction, linked, reachable }
+export { coord, adj, connects, holds, canExtendFrom, direction, linked, reachable }
 
 export const start = () => Array.from({ length: 81 }, (_, i) => (i === 76 ? tile('path') : null))
 export const tile = (id, t = 1, mask = 15) => ({ id, t, mask })

@@ -10,7 +10,7 @@
       <small>{{ hits(p) }}</small>
     } @else if (it) {
       @let price = h.price(it.p, it.id);
-      <small>{{ 'eco2.now' | t }}: <app-eco-amount [text]="price.text" [src]="price.icon" [name]="price.alt" /></small>
+      <small>{{ h.whenText(it) }}: <app-eco-amount [text]="price.text" [src]="price.icon" [name]="price.alt" /></small>
     }
   </div>
 </header>
@@ -34,6 +34,12 @@
       <b class="up"><app-eco-amount [text]="'+' + eco.fmt(p.sell - p.buy)" [src]="src" [name]="cur" /></b>
     </div>
   </div>
+  @let avg = h.pairAverage(p);
+  @if (avg !== null) {
+    <div class="facts">
+      <span>{{ 'eco2.flip.average' | t }} <b><app-eco-amount [text]="eco.fmt(avg)" [src]="src" [name]="cur" /></b></span>
+    </div>
+  }
 }
 
 @if (it) {

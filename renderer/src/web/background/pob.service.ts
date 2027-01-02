@@ -101,10 +101,10 @@ export class PobService implements OnDestroy {
   }
 
   // Picked up and cleared by the upgrade search.
-  readonly pendingTradeItem = signal<{ raw: string; at: number } | null>(null);
+  readonly pendingTradeItem = signal<{ raw: string; at: number; slotName: string } | null>(null);
 
-  requestTradeUpgradeFromItem(raw: string, at = Date.now()): void {
-    this.pendingTradeItem.set({ raw: String(raw || ''), at });
+  requestTradeUpgradeFromItem(raw: string, at = Date.now(), slotName = ''): void {
+    this.pendingTradeItem.set({ raw: String(raw || ''), at, slotName });
   }
 
   clearPendingTradeItem(): void {
@@ -301,12 +301,6 @@ export class PobService implements OnDestroy {
       character: { profileId: '', pastedAt: 0, level: null, className: '', ascendancy: '', sourceUrl: '' },
     }));
     await this.loadActiveProfile();
-  }
-
-  // My character shows under its own name, whatever the profile holds.
-  profileLabel(p: PobBuildProfile | null | undefined): string {
-    if (!p) return '';
-    return p.id === CHARACTER_PROFILE_ID ? this.i18n.t('nav.myCharacter') : p.name;
   }
 
   // Only FollowService calls this: marks the saved build being followed ('' = none).
@@ -618,11 +612,13 @@ export class PobService implements OnDestroy {
   }
 }
 
-const ERROR_KEYS: Record<string, string> = {
+export const ERROR_KEYS: Record<string, string> = {
   UNSUPPORTED_GAME_LANGUAGE: 'pob.err.lang',
   TRANSLATION_FAILED: 'pob.err.translate',
   ITEM_PARSE_FAILED: 'pob.err.item',
   ITEM_UNSUPPORTED: 'pob.err.slot',
+  ITEM_OFFHAND_TAKEN: 'compare.err.ITEM_OFFHAND_TAKEN.body',
+  ITEM_NO_JEWEL_SOCKET: 'compare.err.ITEM_NO_JEWEL_SOCKET.body',
   ITEM_INCOMPATIBLE: 'pob.err.slot',
   SLOT_INVALID: 'pob.err.slot',
   WEAPON_SWAP_UNSUPPORTED: 'pob.err.weaponSwap',

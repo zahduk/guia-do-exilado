@@ -12,6 +12,6 @@
 <button class="btn sq" [class.ok]="done() === 'save'" (click)="save(false)" [disabled]="!canUse()" [title]="(done() === 'save' ? 'rxb.saved' : 'rxb.save') | t" [attr.aria-label]="(done() === 'save' ? 'rxb.saved' : 'rxb.save') | t">
   <app-icon [name]="done() === 'save' ? 'check' : 'bookmark'" [size]="17" />
 </button>
-<button class="btn sq" [class.ok]="done() === 'star'" (click)="save(true)" [disabled]="!canUse()" [title]="'rxb.saveF6' | t" [attr.aria-label]="'rxb.saveF6' | t">
+<button class="btn sq" [class.ok]="done() === 'star'" (click)="save(true)" [disabled]="!canUse()" [title]="starTitle()" [attr.aria-label]="starTitle()">
   <app-icon [name]="done() === 'star' ? 'check' : 'star'" [size]="17" />
 </button>

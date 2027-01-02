@@ -79,6 +79,9 @@ function trackGameForOverlays(inGame) {
       // --- slot: castles ---
       if (shared.castlesWin && !castlesWindow.isCastlesOpen()) shared.castlesWin.destroy();
 
+      // --- slot: treq ---
+      if (shared.treqWin && !requestsWindow.isRequestsOpen()) shared.treqWin.destroy();
+
       if (shared.itemWin && !itemWindow.isItemVisible()) shared.itemWin.destroy();
       if (shared.compareWin && !compareWindow.isCompareVisible() && !compareWindow.hasPendingCompare()) shared.compareWin.destroy();
       if (shared.priceWin && !priceWindow.isPriceVisible() && !priceWindow.hasPendingPrice()) {

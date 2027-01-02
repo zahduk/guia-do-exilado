@@ -26,6 +26,7 @@ const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f']/g, '').toLowerC
 
 // PoE2DB page addresses drop the apostrophe ("Alphas_Howl"); the game name has it, so the key comes from the app's catalogs.
 const dataFile = (name) => JSON.parse(fs.readFileSync(path.resolve('renderer/public/data', name), 'utf8'));
+const oldNames = fs.existsSync('renderer/public/data/names-pt.json') ? dataFile('names-pt.json') : {};
 const listOf = (v) => (Array.isArray(v) ? v : Object.keys(v || {}));
 const KNOWN = new Map();
 for (const name of [
@@ -81,10 +82,10 @@ for (const cat of OFFLINE ? [] : CATEGORIES) {
   for (const m of html.matchAll(/<a class="(?:whiteitem|uniqueitem|currencyitem|gemitem|item_currency)[^"]*"[^>]*href="([^"#?]+)"[^>]*>([^<]{2,80})<\/a>/g)) {
     const en = gameName(slugToName(m[1]));
     const pt = decode(m[2]);
-    if (en && pt && !pt.startsWith('[DNT') && !bases[en]) {
-      bases[en] = pt;
-      n++;
-    }
+    if (!en || !pt || /^\[?DNT/.test(en) || pt.startsWith('[DNT')) continue;
+    if (!bases[en]) n++;
+    // Two bases can share the English name ("Montante"): the Portuguese one already in use stays.
+    if (!bases[en] || pt === oldNames.bases?.[en]) bases[en] = pt;
   }
   console.log(cat, '→', classes[slugToName(cat)], n, 'bases');
 }
@@ -101,7 +102,6 @@ if (uhtml) {
 // The catalog spells some names without accents ("Mjolner") and the list page skips a few uniques: match folded names,
 // then read the missing ones from their own page, whose title is "<name> <base>".
 const catalogUniques = Object.values(dataFile('item-catalog.json').uniques || {});
-const oldNames = fs.existsSync('renderer/public/data/names-pt.json') ? dataFile('names-pt.json') : {};
 const byFold = new Map(Object.entries(uniques).map(([en, pt]) => [fold(en), pt]));
 for (const u of OFFLINE ? [] : catalogUniques) {
   if (uniques[u.name] || oldNames.uniques?.[u.name]) continue;
@@ -152,5 +152,5 @@ const out = {
   uniques: { ...rekey(old.uniques), ...uniques },
   areas: { ...old.areas, ...translated(areas, old.areas) },
 };
-fs.writeFileSync(file, JSON.stringify(out, null, 1));
+fs.writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
 console.log('classes', Object.keys(classes).length, 'bases', Object.keys(bases).length, 'únicos', Object.keys(uniques).length, 'áreas', Object.keys(areas).length);

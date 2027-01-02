@@ -1,5 +1,5 @@
 import type { Action, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, Material, Omen, Rarity } from './craft-types';
-import { ASTRID_FAM, INFLUENCE_RUNES, addRandom, aboveMinimum, clone, count, eligibleRows, essenceMax, fail, famsOf, fitsBase, fitsItem, genericText, hasSrc, held, isBound, keptOut, makeMod, modText, newUid, pickWeighted, poolOf, rangesOf, rareCap, removeOne, roll, rollValues, SERLE_FAM, sideBonus, sideFull, sideMax, slotOpen, sourceRows, totalMax, unrevealedMod, variantKey, variantOf } from './craft-core';
+import { ASTRID_FAM, INFLUENCE_RUNES, addRandom, aboveMinimum, clone, count, eligibleRows, essenceMax, fail, famsOf, fitsBase, fitsItem, genericText, hasSrc, held, isBound, keptOut, makeMod, modText, newUid, pickWeighted, poolOf, rangesOf, rareCap, removable, removeOne, rescale, roll, rollValues, SERLE_FAM, sideBonus, sideFull, sideMax, slotOpen, sourceRows, totalMax, unrevealedMod, variantKey, variantOf } from './craft-core';
 import { VAAL, architect, sacrifice, sacrificeMaterial, vaal, vaalGivesQuality } from './craft-corrupt';
 import { applyMark, markMaterials, markTargets, reforge } from './craft-league';
 import { addQuality, catalysedWeight, catalystMaterials, maxQuality } from './craft-quality';
@@ -78,6 +78,12 @@ export function boneMaterials(data: CraftClassData): Material[] {
     { id: 'desecrate:Ancient ' + part, action: 'desecrate', name: 'Ancient ' + part, minLvl: 40, tier: 'greater' },
     ...altered,
   ];
+}
+
+// The word that tells one bone from the others: "Ancient Jawbone", but "Mandíbula Antiga".
+export function boneWord(shown: string, name: string): string {
+  const words = shown.split(' ');
+  return shown === name ? words[0] : words[words.length - 1];
 }
 
 // PoE2DB describes the Infinite and Enhancement for every base at once ("+# to Strength, Dexterity or Intelligence"): the item gets the line
@@ -192,13 +198,16 @@ export type TierMap = Map<string, number>;
 
 export const rollsRing = (b?: CraftBase): boolean => !!b?.implicit.includes('Can roll Ring Modifiers');
 
-// The Grasping Mails have the modifiers of their class and of the rings, all but the flat evasion: a body armour never takes it (PoB2).
+// The Grasping Mails have the modifiers of their class and of the rings, corruptions and Bloodmarks included, all but the flat evasion:
+// a body armour never takes it (PoB2).
+const RING_SOURCES = ['corrupted', 'sacrifice', 'bloodmark'];
 export function withRingMods(data: CraftClassData, rings: CraftClassData): CraftClassData {
   const join = (own: CraftRow[], more: CraftRow[]): CraftRow[] => {
     const have = new Set(own.map(variantKey));
     return [...own, ...more.filter((r) => !have.has(variantKey(r)) && r.fam !== 'IncreasedEvasionRating')];
   };
-  return { ...data, ring: { ...data, ringBase: true, mods: join(data.mods, rings.mods), desecrated: join(data.desecrated, rings.desecrated) } };
+  const sources = data.sources.map((s) => (RING_SOURCES.includes(s.id) ? { ...s, rows: join(s.rows, sourceRows(rings, s.id)) } : s));
+  return { ...data, ring: { ...data, ringBase: true, mods: join(data.mods, rings.mods), desecrated: join(data.desecrated, rings.desecrated), sources } };
 }
 
 export const dataFor = (data: CraftClassData, base?: CraftBase): CraftClassData => (data.ring && rollsRing(base) ? data.ring : data);
@@ -223,11 +232,30 @@ export function tierMap(data: CraftClassData): TierMap {
 
 export const tierOf = (tm: TierMap, r: CraftRow): number => tm.get(variantKey(r) + '|' + r.lvl) ?? 1;
 
-// The game removes a random one; the lowest-level one stands in so a full item still shows chances.
+// The item a Chaos Orb rolls on with Whittling, which picks the one that leaves.
 export function chaosPoolItem(item: CraftItem, side?: 1 | 2): CraftItem {
   const copy: CraftItem = { ...item, mods: [...item.mods] };
   removeOne(copy, () => 0, side, true);
   return copy;
+}
+
+// What a new modifier is drawn on, each as likely.
+export interface Draw {
+  item: CraftItem;
+  side?: 1 | 2;
+}
+
+// Chaos removes any of them first.
+export function chaosDraws(item: CraftItem, side?: 1 | 2, whittling = false): Draw[] {
+  if (whittling) return [{ item: chaosPoolItem(item, side) }];
+  return removable(item, side).map((out) => ({ item: { ...item, mods: item.mods.filter((m) => m !== out) } }));
+}
+
+// Alchemy: only a fractured modifier stays. Sinistral/Dextral: "the maximum number of prefix/suffix modifiers" (3, or what the base allows), the rest on the other side.
+export function alchemyDraws(src: CraftItem, side?: 1 | 2): Draw[] {
+  const item: CraftItem = { ...src, rarity: 'rare', mods: src.mods.filter((m) => m.fractured) };
+  const most = side ? Math.min(sideMax(item, side), 4) - count(item, side) : 0;
+  return Array.from({ length: 4 - item.mods.length }, (_, i) => ({ item, side: !side || i < most ? side : side === 1 ? 2 : 1 }));
 }
 
 export const sideOf = (omens: Omen[]): 1 | 2 | undefined => (omens.some((o) => o.effect === 'sinistral') ? 1 : omens.some((o) => o.effect === 'dextral') ? 2 : undefined);
@@ -248,12 +276,12 @@ export function whyNot(item: CraftItem, data: CraftClassData, mat: Material, ome
 
 export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[], rnd: () => number = Math.random, target?: number): ApplyResult {
   if (src.destroyed) return fail('craft.err.destroyed');
-  // Abyssal Echoes only acts on the reveal: until then it waits, spent by no currency.
-  const waiting = omens.filter(waitsReveal).map((o) => o.id);
-  const now = omens.filter((o) => !waitsReveal(o));
+  // An omen waits for its own currency.
+  const mine = omens.filter((o) => o.actions.includes(mat.action));
+  const waiting = omens.filter((o) => !mine.includes(o)).map((o) => o.id);
   // Hinekora's Lock: whatever comes next was decided when it was used, and it is gone after that.
   const { lock, ...free } = src;
-  const r = lock === undefined || mat.action === 'lock' ? use(src, data, mat, now, rnd, target) : use(free, data, mat, now, seeded(lock), target);
+  const r = lock === undefined || mat.action === 'lock' ? use(src, data, mat, mine, rnd, target) : use(free, data, mat, mine, seeded(lock), target);
   return r.ok && waiting.length ? { ...r, unspent: [...(r.unspent ?? []), ...waiting] } : r;
 }
 
@@ -282,7 +310,6 @@ function seeded(seed: number): () => number {
 }
 
 function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[], rnd: () => number, target?: number): ApplyResult {
-  if (omens.some((o) => !o.actions.includes(mat.action))) return fail('craft.err.omen');
   const has = (e: Omen['effect']): boolean => omens.some((o) => o.effect === e);
   const lordOmen = omens.find(isLord);
   if (omens.filter(isLord).length > 1) return fail('craft.err.oneLord');
@@ -338,12 +365,9 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       if (src.rarity === 'rare') return fail('craft.err.needNormalOrMagic');
       item.rarity = 'rare';
       item.mods = item.mods.filter((m) => m.fractured);
-      // Sinistral/Dextral Alchemy: "the maximum number of prefix/suffix modifiers" (3, or what the base allows), the rest on the other side.
-      const most = side ? Math.min(sideMax(item, side), 4) : 0;
-      for (let i = item.mods.length; i < 4; i++) {
-        const only = side ? (count(item, side) < most ? side : ((side === 1 ? 2 : 1) as 1 | 2)) : undefined;
-        const m = addRandom(item, data, rnd, min, only);
-        if (!m) return fail('craft.err.noPool');
+      for (const draw of alchemyDraws(item, side)) {
+        const m = addRandom(item, data, rnd, min, draw.side);
+        if (!m) return nothingFits(item, data, min, draw.side);
         added.push(m);
       }
       break;
@@ -354,7 +378,8 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       if (weight === null) return fail('craft.err.noQuality');
       if (weight) delete item.quality;
       const n = has('greater') ? 2 : 1;
-      if (item.mods.length + n > totalMax(item)) return fail('craft.err.full');
+      const free = totalMax(item) - item.mods.length;
+      if (free < n) return fail(free > 0 ? 'craft.err.twoFree' : 'craft.err.full');
       for (let i = 0; i < n; i++) {
         if (side && !slotOpen(item, side)) return sideFull(item, side);
         const m = addRandom(item, data, rnd, min, side, has('homogenising'), weight);
@@ -394,8 +419,8 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       if (!item.mods.length) return fail('craft.err.noMods');
       if (has('sanctify')) {
         if (src.rarity !== 'rare') return fail('craft.err.needRare');
-        // Each value is scaled by its own 78%..122% (1% steps) and rounded up; the item can't be changed afterwards.
-        for (const m of item.mods) m.vals = m.vals.map((v) => Math.ceil(v * (78 + Math.floor(rnd() * 45)) / 100));
+        // Rounded up; the item can't be changed afterwards.
+        for (const m of item.mods) m.vals = rescale(m, rnd, Math.ceil);
         item.sanctified = true;
         return { ok: true, item, added, removed, rerolled: true };
       }
@@ -670,12 +695,16 @@ function groupRows(rows: CraftRow[], chanceOf: (r: CraftRow) => number, onItem: 
 }
 
 // With no free slot, or kept out by a modifier on the item, the chance is 0 and the list still shows it.
-export function poolGroups(item: CraftItem, data: CraftClassData, opts: { minLvl?: number; side?: 1 | 2; rarity?: Rarity; weight?: (r: CraftRow) => number } = {}): { groups: PoolGroup[]; totalWeight: number } {
-  const elig = new Set(eligibleRows(item, data, opts));
+// The chance is the average over the `draws`.
+export function poolGroups(item: CraftItem, data: CraftClassData, opts: { minLvl?: number; side?: 1 | 2; rarity?: Rarity; weight?: (r: CraftRow) => number; draws?: Draw[] } = {}): { groups: PoolGroup[]; totalWeight: number } {
   const weight = opts.weight ?? ((r: CraftRow) => r.w);
-  const total = [...elig].reduce((s, r) => s + weight(r), 0);
-  const groups = groupRows(poolOf(item, data).filter((r) => fitsBase(item, r)), (r) => (elig.has(r) && total ? weight(r) / total : 0), famsOf(item));
-  return { groups, totalWeight: total };
+  const draws = (opts.draws?.length ? opts.draws : [{ item, side: opts.side }]).map((x) => {
+    const elig = new Set(eligibleRows(x.item, data, { ...opts, side: x.side }));
+    return { elig, total: [...elig].reduce((s, r) => s + weight(r), 0) };
+  });
+  const mean = (of: (d: (typeof draws)[number]) => number): number => draws.reduce((s, d) => s + of(d), 0) / draws.length;
+  const groups = groupRows(poolOf(item, data).filter((r) => fitsBase(item, r)), (r) => mean((d) => (d.elig.has(r) && d.total ? weight(r) / d.total : 0)), famsOf(item));
+  return { groups, totalWeight: mean((d) => d.total) };
 }
 
 // Abyss-only modifiers, with the chance of each one being among the options of a reveal on its side.

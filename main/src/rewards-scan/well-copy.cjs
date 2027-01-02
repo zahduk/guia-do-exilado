@@ -7,7 +7,7 @@ const { dlog } = require('../app/debug-log.cjs');
 const { middleShift } = require('../windowing/ultrawide.cjs');
 const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
 const clipRestore = require('../shortcuts/clip-restore.cjs');
-const { overWellSlot } = require('./scan-parse.cjs');
+const { overWellSlot, isUnrevealed } = require('./scan-parse.cjs');
 
 const POLL_MS = 40;
 
@@ -71,6 +71,12 @@ const wellRequestAge = () => (pending ? Date.now() - pending.since : -1);
 // The clipboard watch hands over the copy; false = nobody was waiting for it.
 function takeWellCopy(text) {
   if (!pending) return false;
+  // The item in the Well still hides a modifier: another one, with the mouse already elsewhere, is the player's own Ctrl+C.
+  if (text && !isUnrevealed(text) && !mouseOnItem()) {
+    finish('');
+    clipRestore.dropSave();
+    return false;
+  }
   finish(text);
   return true;
 }

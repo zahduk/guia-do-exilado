@@ -110,6 +110,37 @@ try {
     }
   }
 
+  // PoB2 starts these skills at a part that deals no damage: each part that deals some is offered, and the build stays as it was.
+  {
+    const SWAP = 'set1="false" set2="true"';
+    const file = path.join(dir, 'partes.xml');
+    fs.writeFileSync(file, melee(group(['Rolling Slam', 'Rapid Attacks I'], SWAP), group(['Earthquake'], SWAP)));
+    const load = (revision) => (host.dispatchBridge('unload_build'), host.dispatchBridge('load_build', { path: file, context: 'MAP', revision, full_frames: false }));
+    assert.ok(!(load('parts-1').metrics.CombinedDPS > 0), 'sem escolher a parte não há dano');
+    const slam = host.dispatchBridge('measure_skills').skills.filter((s) => s.identity.skill_name === 'Rolling Slam' && s.metrics.CombinedDPS > 0);
+    assert.deepEqual(slam.map((s) => s.part), ['First Slam', 'Second Slam']);
+    assert.ok(slam[1].metrics.CombinedDPS > slam[0].metrics.CombinedDPS);
+    assert.ok(!(host.dispatchBridge('get_build_info').metrics.CombinedDPS > 0), 'a build volta a ficar como estava');
+    const base = slam[0].id.split('#')[0];
+    for (const [id, dps] of [[slam[1].id, slam[1].metrics.CombinedDPS], [slam[0].id, slam[0].metrics.CombinedDPS], [base, 0], [`${base}#Third Slam`, 0]]) {
+      load(`parts-${id}`);
+      const saved = id.includes('Third') ? base : id;
+      for (const again of [1, 2]) assert.deepEqual(host.dispatchBridge('set_main_skill', { id }), { id: saved }, `${id}, vez ${again}`);
+      assert.equal(host.dispatchBridge('get_build_info').metrics.CombinedDPS ?? 0, dps, id);
+      const gloves = text('Gloves', 'Massive Mitts', 'Adds 20 to 30 Physical Damage to Attacks');
+      const { baseline, slots } = host.dispatchBridge('evaluate_item_slots', { slots: ['Gloves'], item_raw: gloves });
+      assert.equal(slots[0].candidate.metrics.CombinedDPS > baseline.metrics.CombinedDPS, dps > 0, `${id}: o item muda o dano da parte escolhida`);
+    }
+    load('parts-chosen');
+    host.dispatchBridge('set_main_skill', { id: slam[0].id });
+    const again = host.dispatchBridge('measure_skills').skills.filter((s) => s.identity.skill_name === 'Rolling Slam' && s.metrics.CombinedDPS > 0);
+    assert.deepEqual(again.map((s) => [s.id, s.metrics.CombinedDPS]), slam.map((s) => [s.id, s.metrics.CombinedDPS]), 'com uma parte já escolhida a lista é a mesma');
+    assert.equal(host.dispatchBridge('get_build_info').metrics.CombinedDPS, slam[0].metrics.CombinedDPS, 'e a parte continua escolhida');
+    const changed = slam[1].id.replace('Rapid Attacks I', 'Rapid Attacks II');
+    load('parts-gems');
+    assert.deepEqual(host.dispatchBridge('set_main_skill', { id: changed }), { id: slam[1].id }, 'a parte continua escolhida depois de trocar os suportes');
+  }
+
   // Every unique of PoB's data is found by its name, with the level it asks for.
   const missing = path.join(dir, 'missing.txt').replaceAll('\\', '/');
   host._withProgramCwd(() => host._dostring(`

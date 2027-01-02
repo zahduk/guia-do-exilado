@@ -36,7 +36,7 @@ function createTray() {
   tray.setToolTip('Guia do Exilado');
   applyLang();
   tray.on('click', () => {
-    if (shared.mainWin?.isVisible() && !shared.mainWin.isMinimized()) mainWindow.hideMain();
+    if (mainWindow.mainWasInFront()) mainWindow.hideMain();
     else mainWindow.showMain();
   });
 }

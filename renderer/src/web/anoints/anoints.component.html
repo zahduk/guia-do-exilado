@@ -36,8 +36,8 @@
     </div>
 
     <p class="note"><app-icon name="info" [size]="16" /> {{ 'anoints.order' | t }}</p>
-    @if (namesPt()) {
-      <p class="note">{{ 'anoints.namesEnglish' | t }}</p>
+    @if (namesNote(); as note) {
+      <p class="note">{{ note | t }}</p>
     }
 
     @if (!results().length) {
@@ -45,6 +45,7 @@
     } @else {
       <ul class="rows" #rows>
         @for (a of visible(); track a.id) {
+          @let shown = text(a);
           <li>
             <span class="pic">
               @if (picture(a); as src) {
@@ -54,8 +55,8 @@
               }
             </span>
             <div class="body">
-              <b>{{ a.name }}</b>
-              @for (s of a.stats; track $index) {
+              <b>{{ shown.name }}</b>
+              @for (s of shown.stats; track $index) {
                 <span>{{ s }}</span>
               }
             </div>
@@ -70,10 +71,10 @@
                 </li>
               }
             </ol>
-            <button class="btn small go" (click)="searchInGame(a)" [title]="'anoints.clickTitle' | t" [attr.aria-label]="('anoints.search' | t) + ': ' + a.name">
+            <button class="btn small go" (click)="searchInGame(a)" [title]="'anoints.clickTitle' | t" [attr.aria-label]="('anoints.search' | t) + ': ' + shown.name">
               <app-icon name="search" [size]="15" /> <span>{{ 'anoints.search' | t }}</span>
             </button>
-            <button class="icon-btn" (click)="hide(a.id, $event)" [title]="'anoints.hide' | t" [attr.aria-label]="('anoints.hide' | t) + ': ' + a.name">
+            <button class="icon-btn" (click)="hide(a.id, $event)" [title]="'anoints.hide' | t" [attr.aria-label]="('anoints.hide' | t) + ': ' + shown.name">
               <app-icon name="eyeOff" [size]="16" />
             </button>
           </li>

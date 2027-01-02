@@ -199,10 +199,10 @@ async function pasteChoice(item, variantIndex) {
   if (!foregroundInfo().poeFocused) return;
   await sleep(PASTE_WAIT_BEFORE_FIND);
   if (!foregroundInfo().poeFocused) return dlog('regex rapida: jogo perdeu o foco antes de colar');
-  sendCtrlTap(0x46);
+  await sendCtrlTap(0x46, () => foregroundInfo().poeFocused);
   await sleep(PASTE_WAIT_BEFORE_PASTE);
   if (!foregroundInfo().poeFocused) return dlog('regex rapida: jogo perdeu o foco antes de colar');
-  sendCtrlTap(0x56);
+  await sendCtrlTap(0x56, () => foregroundInfo().poeFocused);
 }
 
 function registerRegexIpc() {

@@ -22,13 +22,13 @@ const services = {
   './regex.state': names('RegexState'),
   '../price-check.state': names('PriceCheckState'),
   '../trade/price-data.service': names('PriceDataService'),
+  '../game-text.service': names('GamePipe', 'GameTextService'),
 };
 installTsHarness({
   virtual: {
     ...services,
     '@angular/common': names('NgTemplateOutlet'),
     '../../i18n/i18n': services['../i18n/i18n'],
-    '../game-text.service': names('GamePipe'),
     '../text-focus': { startTyping: () => undefined, stopTyping: () => undefined },
     '../ui/icon.component': names('IconComponent'),
     './icon.component': names('IconComponent'),
@@ -151,11 +151,13 @@ function check(screen, find, typed, plain, other) {
 
 {
   const augment = (name, text) => ({ name, text, kind: 'rune', icon: '', tier: '', effects: [{ id: name, cats: ['weapon'], text, values: [10] }] });
-  give('../price-check.state', 'PriceCheckState', { plan: signal({ augCategory: 'weapon', stats: [] }), emptySockets: () => 1, augQuery: signal(''), augAll: signal([augment('Runa de Ferro', '#% de Dano Físico aumentado'), augment('Runa da Visão', '+# de Precisão'), augment('Runa do Corpo', '+# de Vida')]), dirty: signal(false) });
+  give('../price-check.state', 'PriceCheckState', { plan: signal({ augCategory: ['weapon'], stats: [] }), emptySockets: () => 1, augQuery: signal(''), augAll: signal([augment('Runa de Ferro', '#% de Dano Físico aumentado'), augment('Runa da Visão', '+# de Precisão'), augment('Runa do Corpo', '+# de Vida')]), dirty: signal(false) });
   give('../trade/price-data.service', 'PriceDataService', {});
+  give('../game-text.service', 'GameTextService', { pt: () => true, name: (en) => (en === 'Runa de Ferro' ? 'Nome traduzido' : en), stat: (t) => t });
   const aug = new (await load('price-check/item-editor/augment-editor.component', 'AugmentEditorComponent'))();
   const find = (q) => (aug.state.augQuery.set(q), aug.augRows().map((r) => r.name));
   check('runas no price check, nome', find, 'visão', 'visao', 'Runa do Corpo');
+  same(find('traduzido'), ['Runa de Ferro'], 'runa achada pelo nome no idioma do jogo');
   check('runas no price check, efeito', find, 'físico', 'fisico', 'Runa do Corpo');
 }
 

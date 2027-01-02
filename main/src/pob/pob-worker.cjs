@@ -21,12 +21,37 @@ const HEAVY_METHODS = new Set([
   'trader_list_slot_mods',
   'trader_generate_query',
   'trader_evaluate_results',
+  'trader_rank_uniques',
   'trader_parse_url',
 ]);
 const STDERR_TAIL_LIMIT = 50;
 // What trader_bridge.lua reports with ConPrintf; the other lines are PoB's own chatter.
 const LUA_REPORT = '[pob-lua] [upgrader] ';
 const PATH_PARAMS = ['pob_path', 'build_path', 'saved_path'];
+
+// The build a call is about. A field left out keeps what the engine already has.
+const buildParams = (opts) => ({
+  build_path: opts.buildPath || undefined,
+  pob_path: opts.pobPath || undefined,
+  context: opts.context || undefined,
+  item_set: opts.itemSet ?? undefined,
+  tree_set: opts.treeSet ?? undefined,
+  loadout: opts.loadout ?? undefined,
+  skill: opts.skill ?? undefined,
+  weapon_set: opts.weaponSet || 0,
+});
+
+// Loading starts from the build's own choices: a field left out goes empty.
+const loadParams = (opts) => ({
+  pob_path: opts.pobPath || undefined,
+  build_path: String(opts.buildPath || ''),
+  context: opts.context || 'MAP',
+  item_set: opts.itemSet || '',
+  tree_set: opts.treeSet || '',
+  loadout: opts.loadout || '',
+  skill: opts.skill || '',
+  weapon_set: opts.weaponSet || 0,
+});
 
 class PobWorker {
   constructor(userDataDir, log = () => {}, onStatus = () => {}) {
@@ -323,16 +348,7 @@ class PobWorker {
   }
 
   async loadBuild(opts = {}) {
-    const params = {
-      pob_path: opts.pobPath || undefined,
-      build_path: String(opts.buildPath || ''),
-      context: opts.context || 'MAP',
-      item_set: opts.itemSet || '',
-      tree_set: opts.treeSet || '',
-      loadout: opts.loadout || '',
-      skill: opts.skill || '',
-      weapon_set: opts.weaponSet || 0,
-    };
+    const params = loadParams(opts);
     if (opts.pobPath) this.pobPath = String(opts.pobPath);
     const res = await this.request('load_build', params);
     if (res.ok) this.buildPath = String(params.build_path || '');
@@ -353,71 +369,33 @@ class PobWorker {
   }
 
   damageSkills(opts = {}) {
-    return this.request('damage_skills', {
-      pob_path: opts.pobPath || undefined,
-      build_path: String(opts.buildPath || ''),
-      context: opts.context || 'MAP',
-      item_set: opts.itemSet || '',
-      tree_set: opts.treeSet || '',
-      loadout: opts.loadout || '',
-      skill: opts.skill || '',
-      weapon_set: opts.weaponSet || 0,
-    });
+    return this.request('damage_skills', loadParams(opts));
   }
 
   evaluateItem(opts = {}) {
     const params = {
       item_raw: String(opts.itemRaw || ''),
-      build_path: opts.buildPath || undefined,
-      pob_path: opts.pobPath || undefined,
-      context: opts.context || undefined,
-      item_set: opts.itemSet ?? undefined,
-      tree_set: opts.treeSet ?? undefined,
-      loadout: opts.loadout ?? undefined,
-      skill: opts.skill ?? undefined,
-      weapon_set: opts.weaponSet || 0,
+      ...buildParams(opts),
       value_profile: opts.valueProfile || undefined,
     };
     return this.request('evaluate_item', params, undefined, typeof opts.wanted === 'function' ? opts.wanted : undefined);
   }
 
   traderGetMeta(opts = {}) {
-    return this.request('trader_get_meta', {
-      build_path: opts.buildPath || undefined,
-      pob_path: opts.pobPath || undefined,
-      context: opts.context || undefined,
-      item_set: opts.itemSet ?? undefined,
-      tree_set: opts.treeSet ?? undefined,
-      loadout: opts.loadout ?? undefined,
-      skill: opts.skill ?? undefined,
-      weapon_set: opts.weaponSet || 0,
-    });
+    return this.request('trader_get_meta', buildParams(opts));
   }
 
   traderDetectSlot(opts = {}) {
     return this.request('trader_detect_slot', {
-      build_path: opts.buildPath || undefined,
-      pob_path: opts.pobPath || undefined,
-      context: opts.context || undefined,
-      item_set: opts.itemSet ?? undefined,
-      tree_set: opts.treeSet ?? undefined,
-      loadout: opts.loadout ?? undefined,
-      skill: opts.skill ?? undefined,
-      weapon_set: opts.weaponSet || 0,
+      ...buildParams(opts),
       item_raw: String(opts.itemRaw || ''),
+      slot_name: opts.slotName || undefined,
     });
   }
 
   traderListSlotMods(opts = {}) {
     return this.request('trader_list_slot_mods', {
-      build_path: opts.buildPath || undefined,
-      pob_path: opts.pobPath || undefined,
-      context: opts.context || undefined,
-      item_set: opts.itemSet ?? undefined,
-      tree_set: opts.treeSet ?? undefined,
-      loadout: opts.loadout ?? undefined,
-      skill: opts.skill ?? undefined,
-      weapon_set: opts.weaponSet || 0,
+      ...buildParams(opts),
       slot_name: opts.slotName || 'Weapon 1',
       node_id: opts.nodeId ?? undefined,
       jewel_type: opts.jewelType || 'Base',
@@ -427,14 +405,7 @@ class PobWorker {
 
   traderGenerateQuery(opts = {}) {
     return this.request('trader_generate_query', {
-      build_path: opts.buildPath || undefined,
-      pob_path: opts.pobPath || undefined,
-      context: opts.context || undefined,
-      item_set: opts.itemSet ?? undefined,
-      tree_set: opts.treeSet ?? undefined,
-      loadout: opts.loadout ?? undefined,
-      skill: opts.skill ?? undefined,
-      weapon_set: opts.weaponSet || 0,
+      ...buildParams(opts),
       slot_name: opts.slotName || 'Weapon 1',
       node_id: opts.nodeId ?? undefined,
       jewel_type: opts.jewelType || 'Base',
@@ -448,7 +419,7 @@ class PobWorker {
       max_price_type: opts.maxPriceType ?? undefined,
       max_level: opts.maxLevel ?? undefined,
       sockets: opts.sockets ?? undefined,
-      only_unique: opts.onlyUnique === true,
+      unique_name: opts.uniqueName || undefined,
       min_weight: opts.minWeight ?? undefined,
       required_mods: Array.isArray(opts.requiredMods) ? opts.requiredMods : [],
       blocked_mods: Array.isArray(opts.blockedMods) ? opts.blockedMods : [],
@@ -458,14 +429,7 @@ class PobWorker {
 
   traderEvaluateResults(opts = {}) {
     return this.request('trader_evaluate_results', {
-      build_path: opts.buildPath || undefined,
-      pob_path: opts.pobPath || undefined,
-      context: opts.context || undefined,
-      item_set: opts.itemSet ?? undefined,
-      tree_set: opts.treeSet ?? undefined,
-      loadout: opts.loadout ?? undefined,
-      skill: opts.skill ?? undefined,
-      weapon_set: opts.weaponSet || 0,
+      ...buildParams(opts),
       slot_name: opts.slotName || 'Weapon 1',
       node_id: opts.nodeId ?? undefined,
       listings: Array.isArray(opts.listings) ? opts.listings : [],
@@ -480,17 +444,23 @@ class PobWorker {
     });
   }
 
+  traderRankUniques(opts = {}) {
+    return this.request('trader_rank_uniques', {
+      ...buildParams(opts),
+      slot_name: opts.slotName || 'Weapon 1',
+      node_id: opts.nodeId ?? undefined,
+      stat_weights: Array.isArray(opts.statWeights) ? opts.statWeights : undefined,
+      max_level: opts.maxLevel ?? undefined,
+      augment_behaviour: opts.augmentBehaviour || 'Keep',
+      anoint_behaviour: opts.anointBehaviour || 'Keep',
+      baseline_item_raw: opts.baselineItemRaw || undefined,
+    });
+  }
+
   // With the sets the evaluation asks for next, or PoB2 would load the build twice.
   traderParseUrl(opts = {}) {
     return this.request('trader_parse_url', {
-      build_path: opts.buildPath || undefined,
-      pob_path: opts.pobPath || undefined,
-      context: opts.context || undefined,
-      item_set: opts.itemSet ?? undefined,
-      tree_set: opts.treeSet ?? undefined,
-      loadout: opts.loadout ?? undefined,
-      skill: opts.skill ?? undefined,
-      weapon_set: opts.weaponSet || 0,
+      ...buildParams(opts),
       url: String(opts.url || ''),
     });
   }

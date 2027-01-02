@@ -10,12 +10,14 @@ const CATALOG_FILES = [
   path.join(ROOT, 'renderer', 'public', 'data', 'gem-catalog.json'),
 ];
 const ITEM_CATALOG_FILES = CATALOG_FILES.map((f) => path.join(path.dirname(f), 'item-catalog.json'));
+const BASE_ID_FILES = CATALOG_FILES.map((f) => path.join(path.dirname(f), 'item-base-ids.json'));
 const RUNE_FILES = CATALOG_FILES.map((f) => path.join(path.dirname(f), 'rune-ids.json'));
 const MAX_NOTES_CHARS = 8000;
 const MAX_NODE_DEPTH = 40;
 
 let catalog = null;
 let itemCatalog = null;
+let baseIds = null;
 let runes = null;
 
 // Unique names and mod text by game id (Maxroll), generated from Path of Building by npm run items:catalog.
@@ -63,9 +65,29 @@ const runeBySlug = (slug) => (slug ? loadRunes().bySlug.get(String(slug)) || hum
 // Left out of the item when the build gives none.
 const withSockets = (item, names) => (names.length ? { ...item, sockets: names } : item);
 
+// Maxroll ends a few ids with "_" ("FourUniqueOneHandSword6_").
 function uniqueById(id) {
   const u = loadItemCatalog().uniques;
-  return Object.hasOwn(u, String(id || '')) ? u[id] : null;
+  const key = [String(id || ''), String(id || '').replace(/_+$/, '')].find((k) => Object.hasOwn(u, k));
+  return key ? u[key] : null;
+}
+
+// Base name by game id ("Metadata/Items/Rings/FourRing4"), from the same npm run items:catalog.
+function baseById(id) {
+  if (!baseIds) {
+    baseIds = { prefix: '', bases: {} };
+    for (const file of BASE_ID_FILES) {
+      try {
+        const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+        baseIds = { prefix: String(data.prefix || ''), bases: data.bases || {} };
+        break;
+      } catch {
+        continue;
+      }
+    }
+  }
+  const key = String(id || '').startsWith(baseIds.prefix) ? String(id).slice(baseIds.prefix.length) : '';
+  return key && Object.hasOwn(baseIds.bases, key) ? baseIds.bases[key] : '';
 }
 
 function modLinesById(id) {
@@ -125,6 +147,11 @@ function gemById(id) {
   const s = String(id || '');
   const { byId, byTail } = loadCatalog();
   return byId.get(s) || byTail.get(s.split('/').pop()) || null;
+}
+
+// "Spectre: {0}" with the monster the gem is bound to, or only "Spectre" when the source does not say it.
+function gemLabel(gem, minion) {
+  return String(gem?.name || '').replace(/: \{0\}$/, () => (typeof minion === 'string' && minion ? `: ${minion}` : ''));
 }
 
 // "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" → "Magnified Effect Two" when the catalog does not know the id.
@@ -192,8 +219,10 @@ function joinNotes(parts) {
 Object.assign(exports, {
   gemBySlug,
   gemById,
+  gemLabel,
   uniqueById,
   modLinesById,
+  baseById,
   runeById,
   runeBySlug,
   withSockets,

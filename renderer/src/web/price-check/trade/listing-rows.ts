@@ -84,9 +84,13 @@ export function groupListings(rows: ListingRow[]): ListingRow[] {
   const out: ListingRow[] = [];
   for (const r of rows) {
     const at = out.findIndex((o, i) => o.account === r.account && ((o.currency === r.currency && o.amount === r.amount) || out.length - i <= 2));
-    if (at < 0) out.push({ ...r });
-    else if (out[at].stack != null) out[at] = { ...out[at], stack: out[at].stack! + (r.stack ?? 0) };
-    else out[at] = { ...out[at], count: out[at].count + 1 };
+    if (at < 0) {
+      out.push({ ...r });
+      continue;
+    }
+    const rest = [...(out[at].rest ?? []), r];
+    if (out[at].stack != null) out[at] = { ...out[at], rest, stack: out[at].stack! + (r.stack ?? 0) };
+    else out[at] = { ...out[at], rest, count: out[at].count + 1 };
   }
   return out;
 }

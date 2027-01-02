@@ -87,7 +87,7 @@
                                 @for (s of d.missingSupports; track s.skill) {
                                   <li>
                                     <b>{{ gemNames([s.skill]) }}</b>
-                                    <span>{{ gemNames(s.supports) }}</span>
+                                    <span>{{ supportNames(s) }}</span>
                                   </li>
                                 }
                               </ul>

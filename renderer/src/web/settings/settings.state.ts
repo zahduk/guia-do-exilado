@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
-import { ConfigService } from '../background/config.service';
+import { ConfigService, type BoolKey } from '../background/config.service';
+import type { AppConfig } from '../background/models';
 import { knownSection, type Section } from './settings-sections';
 
 const SECTION_KEY = 'gde.settings.section';
@@ -17,8 +18,8 @@ export class SettingsState {
     return this.cfg.config();
   }
 
-  patchBool(section: 'window' | 'hud' | 'itemInfo' | 'mapInfo' | 'price' | 'pob' | 'layouts' | 'gems' | 'tree' | 'stash' | 'runes' | 'follow' | 'castles' | 'tradeRequests' | 'discord', key: string, ev: Event): void {
-    this.cfg.patch(section, { [key]: (ev.target as HTMLInputElement).checked } as never);
+  patchBool<S extends Exclude<keyof AppConfig, 'version'>>(section: S, key: BoolKey<AppConfig[S]>, ev: Event): void {
+    this.cfg.patch(section, { [key]: (ev.target as HTMLInputElement).checked } as Partial<AppConfig[S]>);
   }
 
   go(id: Section): void {

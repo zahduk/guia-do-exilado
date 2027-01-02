@@ -43,18 +43,18 @@ export class HelpKeysService {
   }
 
   restore(ids: readonly HotkeyId[]): void {
-    const hotkeys = this.cfg.config().hotkeys as unknown as Record<string, string>;
+    const hotkeys = this.cfg.config().hotkeys;
     const next = assignHotkeys(hotkeys, ids.map((id) => [id, this.defaults[id] ?? '']));
     clearTimeout(this.movedTimer);
     this.moved.set({ ids, texts: movedTexts(this.i18n, movedActions(hotkeys, next, ids)) });
     this.movedTimer = setTimeout(() => this.moved.set({ ids: [], texts: [] }), MOVED_NOTE_MS);
-    this.cfg.patch('hotkeys', next as never);
+    this.cfg.patch('hotkeys', next);
   }
 
   restoreAll(): void {
     // Not on this screen: its key would vanish unseen. An action with that key by default takes the reading's default instead.
     const { rewardsScan } = this.cfg.config().hotkeys;
-    this.cfg.patch('hotkeys', assignHotkeys({ ...this.defaults }, [['rewardsScan', rewardsScan]]) as never);
+    this.cfg.patch('hotkeys', assignHotkeys({ ...this.defaults }, [['rewardsScan', rewardsScan]]));
   }
 
   firstRefused(): HotkeyId | undefined {

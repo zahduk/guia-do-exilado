@@ -8,6 +8,8 @@ function isPtItem(text) {
   return /^Classe do Item: /m.test(text);
 }
 
+const isWaystone = (text) => /^(?:Item Class: Waystones|Classe do Item: Pedras-guia)\r?$/m.test(text);
+
 // The game writes this before the name of an item the character cannot use; PoB2 reads it as the name.
 const CANNOT_USE = /^(?:You cannot use this item|Você não pode usar este item)\..*\r?\n-{8}\r?\n/m;
 
@@ -18,4 +20,4 @@ const ROLL_RANGE = /(\d)\([+-]?\d+(?:\.\d+)?(?:[-–][+-]?\d+(?:\.\d+)?)?\)/g;
 
 const withoutRanges = (text) => String(text || '').replace(ROLL_RANGE, '$1');
 
-Object.assign(exports, { looksLikeItem, isPtItem, withoutWarning, withoutRanges });
+Object.assign(exports, { looksLikeItem, isPtItem, isWaystone, withoutWarning, withoutRanges });

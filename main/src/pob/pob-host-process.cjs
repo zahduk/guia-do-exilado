@@ -19,6 +19,7 @@ const {
   handleTraderGetMeta,
   handleTraderListSlotMods,
   handleTraderParseUrl,
+  handleTraderRankUniques,
 } = require('./pob-trader.cjs');
 
 function normalizeContext(value) {
@@ -282,9 +283,10 @@ class HostState {
     const measured = host.dispatchBridge('measure_skills', {})?.skills;
     return (Array.isArray(measured) ? measured : [])
       .filter((s) => !weaponSet || s.weapon_set === weaponSet)
-      .map(({ id, identity, metrics }) => ({
+      .map(({ id, part, identity, metrics }) => ({
         id,
         name: identity.skill_name,
+        ...(part && { part }),
         dps: normalizeMetrics(metrics, { main_skill_identity: identity }).offense.primary_dps ?? 0,
       }))
       .filter((s) => s.dps >= MIN_DAMAGE)
@@ -431,6 +433,7 @@ const HANDLERS = {
   trader_list_slot_mods: (state, params) => handleTraderListSlotMods(state, params),
   trader_generate_query: (state, params) => handleTraderGenerateQuery(state, params),
   trader_evaluate_results: (state, params) => handleTraderEvaluateResults(state, params),
+  trader_rank_uniques: (state, params) => handleTraderRankUniques(state, params),
   trader_parse_url: (state, params) => handleTraderParseUrl(state, params),
 
   shutdown(state) {

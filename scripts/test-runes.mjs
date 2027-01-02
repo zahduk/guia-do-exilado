@@ -131,6 +131,9 @@ for (const r of data.rewards) {
 for (const n of ['Warding Rune of Nourishment', 'Warding Rune of Reinforcement', 'Greater Orb of Augmentation', 'Uncut Skill Gem (Level 19)']) {
   ok(data.rewards.some((r) => r.name === n), `lista: falta ${n} (visto no jogo)`);
 }
+for (const n of ['Rune of Liberation', 'Ancient Rune of Blades', 'Ancient Rune of Extraction', 'Ancient Rune of Mechanism']) ok(names.has('Runes' + n), `lista: falta ${n} (1.0)`);
+for (const n of ['Vision Rune', 'Lesser Vision Rune', 'Greater Vision Rune']) ok(names.has('Runes' + n), `lista: falta ${n}`);
+same([...names].filter((n) => /Acrobatics/.test(n)), [], 'lista: runas que saíram do jogo no 1.0');
 
 {
   const pt = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/names-pt.json'), 'utf8'));

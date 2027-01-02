@@ -37,12 +37,15 @@ export function fakeD1(schema) {
   return {
     raw: db,
     stats,
+    // ms the answer of a batch takes, for two calls at the same moment.
+    lag: 0,
     prepare: (sql) => stmt(sql),
     async batch(list) {
       db.exec('BEGIN');
       try {
         const out = list.map((s) => s._exec());
         db.exec('COMMIT');
+        if (this.lag) await new Promise((r) => setTimeout(r, this.lag));
         return out;
       } catch (err) {
         db.exec('ROLLBACK');

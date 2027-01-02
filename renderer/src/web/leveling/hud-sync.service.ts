@@ -1,4 +1,4 @@
-import { Injectable, Injector, effect, inject } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
@@ -25,6 +25,9 @@ export class HudSyncService {
   private rewards = inject(RewardsService);
   private log = inject(LogWatcherService);
   private injector = inject(Injector);
+  // Where the Settings slider is while it moves; null = nothing waiting to be saved.
+  private movingOpacity = signal<number | null>(null);
+  readonly opacity = computed(() => this.movingOpacity() ?? this.cfg.config().hud.opacity);
 
   init(): void {
     effect(() => bridge.hud.sendState(this.snapshot()), { injector: this.injector });
@@ -35,6 +38,14 @@ export class HudSyncService {
       else if (cmd.type === 'pause') this.timer.togglePause();
       else if (cmd.type === 'close') this.cfg.patch('hud', { enabled: false });
     });
+  }
+
+  // The panel follows the slider on every step, and the settings file is saved once, on release.
+  setOpacity(value: number | string, save: boolean): void {
+    const opacity = Math.max(0.4, Math.min(1, Number(value)));
+    if (save) void this.cfg.patch('hud', { opacity });
+    // Released where it started, the slider says nothing, so that ends the move too.
+    this.movingOpacity.set(opacity === this.cfg.config().hud.opacity ? null : opacity);
   }
 
   snapshot(): HudSnapshot {
@@ -86,7 +97,7 @@ export class HudSyncService {
         recommended: this.level.recommended(),
       },
       alarms: this.tools.hudAlarms(),
-      opacity: cfg.hud.opacity,
+      opacity: this.opacity(),
       layout: cfg.hud.layout === 'bar' ? 'bar' : 'panel',
     };
   }

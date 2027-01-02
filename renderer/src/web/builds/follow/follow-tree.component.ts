@@ -5,11 +5,12 @@ import { ObsAppViewService } from '../../background/obs-app-view.service';
 import { PobService } from '../../background/pob.service';
 import { TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
+import { placeTip } from '../../ui/tip-place';
 import { demoTree } from '../../passive-tree/tree-demo';
 import { attrLabels, attrMap } from '../../passive-tree/tree-attr';
 import { DataService } from '../../background/data.service';
 import { nodeFor } from '../../passive-tree/node-for';
-import { ascendancyOf, classIds, diffSpecs, stateMap, type NodeState } from '../../passive-tree/tree-diff';
+import { ascendancyOf, classIds, diffSpecs, otherVersion, stateMap, type NodeState } from '../../passive-tree/tree-diff';
 import { ascendancyInNodes, ascendancyStartOf } from '../../passive-tree/tree-scene';
 import { nodeAt, paintStageTree, stagePoints, type TreeFrame, type TreeView } from './follow-tree-paint';
 
@@ -27,7 +28,6 @@ interface HoverTip {
 
 const STATE_KEY: Readonly<Record<NodeState, string>> = { added: 'follow.tree.tip.added', kept: 'follow.tree.tip.kept', removed: 'follow.tree.tip.removed' };
 const TIP_GAP = 14;
-const SCREEN_MARGIN = 8;
 // Below the corner buttons, so the fitted view does not hide points under them.
 const BAR_GAP = 4;
 
@@ -83,7 +83,9 @@ const DEMO_VERSION = 'demo';
       </div>
     }
     <div class="stats">
-      @if (!own()) {
+      @if (shared()) {
+        <span class="muted">{{ 'follow.tree.shared' | t }}</span>
+      } @else if (!own()) {
         @if (prevTree()) {
           <span class="big"><b>+{{ added() }}</b> {{ (added() === 1 ? 'follow.tree.added.one' : 'follow.tree.added') | t }}</span>
         } @else {
@@ -95,7 +97,7 @@ const DEMO_VERSION = 'demo';
       }
       @if (state().kind === 'ready') {
         <span class="legend">
-          @if (!own()) {
+          @if (!own() && !shared()) {
             <i class="dot kept"></i>{{ 'follow.tree.kept' | t }} <i class="dot new"></i>{{ 'follow.tree.new' | t }}
           }
           @if (set1().size) {
@@ -103,6 +105,9 @@ const DEMO_VERSION = 'demo';
           }
           @if (set2().size) {
             <i class="dot set2"></i>{{ 'follow.tree.set2' | t }}
+          }
+          @if (set3().size) {
+            <i class="dot set3"></i>{{ 'follow.tree.set3' | t }}
           }
         </span>
       }
@@ -122,7 +127,7 @@ const DEMO_VERSION = 'demo';
               <i class="dot {{ ti.state === 'added' ? 'new' : ti.state }}"></i>{{ STATE_KEY[ti.state] | t }}
             }
             @if (ti.set) {
-              <i class="dot set{{ ti.set }}"></i>{{ (ti.set === 1 ? 'follow.tree.set1' : 'follow.tree.set2') | t }}
+              <i class="dot set{{ ti.set }}"></i>{{ 'follow.tree.set' + ti.set | t }}
             }
           </span>
         }
@@ -130,6 +135,9 @@ const DEMO_VERSION = 'demo';
     }
     @if (ascView() && ascLabel() && !asc()) {
       <p class="hint">{{ 'treeov.noAsc' | t: { name: ascLabel() } }}</p>
+    }
+    @if (otherTree()) {
+      <p class="hint">{{ 'treeov.otherVersion' | t }}</p>
     }
     @if (state().kind === 'loading') {
       <p class="hint">{{ 'follow.tree.loading' | t }}</p>
@@ -149,6 +157,8 @@ export class FollowTreeComponent {
   readonly ascName = input('');
   // My character's tree: no stage to compare with, every point drawn as taken.
   readonly own = input(false);
+  // The guide gives this same tree to several stages: its points are taken little by little.
+  readonly shared = input(false);
 
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   private readonly cv = viewChild<ElementRef<HTMLCanvasElement>>('cv');
@@ -172,9 +182,11 @@ export class FollowTreeComponent {
   private readonly before = computed(() => (this.own() ? this.nodes() : new Set(this.prevTree()?.nodes ?? [])));
   protected readonly set1 = computed(() => new Set(this.tree().set1 ?? []));
   protected readonly set2 = computed(() => new Set(this.tree().set2 ?? []));
+  protected readonly set3 = computed(() => new Set(this.tree().set3 ?? []));
+  private readonly sets = computed(() => [this.set1(), this.set2(), this.set3()]);
   private readonly attrs = computed(() => {
     const own = this.nodes();
-    const all = attrMap(this.tree());
+    const all = attrMap(this.tree(), this.loaded()?.nodes ?? {});
     return new Map([...all].filter(([id]) => own.has(id)));
   });
   protected readonly attr = computed(() => attrLabels((k) => this.data.term(k)));
@@ -182,10 +194,14 @@ export class FollowTreeComponent {
     const s = this.state();
     return s.kind === 'ready' ? s.tree : null;
   });
+  protected readonly otherTree = computed(() => {
+    const t = this.loaded();
+    return !!t && otherVersion(t, this.tree().nodes);
+  });
   // With the tree file the class start and ascendancy points are left out of the count.
   private readonly points = computed(() => {
     const t = this.loaded();
-    return t ? stagePoints(t, this.nodes()) : { main: this.nodes().size, ascendancy: 0 };
+    return t ? stagePoints(t, this.nodes(), this.sets()) : { main: this.nodes().size, ascendancy: 0 };
   });
   protected readonly total = computed(() => this.points().main);
   protected readonly asc = computed(() => this.points().ascendancy);
@@ -208,14 +224,14 @@ export class FollowTreeComponent {
     const id = this.hover()?.id;
     const n = id != null ? nodeFor(this.loaded(), id, this.cls().classId, this.cls().ascendClassId) : undefined;
     if (id == null || !n || (!n.name && !n.stats?.length)) return null;
-    const state = this.own() ? null : (this.states().get(id) ?? null);
-    const set = state === 'removed' ? 0 : this.set1().has(id) ? 1 : this.set2().has(id) ? 2 : 0;
+    const state = this.own() || this.shared() ? null : (this.states().get(id) ?? null);
+    const set = state === 'removed' ? 0 : this.set1().has(id) ? 1 : this.set2().has(id) ? 2 : this.set3().has(id) ? 3 : 0;
     return { name: n.name, stats: n.stats ?? [], state, set, attr: state === 'removed' ? undefined : this.attrs().get(id) };
   });
   protected readonly added = computed(() => {
     const t = this.loaded();
     const fresh = new Set([...this.nodes()].filter((id) => !this.before().has(id)));
-    return t ? stagePoints(t, fresh).main : fresh.size;
+    return t ? stagePoints(t, fresh, this.sets()).main : fresh.size;
   });
 
   // Another stage hands a new tree object with the same version: no reload (no loading flash), unless the last load failed.
@@ -245,7 +261,7 @@ export class FollowTreeComponent {
       const startNode = asc ? ascendancyStartOf(tree, asc) : (tree.classes.find((c) => c.id === classId)?.startNode ?? null);
       const bar = this.bar()?.nativeElement;
       const inset = bar ? bar.offsetTop + bar.offsetHeight + BAR_GAP : 0;
-      const paint = { tree, nodes: this.nodes(), before: this.before(), startNode, set1: this.set1(), set2: this.set2(), attrs: this.attrs(), ascendancy: asc };
+      const paint = { tree, nodes: this.nodes(), before: this.before(), startNode, set1: this.set1(), set2: this.set2(), set3: this.set3(), attrs: this.attrs(), ascendancy: asc };
       this.frame = paintStageTree(cv, w, box.clientHeight, paint, this.view(), inset);
       untracked(() => this.obsCopy.update());
     });
@@ -254,11 +270,7 @@ export class FollowTreeComponent {
       const h = this.hover();
       const el = this.tipEl()?.nativeElement;
       if (!h || !el) return;
-      if (!el.matches(':popover-open')) el.showPopover();
-      const { width, height } = el.getBoundingClientRect();
-      const roomRight = window.innerWidth - h.x - TIP_GAP - SCREEN_MARGIN;
-      const left = width <= roomRight ? h.x + TIP_GAP : Math.max(SCREEN_MARGIN, h.x - TIP_GAP - width);
-      const top = Math.max(SCREEN_MARGIN, Math.min(h.y + TIP_GAP, window.innerHeight - height - SCREEN_MARGIN));
+      const { left, top } = placeTip(el, { left: h.x, right: h.x, top: h.y + TIP_GAP }, TIP_GAP);
       if (left !== h.left || top !== h.top) this.hover.set({ ...h, left, top });
     });
   }

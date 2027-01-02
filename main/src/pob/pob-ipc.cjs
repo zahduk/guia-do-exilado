@@ -2,8 +2,9 @@
 const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('node:fs');
 const { PobWorker } = require('./pob-worker.cjs');
-const { parseBuildData, isPobXml } = require('./pob-build-data.cjs');
+const { parseBuildData, isPobXml, MAX_POB_BYTES } = require('./pob-build-data.cjs');
 const pob2Data = require('./pob2-data.cjs');
+const { ratesSoon, searchUniques, siteUniqueName } = require('./unique-search.cjs');
 const shared = require('../app/shared.cjs');
 const { tr } = require('../app/lang.cjs');
 const { dlog } = require('../app/debug-log.cjs');
@@ -62,18 +63,14 @@ const { SEARCH_LINK_RE: TRADE_SEARCH_URL } = require('../trade/trade-site.cjs');
 
 const asObj = (o) => (o && typeof o === 'object' ? o : {});
 
-/** Divine Orb price of each currency, to compare listings priced in different currencies. */
+/** Divine Orb price of each currency, to compare listings priced in different currencies; `known` false = no price came. */
 async function currencyRates(league) {
-  try {
-    const n = await shared.trade.ninja(String(league || ''), 'Currency');
-    const rates = { divine: 1 };
-    for (const [id, entry] of Object.entries(n?.lines || {})) {
-      if (typeof entry?.value === 'number' && entry.value > 0) rates[id] = entry.value;
-    }
-    return rates;
-  } catch {
-    return { divine: 1 };
+  const n = await shared.trade.ninja(String(league || ''), 'Currency').catch(() => null);
+  const rates = { divine: 1 };
+  for (const [id, entry] of Object.entries(n?.lines || {})) {
+    if (typeof entry?.value === 'number' && entry.value > 0) rates[id] = entry.value;
   }
+  return { rates, known: Object.keys(rates).length > 1 };
 }
 
 function progressSender(e) {
@@ -87,6 +84,7 @@ async function searchAndEvaluate(o, gen, emit) {
   // A pasted link keeps its own league; the PoB2 search uses the league picked on the screen.
   const league = String(gen.league || o.league || 'Standard');
   emit({ stage: 'searching' });
+  const asking = currencyRates(league);
   const found = await shared.trade.searchUpgradesPaginated({
     league,
     postBody: gen.postBody,
@@ -94,9 +92,10 @@ async function searchAndEvaluate(o, gen, emit) {
     isWeapon: gen.isWeapon,
     fetchPages: Number(o.fetchPages) || 10,
     adjustWeight: gen.adjustWeight,
+    keepMinimum: !!gen.keepMinimum,
     onProgress: emit,
   });
-  const rates = await currencyRates(league);
+  const { rates, known: ratesKnown } = await ratesSoon(asking);
   emit({ stage: 'evaluating', count: found.items.length });
   const evalRes = await shared.pobWorker.traderEvaluateResults({
     ...o,
@@ -115,6 +114,7 @@ async function searchAndEvaluate(o, gen, emit) {
       total: found.total,
       fetchedCount: found.fetchedCount,
       partial: !!found.partial,
+      converted: !!gen.isLink && !!found.converted,
       league,
       fullTradeUrl: gen.fullTradeUrl || '',
       usedAnonymousFallback: !!found.usedAnonymousFallback,
@@ -131,6 +131,7 @@ async function searchAndEvaluate(o, gen, emit) {
       filteredOutCount: evalRes.data.filtered_out_count || 0,
       items: evalRes.data.items || [],
       currencyRates: rates,
+      ratesKnown,
     },
   };
 }
@@ -145,7 +146,9 @@ function decodeLeague(raw) {
 
 function traderFailure(err, what) {
   dlog(`upgrade: ${what} falhou`, { msg: err?.message, status: err?.status, retry: err?.retry });
-  return { ok: false, error: String(err?.message || err), code: 'TRADER_ERROR', status: err?.status || 0, retry: err?.retry || 0 };
+  // 'blocked': the player can pass the site's check in its own window.
+  const code = err?.code === 'blocked' ? 'TRADER_BLOCKED' : 'TRADER_ERROR';
+  return { ok: false, error: String(err?.message || err), code, status: err?.status || 0, retry: err?.retry || 0 };
 }
 
 function openFromItem(text) {
@@ -170,7 +173,9 @@ function registerTraderIpc() {
     const o = asObj(opts);
     const emit = progressSender(e);
     try {
+      if (o.rarity === 'unique') return await searchUniques(o, { worker: shared.pobWorker, trade: shared.trade, emit, ratesOf: currencyRates });
       emit({ stage: 'weights' });
+      if (o.uniqueName) o.uniqueName = await siteUniqueName(shared.trade, o.uniqueName);
       const genRes = await shared.pobWorker.traderGenerateQuery(o);
       if (!genRes.ok) return genRes;
       const g = genRes.data;
@@ -181,6 +186,7 @@ function registerTraderIpc() {
           anonymousPostBody: g.anonymous_post_body,
           isWeapon: !!g.is_weapon,
           adjustWeight: o.adjustWeight !== false,
+          keepMinimum: typeof o.minWeight === 'number' && o.minWeight > 0,
           slotName: g.slot_name,
           fullTradeUrl: g.full_trade_url,
           minWeight: g.min_weight,
@@ -208,7 +214,7 @@ function registerTraderIpc() {
       const p = parsedRes.data;
       return await searchAndEvaluate(
         o,
-        { league: decodeLeague(p.league), postBody: p.post_body, anonymousPostBody: p.post_body, isWeapon: false, adjustWeight: false, fullTradeUrl: String(o.url || '') },
+        { league: decodeLeague(p.league), postBody: p.post_body, anonymousPostBody: p.post_body, isWeapon: false, adjustWeight: false, isLink: true, fullTradeUrl: String(o.url || '') },
         emit,
       );
     } catch (err) {
@@ -216,8 +222,6 @@ function registerTraderIpc() {
     }
   });
 }
-
-const MAX_BUILD_BYTES = 16 * 1024 * 1024;
 
 function profileFor(profileId) {
   const pob = shared.config?.pob || {};
@@ -236,7 +240,7 @@ async function buildData(profileId) {
   if (!profile) return { ok: false, code: 'NO_BUILD', error: tr('Nenhuma build do Path of Building 2 foi adicionada.', 'No Path of Building 2 build was added.') };
   try {
     const st = await fs.promises.stat(profile.xmlPath);
-    if (st.size > MAX_BUILD_BYTES) throw new Error('build file too large');
+    if (st.size > MAX_POB_BYTES) throw new Error('build file too large');
     const xml = await fs.promises.readFile(profile.xmlPath, 'utf8');
     if (!isPobXml(xml)) return { ok: false, code: 'INVALID_XML', error: tr('O arquivo da build não é do Path of Building 2.', 'The build file is not a Path of Building 2 file.') };
     return { ok: true, data: { profileId: profile.id, name: profile.name || '', ...parseBuildData(xml) } };

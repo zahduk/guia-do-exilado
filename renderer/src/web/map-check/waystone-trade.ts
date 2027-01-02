@@ -44,7 +44,7 @@ type StatGroup = { type: 'and' | 'not' | 'count'; value?: { min: number }; filte
 
 const positive = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 const nonNegative = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
-const unique = (ids: string[] | undefined) => [...new Set((ids ?? []).filter(Boolean))];
+const unique = (ids: readonly string[] | undefined) => [...new Set((ids ?? []).filter(Boolean))];
 
 // The site always requires every property minimum, so "any one of them" can only send one: the most wanted, then list order.
 export function tradeProps(props: readonly { id: string; stars: number }[], all: boolean): string[] {
@@ -91,12 +91,15 @@ export function buildWaystoneTradeQuery(o: WaystoneTradeOptions = {}): Record<st
   }
 
   const stats: StatGroup[] = [];
-  const want = unique(o.want);
+  // The yes/no of this search wins over the player's marks: both together find nothing.
+  const asked = o.delirious === 'yes' || o.delirious === 'no';
+  const marks = (ids: readonly string[] | undefined) => unique(ids).filter((id) => !asked || id !== DELIRIOUS_STAT);
+  const want = marks(o.want);
   if (want.length) {
     const f = want.map((id) => ({ id }));
     stats.push(o.wantMode === 'all' ? { type: 'and', filters: f } : { type: 'count', value: { min: 1 }, filters: f });
   }
-  const avoid = unique([...(o.avoid ?? []), ...(o.delirious === 'no' ? [DELIRIOUS_STAT] : [])]);
+  const avoid = [...marks(o.avoid), ...(o.delirious === 'no' ? [DELIRIOUS_STAT] : [])];
   if (avoid.length) stats.push({ type: 'not', filters: avoid.map((id) => ({ id })) });
   if (o.delirious === 'yes') stats.push({ type: 'and', filters: [{ id: DELIRIOUS_STAT }] });
   if (positive(o.modsMin)) stats.push({ type: 'and', filters: [{ id: MOD_COUNT_STAT, value: { min: Math.floor(o.modsMin) } }] });
@@ -194,15 +197,18 @@ function lineFinder(entries: { id: string; text: string }[]): LineFinder {
 // Whole text first, then its opposite or singular wording; a line without numbers also accepts a single stat that contains it.
 // Every line of a variant must come from the same group (explicit or desecrated).
 export function matchWaystoneStats(defs: WaystoneModDef[], groups: TradeStatGroup[]): WaystoneStatMatch {
-  const finder = (id: string) => lineFinder(groups.find((g) => g.id === id)?.entries ?? []);
+  const entries = (id: string) => groups.find((g) => g.id === id)?.entries ?? [];
+  const finder = (id: string) => lineFinder(entries(id));
   const explicit = finder('explicit');
   const desecrated = finder('desecrated');
+  // The only enchantment a waystone has on the site.
+  const delirious = lineFinder(entries('enchant').filter((e) => e.id === DELIRIOUS_STAT));
 
   const ids = new Map<string, string[][]>();
   const missing: { id: string; text: string }[] = [];
   for (const d of defs) {
     if (d.prop || !d.patterns.length) continue;
-    const order = d.type === DESECRATED_TYPE ? [desecrated, explicit] : [explicit, desecrated];
+    const order = d.type === DESECRATED_TYPE ? [desecrated, explicit] : [explicit, desecrated, delirious];
     const variants: string[][] = [];
     for (const lines of d.patterns.filter((p) => p.length)) {
       for (const find of order) {

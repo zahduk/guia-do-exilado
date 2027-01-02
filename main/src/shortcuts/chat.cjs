@@ -8,6 +8,8 @@ const { readContents, writeContents, isEmpty } = require('./clip-content.cjs');
 
 // Long enough for a game hitch: a Ctrl+V queued after the restore would paste (and send) the player's old clipboard.
 const RESTORE_MS = 1500;
+// How long the clipboard watch ignores copies the player did not ask for, such as our own message.
+const OWN_COPY_MS = 2500;
 
 let clipRestore = null;
 
@@ -43,43 +45,58 @@ function savedUnder(text) {
 
 let sending = Promise.resolve();
 
-function sendChatCommand(command, heldAccelerator = '') {
-  const next = sending.then(() => sendOne(command, heldAccelerator));
+// Same queue as the messages: the next one never reads the clipboard, nor writes to it, in the middle of this.
+function giveBack(wait) {
+  clearTimeout(wait.timer);
+  const next = sending.then(async () => {
+    const changed = wait.seq !== null ? clipboardSequence() !== wait.seq : (await clipboardWatch.readClipboardText()) !== wait.text;
+    if (clipRestore !== wait) return;
+    if (!changed && !isEmpty(wait.saved)) await restoreClipboard(wait.saved);
+    if (clipRestore === wait) clipRestore = null;
+  });
+  sending = next.catch(() => {});
+  return sending;
+}
+
+// The app is closing. Null = nothing to put back.
+function giveBackNow() {
+  return clipRestore ? giveBack(clipRestore) : null;
+}
+
+function sendChatCommand(command) {
+  const next = sending.then(() => sendOne(command));
   sending = next.catch(() => {});
   return next;
 }
 
-async function sendOne(command, heldAccelerator) {
+async function sendOne(command) {
   // One key = one message: only the first line counts (a line break in the text would send more than one message).
   const text = String(command || '').split(/[\r\n\v\f\u0085\u2028\u2029]/)[0].trim().slice(0, 256);
   if (!text || !foregroundInfo().poeFocused) return false;
-  shared.suppressClipUntil = Date.now() + RESTORE_MS + 1000;
+  shared.suppressClipUntil = Date.now() + OWN_COPY_MS;
   // A second message right after another: while the clipboard still holds the first one, keep what was saved before it.
   const last = clipRestore;
   cancelClipRestore();
   const copied = last && (await clipboardWatch.readClipboardText().catch(() => last.text)) !== last.text;
   const saved = last && !copied ? last.saved : await saveClipboard();
   await clipboard.writeText(text);
-  const ourSeq = clipboardSequence();
+  const seq = clipboardSequence();
+  await clipboardWatch.noteOwnWrite({ seq, text });
   // The clipboard calls above can take a moment: if the game lost focus meanwhile, nothing is typed elsewhere.
   if (!foregroundInfo().poeFocused) {
     await restoreClipboard(saved);
     return false;
   }
-  if (!(await sendChatPaste(heldAccelerator, () => foregroundInfo().poeFocused))) {
+  if (!(await sendChatPaste(() => foregroundInfo().poeFocused))) {
     dlog('chat macro cancelada (jogo sem foco)');
     await restoreClipboard(saved);
     return false;
   }
   dlog('chat macro', { command: text.startsWith('@') ? 'whisper' : text.split(' ')[0] });
-  const timer = setTimeout(async () => {
-    clipRestore = null;
-    if (isEmpty(saved)) return;
-    const changed = ourSeq !== null ? clipboardSequence() !== ourSeq : (await clipboardWatch.readClipboardText()) !== text;
-    if (!changed) await restoreClipboard(saved);
-  }, RESTORE_MS);
-  clipRestore = { saved, timer, text };
+  const wait = { saved, text, seq };
+  wait.timer = setTimeout(() => void giveBack(wait), RESTORE_MS);
+  clipRestore = wait;
   return true;
 }
 
-Object.assign(exports, { sendChatCommand, cancelClipRestore, savedUnder });
+Object.assign(exports, { sendChatCommand, cancelClipRestore, giveBackNow, savedUnder });

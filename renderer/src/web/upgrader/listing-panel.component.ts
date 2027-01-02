@@ -52,7 +52,12 @@ export class ListingPanelComponent {
     return cardOfListing(c, props, flags);
   });
 
-  protected readonly wearWarnings = computed(() => (this.item().wear_warnings ?? []).map((w) => warningText(this.i18n, w)));
+  protected readonly warnings = computed(() => [...(this.item().wear_warnings ?? []), ...(this.item().cap_warnings ?? [])].map((w) => warningText(this.i18n, w)));
+  protected readonly emptySockets = computed(() => {
+    const n = this.item().card.empty_sockets ?? 0;
+    // The other options already put runes in them, or judge the item without any.
+    return n && this.search.measuredAsSold() ? this.i18n.t(n === 1 ? 'upg.emptySockets.one' : 'upg.emptySockets', { n }) : '';
+  });
   protected readonly rows = computed<ChangeRow[]>(() => {
     const it = this.item();
     return [this.row('primary_offense', it.base_dps, it.dps_delta, it.dps_pct), this.row('ehp', it.base_ehp, it.ehp_delta, it.ehp_pct)];

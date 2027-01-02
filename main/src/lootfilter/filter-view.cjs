@@ -1,5 +1,5 @@
 'use strict';
-const { THRESHOLD_KEYS } = require('./filter-intents.cjs');
+const { THRESHOLD_KEYS, rulesOf } = require('./filter-intents.cjs');
 const { overridesFor } = require('./filter-overrides.cjs');
 
 const numbers = (values) => values.map(Number).filter((n) => Number.isFinite(n));
@@ -41,6 +41,7 @@ function tierOf(block, order, overrides) {
     thresholds: block.conditions
       .filter((c) => THRESHOLD_KEYS.has(c.key) && c.values.length === 1 && /^\d+$/.test(c.values[0]))
       .map((c) => ({ key: c.key, op: c.op || '=', value: Number(c.values[0]) })),
+    rules: rulesOf(block),
     style: styleOf(block),
     hasContinue: block.hasContinue,
   };

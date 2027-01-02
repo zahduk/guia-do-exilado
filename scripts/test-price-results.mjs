@@ -307,7 +307,7 @@ const offer = (account, currency, pay, get, more = []) => ({ listing: { indexed:
   const asked = [];
   site.travel = (...args) => (asked.push(args), { ok: false, code: 'sold', error: 'Este item já foi vendido.' });
   await svc.travel(svc.listings()[0]);
-  same([asked, svc.listings().map((r) => r.gone), svc.travelMsg()], [[['tok-a', 'a', 'q1']], [true, false], { ok: false, text: 'Não deu para ir ao hideout. Este item já foi vendido.' }], 'item vendido: avisa e marca só aquele anúncio');
+  same([asked, svc.listings().map((r) => r.gone), svc.travelMsg()], [[['tok-a', 'a', 'q1', { amount: 1, currency: 'divine' }]], [true, false], { ok: false, text: 'Não deu para ir ao hideout. Este item já foi vendido.' }], 'item vendido: avisa e marca só aquele anúncio');
 
   site.whisper = () => 'busy';
   await svc.whisper(svc.listings()[0]);
@@ -320,6 +320,36 @@ const offer = (account, currency, pay, get, more = []) => ({ listing: { indexed:
   slow.open();
   await Promise.all(old);
   same([svc.travelMsg(), svc.listings(), svc.travelling()], [null, [], false], 'item novo na janela: as mensagens do anúncio de antes não aparecem nele');
+}
+{
+  // One seller with four equal rings on one row, one of them already sold when the search came.
+  const ads = { a: 'Dono', b: 'Dono', c: 'Dono', d: 'Dono', e: 'Outro' };
+  const token = (id) => ({ ...listing(id, [ads[id] === 'Dono' ? 1 : 2, 'divine'], ads[id], { fee: 1, hideout_token: 'tok-' + id }), gone: id === 'c' });
+  const svc = await open({ answers: { search: () => ({ ok: true, data: { id: 'q1', total: 5, result: Object.keys(ads) } }), fetch: (ids) => ({ ok: true, data: ids.map(token) }) } });
+  await check(svc);
+  const asked = [];
+  site.travel = (tok) => (asked.push(tok), { ok: false, code: 'sold', error: 'Este item já foi vendido.' });
+  const rows = () => svc.listings().map((r) => [r.id, r.hideoutToken, r.count, r.gone]);
+  await svc.travel(svc.listings()[0]);
+  same([rows(), svc.travelMsg()?.text], [[['b', 'tok-b', 2, false], ['e', 'tok-e', 1, false]], 'Esse já foi vendido. Clique de novo para ir ao próximo do mesmo vendedor.'], 'vários anúncios iguais numa linha: vendido o primeiro, a linha passa para o próximo do mesmo dono');
+  await svc.travel(svc.listings()[0]);
+  await svc.travel(svc.listings()[0]);
+  same([asked, rows()], [['tok-a', 'tok-b', 'tok-d'], [['d', 'tok-d', 1, true], ['e', 'tok-e', 1, false]]], 'e só marca como vendida quando não sobra nenhum, com um pedido por clique');
+
+  await check(svc);
+  const dearer = { id: 'a', ...listing('a', [600, 'exalted'], 'Dono', { hideout_token: 'tok-a2' }) };
+  const paid = [];
+  site.travel = (tok, id, _query, price) => (paid.push([tok, id, price]), { ok: true, data: paid.length > 1 ? { success: true } : { success: false, changed: dearer } });
+  await svc.travel(svc.listings()[0]);
+  const prices = () => svc.listings().map((r) => [r.id, r.amount, r.currency, r.div, r.count]);
+  same(
+    [prices(), svc.travelMsg()],
+    [[['a', 600, 'exalted', 3, 1], ['b', 1, 'divine', 1, 2], ['e', 2, 'divine', 2, 1]], { ok: false, text: 'O vendedor mudou o preço. Confira o valor novo e clique de novo para ir.' }],
+    'preço que mudou: a linha mostra o novo e avisa, e os outros do mesmo dono ficam com o deles',
+  );
+  ok(/listed for 600 Exalted Orb/.test(svc.listings()[0].whisper), 'preço que mudou: o sussurro também leva o preço novo: ' + svc.listings()[0].whisper);
+  await svc.travel(svc.listings()[0]);
+  same([paid, svc.travelMsg()?.ok], [[['tok-a', 'a', { amount: 1, currency: 'divine' }], ['tok-a2', 'a', { amount: 600, currency: 'exalted' }]], true], 'e o clique seguinte vai com o preço que está na tela');
 }
 
 done();

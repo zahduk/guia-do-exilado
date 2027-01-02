@@ -45,17 +45,24 @@ export const searchUrl = (league: string, body: TradeSearch): string => searchSi
 // Currency Exchange items open on the exchange page, paid in Exalted (Divine for the Exalted itself).
 export const exchangeUrl = (league: string, id: string): string => exchangeSiteUrl(league, id, id === 'exalted' ? 'divine' : 'exalted', 'online');
 
+export interface CatalogUnique {
+  name: string;
+  base: string;
+  // Drops only from its own boss or content: an Orb of Chance never gives it.
+  dropOnly?: boolean;
+}
+
 export interface GambleRow {
   base: string;
   uniques: { name: string; div: number | null; icon: string }[];
   best: number;
 }
 
-// Bases whose unique (any of them) has a price, the dearest first.
-export function gambleRows(catalog: { name: string; base: string }[], price: (name: string, base: string) => { div: number; icon: string } | null): GambleRow[] {
+// Bases whose unique (any of them) has a price, the dearest first. uniqueOnlyBases = bases no white item has.
+export function gambleRows(catalog: CatalogUnique[], price: (name: string, base: string) => { div: number; icon: string } | null, uniqueOnlyBases: readonly string[] = []): GambleRow[] {
   const byBase = new Map<string, GambleRow>();
   for (const u of catalog) {
-    if (!u?.name || !u.base) continue;
+    if (!u?.name || !u.base || u.dropOnly || uniqueOnlyBases.includes(u.base)) continue;
     const row = byBase.get(u.base) ?? { base: u.base, uniques: [], best: 0 };
     if (row.uniques.some((x) => x.name === u.name)) continue;
     const p = price(u.name, u.base);
@@ -81,10 +88,10 @@ export function uniquePrice<T extends { div: number; base: string }>(list: T[], 
 }
 
 // Uniques the catalog has no base for (e.g. Mjolner) take it from poe.ninja, without the Runemastered prefix.
-export function fillBases(catalog: { name: string; base: string }[], rows: { name: string; base?: string }[]): { name: string; base: string }[] {
+export function fillBases(catalog: CatalogUnique[], rows: { name: string; base?: string }[]): CatalogUnique[] {
   const byName = new Map<string, { name: string; base: string }>();
   for (const r of rows) if (r.base && !byName.has(fold(r.name))) byName.set(fold(r.name), { name: r.name, base: r.base.replace(SPECIAL_BASE, '') });
-  return catalog.map((u) => (u?.base ? u : (byName.get(fold(u?.name ?? '')) ?? u)));
+  return catalog.map((u) => (u?.base ? u : { ...u, ...byName.get(fold(u?.name ?? '')) }));
 }
 
 // Price box of the live search: no thousands separator, so "1581" never comes back as 1.581.

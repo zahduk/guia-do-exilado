@@ -3,6 +3,7 @@ import { bridge } from '../background/bridge';
 import { IconsService } from '../background/icons.service';
 import { ConfigService } from '../background/config.service';
 import type { CraftClassData, CraftIndex, CraftItem, CraftRow, Omen } from './craft-types';
+import { withoutHiddenStats } from './craft-runes';
 import { MaterialInfo, readPrices, withoutPrices } from './craft-prices';
 import { ninjaImage } from '../ui/ninja-image';
 
@@ -21,7 +22,7 @@ export interface CraftSession {
   slug: string;
   ilvl: number;
   item: CraftItem | null;
-  history: { item: CraftItem; used: Record<string, number>; label: string }[];
+  history: { item: CraftItem; used: Record<string, number>; omens: Omen[]; label: string }[];
   used: Record<string, number>;
   omens: Omen[];
   keepOmens: boolean;
@@ -80,9 +81,9 @@ export class CraftDataService {
   loadClass(slug: string): Promise<CraftClassData> {
     let p = this.classes.get(slug);
     if (!p) {
-      p = fetch(`data/craft/${slug}.json`).then((r) => {
+      p = fetch(`data/craft/${slug}.json`).then(async (r) => {
         if (!r.ok) throw new Error(slug);
-        return r.json() as Promise<CraftClassData>;
+        return withoutHiddenStats((await r.json()) as CraftClassData);
       });
       this.classes.set(slug, p);
       p.catch(() => this.classes.delete(slug));

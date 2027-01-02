@@ -4,21 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Not runs: campsites, the league portal and the vault.
-const NOT_A_RUN = /^map(_hildacampsite|uniquemerchant|leagueportal|voidreliquary|hideout)/;
-
 // "Murtagh, the Engorged" -> "murtagh". The phases of one boss ("Count Geonor", "Geonor, the Putrid Wolf") are one name.
 function shortBoss(list) {
   const names = [...new Set(list.map((b) => b.split(',')[0].trim().toLowerCase()))];
   return names.filter((n) => !names.some((o) => o !== n && n.includes(o))).join(' + ') || null;
 }
 
-export function readWorldMaps(lua) {
+// notRuns: how the ids of the areas that are not runs begin (campsites, the league portal, the vault), without "map".
+export function readWorldMaps(lua, notRuns) {
   return lua
     .split(/\nworldAreas\[/)
     .slice(1)
     .map((b) => ({ id: /^"([^"]+)/.exec(b)[1].toLowerCase(), name: /baseName = "([^"]*)"/.exec(b)?.[1] ?? '', isMap: /isMap = true/.test(b), bosses: /bossVarieties = \{([^}]*)\}/.exec(b)?.[1] ?? '' }))
-    .filter((a) => a.isMap && a.name && a.id.startsWith('map') && !NOT_A_RUN.test(a.id))
+    .filter((a) => a.isMap && a.name && a.id.startsWith('map') && !notRuns.some((start) => a.id.startsWith(start, 3)))
     .map(({ id, name, bosses }) => ({ id: id.slice(3).replace(/_noboss$/, ''), name, boss: shortBoss([...bosses.matchAll(/"([^"]+)"/g)].map((m) => m[1])) }));
 }
 
@@ -74,7 +72,7 @@ async function main([pobDir, exileUiDir]) {
   const root = path.resolve(import.meta.dirname, '..');
   const file = path.join(root, 'renderer/public/data/atlas-maps.json');
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const world = readWorldMaps(fs.readFileSync(path.join(pobDir, 'Data/WorldAreas.lua'), 'utf8'));
+  const world = readWorldMaps(fs.readFileSync(path.join(pobDir, 'Data/WorldAreas.lua'), 'utf8'), data.notRuns);
   if (world.length < 100) throw new Error(`só ${world.length} mapas lidos do PoB2: lista mantida como estava`);
   const ui = JSON.parse(fs.readFileSync(path.join(exileUiDir, 'data/english/maps 2.json'), 'utf8')).maps;
   const bosses = Object.fromEntries(Object.entries(ui).map(([id, m]) => [id.toLowerCase(), m.boss]));

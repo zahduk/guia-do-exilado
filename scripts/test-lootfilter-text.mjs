@@ -283,6 +283,15 @@ test('situations: "AreaLevel != 68" is not described as "in level 68 areas"', ()
   assert.deepEqual(text.situationOf({ key: 'StackSize', op: '!', value: 1 }), { key: 'lf.ov.stackNot', n: 1 });
 });
 
+test('when the filter was applied: the time today, the day too on other days', () => {
+  const at = new Date(2026, 11, 20, 12, 5);
+  const said = (now) => text.appliedWords(at.getTime(), now, 'pt-BR');
+  assert.deepEqual(said(new Date(2026, 11, 20, 23)), { key: 'lf.appliedAt', params: { time: '12:05' } });
+  assert.deepEqual(said(new Date(2026, 11, 21, 9)), { key: 'lf.appliedOn', params: { date: '20/12', time: '12:05' } });
+  assert.deepEqual(said(new Date(2027, 11, 20, 12, 5)).params.date, '20/12');
+  for (const key of ['lf.appliedAt', 'lf.appliedOn']) hasKey(key);
+});
+
 test('every sentence key the Loot Filter text helpers produce exists in both languages', () => {
   const target = { type: 'a', tier: 'b' };
   const intents = [
@@ -470,7 +479,7 @@ const CHANGES = [
   { type: 'set-enabled', target: TARGET, enabled: false },
   { type: 'move-base', target: TARGET, from: 't3', base: 'Regal Orb' },
   { type: 'remove-base', target: TARGET, base: 'Chaos Orb' },
-  { type: 'add-base', target: TARGET, base: 'Orbe do Caos' },
+  { type: 'add-base', target: TARGET, base: 'Divine Orb' },
   { type: 'set-threshold', target: { type: 'gold', tier: 'stack2' }, condition: 'StackSize', operator: '>=', value: 1000 },
   { type: 'set-action', target: TARGET, action: 'SetFontSize', values: ['40'] },
   { type: 'set-action', target: TARGET, action: 'PlayEffect', values: ['Blue', 'Temp'] },

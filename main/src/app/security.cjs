@@ -70,6 +70,12 @@ const LOG_FILE = /(^|[\\/])(latest|kakao)?client\.txt$/i;
 const OBS_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 // A network path (\\server\share) makes Windows send the player's login hash to that server.
 const isNetworkPath = (p) => /^[\\/]{2}/.test(p);
+// Why a file cannot be the game's log: '' = it can.
+function logFileProblem(file) {
+  if (typeof file !== 'string' || file.length > 1024) return 'name';
+  if (isNetworkPath(file)) return 'network';
+  return LOG_FILE.test(file) ? '' : 'name';
+}
 
 // Any window whose title contains this counts as the game (hotkeys type into it): too short matches everything.
 const GAME_TITLE_MIN = 4;
@@ -115,7 +121,7 @@ function cleanFields(out, before) {
     if (!isObj(out.log)) out.log = before.log;
     else {
       const file = out.log.file;
-      if (file !== null && file !== undefined && file !== '' && (typeof file !== 'string' || file.length > 1024 || isNetworkPath(file) || !LOG_FILE.test(file))) {
+      if (file !== null && file !== undefined && file !== '' && logFileProblem(file)) {
         out.log = { ...out.log, file: before.log?.file ?? null };
       }
     }
@@ -235,6 +241,7 @@ function openExternalHttps(raw) {
 
 module.exports = {
   isNetworkPath,
+  logFileProblem,
   externalHttpsUrl,
   openExternalHttps,
   isAllowedNavigation,

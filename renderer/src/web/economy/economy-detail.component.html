@@ -20,6 +20,12 @@
       <b>{{ d.listings }}</b>
     </div>
   }
+  @if (d.volume !== undefined && d.volume !== null) {
+    <div class="var-line" [title]="'eco.tradedHint' | t">
+      <span>{{ 'eco.traded' | t }}</span>
+      <b>{{ state.fmt(d.volume) }} {{ state.nm('Divine Orb') }}</b>
+    </div>
+  }
   @if (chart(); as c) {
     <div class="var-line">
       <span>{{ 'eco.variation' | t }}</span>

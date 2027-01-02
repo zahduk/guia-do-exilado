@@ -1,6 +1,8 @@
 // Pure helpers for the Alt+B card and the stage notice (no Angular, no bridge).
 import type { FollowStage } from '../../../background/models';
+import type { GeoTree } from '../../../passive-tree/tree-geometry';
 import { diffStages } from '../follow-stage';
+import { stagePoints } from '../follow-tree-paint';
 
 export type GemColor = 'red' | 'green' | 'blue' | 'white';
 
@@ -56,15 +58,23 @@ export function stageSteps(stages: readonly FollowStage[], starts: readonly (num
 export interface StageChange {
   added: Set<string>;
   removed: string[];
-  addedNodes: number;
 }
 
 // base = the stage it is compared with, worked out by the main window (-1 = none).
 export function stageChange(stages: readonly FollowStage[], index: number, base: number): StageChange {
   const cur = stages[index];
-  if (!cur) return { added: new Set(), removed: [], addedNodes: 0 };
+  if (!cur) return { added: new Set(), removed: [] };
   const diff = diffStages(stages[base] ?? null, cur);
-  return { added: new Set(diff.addedGems), removed: diff.removedGems, addedNodes: diff.addedNodes };
+  return { added: new Set(diff.addedGems), removed: diff.removedGems };
+}
+
+// Points counted as on the tree in "Minha build"; without PoB2's tree, every id of the build counts.
+export function treePoints(tree: GeoTree | null, cur: FollowStage['tree'], before: FollowStage['tree']): { total: number; added: number } {
+  const nodes = cur?.nodes ?? [];
+  const had = new Set(before?.nodes ?? []);
+  const sets = [cur?.set1, cur?.set2, cur?.set3].map((ids) => new Set(ids ?? []));
+  const count = (ids: number[]) => (tree ? stagePoints(tree, new Set(ids), sets).main : ids.length);
+  return { total: count(nodes), added: before ? count(nodes.filter((id) => !had.has(id))) : 0 };
 }
 
 export interface NextSummary {
@@ -74,11 +84,11 @@ export interface NextSummary {
 }
 
 // What the stage after `index` brings: its first new skill gem, how many other gems and passive points.
-export function nextSummary(stages: readonly FollowStage[], index: number, isSupport: (name: string) => boolean): NextSummary | null {
+export function nextSummary(stages: readonly FollowStage[], index: number, isSupport: (name: string) => boolean, tree: GeoTree | null = null): NextSummary | null {
   if (index < 0 || index + 1 >= stages.length) return null;
   const diff = diffStages(stages[index], stages[index + 1]);
   const skill = diff.addedGems.find((n) => !isSupport(n)) ?? '';
-  return { skill, otherGems: diff.addedGems.length - (skill ? 1 : 0), points: diff.addedNodes };
+  return { skill, otherGems: diff.addedGems.length - (skill ? 1 : 0), points: treePoints(tree, stages[index + 1].tree, stages[index].tree).added };
 }
 
 export function gemColor(value: unknown): GemColor {

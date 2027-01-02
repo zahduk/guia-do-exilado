@@ -35,7 +35,7 @@
     </div>
     @if (picked()[r.id]) {
       <form class="more" (ngSubmit)="send(r.id)">
-        <input type="text" name="text" maxlength="300" [placeholder]="'svc.remind.text' | t" [attr.aria-label]="'svc.remind.text' | t" [ngModel]="texts()[r.id] ?? ''" (ngModelChange)="setText(r.id, $event)" />
+        <input type="text" name="text" maxlength="300" [placeholder]="'svc.remind.text' | t" [title]="'svc.vouch.public' | t" [attr.aria-label]="'svc.remind.text' | t" [ngModel]="texts()[r.id] ?? ''" (ngModelChange)="setText(r.id, $event)" />
         <button type="submit" class="btn buy small" [disabled]="!!reminders.sending()" [appBusy]="reminders.sending()">{{ 'svc.remind.send' | t }}</button>
       </form>
     }

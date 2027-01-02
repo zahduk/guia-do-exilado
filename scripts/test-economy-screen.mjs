@@ -5,11 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, collector, installTsHarness, provide, signal } from './fixtures/test-harness.mjs';
 import { transpileTs } from './fixtures/transpile-hook.mjs';
+import { NINJA_UNIQUES } from './fixtures/ninja-types.mjs';
 
 const { ok, same, throwsNot, done } = collector('aba Economia');
 const web = '../renderer/src/web/';
 const MIN = 60 * 1000;
 const DIVINE = 'Metadata/Items/Currency/CurrencyModValues';
+const EXALTED = 'Metadata/Items/Currency/CurrencyAddModToRare';
 
 let now = Date.UTC(2026, 11, 20, 12);
 Date.now = () => now;
@@ -22,18 +24,21 @@ globalThis.fetch = async (url) => ({ ok: true, json: async () => JSON.parse(fs.r
 
 const main = {};
 const asked = [];
+// Live searches started from the tab.
+const watched = [];
 const tell = (name) => async (...args) => (asked.push([name, ...args]), main[name](...args));
-const bridge = { price: { ...Object.fromEntries(['leagues', 'ninja', 'history'].map((n) => [n, tell(n)])), forgetFailures: () => main.forgetFailures() } };
+const bridge = { price: { ...Object.fromEntries(['leagues', 'ninja', 'history'].map((n) => [n, tell(n)])), forgetFailures: () => main.forgetFailures() }, live: { addQuery: async (...args) => (watched.push(args), { ok: true, data: {} }) } };
 class ConfigService {}
 class DataService {}
 class PriceDataService {}
 class ActivatedRoute {}
 // The parts drawn inside the tab: only the template uses them.
-const source = fs.readFileSync(path.join(ROOT, 'renderer/src/web/economy/economy.component.ts'), 'utf8');
+const source = ['economy', 'economy-flip', 'economy-gamble', 'economy-byname'].map((f) => fs.readFileSync(path.join(ROOT, `renderer/src/web/economy/${f}.component.ts`), 'utf8')).join('\n');
 const parts = {};
 for (const [, names, from] of source.matchAll(/^import \{([^}]+)\} from '(\.[^']+\.component)'/gm)) parts[from] = Object.fromEntries(names.split(',').map((n) => [n.trim(), class {}]));
 delete parts['./economy-table.component'];
 delete parts['./economy-converter.component'];
+delete parts['./economy-flip.component'];
 delete parts['./economy-byname.component'];
 delete parts['./economy-gamble.component'];
 parts['./economy-item.component'] = { EconomyItemComponent: class {} };
@@ -59,15 +64,16 @@ let leaves = [];
 provide(core.DestroyRef, { onDestroy: (fn) => leaves.push(fn) });
 const { I18n } = await import(web + 'i18n/i18n.ts');
 const { IconsService } = await import(web + 'background/icons.service.ts');
-const { ALL_KINDS, KINDS, EconomyState } = await import(web + 'economy/economy.state.ts');
+const { ALL_KINDS, KINDS, UNIQUE_KINDS, EconomyState } = await import(web + 'economy/economy.state.ts');
 const { GAME_TERMS } = await import(web + 'background/game-terms.ts');
 const { EconomyHistoryState } = await import(web + 'economy/economy-history.state.ts');
 const { EconomyComponent } = await import(web + 'economy/economy.component.ts');
 const { EconomyTableComponent } = await import(web + 'economy/economy-table.component.ts');
 const { EconomyConverterComponent } = await import(web + 'economy/economy-converter.component.ts');
-
-const { EconomyBynameComponent } = await import(web + 'economy/economy-byname.component.ts');
+const { EconomyFlipComponent } = await import(web + 'economy/economy-flip.component.ts');
 const { EconomyGambleComponent } = await import(web + 'economy/economy-gamble.component.ts');
+const { EconomyBynameComponent } = await import(web + 'economy/economy-byname.component.ts');
+const { EconomyFlipLoopComponent } = await import(web + 'economy/economy-flip-loop.component.ts');
 
 const line = (name, value, more = {}) => ({ name, value, change: 0, volume: 1, detailsId: name, image: '/x.png', spark: [], ...more });
 // 1 Divine costs `ex` Exalted, so each league has its own numbers.
@@ -159,6 +165,9 @@ for (const [lang, label] of [['pt-BR', 'Marcas da Forja'], ['en', 'Forgemarks']]
   const icons = [table.rows()[0].icon, KINDS.find((k) => k.id === 'Forgemarks').image];
   ok(icons.every((i) => i.startsWith('icons/') && fs.existsSync(path.join(ROOT, 'renderer', 'public', i))), `Marcas da Forja (${lang}): as imagens vêm com o app`);
 }
+
+same(UNIQUE_KINDS.filter((k) => !NINJA_UNIQUES.includes(k)), [], 'únicos: o menu só pede categorias que o poe.ninja tem');
+for (const [lang, label] of [['pt', 'Relíquias Únicas'], ['en', 'Unique Relics']]) same(GAME_TERMS['kind.UniqueSanctumRelics']?.[lang], label, `Relíquias Únicas (${lang}): nome da categoria no menu`);
 
 // ---------- League ----------
 {
@@ -281,7 +290,7 @@ for (const failed of [false, true]) {
     same(screen.historyNote(), 'eco2.loading', `${tab}: carregando`);
     await ready;
     await settle();
-    same([screen.historyNote(), asked.filter(([n]) => n === 'history').length], ['eco2.failed', 0], `${tab} sem conexão: diz que não deu para baixar`);
+    same([screen.historyNote(), asked.filter(([n]) => n === 'history').length, hist.loaded()], ['eco2.failed', 0, false], `${tab} sem conexão: diz que não deu para baixar`);
     online = true;
     screen.retry();
     await settle();
@@ -297,7 +306,7 @@ for (const failed of [false, true]) {
 for (const [what, uniques, expected] of [
   ['nenhum preço', () => ({ ok: true, data: { at: now, rates: { exalted: 50 }, unpriced: {}, lines: {} } }), [false, true]],
   ['os preços não vieram', () => ({ ok: false, error: 'fora' }), [true, false]],
-  ['uma categoria vazia e as outras fora', (k) => (k === 'UniqueRelics' ? { ok: true, data: { at: now, rates: { exalted: 50 }, unpriced: {}, lines: {} } } : { ok: false, error: 'fora' }), [true, false]],
+  ['uma categoria vazia e as outras fora', (k) => (k === 'UniqueSanctumRelics' ? { ok: true, data: { at: now, rates: { exalted: 50 }, unpriced: {}, lines: {} } } : { ok: false, error: 'fora' }), [true, false]],
 ]) {
   const { ready } = open({ tab: 'gamble', league: 'Standard' });
   const real = main.ninja;
@@ -430,6 +439,65 @@ for (const [from, answers, pt, en] of [
   same(next.table.rows().map((r) => r.name), ['Omen of Gambling'], 'tirar a estrela tira da lista');
 }
 
+// ---------- Gamble ----------
+// A tab inside the screen: opened with its effect run, as Angular does.
+async function openPart(Part) {
+  const from = effects.length;
+  const part = new Part();
+  for (const run of effects.slice(from)) run(() => undefined);
+  await part.ngOnInit();
+  await settle();
+  return part;
+}
+{
+  const on = (name, base, value) => [`${name} ${base}`, line(name, value, { base })];
+  const uniques = {
+    UniqueArmours: [on('Temporalis', 'Silk Robe', 699), on('Cloak of Flame', 'Silk Robe', 0.04), on('Loreweave', 'Ornate Ringmail', 5), on('Morior Invictus', 'Grand Regalia', 4)],
+    UniqueAccessories: [on('The Gnashing Sash', 'Wide Belt', 274), on('Headhunter', 'Heavy Belt', 240), on('Mageblood', 'Utility Belt', 100), on('Ingenuity', 'Utility Belt', 120)],
+    UniqueWeapons: [on("Runeseeker's Call", 'Runic Fork', 300), on("Atziri's Contempt", 'Pronged Spear', 8)],
+    UniqueJewels: [on('From Nothing', 'Diamond', 30)],
+  };
+  const { state, ready } = open();
+  await ready;
+  main.ninja = (l, k) => ({ ok: true, data: { at: now, rates: { exalted: 200 }, unpriced: {}, lines: Object.fromEntries(uniques[k] ?? []) } });
+  state.mode.set('gamble');
+  const gamble = await openPart(EconomyGambleComponent);
+  same(gamble.rows().map((r) => [r.base, r.best, r.uniques[0].name]), [['Heavy Belt', 240, 'Headhunter'], ['Utility Belt', 100, 'Mageblood'], ['Silk Robe', 0.04, 'Cloak of Flame']], 'gamble: único que só cai de um chefe não conta, e base que não cai branca não aparece');
+  same(gamble.rows().find((r) => r.base === 'Utility Belt').uniques.some((u) => u.name === 'Ingenuity'), false, 'gamble: nem como "+1 outro"');
+}
+
+// ---------- Pelo nome ----------
+{
+  const { ready } = open();
+  await ready;
+  const byName = await openPart(EconomyBynameComponent);
+  const found = (text) => (byName.text.set(text), byName.suggestions().map((p) => p.name));
+  same([found('ancient mail'), found('heavy belt')], [[], ['Heavy Belt']], 'pelo nome: base que só existe em um único não é sugerida para comprar');
+}
+for (const [lang, own, none] of [['pt-BR', 'As rolagens mudam o preço. Para o seu item, use o F2.', 'As rolagens mudam o preço. Para o seu item, veja o preço dentro do jogo.'], ['en', 'Rolls change the price. For your own item, use F2.', 'Rolls change the price. For your own item, check the price in the game.']]) {
+  await open({ lang }).ready;
+  const byName = new EconomyBynameComponent();
+  const note = (priceCheck, enabled) => (config.update((c) => ({ ...c, hotkeys: { priceCheck }, price: { ...c.price, enabled } })), byName.rollsNote());
+  same([note('F2', true), note('', true), note('F2', false)], [own, none, none], `pelo nome: manda usar a tecla de preço do jogador, se ela funciona (${lang})`);
+}
+
+{
+  await open().ready;
+  const byName = new EconomyBynameComponent();
+  const start = async (pick, cur, max) => {
+    byName.openWatch(pick);
+    byName.watchCur.set(cur);
+    byName.watchMax.set(max);
+    await byName.startWatch(pick);
+    return watched.splice(0).map(([league, { query }, name, limit]) => [league, name, query.type, query.filters.type_filters.filters.rarity.option, query.filters.trade_filters?.filters.price, limit]);
+  };
+  const unique = { name: 'Headhunter', base: 'Heavy Belt', row: { kind: 'UniqueAccessories', id: 'hh', name: 'Headhunter', base: 'Heavy Belt', div: 240, ex: 48000 } };
+  const base = { name: 'Silk Robe', base: 'Silk Robe', row: null };
+  same(await start(unique, 'divine', '2,5'), [['Dawn', 'Headhunter', 'Heavy Belt', 'unique', { option: 'divine', max: 2.5 }, { amount: 2.5, currency: 'divine' }]], 'pelo nome: vigiar um único pede ao site só até o preço que o jogador escreveu');
+  same(await start(base, 'exalted', '40'), [['Dawn', 'Silk Robe', 'Silk Robe', 'normal', { option: 'exalted', max: 40 }, { amount: 40, currency: 'exalted' }]], 'pelo nome: vigiar uma base também');
+  same([await start(base, 'exalted', ''), await start(base, 'exalted', '0'), byName.watchMsg().bad], [[], [], true], 'pelo nome: sem um preço válido nenhuma busca começa');
+}
+
 // ---------- Hourly history ----------
 {
   const { screen, state, hist, ready } = open({ tab: 'rates' });
@@ -467,6 +535,50 @@ for (const [from, answers, pt, en] of [
   await throwsNot(() => screen.setLeague('Dawn'), 'histórico que não responde');
   await settle();
   same([hist.busy(), hist.failed(), hist.summary()], [false, true, null], 'histórico fora numa liga nova: avisa, sem mostrar a outra liga');
+}
+
+// ---------- Flip: rows and average price ----------
+{
+  const pair = (item, cur, buy, sell, more = {}) => ({ item, cur, buy, sell, m: 0.1, vh: 60, vx: 900, hits: 20, seen: 24, conf: 4, ...more });
+  const pairs = [pair(DIVINE, EXALTED, 180, 220), pair('novo', DIVINE, 1, 2), pair('omen', DIVINE, 3, 5)];
+  const loops = [{ steps: [EXALTED, 'omen', DIVINE, EXALTED], amounts: [100, 0.2, 0.6, 110], gain: 0.1, conf: 4 }];
+  const { hist, ready } = open({ tab: 'flip', answers: { history: (l) => ({ ok: true, data: history(l, { pairs, loops }) }) } });
+  await ready;
+  await settle();
+  const flip = new EconomyFlipComponent();
+  same(flip.pairs().map((p) => p.item), [DIVINE, 'novo', 'omen'], 'a ordem de sempre é a do arquivo');
+  same(flip.loops().map((l) => l.amounts.every(Number.isInteger)), [true], 'voltas: a lista mostra só quantidades inteiras');
+  // The average only shows between the two ends of the hour.
+  same([hist.pairAverage(pairs[0]), hist.pairAverage(pairs[2]), hist.pairAverage(pair(DIVINE, EXALTED, 210, 220))], [200, 4, null], 'preço médio só quando fica entre o menor e o maior');
+}
+
+// ---------- Columns of Flip and Rates ----------
+{
+  const html = (f) => fs.readFileSync(path.join(ROOT, `renderer/src/web/economy/economy-${f}.component.html`), 'utf8');
+  const margin = html('flip').split("@case ('loops')")[0];
+  same([...margin.matchAll(/<th[^>]*>\{\{ '([\w.]+)'/g)].map((m) => m[1]), ['eco.item', 'eco2.flip.buyAt', 'eco2.flip.sellAt', 'eco2.flip.gain', 'eco2.flip.margin', 'eco2.volume', 'eco2.confidence'], 'margem: compra, venda, ganho, margem e volume, sem ouro');
+  same([margin.includes('h.num(p.vh)'), html('rates').includes('h.num(r.vh)')], [true, true], 'volume por hora em unidades no Flip e nas Cotações');
+}
+
+for (const [lang, now8d, now20h, live] of [['pt-BR', 'Última troca há 8 dias', 'Última troca há 20 h', 'Agora'], ['en', 'Last trade 8 days ago', 'Last trade 20 h ago', 'Now']]) {
+  const { hist, ready } = open({ tab: 'rates', lang });
+  await ready;
+  await settle();
+  // `at` is the start of the hour of the last trade.
+  const at = (hours) => ({ at: now / 1000 - (hours + 1) * 3600 });
+  same([hist.whenText(at(8 * 24)), hist.whenText(at(20)), hist.whenText({ at: null })], [now8d, now20h, live], `cotações: item parado diz há quanto tempo foi a última troca (${lang})`);
+  same([hist.num(0), hist.num(0.04), hist.num(2.4)], ['0', '<1', '2'], `cotações: pouco volume não vira 0 (${lang})`);
+}
+{
+  const EXALTED = 'Metadata/Items/Currency/CurrencyAddModToRare';
+  const loops = [{ steps: [EXALTED, 'omen', DIVINE, EXALTED], amounts: [100, 0.125, 0.52, 104], gain: 0.04, conf: 4 }];
+  const items = [...history('Dawn').items, { id: EXALTED, n: 'Exalted Orb', c: 'Currency', img: '', p: 1, c24: null, c7: null, c30: null, s: [], sv: [] }];
+  const { hist, ready } = open({ tab: 'flip', answers: { history: (l) => ({ ok: true, data: history(l, { items, loops }) }) } });
+  await ready;
+  await settle();
+  const panel = new EconomyFlipLoopComponent();
+  panel.loop.set(hist.loops()[0]);
+  same([panel.steps().map((s) => [s.give, s.get]), panel.gain(), panel.stakeDiv()], [[[5600, 7], [7, 29], [29, 5800]], 200, 28], 'voltas: cada passo em itens inteiros, com o começo também em Divine');
 }
 
 done();

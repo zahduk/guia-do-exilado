@@ -1,6 +1,8 @@
 'use strict';
 // Only this repo's release files, signed by the author; size and SHA-256 are checked too.
 const { app } = require('electron');
+// The plain fs: Electron's own takes an .asar file for a folder and cannot delete it.
+const plainFs = require('original-fs').promises;
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -15,6 +17,14 @@ const REPO = 'zahduk/guia-do-exilado';
 /** Longest wait for the release check, and longest time the installer download may go without receiving any data. */
 const CHECK_TIMEOUT_MS = 15000;
 const DOWNLOAD_STALL_MS = 60 * 1000;
+/** Longest the app waits for GitHub before it opens. */
+const START_CHECK_MS = 3000;
+/** The installer this app downloads (GitHub may change the spaces of the name), whole or cut in the middle of the download. */
+const INSTALLER = /^Guia[ .-]do[ .-]Exilado-(\d+\.\d+\.\d+(?:-[0-9a-z.]+)?)-instalador\.exe(?:\.part)?$/i;
+/** The temporary folder of a portable launcher: it holds the unpacked app in "app" and goes when the launcher ends by itself. */
+const LAUNCHER_DIR = /^ns[a-z][0-9a-f]{1,4}\.tmp$/i;
+/** A younger folder may belong to a second launcher that is still unpacking. */
+const DEAD_COPY_MS = 24 * 60 * 60 * 1000;
 const HEADERS = { 'User-Agent': 'guia-do-exilado-updater', Accept: 'application/vnd.github+json' };
 
 // Semver-like "1.2.3" or "1.2" with optional "v" and "-pre.release"; anything else (release-2026, nightly) is not a version.
@@ -76,6 +86,37 @@ function hasInstall(hive) {
 
 // An install for every user of the PC asks for the administrator: never by itself.
 const isPerUserInstall = () => hasInstall('HKCU') && !hasInstall('HKLM');
+
+/** Up to the running version: a newer one may be on its way in. Never a folder or a link; a file in use goes next time. */
+async function removeOldInstallers(current) {
+  const dir = app.getPath('temp');
+  for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
+    const version = INSTALLER.exec(entry.name)?.[1];
+    if (version && entry.isFile() && !isNewer(version, current)) await fs.promises.unlink(path.join(dir, entry.name)).catch(() => {});
+  }
+}
+
+/** Copies of the portable app whose launcher was ended by force. Does nothing unless this copy itself runs from such a folder. */
+async function removeDeadCopies() {
+  const temp = await plainFs.realpath(app.getPath('temp'));
+  const exe = await plainFs.realpath(process.execPath);
+  const own = path.dirname(path.dirname(exe));
+  const inside = path.relative(own, exe);
+  if (path.dirname(own) !== temp || !LAUNCHER_DIR.test(path.basename(own)) || path.dirname(inside) !== 'app') return;
+  for (const entry of await plainFs.readdir(temp, { withFileTypes: true })) {
+    const dir = path.join(temp, entry.name);
+    if (!entry.isDirectory() || !LAUNCHER_DIR.test(entry.name) || dir.toLowerCase() === own.toLowerCase()) continue;
+    try {
+      if (Date.now() - (await plainFs.lstat(dir)).mtimeMs < DEAD_COPY_MS) continue;
+      // A program that is running cannot be opened for writing.
+      await (await plainFs.open(path.join(dir, inside), 'r+')).close();
+      // Links inside are removed, never followed.
+      await plainFs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
+    } catch {
+      /* not a copy of the app, or in use */
+    }
+  }
+}
 
 class Updater {
   constructor(emit, log, { mode = () => 'check', publicKey = PUBLIC_KEY, perUser = isPerUserInstall, now = Date.now } = {}) {
@@ -161,6 +202,7 @@ class Updater {
       this.settle(false);
       await this.downloadAhead();
     } else if (this.status.state === 'idle') await this.tick();
+    else this.settle(false);
   }
 
   // Any failure here leaves the button of always; the next check tries again.
@@ -236,6 +278,21 @@ class Updater {
   installOnQuit() {
     try {
       this.runPending(['/S', '--updated']);
+    } catch (err) {
+      this.log('update erro', String(err.message || err));
+    }
+  }
+
+  // Before installOnStart, which may come days after the download: a release taken down meanwhile must not go in.
+  // Without an answer it goes in all the same.
+  async dropWithdrawn() {
+    try {
+      const note = this.pending.read();
+      if (!note?.file || note.tried || !isNewer(note.version, this.current) || !this.isAuto()) return;
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/v${note.version}`, { headers: HEADERS, signal: AbortSignal.timeout(START_CHECK_MS) });
+      if (res.status !== 404 && !(res.ok && (await res.json()).prerelease)) return;
+      this.pending.clear();
+      this.log('update: versão tirada do ar', note.version);
     } catch (err) {
       this.log('update erro', String(err.message || err));
     }
@@ -321,6 +378,16 @@ class Updater {
     }
   }
 
+  /** What earlier updates, or a portable launcher ended by force, left in the temporary folder. Nothing waits for it, and what fails is tried on the next start. */
+  async cleanTemp() {
+    try {
+      if (this.kind === 'installed') await removeOldInstallers(this.current);
+      else if (this.kind === 'portable') await removeDeadCopies();
+    } catch (err) {
+      this.log('limpeza dos temporários falhou', String(err.message || err));
+    }
+  }
+
   async install() {
     if (this.busy || this.installing) return;
     if (this.kind === 'dev') {
@@ -353,6 +420,7 @@ class Updater {
       }
       this.set({ state: 'installing' });
       this.log('update instalando', { kind: this.kind, file: asset.name });
+      // --updated: the shortcuts stay as the player left them.
       const args = this.kind === 'installed' ? ['/S', '--updated', '--force-run'] : [];
       const child = spawn(dest, args, { detached: true, stdio: 'ignore' });
       // Only closes the app once the new EXE really started (a blocked or removed file fails here).

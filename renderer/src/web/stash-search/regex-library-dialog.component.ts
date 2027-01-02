@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import type { SavedString } from '../background/models';
-import { TPipe } from '../i18n/i18n';
+import { I18n, TPipe } from '../i18n/i18n';
 import { GROUP_LABEL, LIB_GROUPS, type LibGroup, libGroup } from './regex-library-cards';
 import { RegexState } from './regex.state';
 
@@ -20,6 +20,7 @@ export class RegexLibraryDialogComponent implements OnInit {
   readonly closed = output<void>();
 
   protected readonly state = inject(RegexState);
+  private readonly i18n = inject(I18n);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -38,9 +39,9 @@ export class RegexLibraryDialogComponent implements OnInit {
   });
   protected readonly title = computed(() => {
     const mode = this.dialog().mode;
-    if (mode === 'import') return 'map.profile.import';
-    if (mode === 'order') return 'rxl.f6.order';
-    return this.item() ? 'regex.saved.editText' : 'rxl.new';
+    if (mode === 'import') return this.i18n.t('map.profile.import');
+    if (mode === 'order') return this.state.orderTitle();
+    return this.i18n.t(this.item() ? 'regex.saved.editText' : 'rxl.new');
   });
 
   ngOnInit(): void {

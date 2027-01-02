@@ -154,7 +154,7 @@ else {
   const data = await makePriceData(trade.en);
   const d = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/Amulets.json'), 'utf8'));
   const index = buildIndex([[...d.mods, ...(d.desecrated ?? [])]]);
-  const tiersOf = (text, tier) => tierCount(index, text, tier);
+  const tiersOf = (lines, tier) => tierCount(index, lines, tier);
   const marked = (text, tiers, preset = 'pseudo') => buildPlan(parseItem(text), data, 0, preset, tiers).stats.filter((s) => s.enabled).map((s) => s.text);
 
   test('colar com Spirit e Projectile Skills já vem com os dois', () => {
@@ -164,8 +164,8 @@ else {
     const list = buildPlan(parseItem(AMULET), data, 0, 'pseudo', tiersOf).stats;
     assert.ok(!list.find((s) => s.tradeId.startsWith('explicit') && /Fire Resistance/.test(s.text)).hidden);
     const asked = [];
-    buildPlan(parseItem(AMULET.replace('+90(80-90) to maximum Mana', '+20(10-20) to Accuracy Rating\n+90(80-90) to maximum Mana')), data, 0, 'pseudo', (text) => (asked.push(text), null));
-    assert.ok(asked.length && asked.every((t) => !t.includes('\n')), 'a tabela é lida linha a linha');
+    buildPlan(parseItem(AMULET.replace('+90(80-90) to maximum Mana', '+20(10-20) to Accuracy Rating\n+90(80-90) to maximum Mana')), data, 0, 'pseudo', (lines) => (asked.push(lines), null));
+    assert.deepEqual(asked.find((lines) => lines.length > 1), ['+20 to Accuracy Rating', '+90 to maximum Mana'], 'a tabela recebe as linhas do mod, uma a uma');
   });
   test('opção desligada: só os totais, como antes', () => {
     assert.deepEqual(marked(AMULET, undefined), ['+12% total Elemental Resistance']);

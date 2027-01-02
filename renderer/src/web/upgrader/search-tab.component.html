@@ -1,9 +1,11 @@
 <section class="card top">
   <app-gear-strip />
   <div class="bar">
-    <app-search-filters />
-    <button type="button" class="btn" [attr.aria-expanded]="options()" (click)="toggleOptions()"><app-icon name="sliders" [size]="15" /> {{ 'upg.more' | t }}</button>
-    <button type="button" class="btn primary" [disabled]="!search.canSearch()" (click)="search.runSearch()"><app-icon name="search" [size]="15" /> {{ (search.searching() ? 'pob.up.searching' : 'upg.search') | t }}</button>
+    <app-search-filters (enter)="search.runSearch()" />
+    <div class="run">
+      <button type="button" class="btn" [attr.aria-expanded]="options()" (click)="toggleOptions()"><app-icon name="sliders" [size]="15" /> {{ 'upg.more' | t }}{{ search.optionsOn().length ? ' (' + search.optionsOn().length + ')' : '' }}</button>
+      <button type="button" class="btn primary" [disabled]="!search.canSearch()" (click)="search.runSearch()"><app-icon name="search" [size]="15" /> {{ (search.searching() ? 'pob.up.searching' : 'upg.search') | t }}</button>
+    </div>
   </div>
   @if (options()) {
     <app-search-options class="opts" (linkSearch)="search.runUrlSearch()" />
@@ -12,27 +14,41 @@
 </section>
 
 @if (search.result(); as r) {
-  <div class="res-head">
-    <small>{{ 'pob.up.r.summary' | t: { n: search.fmtNum(r.evaluatedCount, 0), total: search.fmtNum(r.total, 0), league: r.league } }}</small>
-    @if (r.sessionExpired) {
-      <small class="warn">{{ 'pob.up.r.expired' | t }}</small>
-    } @else if (r.usedAnonymousFallback) {
-      <small class="warn">{{ (r.isWeapon ? 'pob.up.r.anonWeapon' : 'pob.up.r.anonOther') | t }}</small>
-    }
-    @if (r.partial) {
-      <small class="warn">{{ 'pob.up.r.partial' | t }}</small>
-    }
-    <div class="tools">
-      @if (r.modWeights.length) {
-        <button type="button" class="link-btn" [attr.aria-expanded]="weightsOpen()" (click)="weightsOpen.set(!weightsOpen())">{{ 'pob.up.r.weights' | t: { n: r.modWeights.length } }}</button>
+  @if (!onlyRanked()) {
+    <div class="res-head">
+      <small>{{ 'pob.up.r.summary' | t: { n: search.fmtNum(r.evaluatedCount, 0), total: search.fmtNum(r.total, 0), league: r.league } }}</small>
+      @if (r.sessionExpired) {
+        <small class="warn">{{ 'pob.up.r.expired' | t }}</small>
+      } @else if (r.usedAnonymousFallback) {
+        <small class="warn">{{ (r.isWeapon ? 'pob.up.r.anonWeapon' : 'pob.up.r.anonOther') | t }}</small>
       }
-      @if (r.fullTradeUrl) {
-        <button type="button" class="link-btn" (click)="copyLink(r.fullTradeUrl)">{{ (copied() ? 'pob.up.copied.link' : 'pob.up.r.copyLink') | t }}</button>
-        <button type="button" class="link-btn buy" (click)="openSite(r.fullTradeUrl)"><app-icon name="cart" [size]="14" /> {{ 'pob.up.r.openSite' | t }}</button>
+      @if (r.partial) {
+        <small class="warn">{{ 'pob.up.r.partial' | t }}</small>
       }
-      <app-select class="sort" [options]="sortOptions()" [value]="sortMode()" [sort]="false" [label]="'upg.sort' | t" (valueChange)="sortMode.set($any($event))" />
+      @if (r.converted) {
+        <small class="warn">{{ (r.authenticated ? 'upg.link.converted' : 'upg.link.convertedOut') | t }}</small>
+      }
+      @if (pricesUnknown()) {
+        <small class="warn">{{ 'upg.noRates' | t }}</small>
+      }
+      @if (noneBetter()) {
+        <small class="warn">{{ 'upg.noneBetter' | t: { n: search.fmtNum(r.items.length, 0) } }}</small>
+      }
+      <div class="tools">
+        @if (r.modWeights.length) {
+          <button type="button" class="link-btn" [attr.aria-expanded]="weightsOpen()" (click)="weightsOpen.set(!weightsOpen())">{{ 'pob.up.r.weights' | t: { n: r.modWeights.length } }}</button>
+        }
+        @if (siteUrl(); as url) {
+          <button type="button" class="link-btn" (click)="copyLink(url)">{{ (copied() ? 'pob.up.copied.link' : 'pob.up.r.copyLink') | t }}</button>
+          <button type="button" class="link-btn buy" (click)="openSite(url)"><app-icon name="cart" [size]="14" /> {{ 'pob.up.r.openSite' | t }}</button>
+        }
+        @if (r.items.length) {
+          <label class="check"><input type="checkbox" [ngModel]="store.onlyBetter()" (ngModelChange)="store.onlyBetter.set($event)" /> {{ 'upg.onlyBetter' | t: { n: search.fmtNum(better(), 0) } }}</label>
+        }
+        <app-select class="sort" [options]="sortOptions()" [value]="sortMode()" [sort]="false" [label]="'upg.sort' | t" (valueChange)="sortMode.set($any($event))" />
+      </div>
     </div>
-  </div>
+  }
 
   @if (weightsOpen()) {
     <div class="card weights">
@@ -43,6 +59,10 @@
         </div>
       }
     </div>
+  }
+
+  @if (r.uniques) {
+    <app-unique-ranking class="card" [result]="r" />
   }
 
   @if (items().length) {
@@ -62,15 +82,21 @@
                 <span class="pills">
                   <span [class.pos]="it.dps_pct > 0.05" [class.neg]="it.dps_pct < -0.05">{{ 'pob.up.dps' | t }} {{ search.fmtPct(it.dps_pct) }}</span>
                   <span [class.pos]="it.ehp_pct > 0.05" [class.neg]="it.ehp_pct < -0.05">{{ 'pob.up.ehp' | t }} {{ search.fmtPct(it.ehp_pct) }}</span>
+                  @for (d of otherStats(it); track d.stat) {
+                    <span [class.pos]="d.percent_change > 0" [class.neg]="d.percent_change < 0">{{ search.statLabel(d.stat, d.label) }} {{ search.fmtPct(d.percent_change) }}</span>
+                  }
                   @if (cannotWear(it)) {
                     <span class="neg">{{ 'compare.verdict.NOT_VIABLE' | t }}</span>
+                  }
+                  @for (w of it.cap_warnings; track w.metric) {
+                    <span class="neg">{{ 'upg.capLost' | t: { res: ('compare.row.' + w.metric | t), cur: round(w.values?.cur), cand: round(w.values?.cand) } }}</span>
                   }
                   @if (it.spirit_short; as s) {
                     <span [class]="s.unverified ? 'maybe' : 'neg'">{{ (s.unverified ? 'upg.spirit.maybe' : 'upg.spirit.short') | t: { n: s.missing } }}</span>
                   }
                 </span>
               </span>
-              <span class="sc" [class.neg]="it.score_percent < 0">{{ search.fmtPct(it.score_percent) }}</span>
+              <span class="sc" [class.neg]="it.score_percent < 0" [title]="'upg.score.d' | t">{{ search.fmtPct(it.score_percent) }}</span>
               <span class="pr">
                 @if (price(it); as p) {
                   {{ p.amount }}
@@ -88,10 +114,9 @@
                 <button type="button" class="btn visit" [disabled]="!!actions.travelling()" [appBusy]="actions.travelling() === it.id" [title]="'price.travel' | t" [attr.aria-label]="('price.travel' | t) + ': ' + name(it)" (click)="travel(it)"><app-icon name="house" [size]="16" /></button>
               }
             </div>
-            @if (actions.notice(); as n) {
-              @if (n.id === it.id) {
-                <p class="said" role="status" [class.bad]="n.bad">{{ n.text }}</p>
-              }
+            <!-- Narrow window: the same panel, under the row that was clicked. -->
+            @if (store.selectedId() === it.id) {
+              <app-listing-panel class="under" [item]="it" [image]="image(it)" [name]="name(it)" [price]="price(it)" (test)="testItem.emit(it.item_raw)" />
             }
           </div>
         }
@@ -101,8 +126,13 @@
       }
     </div>
   } @else {
-    <p class="none">{{ 'pob.up.r.empty' | t }}</p>
+    @if (none(r); as text) {
+      <p class="none">{{ text }}</p>
+    }
   }
 } @else if (!search.searching()) {
-  <p class="none">{{ 'upg.search.wait' | t }}</p>
+  <p class="none">{{ (noSearch() ? 'upg.noFlask' : 'upg.search.wait') | t }}</p>
+  @if (search.otherResult(); as o) {
+    <p class="none"><button type="button" class="link-btn" (click)="gear.showResult(o)">{{ 'upg.lastResult' | t: { slot: o.label } }}</button></p>
+  }
 }

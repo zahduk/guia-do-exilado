@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { LiveCurrency } from '../../../../ipc/types';
 import { bridge } from '../background/bridge';
+import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
 import { tradeSiteUrl } from '../background/trade-site';
 import { I18n, TPipe } from '../i18n/i18n';
 import { PriceDataService } from '../price-check/trade/price-data.service';
+import { hotkeyState } from '../ui/hotkey-state';
 import { IconComponent } from '../ui/icon.component';
 import { ALL_KINDS, EconomyState, Row } from './economy.state';
 import { EconomyAmountComponent } from './economy-amount.component';
@@ -35,6 +37,7 @@ export class EconomyBynameComponent implements OnInit {
   protected readonly eco = inject(EconomyState);
   private game = inject(DataService);
   private i18n = inject(I18n);
+  private cfg = inject(ConfigService);
   private siteData = inject(PriceDataService);
 
   protected readonly text = signal('');
@@ -103,8 +106,10 @@ export class EconomyBynameComponent implements OnInit {
     void this.siteData.load().catch(() => undefined);
     const r = await fetch('data/item-catalog.json').catch(() => null);
     if (!r?.ok) return;
-    const j = (await r.json().catch(() => ({}))) as { uniques?: Record<string, { base: string }> };
-    this.bases.set([...new Set(Object.values(j.uniques ?? {}).map((u) => u.base))].filter(Boolean).sort());
+    const j = (await r.json().catch(() => ({}))) as { uniques?: Record<string, { base: string }>; uniqueOnlyBases?: string[] };
+    // Bases no white item has are never for sale by themselves.
+    const only = new Set(j.uniqueOnlyBases);
+    this.bases.set([...new Set(Object.values(j.uniques ?? {}).map((u) => u.base))].filter((b) => b && !only.has(b)).sort());
   }
 
   private async loadKinds(): Promise<void> {
@@ -139,6 +144,11 @@ export class EconomyBynameComponent implements OnInit {
   protected curIcon(c: LiveCurrency): string {
     return this.eco.orbIcon(c === 'exalted' ? 'Exalted Orb' : c === 'divine' ? 'Divine Orb' : 'Chaos Orb');
   }
+
+  protected readonly rollsNote = computed(() => {
+    const { keys, state } = hotkeyState(this.cfg.config(), 'priceCheck');
+    return state === 'on' ? this.i18n.t('eco2.byname.rolls', { key: keys }) : this.i18n.t('eco2.byname.rollsNoKey');
+  });
 
   protected isUnique(p: Pick): boolean {
     return !!p.row?.base;

@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInInjectionContext } from '@angular/core';
-import { createApp, clock, defaultConfig, realGuide } from './leveling-harness.mjs';
+import { createApp, clock, defaultConfig, realAreas, realGuide } from './leveling-harness.mjs';
 
+const bonuses = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../renderer/public/data/campaign-bonuses.json'), 'utf8')).bonuses;
 const { guideStyleOf, optionalShown, showsLeague, visibleOptionals } = await import(pathToFileURL(path.resolve('renderer/src/web/leveling/guide-style.ts')).href);
 
 let checked = 0;
@@ -21,10 +22,10 @@ const test = (name, fn) => {
   }
 };
 
-// One app session: saved step, then the history area the log sends when it opens (if any).
-function open({ step = null, finished = false, initial, config, guide, areas } = {}) {
+// One app session: saved step (or what another session saved), then the history area the log sends when it opens (if any).
+function open({ step = null, finished = false, after, initial, config, guide, areas } = {}) {
   clock.now += 60_000;
-  const app = createApp({ config, guide, areas, saved: { guide: { stepId: step, finished }, timer: { run: null, currentAct: 1, manualPause: false }, history: [] } });
+  const app = createApp({ config, guide, areas, saved: after?.state.get() ?? { guide: { stepId: step, finished }, timer: { run: null, currentAct: 1, manualPause: false }, history: [] } });
   const e = app.engine();
   e.init();
   if (initial) app.area(initial, true);
@@ -133,6 +134,23 @@ test('Act 5: each side area with a permanent bonus has its own step, and the way
   }
 });
 
+test('Act 5: with the side area done, relogging or opening the app on the way back does not ask for it again', () => {
+  for (const [step, area, side, sideStep, next, nextStep] of ACT5_BONUS_AREAS) {
+    const { app, go, id } = open({ step, initial: area });
+    go(side, area);
+    app.login();
+    go(area);
+    assert.equal(id(), sideStep, `relog in ${area}`);
+    app.login();
+    go('g5_town', area, next);
+    assert.equal(id(), nextStep, `relog, then ${next}`);
+    const reopened = open({ step: sideStep, initial: area });
+    assert.equal(reopened.id(), sideStep, `app opened in ${area}`);
+    reopened.go(next);
+    assert.equal(reopened.id(), nextStep, `app opened, then ${next}`);
+  }
+});
+
 test('Act 5: who skips a side area goes on with the main route, and entering it later does not go back', () => {
   for (const [step, area, side, , next, nextStep] of ACT5_BONUS_AREAS) {
     const { go, id } = open({ step, initial: area });
@@ -181,6 +199,22 @@ test('no permanent bonus is left as an optional: each one is a reward of its own
   const act5 = realGuide.acts.find((a) => a.act === 5).steps;
   const got = act5.filter((s) => (s.rewards ?? []).some((r) => permanent.test(r.items))).map((s) => [s.id, s.area]);
   assert.deepEqual(got, [['a5-04', 'g5_3_1'], ['a5-05b', 'g5_6'], ['a5-07b', 'g5_8_2'], ['a5-09b', 'g5_4']]);
+});
+
+test('Act 5 notes read right with the game names in Portuguese, in the app in Portuguese and in English', () => {
+  const json = (file) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../renderer/public/data', file), 'utf8'));
+  const none = { classes: {}, bases: {}, uniques: {}, areas: {}, items: {}, monsters: {} };
+  const notes = (lang) => {
+    const { app } = open({ config: { ...defaultConfig(), ui: { lang, gameNames: 'pt' } } });
+    app.data.namesPt.set({ ...none, ...json('names-pt.json') });
+    app.data.guideEn.set(json('en/guide.json'));
+    return Object.fromEntries(app.data.allSteps().map((s) => [s.id, (s.notes ?? []).map((n) => app.data.localize(n)).join(' ')]));
+  };
+  const [pt, en] = ['pt-BR', 'en'].map(notes);
+  assert.match(pt['a5-09b'], /^A entrada de Propriedade do Sumo Templário fica em Propriedades Caídas\./);
+  assert.match(en['a5-09b'], /^The entrance to Propriedade do Sumo Templário is in Propriedades Caídas\./);
+  assert.match(pt['a5-07b'], /fale com Elwynian no Refúgio para receber a recompensa\./);
+  assert.match(en['a5-07b'], /talk to Elwynian in O Refúgio to get the reward\./);
 });
 
 test('Act 6 dreams in any order stay on the dreams step until Oriana\'s Dream', () => {
@@ -358,12 +392,104 @@ test('a forward jump to an act area with no step of its own goes to the start of
   assert.equal(id(), 'a2-01');
 });
 
+// Each area and the step the guide shows there.
+function walk({ go, id }, ...stops) {
+  for (const [area, step] of stops) {
+    go(area);
+    assert.equal(id(), step, area);
+  }
+}
+
+test('Act 1: a look into an area ahead for its waypoint does not lose the steps in between', () => {
+  walk(open({ step: 'a1-06', initial: 'g1_4' }), ['g1_6', 'a1-11'], ['g1_4', 'a1-06'], ['g1_5', 'a1-07'], ['g1_town', 'a1-08'], ['g1_4', 'a1-09'], ['g1_6', 'a1-11'], ['g1_7', 'a1-12']);
+  walk(open({ step: 'a1-06', initial: 'g1_4' }), ['g1_6', 'a1-11'], ['g1_town', 'a1-11'], ['g1_4', 'a1-06']);
+  walk(open({ step: 'a1-18', initial: 'g1_11' }), ['g1_13_1', 'a1-20'], ['g1_11', 'a1-18'], ['g1_12', 'a1-19'], ['g1_13_1', 'a1-20'], ['g1_13_2', 'a1-21']);
+});
+
+test('jumping ahead counts what is behind as done: the guide does not go back to it alone', () => {
+  walk(open({ step: 'a1-06', initial: 'g1_4' }), ['g1_6', 'a1-11'], ['g1_5', 'a1-11'], ['g1_4', 'a1-11']);
+  walk(open({ step: 'a1-18', initial: 'g1_11' }), ['g1_13_1', 'a1-20'], ['g1_13_2', 'a1-21'], ['g1_12', 'a1-21'], ['g1_11', 'a1-21']);
+  walk(open({ step: 'a1-12', initial: 'g1_7' }), ['g1_8', 'a1-15'], ['g1_7', 'a1-16'], ['g1_9', 'a1-16']);
+  walk(open({ step: 'a4-01', initial: 'g4_town' }), ['g4_3_1', 'a4-08'], ['g4_3_2', 'a4-09'], ['g4_town', 'a4-10'], ['g4_1_1', 'a4-10'], ['g4_2_1', 'a4-10']);
+  // Lachlann dead and straight on to Hunting Grounds, without the town.
+  walk(open({ step: 'a1-16', initial: 'g1_7' }), ['g1_11', 'a1-18'], ['g1_7', 'a1-18']);
+});
+
+test('a look ahead is forgotten on a level-up, a login, a closed app or a step picked by hand', () => {
+  const peek = () => {
+    const s = open({ step: 'a1-06', initial: 'g1_4' });
+    s.go('g1_6');
+    return s;
+  };
+  const leveled = peek();
+  leveled.app.level('Zed', 9);
+  walk(leveled, ['g1_4', 'a1-11']);
+  const relogged = peek();
+  relogged.app.login();
+  walk(relogged, ['g1_town', 'a1-11'], ['g1_4', 'a1-11']);
+  walk(open({ after: peek().app, initial: 'g1_town' }), ['g1_4', 'a1-11']);
+  const picked = peek();
+  picked.e.next();
+  picked.e.prev();
+  walk(picked, ['g1_4', 'a1-11']);
+});
+
 // ---------- going backward ----------
 
 test('live waypoint back to an earlier act keeps the progress', () => {
   const { go, id } = open({ step: 'a2-05', initial: 'g2_town' });
   go('g1_7', 'g1_town', 'g1_4');
   assert.equal(id(), 'a2-05');
+});
+
+test('portal to town in the middle of a boss area: the step comes back with the player, every time', () => {
+  const steps = realGuide.acts.flatMap((a) => a.steps.map((s) => ({ ...s, act: a.act })));
+  // Lachlann (a1-16) has its own test below.
+  const inTown = steps.filter((s) => s.target === `g${s.act}_town` && s.id !== 'a1-16');
+  assert.ok(inTown.length > 15);
+  for (const s of inTown) {
+    const next = steps[steps.indexOf(s) + 1];
+    const { go, id } = open({ step: s.id, initial: s.area });
+    go(s.target);
+    assert.equal(id(), next.id, `${s.id}: in town`);
+    go(s.area);
+    assert.equal(id(), s.id, `${s.id}: back`);
+    go(s.target, 'hideoutfelled', s.target, s.area);
+    assert.equal(id(), s.id, `${s.id}: back again, through the hideout`);
+    go(s.target, next.target);
+    assert.equal(id(), steps[steps.indexOf(next) + 1].id, `${s.id}: boss killed, on with the route`);
+  }
+});
+
+test('Lachlann dead and Una visited: crossing the Cemetery again to Hunting Grounds does not ask for him again', () => {
+  const { go, id } = open({ step: 'a1-16', initial: 'g1_7' });
+  go('g1_town', 'g1_7');
+  assert.equal(id(), 'a1-17');
+  go('g1_11');
+  assert.equal(id(), 'a1-18');
+});
+
+test('a finished boss area does not come back: next area entered, next act reached, step picked by hand or another character', () => {
+  const at = () => open({ step: 'a4-03', initial: 'g4_1_2' });
+  const next = at();
+  next.go('g4_town', 'g4_2_1', 'g4_1_2');
+  assert.equal(next.id(), 'a4-05');
+  const other = at();
+  other.go('g4_town', 'g4_1_1', 'g4_1_2');
+  assert.equal(other.id(), 'a4-04', 'another area first');
+  const act = open({ step: 'a3-19', initial: 'g3_17' });
+  act.go('g4_town', 'g3_17');
+  assert.equal(act.id(), 'a4-01');
+  const picked = at();
+  picked.go('g4_town');
+  picked.e.goTo('a4-04');
+  picked.go('g4_1_2');
+  assert.equal(picked.id(), 'a4-04', 'picked by hand');
+  const changed = at();
+  changed.go('g4_town');
+  changed.e.takeOver({ stepId: 'a4-04', finished: false }, null);
+  changed.go('g4_1_2');
+  assert.equal(changed.id(), 'a4-04', 'another character');
 });
 
 test('app opened with the history in an earlier act: goes back to it', () => {
@@ -615,14 +741,168 @@ test('guide not loaded yet: no current step and area events do nothing', () => {
   assert.equal(e.current(), null);
 });
 
+// ---------- texts of the real guide ----------
+
+const areaNames = new Map(realAreas.map((a) => [a.id, a.name.replace(/^The /, '')]));
+const enSteps = JSON.parse(fs.readFileSync(path.resolve('renderer/public/data/en/guide.json'), 'utf8'));
+
+test('boss steps say who to fight or what to do, not only the area name', () => {
+  for (const s of realGuide.acts.flatMap((a) => a.steps).filter((x) => x.kind === 'boss')) {
+    for (const title of [s.title, enSteps[s.id].title]) {
+      const rest = title.replace(/^\S+\s+/, '').replace(/^(o|a|os|as|the) /i, '').replace(areaNames.get(s.area), '').trim();
+      assert.ok(rest, `${s.id}: ${title}`);
+    }
+  }
+});
+
+test('steps whose next area is not next door say how to get there', () => {
+  // poe2db "Connections": none of these areas touches its destination.
+  for (const id of ['a2-05', 'a2-19', 'a3-11', 'a3-12', 'a3-15', 'a3-16', 'a3-19', 'a4-20', 'a4-22']) {
+    const s = realGuide.acts.flatMap((a) => a.steps).find((x) => x.id === id);
+    assert.ok(s.notes?.length && enSteps[id].notes?.length === s.notes.length, id);
+  }
+});
+
+test('a quest reward shows on one step only', () => {
+  const seen = new Map();
+  for (const s of realGuide.acts.flatMap((a) => a.steps)) {
+    for (const r of [...(s.rewards ?? []), ...(s.optionals ?? []).map((o) => o.reward).filter(Boolean)]) {
+      if (/Passive Skill Points/.test(r.items)) continue; // The Edge of Oblivion pays twice, in two areas
+      const key = r.quest + '|' + r.items;
+      assert.ok(!seen.has(key), `${key} em ${seen.get(key)} e ${s.id}`);
+      seen.set(key, s.id);
+    }
+  }
+  const at = (quest, items) => [...seen].find(([k]) => k.startsWith(quest + '|') && k.includes(items))?.[1];
+  assert.equal(at('The Trail of Corruption', 'Level 5'), 'a1-21', 'Leitis pays after The Executioner');
+  assert.equal(at('The Trail of Corruption', 'Level 7'), 'a2-09', 'Zarka pays after Halani Gates');
+  assert.equal(at('Dark Mists', 'Level 13'), 'a4-06', "Tujen pays after Journey's End");
+  assert.equal(at('Treasures of Utzaal', 'Level 11'), 'a3-13', 'Oswald pays for the Molten Vault');
+});
+
+// ---------- the campaign panel over the game ----------
+
+const web = (file) => import(pathToFileURL(path.resolve('renderer/src/web', file)).href);
+const ng = await import('@angular/core');
+const { HudSyncService } = await web('leveling/hud-sync.service.ts');
+const { LevelService } = await web('leveling/level.service.ts');
+const { ToolsService } = await web('tools/tools.service.ts');
+globalThis.location ??= { hash: '' };
+const { CampaignState } = await web('leveling/campaign.state.ts');
+const { CampaignStripComponent } = await web('leveling/campaign-strip.component.ts');
+const { CampaignRewardsComponent } = await web('leveling/campaign-rewards.component.ts');
+
+// `press`: a button of the panel. `shown`: what the panel gets.
+function openHud(opts) {
+  const s = open({ ...opts, config: { ...defaultConfig(), hud: {}, regex: { saved: [] }, hotkeys: {} } });
+  s.app.data.bonusesPt.set(bonuses);
+  const hud = { onCommand: (fn) => (hud.press = (type) => fn({ type })), onRequestState: (fn) => (hud.ask = fn), sendState: (state) => (hud.state = state) };
+  globalThis.__gdeBridge.hud = hud;
+  const providers = [
+    { provide: ToolsService, useValue: { hudAlarms: () => [] } },
+    { provide: ng.ɵChangeDetectionScheduler, useValue: { notify: () => undefined } },
+    { provide: ng.ɵEffectScheduler, useValue: { add: () => undefined, schedule: () => undefined, flush: () => undefined, remove: () => undefined } },
+    ...[LevelService, HudSyncService].map((service) => ({ provide: service, useFactory: () => new service(), deps: [] })),
+  ];
+  ng.Injector.create({ parent: s.app.injector, providers }).get(HudSyncService).init();
+  return { ...s, press: hud.press, shown: () => (hud.ask(), hud.state) };
+}
+
+test('panel over the game: the right arrow goes to the next step and the left one comes back', () => {
+  const { press, id } = openHud({ step: 'a2-03' });
+  press('next');
+  assert.equal(id(), 'a2-04');
+  press('prev');
+  press('prev');
+  assert.equal(id(), 'a2-02');
+});
+
+// The Campaign screen on the same guide as the panel.
+function screenOf(app) {
+  const providers = [
+    { provide: ng.ɵChangeDetectionScheduler, useValue: { notify: () => undefined } },
+    { provide: CampaignState, useFactory: () => new CampaignState(), deps: [] },
+  ];
+  const injector = ng.Injector.create({ parent: app.injector, providers });
+  const make = (C) => runInInjectionContext(injector, () => new C());
+  return { state: injector.get(CampaignState), strip: make(CampaignStripComponent), rewards: make(CampaignRewardsComponent) };
+}
+
+test('panel over the game and the strip at the top count the same steps, also after a jump ahead', () => {
+  const s = openHud({ step: 'a1-06', initial: 'g1_4' });
+  const { state, strip } = screenOf(s.app);
+  const same = (id) => {
+    assert.equal(s.id(), id);
+    const inStrip = strip.strip().reduce((n, a) => n + (a.pct / 100) * s.e.stepsOfAct(a.act).length, 0);
+    assert.deepEqual([Math.round(s.shown().done * s.e.steps().length), Math.round(inStrip), state.stepsDone()], Array(3).fill(s.e.index()));
+  };
+  same('a1-06');
+  s.go('g1_6');
+  same('a1-11');
+  s.press('next');
+  same('a1-12');
+  s.press('prev');
+  same('a1-11');
+});
+
+test('next and previous: the permanent bonuses before the step count as done, and the ones after it do not', () => {
+  const { app, e } = openHud({ step: 'a4-03' });
+  const { rewards } = screenOf(app);
+  const got = () => rewards.rows().filter((r) => r.b.act === 4 && r.behind).map((r) => r.b.area);
+  const before = got();
+  assert.ok(!before.includes('g4_2_2'));
+  for (let i = 0; i < 4; i++) e.next();
+  assert.ok(got().includes('g4_2_2'));
+  for (let i = 0; i < 4; i++) e.prev();
+  assert.deepEqual(got(), before);
+});
+
+test('panel over the game: no step notes in the panel, two in the bar, and the Act 6 bosses are in them', () => {
+  const html = (file) => fs.readFileSync(path.resolve('renderer/src/web/leveling', file), 'utf8');
+  assert.doesNotMatch(html('hud.component.html'), /stepNotes/);
+  assert.match(html('hud-bar.component.html'), /stepNotes\.slice\(0, 2\)/);
+  assert.match(openHud({ step: 'a6-02' }).shown().stepNotes.slice(0, 2).join(' '), /Asala.*Doryani.*Tavakai/);
+  assert.match(enSteps['a6-02'].notes.slice(0, 2).join(' '), /Asala.*Doryani.*Tavakai/);
+});
+
+test('panel over the game: shows the permanent bonus of the step, and nothing on a step without one', () => {
+  const { shown, press } = openHud({ step: 'a5-05b' });
+  assert.deepEqual(shown().bonuses.map((b) => b.title), ['+2 pontos passivos']);
+  press('next');
+  assert.deepEqual([shown().stepTitle.startsWith('Fale com Innocence'), shown().bonuses], [true, []]);
+});
+
+test('panel over the game: the level difference is + when the character is above the area', () => {
+  const { app, shown } = openHud({ step: 'a5-05', initial: 'g5_5' });
+  const area = app.data.area('g5_5').levelMin;
+  const diff = (over) => (app.level('Zed', area + over), shown().level.diff);
+  assert.deepEqual([diff(2), diff(-3), diff(0)], ['+2', '-3', '0']);
+});
+
+test('panel over the game: the color of the level follows the experience range of the game, the same above and below the area', () => {
+  const { app, shown } = openHud({ step: 'a2-15', initial: 'g2_5_2' });
+  // Characters below level 16, up to 31 and up to 47: 3, 4 and 5 levels of difference are safe.
+  for (const [char, safe] of [[10, 3], [21, 4], [40, 5]]) {
+    app.level('Zed', char);
+    const state = (diff) => {
+      app.emit({ type: 'area', areaId: 'g2_5_2', areaLevel: char - diff, seed: null, time: null, initial: false });
+      return shown().level.state;
+    };
+    for (const side of [1, -1]) {
+      const got = [1, 2, safe - 1, safe, safe + 1, safe + 2].map((n) => state(n * side));
+      assert.deepEqual(got, ['ok', 'ok', 'ok', 'edge', 'warn', 'danger'], `level ${char}, ${side > 0 ? 'above' : 'below'}`);
+    }
+  }
+});
+
 // ---------- guide style: which optionals of the real guide show ----------
 
 const realSteps = realGuide.acts.flatMap((a) => a.steps.map((s) => ({ ...s, act: a.act, draft: false })));
 const shownEn = (style) => realSteps.flatMap((s) => visibleOptionals(s, style).map((o) => `${s.id} ${typeof o === 'string' ? o : o.en}`));
 const BASIC = [
   'a1-05 The Devourer (Mud Burrow)', 'a1-05 Mysterious Camp', "a1-06 The Brambleghast (arena)", "a1-06 Witch's Hut", 'a1-11 The Rotten Druid', 'a1-13 Tomb treasure',
-  'a1-15 Forgotten Riches', 'a1-18 Extra ritual', 'a1-20 Crop Circle', 'a2-01 Raided Camp', 'a2-17 Tomb', 'a3-01 Rootdredge (arena)',
-  'a3-17 Treasures of Utzaal (optional quest)', 'a4-09 Whakapanu Island quest', 'a4-12 Abandoned Prison quest', 'a5-10 Gemling Apparatus',
+  'a1-15 Forgotten Riches', 'a1-18 Extra ritual', 'a1-20 Crop Circle', 'a2-01 Raided Camp', 'a2-11 Golden Tomb', 'a3-01 Rootdredge (arena)',
+  'a3-13 Mektul (Molten Vault)', 'a4-09 Whakapanu Island quest', 'a4-12 Abandoned Prison quest', 'a5-10 Gemling Apparatus',
 ];
 const total = realSteps.reduce((n, s) => n + (s.optionals?.length ?? 0), 0);
 const startsWithAny = (list) => (x) => list.some((p) => x.startsWith(p));

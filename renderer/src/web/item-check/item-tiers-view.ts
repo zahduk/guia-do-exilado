@@ -69,7 +69,7 @@ export function tierView(item: ParsedItem, raw: string, index: TierIndex | null)
     const found = index && (!m.tier || m.roll === undefined) ? lookupLine(index, en[0]) : null;
     const tier = m.tier ?? found?.tier ?? null;
     if (m.kind === 'explicit' && !tier) return;
-    const tiers = tier && index ? (found?.tiers ?? tierCount(index, en[0], tier)) : null;
+    const tiers = tier && index ? (found?.tiers ?? tierCount(index, en, tier)) : null;
     const roll = m.roll ?? (found && found.min !== found.max ? found.roll : null);
     const block = sameOrder ? blocks[i - skip] : undefined;
     const text = (block?.length ? block : en).join('\n');

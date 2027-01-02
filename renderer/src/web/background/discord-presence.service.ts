@@ -61,7 +61,7 @@ export class DiscordPresenceService {
     const known = this.data.area(id);
     // Maps are not in areas.json; inside a map's side area the map stays the one shown.
     const key = runWithoutMapId(id) ?? (id.startsWith('map') ? id.slice(3).replace(/_noboss$/, '') : id);
-    const map = known ? undefined : (this.maps.find(key) ?? this.maps.current() ?? undefined);
+    const map = known ? undefined : (this.maps.listed(key) ?? this.maps.listed(this.maps.current()?.id ?? ''));
     // An unknown area never shows its internal ID.
     const listed = known ? this.data.areaName(id) : map && kind !== 'hideout' ? this.data.gameName(map.name, 'areas') : '';
     // What the game called the loaded area covers hideouts and areas newer than the app's lists.

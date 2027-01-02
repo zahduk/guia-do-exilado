@@ -5,7 +5,7 @@ import { IconsService } from '../background/icons.service';
 import { I18n } from '../i18n/i18n';
 import { PriceDataService } from '../price-check/trade/price-data.service';
 import { ninjaImage } from '../ui/ninja-image';
-import { DIVINE_ID, EcoItem, EcoSummary, LeagueStartData, dataTimeText, inShownCurrency, isStale, pctText, priceIn } from './economy-history';
+import { DIVINE_ID, EXALTED_ID, EcoItem, EcoPair, EcoSummary, LeagueStartData, dataTimeText, inShownCurrency, isStale, pctText, priceIn, wholeLoops } from './economy-history';
 import { currencyPicture } from './economy-trade';
 import { EconomyState, RefreshResult } from './economy.state';
 
@@ -51,6 +51,7 @@ export class EconomyHistoryState {
   // Series and changes in the currency each price is shown in; `p` stays in Exalted.
   readonly items = computed(() => (this.summary()?.items ?? []).map((i) => inShownCurrency(i, this.divine())));
   readonly byId = computed(() => new Map(this.items().map((i) => [i.id, i])));
+  readonly loops = computed(() => wholeLoops(this.summary()?.loops ?? []));
 
   private loadPictures(): void {
     if (this.picturesAsked) return;
@@ -158,6 +159,14 @@ export class EconomyHistoryState {
     return { text: this.eco.fmt(p.value), icon: this.icons.get(name), alt: this.game.gameName(name) };
   }
 
+  // The usual price of the pair in the hour; null when it is not between the two ends shown.
+  pairAverage(p: EcoPair): number | null {
+    const item = this.byId().get(p.item)?.p;
+    const cur = p.cur === EXALTED_ID ? 1 : this.byId().get(p.cur)?.p;
+    const avg = item && cur ? item / cur : 0;
+    return avg > p.buy && avg < p.sell ? avg : null;
+  }
+
   // A value taken from the item's own series.
   past(v: number, it: EcoItem): { text: string; icon: string; alt: string } {
     return { ...this.price(it.p, it.id), text: this.eco.fmt(v) };
@@ -167,7 +176,15 @@ export class EconomyHistoryState {
     return pctText(v, this.i18n.locale());
   }
 
+  // "Now", or how long ago the last trade was.
+  whenText(it: Pick<EcoItem, 'at'>): string {
+    if (!it.at) return this.i18n.t('eco2.now');
+    const hours = Math.max(0, Math.floor((Date.now() / 1000 - it.at) / 3600) - 1);
+    return hours < 48 ? this.i18n.t('eco2.last.hour', { n: hours }) : this.i18n.t('eco2.last.day', { n: Math.floor(hours / 24) });
+  }
+
   num(v: number): string {
+    if (v > 0 && v < 1) return '<1';
     return Math.round(v).toLocaleString(this.i18n.locale());
   }
 

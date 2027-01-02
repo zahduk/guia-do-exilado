@@ -70,9 +70,11 @@ const round1 = (v) => Math.round(v * 10) / 10;
 
 function offenseOutputs(metrics, prefix, hasFullSkills) {
   const m = (f) => zero(metrics, prefix + f);
+  // PoB multiplies only this total by them; left in, a build with Culling Strike would not match the other figures.
+  const combined = m('CombinedDPS') / ((m('CullMultiplier') || 1) * (m('ReservationDpsMultiplier') || 1));
   const ailments = { Ignite: m('IgniteDPS'), Poison: m('PoisonDPS'), Bleed: m('BleedDPS') };
   return {
-    combined: m('CombinedDPS'),
+    combined,
     full: hasFullSkills ? m('FullDPS') : 0,
     hit: m('TotalDPS'),
     dot: m('TotalDot'),
@@ -199,8 +201,9 @@ function resistState(cur, cand, capCur, capCand, overCur, overCand) {
   const was = cur >= capCur - AT_CAP_EPSILON;
   const now = cand >= capCand - AT_CAP_EPSILON;
   if (was && now) return overCur - overCand > AT_CAP_EPSILON ? 'OVER_CAP_REDUCED_BUT_STILL_CAPPED' : 'CAPPED_STAYS_CAPPED';
-  if (was) return 'CAP_LOST';
-  if (now) return 'CAP_REACHED';
+  // The cap moves too ("+1% to Maximum Fire Resistance"): 75% of 75% that becomes 75% of 76% lost nothing.
+  if (was && cand < cur - AT_CAP_EPSILON) return 'CAP_LOST';
+  if (now && cand > cur + AT_CAP_EPSILON) return 'CAP_REACHED';
   if (cand > cur + AT_CAP_EPSILON) return 'BELOW_CAP_IMPROVED';
   if (cand < cur - AT_CAP_EPSILON) return 'BELOW_CAP_WORSENED';
   return 'BELOW_CAP_UNCHANGED';
@@ -222,6 +225,7 @@ function analyzeResistance(rawCur, rawCand, el) {
     cur,
     cand,
     cap: capCand ?? capCur,
+    oldCap: capCur,
     candidateDeficit: candDef,
     deficitDelta: baseDef !== null && candDef !== null ? candDef - baseDef : null,
     flex: bufCur !== null && bufCand !== null ? overcapUtility(bufCand) - overcapUtility(bufCur) : 0,
@@ -326,7 +330,8 @@ function buildWarnings(profile, resist, rawCur, rawCand, item, equipped) {
   for (const r of Object.values(resist.elements)) {
     const values = { cur: r.cur, cand: r.cand, cap: r.cap };
     if (r.state === 'CAP_LOST') warnings.push({ code: 'RES_CAP_LOST', severity: 'critical', metric: `${r.element}_res`, values });
-    else if (r.state === 'BELOW_CAP_WORSENED') warnings.push({ code: 'RES_DEFICIT_WORSENED', severity: 'high', metric: `${r.element}_res`, values });
+    // When the limit came down with it, the one it was short of is the old one.
+    else if (r.state === 'BELOW_CAP_WORSENED') warnings.push({ code: 'RES_DEFICIT_WORSENED', severity: 'high', metric: `${r.element}_res`, values: { ...values, cap: r.cand < r.cap ? r.cap : r.oldCap } });
   }
   const hit = profile.worst_max_hit;
   if (hit.absolute_delta !== null && hit.absolute_delta < 0 && Math.abs(hit.percent_delta ?? 0) >= 0.5) {
@@ -519,6 +524,13 @@ function decideVerdict(rawScore, guardrails, partial, conflict) {
   return { verdict: bandOf(final), score: final };
 }
 
+// The listings of a search get the same warning as the comparison.
+function capLossWarnings(rawCur, rawCand) {
+  return Object.values(analyzeResistances(rawCur, rawCand).elements)
+    .filter((r) => r.state === 'CAP_LOST')
+    .map((r) => ({ code: 'RES_CAP_LOST', severity: 'critical', metric: `${r.element}_res`, values: { cur: r.cur, cand: r.cand, cap: r.cap } }));
+}
+
 /** 50 = same as equipped; guardrail-only warning codes stay internal. */
 function judgeSlot({ buildInfo, baselineRaw, candidateRaw, item, equipped }) {
   const primary = resolvePrimaryMetric(buildInfo, baselineRaw);
@@ -542,4 +554,4 @@ function judgeSlot({ buildInfo, baselineRaw, candidateRaw, item, equipped }) {
   };
 }
 
-module.exports = { judgeSlot, spiritShortage, wearWarnings, resolvePrimaryMetric, PUBLIC_VERDICT_ORDER };
+module.exports = { judgeSlot, capLossWarnings, spiritShortage, wearWarnings, resolvePrimaryMetric, PUBLIC_VERDICT_ORDER };

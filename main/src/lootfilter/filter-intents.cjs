@@ -197,7 +197,8 @@ const rulesOf = (block) =>
 function sourceOfBase(filter, intent, targetIndex) {
   const holds = (c) => c.kind === 'block' && c.enabled && !!baseLineOf(c, intent.base);
   const from = findTier(filter, intent.target.type, intent.from);
-  if (from >= 0 && from !== targetIndex && holds(filter.chunks[from])) return { index: from };
+  // Also from a tier that is off now: the item was moved out while the player had it on.
+  if (from >= 0 && from !== targetIndex && baseLineOf(filter.chunks[from], intent.base)) return { index: from };
   // Already in the target tier: taking it from elsewhere would drop the "exhide" copy.
   if (holds(filter.chunks[targetIndex])) return { index: -1 };
   const found = [];
@@ -208,8 +209,14 @@ function sourceOfBase(filter, intent, targetIndex) {
   return { index: found.length ? found[0] : -1 };
 }
 
+// One name the game does not know and it refuses the whole file, so a name the online filter dropped is never written.
+function listedIn(online) {
+  let names = null;
+  return (base) => (names ??= new Set(online.blocks.flatMap((b) => b.conditions.filter((c) => c.key === 'BaseType').flatMap((c) => c.values)))).has(base);
+}
+
 // Writes on the working copy `filter`: one new filter per list of changes, not per change.
-function applyOne(filter, intent) {
+function applyOne(filter, intent, listed) {
   const index = findTier(filter, intent.target.type, intent.target.tier);
   if (index < 0) return { reason: 'tier-missing' };
   const block = filter.chunks[index];
@@ -231,13 +238,18 @@ function applyOne(filter, intent) {
     }
     case 'set-enabled':
       return put(setEnabled(block, intent.enabled)) || { reason: 'unsafe-block' };
-    case 'add-base':
-      return put(withBase(block, intent.base)) || { reason: 'no-base-list' };
+    case 'add-base': {
+      const added = withBase(block, intent.base);
+      if (!added) return { reason: 'no-base-list' };
+      return listed(intent.base) ? put(added) : { reason: 'base-gone' };
+    }
     case 'remove-base':
-      return baseLineOf(block, intent.base) ? put(withoutBase(block, intent.base)) : { reason: 'base-missing' };
+      if (baseLineOf(block, intent.base)) return put(withoutBase(block, intent.base));
+      return { reason: listed(intent.base) ? 'base-missing' : 'base-gone' };
     case 'move-base': {
       const added = withBase(block, intent.base);
       if (!added) return { reason: 'no-base-list' };
+      if (!listed(intent.base)) return { reason: 'base-gone' };
       const source = sourceOfBase(filter, intent, index);
       if (source.ambiguous) return { reason: 'ambiguous' };
       if (source.index >= 0 && filter.chunks[source.index].fragile) return { reason: 'unsafe-block' };
@@ -281,14 +293,16 @@ function withSound(block, sound) {
   return insertLine(next, at, line);
 }
 
-function applyIntents(filter, intents) {
+// `online`: the filter as the game downloaded it, when `filter` already has changes.
+function applyIntents(filter, intents, online = filter) {
   const work = { chunks: filter.chunks.slice() };
+  const listed = listedIn(online);
   const unresolved = [];
   (intents || []).forEach((intent, index) => {
-    const result = applyOne(work, intent);
+    const result = applyOne(work, intent, listed);
     if (!result.ok) unresolved.push({ index, intent, reason: result.reason });
   });
   return { filter: makeFilter(work.chunks), unresolved };
 }
 
-Object.assign(exports, { validateIntent, cleanTarget, applyIntents, isSoundFile, THRESHOLD_KEYS });
+Object.assign(exports, { validateIntent, cleanTarget, applyIntents, isSoundFile, rulesOf, THRESHOLD_KEYS });

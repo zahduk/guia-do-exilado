@@ -503,5 +503,27 @@ test('slot, score and resistances of an answer', () => {
   assert.deepEqual(model.resistViews(pt, pres).map((r) => [r.cur, r.value, r.delta, r.tone]), [['7', '52%', '+45', 'pos'], ['14', '14%', '', 'neu']]);
 });
 
+// --- texts of the verdict and of the errors ---
+
+test('a gain and a loss that cancel out have their own title', () => {
+  const p = { verdict: 'SIDEGRADE', verdict_label: 'Sidegrade', rows: [] };
+  assert.deepEqual(I18N.map((i) => model.verdictTitle(i, p)), ['SIDEGRADE', 'EQUIVALENTE']);
+  assert.deepEqual(I18N.map((i) => model.verdictTitle(i, { ...p, trade_off: true })), ['TRADEOFF', 'GANHA E PERDE']);
+});
+
+test('every error the engine gives to the Upgrader has its own text on the card too', () => {
+  const read = (file) => fs.readFileSync(path.join(root, 'renderer/src/web', file), 'utf8');
+  const card = new Set(/KNOWN_ERRORS = new Set\(\[([^\]]*)\]/.exec(read('compare/compare-overlay.component.ts'))[1].match(/[A-Z_]+/g));
+  const tab = [.../const ERROR_KEYS[^{]*\{([^}]*)\}/.exec(read('background/pob.service.ts'))[1].matchAll(/^\s*([A-Z_]+): '([^']+)'/gm)];
+  // The card never asks for these: it has no slot of its own, and shows another screen without a build.
+  const elsewhere = new Set(['ITEM_INCOMPATIBLE', 'SLOT_INVALID', 'RESTORE_FAILED', 'NO_BUILD_LOADED']);
+  assert.ok(tab.length > 12);
+  for (const [, code, key] of tab) {
+    assert.ok(card.has(code) || elsewhere.has(code), code);
+    for (const dict of [EN, PT_BR]) assert.ok(dict[key], key);
+  }
+  for (const code of card) for (const dict of [EN, PT_BR]) assert.ok(dict[`compare.err.${code}.title`] && dict[`compare.err.${code}.body`], code);
+});
+
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `Comparação (textos, item copiado e ficha): ${checked} testes ok.`);
 process.exit(errors ? 1 : 0);

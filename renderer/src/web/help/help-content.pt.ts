@@ -18,7 +18,7 @@ export const HELP_PT: HelpSection[] = [
         items: [
           'Abra o Guia do Exilado e depois o jogo.',
           'Entre com um personagem. O rodapé do app passa a mostrar **Acompanhando o jogo**, com o nome, a classe e o nível do personagem.',
-          'Se o rodapé avisar que o log não foi encontrado, escolha o arquivo Client.txt em **Configurações → Integrações**.',
+          'Se o rodapé avisar que o registro não foi encontrado mesmo com o jogo aberto, escolha o arquivo Client.txt em **Configurações → Integrações**.',
         ],
       },
       { t: 'demo', demo: 'status', caption: 'Rodapé com o jogo conectado: personagem, nível e cronômetro da campanha.' },
@@ -101,7 +101,7 @@ export const HELP_PT: HelpSection[] = [
         t: 'p',
         text: 'A etapa atual também aparece por cima do jogo, num painel pequeno chamado **HUD**. O clique atravessa o painel: só os botões pegam o mouse. Dá para arrastar pela imagem do ato e fechar no X.',
       },
-      { t: 'demo', demo: 'hud', caption: 'HUD no Ato 2: chefe da área, bônus permanente, próximo destino, tempos e nível (em vermelho quando abaixo do nível da área).' },
+      { t: 'demo', demo: 'hud', caption: 'HUD no Ato 2: chefe da área, bônus permanente, próximo destino, tempos e nível (verde perto do nível da área, vermelho longe demais).' },
       { t: 'goto', label: 'Abrir a Campanha', route: '/campanha' },
     ],
   },
@@ -370,7 +370,7 @@ export const HELP_PT: HelpSection[] = [
         t: 'keys',
         rows: [
           { hk: 'zoneLayouts', text: 'Mostra os layouts da área atual. Escolha o desenho igual ao seu minimapa.' },
-          { hk: 'passiveTree', text: 'Mostra a árvore da sua build por cima da árvore do jogo. Verde é ponto novo, branco continua e vermelho sai.' },
+          { hk: 'passiveTree', text: 'Mostra a árvore da sua build por cima da árvore do jogo. A legenda no painel diz a cor dos pontos novos, dos que você já tem, dos que saem e dos de cada conjunto de armas.' },
           { hk: 'stashPrices', text: 'Aperte com uma aba especial do baú aberta, como Moedas ou Essências, para ver o preço de cada item. Aperte de novo para fechar.' },
           { hk: 'runeshape', text: 'Mostra as recompensas possíveis das runas, com o preço de cada uma.' },
         ],
@@ -413,6 +413,17 @@ export const HELP_PT: HelpSection[] = [
       },
       { t: 'tip', text: '**Dica:** a pesquisa procura em todas as categorias de uma vez.' },
       { t: 'goto', label: 'Abrir a Economia', route: '/economia' },
+      { t: 'h', text: 'Stash Tracker' },
+      { t: 'p', text: 'Mostra quanto vale o seu baú e quanto ele mudou. Só entram as abas públicas, e itens raros ficam sem preço.' },
+      {
+        t: 'steps',
+        items: [
+          'No jogo, clique com o botão direito na aba e marque **Pública**.',
+          'No app, escreva a sua conta (Nome#1234).',
+          'Clique em **Atualizar**. Dá para atualizar a cada 30 minutos.',
+        ],
+      },
+      { t: 'goto', label: 'Abrir o Stash Tracker', route: '/patrimonio' },
     ],
   },
   {
@@ -501,6 +512,24 @@ export const HELP_PT: HelpSection[] = [
     ],
   },
   {
+    id: 'servicos',
+    icon: 'users',
+    title: 'Serviços',
+    short: 'Contrate outros jogadores, ou compre e venda em quantidade.',
+    intro: 'Jogadores oferecem ajuda em **Serviços** e vendem em quantidade no **Mercado**. O pagamento é combinado entre vocês, com moeda do jogo.',
+    blocks: [
+      {
+        t: 'list',
+        items: [
+          '**Contratar ou comprar**: com o jogo aberto, clique em **Solicitar** ou **Sussurrar**. O resto se combina no chat.',
+          '**Anunciar**: entre com o Discord em **Meus anúncios**. O anúncio fica 7 dias no ar e aparece no nosso Discord.',
+          '**Avaliar**: depois do serviço, dê uma nota em **Histórico**.',
+        ],
+      },
+      { t: 'goto', label: 'Abrir Serviços', route: '/servicos' },
+    ],
+  },
+  {
     id: 'ferramentas',
     icon: 'sliders',
     title: 'Ferramentas',
@@ -513,6 +542,11 @@ export const HELP_PT: HelpSection[] = [
         text: 'Os macros enviam comandos de chat por você. [[hk:hideout]] leva ao hideout e [[hk:macroMenu]] abre um menu com os seus comandos, como /exit e /dnd.',
       },
       { t: 'demo', demo: 'macros', caption: 'Menu de macros com os comandos de chat cadastrados.' },
+      { t: 'h', text: 'Busca ao vivo' },
+      {
+        t: 'p',
+        text: 'Cole o link de uma busca do site de trade e o app avisa quando aparecer um anúncio novo. No jogo, [[hk:liveSearch]] abre a lista.',
+      },
       { t: 'h', text: 'Simulador de Craft' },
       {
         t: 'p',
@@ -530,6 +564,11 @@ export const HELP_PT: HelpSection[] = [
           '**Alarmes**: crie um temporizador ou escolha um horário. O aviso toca um som e aparece por cima do jogo.',
           '**Notas**: um caderno com modelos e lista de objetivos. Você pode fixar uma nota por cima do jogo.',
         ],
+      },
+      { t: 'h', text: 'Lousa' },
+      {
+        t: 'p',
+        text: 'Desenhe por cima do jogo e salve como imagem. Escolha a tecla em **Configurações → Geral e interface → Lousa**.',
       },
       { t: 'goto', label: 'Abrir os Macros', route: '/ferramentas' },
     ],

@@ -2,12 +2,41 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { registerHooks } from 'node:module';
+import { installTsHarness, provide } from './fixtures/test-harness.mjs';
+import { useAngularSignals } from './fixtures/angular-signals.mjs';
 
-// The app imports TypeScript files without extension.
-registerHooks({
-  resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
+class ConfigService {}
+class DataService {}
+class IconsService {}
+class PobService {}
+class I18n {}
+// The trade lists as the site writes them, with the number of each passive.
+const siteList = (texts) => ({ ok: true, data: { items: [], static: [], stats: [{ id: 'enchant', entries: Object.entries(texts).map(([id, text]) => ({ id, text })) }] } });
+const ALLOCATES = 'enchant.stat_2954116742|';
+let pasted = '';
+const bridge = {
+  price: {
+    data: async () => siteList({ [ALLOCATES + 1]: 'Allocates Insulated Treads', [ALLOCATES + 2]: 'Allocates Grit', [ALLOCATES + 3]: 'Allocates Sniper', 'explicit.stat_3299347043': '# to maximum Life', 'explicit.stat_1': '#% increased Fire Damage' }),
+    statsPt: async () => siteList({ [ALLOCATES + 1]: 'Atribui Passos Isolantes', [ALLOCATES + 2]: 'Atribui Sede de Poder', [ALLOCATES + 3]: 'Atribui Sede de Poder', 'explicit.stat_3299347043': '# de vida máxima', 'explicit.stat_1': 'Dano de fogo aumentado em #%' }),
+  },
+  anoints: { searchInGame: async (text) => ((pasted = text), { ok: true }) },
+};
+const nothing = class {};
+installTsHarness({
+  virtual: {
+    '../background/bridge': { bridge },
+    '../background/config.service': { ConfigService },
+    '../background/data.service': { DataService },
+    '../background/icons.service': { IconsService },
+    '../background/pob.service': { PobService },
+    '../i18n/i18n': { I18n, TPipe: nothing },
+    '../ui/icon.component': { IconComponent: nothing },
+    '../ui/select.component': { SelectComponent: nothing },
+    './anoint-words.component': { AnointWordsComponent: nothing },
+  },
 });
+Object.assign(globalThis.__harnessModules['@angular/core'], { Pipe: null });
+const { signal, flush } = useAngularSignals();
 const lg = await import('../renderer/src/web/anoints/anoint-logic.ts');
 
 let errors = 0;
@@ -113,6 +142,51 @@ const realDict = lg.buildDictionary(real.recipes);
 ok(realDict.size > 100 && realDict.has('Damage'), `dicionário real: ${realDict.size}`);
 const chipsReal = lg.keywordChips(asc.map((r) => r.stats), realDict, lg.EMPTY_FILTER);
 ok(chipsReal.length > 20 && chipsReal[0].count >= chipsReal[chipsReal.length - 1].count, 'chips reais ordenados');
+
+// ---------- The screen with the game in Portuguese ----------
+{
+  const { ItemLangService } = await import('../renderer/src/web/item-check/item-lang.service.ts');
+  const { GameTextService } = await import('../renderer/src/web/price-check/game-text.service.ts');
+  const { AnointsComponent } = await import('../renderer/src/web/anoints/anoints.component.ts');
+  const recipe = ['Ire', 'Ire', 'Ire'];
+  const list = [
+    { id: 1, name: 'Insulated Treads', stats: ['+20 to maximum Life', '10% increased Fire Damage'], recipe },
+    { id: 2, name: 'Grit', stats: ['10% increased Fire Damage', 'Something the site does not list'], recipe },
+    { id: 3, name: 'Sniper', stats: ['Something the site does not list'], recipe },
+  ];
+  globalThis.fetch = async (url) => ({ ok: true, json: async () => (url === 'data/instills.json' ? { version: '1_0', recipes: list } : { gems: {} }) });
+  const mode = signal('en');
+  provide(ConfigService, { config: () => ({}) });
+  provide(DataService, { namesMode: mode, load: async () => undefined });
+  provide(IconsService, { load: async () => undefined });
+  provide(PobService, { anointRecipes: async () => ({ ok: true, data: { version: '1_0', recipes: list.map((r) => ({ ...r })) } }) });
+  provide(I18n, { t: (k, p) => (p ? k + JSON.stringify(p) : k) });
+  provide(ItemLangService, new ItemLangService());
+  provide(GameTextService, new GameTextService());
+  provide(globalThis.__harnessModules['@angular/core'].DestroyRef, { onDestroy: () => undefined });
+  const screen = new AnointsComponent();
+  const settle = async () => {
+    flush();
+    await new Promise((done) => setTimeout(done, 20));
+    flush();
+  };
+  await settle();
+  const find = (q) => (screen.setSearch(q), screen.results().map((a) => a.id));
+  same([find('insulated treads'), screen.text(list[0])], [[1], { name: 'Insulated Treads', stats: list[0].stats }], 'nomes em inglês: tudo em inglês');
+  mode.set('pt');
+  await settle();
+  same(['passos isolantes', 'vida', 'dano de fogo', 'sede de poder', 'insulated treads', 'fire damage'].map(find), [[1], [1], [2, 1], [2, 3], [1], [2, 1]], 'nomes em português: a busca acha o nome e o efeito nas duas línguas, e as duas passivas de nome igual');
+  same(screen.text(list[0]), { name: 'Passos Isolantes', stats: ['+20 de vida máxima', 'Dano de fogo aumentado em 10%'] }, 'nomes em português: nome e efeito como no jogo');
+  same(screen.text(list[1]).stats, list[1].stats, 'nomes em português: efeito sem tradução para todas as linhas fica inteiro em inglês');
+  await screen.searchInGame(list[0]);
+  same([pasted, screen.toast()], ['^(Passos.Isolantes)$', 'anoints.pasted{"name":"Passos Isolantes"}'], 'nomes em português: a busca colada no jogo tem o nome em português');
+  same(['grit', 'sede de poder', 'passos isolantes', 'nada disso'].map((q) => (find(q), screen.namesNote())), ['anoints.effectsEnglish', 'anoints.effectsEnglish', '', ''], 'nomes em português: o aviso só aparece com um efeito em inglês na tela');
+  find('');
+  same(screen.namesNote(), 'anoints.effectsEnglish', 'nomes em português: a lista inteira tem efeito em inglês, e o aviso volta');
+  screen.hide(2, { currentTarget: { closest: () => null } });
+  screen.hide(3, { currentTarget: { closest: () => null } });
+  same(screen.namesNote(), '', 'nomes em português: com tudo traduzido na tela, sem aviso');
+}
 
 // The app's list against the player's PoB2 (skipped when it is not installed).
 const treeRoot = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Path of Building Community (PoE2)', 'TreeData');

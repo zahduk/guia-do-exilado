@@ -43,6 +43,8 @@ const craft = (slug) => {
   same((await allClasses()).length, 0, 'poço: nenhuma tabela carregou');
   globalThis.fetch = online;
   ok((await classTiers('Rings')) !== null, 'e o próximo anel tenta de novo e mostra os tiers');
+  const traps = await classTiers('Traps');
+  same([mt.tierCount(traps, ['+2 to Trap Limit'], 1), mt.tierCount(traps, ['+1 to Trap Limit'], 2)], [2, 2], 'o mod profanado com o mesmo texto não conta como mais um tier');
   const index = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/index.json'), 'utf8'));
   same((await allClasses()).length, index.classes.length, 'todas as classes');
   same(asked.length, index.classes.length + 1, 'cada arquivo uma vez');
@@ -102,6 +104,22 @@ const regrowth = view.tierView(parseItem(daggerRaw), daggerRaw, daggers).rows.fi
 same([regrowth?.tier, regrowth?.tiers], [2, 4], 'card: valor fixo com o total de tiers');
 same(mt.lookupLine(daggers, 'Grants 4 Life per Enemy Hit')?.tier, 2, 'cópia sem tier: valor fixo acha o tier');
 same(mt.lookupLine(daggers, 'Grants 9 Life per Enemy Hit'), null, 'valor fixo fora dos tiers');
+// One family writes the same line in several modifiers, each with its own tiers: "+# to Armour" alone or in a hybrid, a normal or a desecrated one.
+{
+  const card = (cls, slug, label, tier, ...lines) => {
+    const raw = [`Item Class: ${cls}`, 'Rarity: Rare', 'Test Name', 'Test Base', '--------', `${label}: 100`, '--------', 'Item Level: 82', '--------', `{ Prefix Modifier "Test" (Tier: ${tier}) }`, ...lines].join('\n');
+    const [row] = view.tierView(parseItem(raw), raw, mt.buildIndex([craft(slug)])).rows;
+    return [row.tier, row.tiers];
+  };
+  const armour = (tier, ...lines) => card('Body Armours', 'Body_Armours_str_dex_int', 'Armour', tier, ...lines);
+  same(armour(8, '+10(9-16) to Armour', '+6(5-8) to maximum Energy Shield'), [8, 8], 'card: armadura com escudo de energia, pior tier');
+  same(armour(8, '+10(9-16) to Armour', '+8(6-10) to Evasion Rating'), [8, 8], 'card: armadura com evasão');
+  same(armour(11, '+20(16-27) to Armour'), [11, 11], 'card: só armadura');
+  const mace = (tier, ...lines) => card('One Hand Maces', 'One_Hand_Maces', 'Physical Damage', tier, ...lines);
+  same(mace(8, '45(40-49)% increased Physical Damage'), [8, 8], 'card: dano físico da maça, sem contar o mod profanado');
+  same(mace(1, '130(110-154)% increased Physical Damage', '15% reduced Attack Speed'), [1, 1], 'card: e o profanado sem contar os outros');
+  same(card('Jewels', 'Time-Lost_Diamond', 'Radius', 1, 'Upgrades Radius to Large', '25% reduced Effect of Small Passive Skills in Radius'), [1, 1], 'card: primeira linha sem número');
+}
 // The card text drops "— Unscalable Value" like the parser (Gale Wound jewel, debug log #100).
 same(view.rawModBlocks('Item Class: Jewels\n--------\n{ Prefix Modifier "Gale" }\nUpgrades Radius to Large — Unscalable Value\n10(8-12)% increased Damage'), [['Upgrades Radius to Large', '10% increased Damage']], 'card: sem "Unscalable Value"');
 same(view.rawModBlocks('Classe do Item: Joias\n--------\n{ Modificador Prefixo }\nAumenta o Raio para Grande — Valor não escalável'), [['Aumenta o Raio para Grande']], 'card: sem "Valor não escalável"');
@@ -291,6 +309,21 @@ ok(shockInfo.min <= 81 && shockInfo.max >= 81, 'well: faixa do maior número');
   same(flat.slice(0, 5), [], 'well: número sem % em português não muda');
   same(['INCREASED ENERGY SHIELD RECHARGE RATE', 'INCREASED ACCURACY RATING'].map((t) => wm.fixPercent('170,6 ' + t)), ['17% INCREASED ENERGY SHIELD RECHARGE RATE', '17% INCREASED ACCURACY RATING'], 'well: % lido como 0,6 em inglês');
 }
+// Some modifiers have no number: read, but with no tier to compare.
+{
+  const read = (slug, lang, ...texts) => {
+    const lines = texts.flatMap((t, i) => t.split('\n').map((l, k, all) => L(l, 956, 1049 + i * 162 + (k * 2 - all.length + 1) * 22, 600, 31)));
+    const o = wm.wellOptions(lines, { imgH: 2160, left: 0 });
+    const ch = wm.wellChoices(o, wm.classFits(o, classes.filter((c) => c.slug === slug), lang, classes));
+    return [ch.length, wm.askKey(ch, 'x', wm.plainOptions(o, classes, lang)), !!wm.bestChoice(ch)];
+  };
+  same(read('Boots_int', 'en', '+38% TO FIRE RESISTANCE', 'CORRUPTED BLOOD CANNOT BE INFLICTED ON YOU', '+30 TO INTELLIGENCE'), [2, '', false], 'well: mod sem número não é opção perdida');
+  same(read('Quivers', 'en', '+30 TO ACCURACY RATING', 'INCREASES AND REDUCTIONS TO PROJECTILE SPEED ALSO\nAPPLY TO DAMAGE WITH BOWS', '22% INCREASED PROJECTILE SPEED'), [2, '', false], 'well: mod sem número em duas linhas');
+  const bolts = (t) => wm.classFits(wm.wellOptions([L(t, 0, 0, 9, 9)]), classes.filter((c) => c.slug === 'Crossbows'), 'pt', classes).map((f) => [f.tiers[0].tier, f.tiers[0].tiers]);
+  same([bolts('CARREGA 1 SETA ADICIONAL'), bolts('CARREGA 2 SETAS ADICIONAIS')], [[[2, 2]], [[1, 2]]], 'well: singular e plural em português são tiers do mesmo mod');
+  same(read('Boots_int', 'pt', '+38% À RESISTÊNCIA A DANO DE FOGO', 'VOCÊ NÃO PODE SOFRER SANGUE CORROMPIDO', '+30 À INTELIGÊNCIA'), [2, '', false], 'well: mod sem número em português');
+  for (const t of ['+E% TO COLD RESISTANCE', 'CORRUPTED']) same(read('Boots_int', 'en', '+38% TO FIRE RESISTANCE', t, '+30 TO INTELLIGENCE')[1], 'rscan.unread', `well: "${t}" continua faltando`);
+}
 // "Best" only when nothing can beat it.
 {
   const c = (tier, tierMax = tier, roll = 0.5, sure = true) => ({ option: { y: 0 }, info: { ...mk(tier, 9, roll), tierMax, sure } });
@@ -318,12 +351,33 @@ same(rm.closestName('Arcanists Etcber', rewardNames), "Arcanist's Etcher", 'remn
 same(rm.closestName('Thaumaturgic Flux (Level 99)', rewardNames), null, 'remnant: nível que não existe não vira outro');
 same(rm.closestName('Skill Level 20: Conductive Runes', rewardNames), null, 'remnant: gema de habilidade fica sem preço');
 const rl = [L('2x Chaos Orb', 0, 200, 9, 9), L('Ix Divine Orb', 0, 100, 9, 9), L('Exalted Orb', 0, 300, 9, 9)];
-const rrw = rm.remnantRows(rl, new Map(rewardNames.map((n) => [n, n])), new Map([['divine orb', { div: 1 }], ['chaos orb', { div: 0.01 }], ['exalted orb', { div: 0.002 }]]));
+const rprices = new Map([['divine orb', { div: 1 }], ['chaos orb', { div: 0.01 }], ['exalted orb', { div: 0.002 }]]);
+const remnant = (lines) => rm.remnantRows(lines, new Map(rewardNames.map((n) => [n, n])), rprices, { imgH: 1080, left: 0 });
+const rrw = remnant(rl);
 same(rrw.map((r) => [r.name, r.qty, r.div]), [['Divine Orb', 1, 1], ['Chaos Orb', 2, 0.02], ['Exalted Orb', 0, null]], 'remnant: de cima para baixo, preço vezes a quantidade');
 same(rm.bestReward(rrw).name, 'Divine Orb', 'remnant: a melhor');
-const missing = rm.remnantRows([L('IX Ancient Rune of Mechanism', 0, 0, 9, 9)], new Map([['Divine Orb', 'Divine Orb']]), new Map([['ancient rune of mechanism', { div: 0.004, name: 'Ancient Rune of Mechanism' }]]));
+const missing = rm.remnantRows([L('IX Ancient Rune of Mechanism', 0, 0, 9, 9)], rm.rewardNames(['Divine Orb'], ['Ancient Rune of Mechanism'], () => undefined), new Map([['ancient rune of mechanism', { div: 0.004 }]]), { imgH: 1080, left: 0 });
 same(missing.map((r) => [r.name, r.div]), [['Ancient Rune of Mechanism', 0.004]], 'remnant: fora da lista do app, mas com preço');
 same(rm.bestReward(rrw.slice(0, 1)), null, 'remnant: uma só não ganha destaque');
+{
+  // Right edges as in a real 1080p capture; the chat ends anywhere else.
+  const list = (...texts) => remnant(texts.map((t, i) => L(t, 385 + (i % 3), 164 + i * 48, 150, 18)));
+  const mixed = list('2x Chaos Orb', 'Very Rare Unique item', '1x Exalted Orb', 'Uncut Spirit Gem');
+  same(mixed.map((r) => [r.name, r.div]), [['Chaos Orb', 0.02], ['', null], ['Exalted Orb', 0.002], ['', null]], 'remnant: recompensa que o app não conhece aparece sem preço');
+  same([rm.bestReward(mixed).name, rm.bestWord(mixed), rm.bestWord(mixed.filter((r) => r.name)), rm.bestWord(rrw)], ['Chaos Orb', 'rscan.top', 'rscan.best', 'rscan.top'], 'remnant: com uma linha sem preço, a mais cara não é chamada de melhor');
+  same(remnant([L('2x Chaos Orb', 385, 164, 150, 18), L('Alguém no chat', 40, 600, 300, 18)]).length, 1, 'remnant: texto fora do alinhamento da lista não vira recompensa');
+  same(list('1x Rune of Liberation')[0].name, 'Rune of Liberation', 'remnant: runa nova do 1.0');
+}
+{
+  // The game in either language, whatever the app shows, with every name that comes with the prices.
+  const pt = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/names-pt.json'), 'utf8'));
+  const names = { ...pt.bases, ...pt.items, ...pt.uniques };
+  const ptName = (en) => names[en] ?? names[en.replace(/'/g, '')];
+  const priced = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/economy-league-start.json'), 'utf8')).items.filter((i) => ['Runes', 'Currency', 'UncutGems', 'Expedition', 'Ritual'].includes(i.cat)).map((i) => i.name);
+  const both = rm.rewardNames(rewardNames, priced, ptName);
+  const wrong = (write) => rewardNames.filter((n) => rm.remnantRows([L('1x ' + write(n), 0, 0, 9, 9)], both, rprices, { imgH: 1080, left: 0 })[0]?.name !== n);
+  same([wrong((n) => n), wrong(ptName)], [[], []], 'remnant: jogo em inglês ou em português, cada recompensa com o próprio nome');
+}
 
 // Gems of the Remnant: no poe.ninja page, so the listings of the trade site price them.
 const gp = await import(web + 'rewards-scan/gem-price.ts');
@@ -350,9 +404,9 @@ for (const [names, word] of [[gemEn, 'Skill Level 20: '], [gemPt, 'Habilidade N�
 for (const n of rewardNames) for (const names of [gemEn, gemPt]) same(readGem(n, names), null, `gema: a recompensa ${n} não é`);
 const itemsPt = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/names-pt.json'), 'utf8')).items;
 for (const n of rewardNames) if (itemsPt[n]) same(readGem(itemsPt[n], gemPt), null, `gema em português: a recompensa ${itemsPt[n]} não é`);
-const gemRows = rm.remnantRows([L('Support: Scouring Flarne', 0, 200, 9, 9), L('Skill Level 20: Grim Pillars', 0, 100, 9, 9), L('Ix Divine Orb', 0, 300, 9, 9), L('Support: Nothing Like This', 0, 400, 9, 9)], new Map(rewardNames.map((n) => [n, n])), new Map([['divine orb', { div: 1 }]]), gemEn, new Map([['scouring flame|', 0.2]]));
-same(gemRows.map((r) => [r.name, r.qty, r.div, !!r.gem]), [['Grim Pillars', 1, null, true], ['Scouring Flame', 1, 0.2, true], ['Divine Orb', 1, 1, false]], 'gema: entra na lista com o preço do trade; nome desconhecido fica de fora');
-same(rm.remnantRows([L('Support: Scouring Flame', 0, 0, 9, 9)], new Map(), new Map()), [], 'gema: sem a lista fica de fora');
+const gemRows = rm.remnantRows([L('Support: Scouring Flarne', 0, 200, 9, 9), L('Skill Level 20: Grim Pillars', 0, 100, 9, 9), L('Ix Divine Orb', 0, 300, 9, 9), L('Support: Nothing Like This', 0, 400, 9, 9)], new Map(rewardNames.map((n) => [n, n])), new Map([['divine orb', { div: 1 }]]), { imgH: 1080, left: 0 }, gemEn, new Map([['scouring flame|', 0.2]]));
+same(gemRows.map((r) => [r.name, r.qty, r.div, !!r.gem]), [['Grim Pillars', 1, null, true], ['Scouring Flame', 1, 0.2, true], ['Divine Orb', 1, 1, false], ['', 0, null, false]], 'gema: entra na lista com o preço do trade; nome desconhecido aparece sem preço');
+same(rm.remnantRows([L('Support: Scouring Flame', 385, 0, 150, 9)], new Map(), new Map(), { imgH: 1080, left: 0 }).map((r) => [r.name, r.div]), [['', null]], 'gema: sem a lista aparece sem nome nem preço');
 same(gp.gemQuery({ name: 'Grim Pillars', level: 20 }).query.filters.misc_filters, { filters: { gem_level: { min: 20 } } }, 'gema: nível na busca');
 same(gp.gemQuery({ name: 'Scouring Flame', level: null }).query.filters.misc_filters, undefined, 'gema: suporte sem nível na busca');
 const ask = (amount, currency) => ({ listing: { price: { amount, currency } } });

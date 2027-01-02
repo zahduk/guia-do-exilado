@@ -95,22 +95,6 @@
   font-size: var(--fs-md);
 }
 
-.orow.col {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-}
-
-.orow .gt b {
-  color: var(--copper-2);
-}
-
-.orow .er {
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  line-height: 1.35;
-}
-
 .orow .lords {
   display: inline-flex;
   white-space: nowrap;
@@ -120,14 +104,6 @@
   width: 1.3rem;
   height: 1.3rem;
   object-fit: contain;
-}
-
-.oi {
-  width: 1.5rem;
-  height: 1.5rem;
-  object-fit: contain;
-  vertical-align: middle;
-  margin-right: 6px;
 }
 
 .ptool {
@@ -278,30 +254,6 @@
   color: var(--copper-2);
   font-style: normal;
   font-size: var(--fs-xs);
-}
-
-.tc {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-}
-
-.t {
-  min-width: 1.15rem;
-  padding: 0 3px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: #5e574c;
-  font-style: normal;
-  font-size: var(--fs-xs);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.t.on {
-  border-color: var(--copper-dim);
-  background: rgba(194, 122, 67, 0.16);
-  color: var(--title);
 }
 
 .oni {

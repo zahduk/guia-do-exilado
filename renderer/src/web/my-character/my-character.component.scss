@@ -77,7 +77,6 @@
 
 .warn,
 .note,
-.err,
 .ok,
 .muted {
   display: flex;
@@ -87,8 +86,7 @@
   font-size: var(--fs-sm);
 }
 
-.warn,
-.err {
+.warn {
   color: var(--warn);
 }
 

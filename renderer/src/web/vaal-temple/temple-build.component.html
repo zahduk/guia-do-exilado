@@ -5,6 +5,9 @@
         <app-temple-goals [value]="store.goal()" (pick)="store.setGoal($event)" />
         <div class="switches">
           <app-temple-switch [on]="store.rules()" [label]="'temple.rules' | t" [hint]="'temple.rules.tip' | t" (toggled)="store.rules.set(!store.rules())" />
+          @if (store.rules()) {
+            <app-temple-switch [on]="store.russian()" label="Russian tech" [hint]="'temple.russian.tip' | t" (toggled)="store.russian.set(!store.russian())" />
+          }
           <app-temple-switch [on]="store.tier4()" [label]="'temple.tier4' | t" [hint]="'temple.tier4.tip' | t" (toggled)="store.toggleTier4()" />
         </div>
     </div>
@@ -13,6 +16,7 @@
       [brush]="store.brush()"
       [mask]="store.mask()"
       [rules]="store.rules()"
+      [russian]="store.russian()"
       [selected]="store.selected()"
       (pick)="store.pickCell($event)"
       (removed)="store.remove($event)"

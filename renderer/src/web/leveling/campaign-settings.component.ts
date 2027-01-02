@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { ConfigService } from '../background/config.service';
+import { ConfigService, type BoolKey } from '../background/config.service';
+import type { AppConfig } from '../background/models';
 import { I18n, TPipe } from '../i18n/i18n';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
 import { SETTINGS_PANEL_STYLES } from '../ui/settings-panel.styles';
@@ -63,7 +64,7 @@ export class CampaignSettingsComponent {
     this.cfg.patch('guide', { style: guideStyleOf(v) });
   }
 
-  protected bool(section: 'guide' | 'timer', key: string, ev: Event): void {
-    this.cfg.patch(section, { [key]: (ev.target as HTMLInputElement).checked } as never);
+  protected bool<S extends 'guide' | 'timer'>(section: S, key: BoolKey<AppConfig[S]>, ev: Event): void {
+    this.cfg.patch(section, { [key]: (ev.target as HTMLInputElement).checked } as Partial<AppConfig[S]>);
   }
 }

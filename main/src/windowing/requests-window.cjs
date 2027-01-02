@@ -5,11 +5,11 @@ const { foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
-const { applyZoom, kindZoom } = require('./zoom.cjs');
+const { applyZoom } = require('./zoom.cjs');
 const { placeOnGame } = require('./game-place.cjs');
 const overlays = require('./overlays.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
-const { createCardResize } = require('./overlay-resize.cjs');
+const { createOverlayCard } = require('./overlay-card.cjs');
 
 const KIND = 'tradeRequests';
 const SIZE_KIND = 'treq';
@@ -64,26 +64,13 @@ function wanted() {
   return shared.config?.tradeRequests?.card !== false && !!cardState.payload?.requests?.length;
 }
 
-function windowSize() {
-  const z = kindZoom(SIZE_KIND);
-  return { width: Math.round(cardState.width * z), height: Math.round(cardState.height * z) };
-}
-
-function placeRequestsWindow() {
-  const size = windowSize();
-  const saved = overlayDrag.savedPos(KIND);
-  if (saved) return shared.treqWin.setBounds(overlayDrag.clampToScreen(saved.x, saved.y, size.width, size.height));
-  placeOnGame(shared.treqWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top', ...size });
-}
-
-const savePlace = (b) => overlayDrag.savePos(KIND, b);
-const resize = createCardResize(SIZE_KIND, { getWin: () => shared.treqWin, size: windowSize, onResized: savePlace });
-const drag = overlayDrag.createWindowDrag({
+const { place: placeRequestsWindow, resize, drag, setPageSize } = createOverlayCard(KIND, {
+  sizeKind: SIZE_KIND,
   getWin: () => shared.treqWin,
-  onMoved: (b) => {
-    savePlace(b);
-    resize.sendSide();
-  },
+  state: cardState,
+  min: MIN_SIZE,
+  max: MAX_SIZE,
+  firstPlace: (size) => placeOnGame(shared.treqWin, { fx: PLACE_FX, fy: PLACE_FY, anchor: 'top', ...size }),
 });
 
 async function showCard() {
@@ -177,17 +164,7 @@ function registerRequestsWindowIpc({ onClose }) {
   ipcMain.on('treq:card-drag-start', (e) => fromCard(e) && drag.start());
   ipcMain.on('treq:card-drag-end', (e) => fromCard(e) && drag.end());
   ipcMain.on('treq:card-pin', (e, on) => fromCard(e) && overlayDrag.setPinned(KIND, on));
-  ipcMain.on('treq:card-size', (e, width, height) => {
-    if (!fromCard(e)) return;
-    cardState.width = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(width) || cardState.width)));
-    cardState.height = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(Number(height) || cardState.height)));
-    if (!shared.treqWin || shared.treqWin.isDestroyed() || drag.isDragging() || resize.refit()) return;
-    if (cardState.visible) placeRequestsWindow();
-    else {
-      const b = shared.treqWin.getBounds();
-      shared.treqWin.setBounds({ x: b.x, y: b.y, ...windowSize() });
-    }
-  });
+  ipcMain.on('treq:card-size', (e, width, height) => fromCard(e) && setPageSize(width, height));
 }
 
 Object.assign(exports, { updateRequestsCard, syncRequestsCard, setRequestsGameFocus, isRequestsOpen, isRequestsVisible: () => cardState.visible, resizeRequestsWindow, registerRequestsWindowIpc });

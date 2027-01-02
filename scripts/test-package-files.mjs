@@ -20,12 +20,15 @@ const built = fs.existsSync(path.join(dist, 'browser', 'index.html'));
   for (const file of fs.readdirSync(main, { recursive: true }).filter((f) => /\.[cm]?js$/.test(f) && !/vendor/.test(f))) {
     for (const [, spec] of fs.readFileSync(path.join(main, file), 'utf8').matchAll(/(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g)) {
       const name = spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');
-      if (!spec.startsWith('.') && !spec.startsWith('node:') && !builtinModules.includes(name) && name !== 'electron') used.add(name);
+      if (!spec.startsWith('.') && !spec.startsWith('node:') && !builtinModules.includes(name) && !['electron', 'original-fs'].includes(name)) used.add(name);
     }
   }
   ok(used.has('koffi'), 'a leitura dos require() funciona');
   same([...used].sort(), Object.keys(pkg.dependencies).sort(), 'dependencies');
 }
+
+// A thread's file is loaded from disk, not from inside the app archive.
+ok(pkg.build.asarUnpack.includes('main/src/shortcuts/key-shield-worker.cjs'), 'a thread da letra do atalho fica fora do app.asar');
 
 // Opening the portable twice wiped the folder of the running app. electron-builder's docs say false, but its code only gives each launch its own folder with true.
 {

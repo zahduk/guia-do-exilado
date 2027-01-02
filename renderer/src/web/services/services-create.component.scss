@@ -119,6 +119,9 @@
     color: var(--muted);
     font-size: var(--fs-xs);
   }
+  .warn {
+    color: var(--warn);
+  }
   input,
   textarea {
     padding: 8px 11px;

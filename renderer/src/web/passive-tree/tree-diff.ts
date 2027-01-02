@@ -1,4 +1,4 @@
-// green = new in this tree, white = kept, red = only in the tree before; the first tree is all new.
+// added = new in this tree, removed = only in the tree before; the first tree is all new. Colors in tree-paint.ts.
 
 export type NodeState = 'added' | 'kept' | 'removed';
 
@@ -17,6 +17,9 @@ export function diffSpecs(current: readonly number[], previous: readonly number[
   const removed = [...prev].filter((id) => !cur.has(id));
   return { added, kept, removed };
 }
+
+// A point the tree does not have: the build was made for another version of it.
+export const otherVersion = (tree: { nodes: Readonly<Record<string, unknown>>; quest?: readonly number[] }, nodes: readonly number[]): boolean => nodes.some((id) => !tree.nodes[id] && !tree.quest?.includes(id));
 
 export function stateMap(diff: TreeDiff): Map<number, NodeState> {
   const m = new Map<number, NodeState>();

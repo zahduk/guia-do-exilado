@@ -18,6 +18,7 @@ const { tr } = require('./app/lang.cjs');
 const { ChannelWatcher } = require('./app/channel.cjs');
 const shared = require('./app/shared.cjs');
 const { dlog, logUrl } = require('./app/debug-log.cjs');
+const { computerInfo } = require('./app/support-log.cjs');
 const security = require('./app/security.cjs');
 const { installQuitGuard } = require('./app/quit-guard.cjs');
 const { limitPermissions } = require('./app/permissions.cjs');
@@ -27,6 +28,7 @@ const appIpc = require('./app/ipc.cjs');
 const snapshot = require('./app/snapshot.cjs');
 const logSession = require('./host-files/log-session.cjs');
 const obsMirror = require('./server/obs-mirror.cjs');
+const chat = require('./shortcuts/chat.cjs');
 const clipboardWatch = require('./shortcuts/clipboard-watch.cjs');
 const gameFocus = require('./shortcuts/game-focus.cjs');
 const hotkeys = require('./shortcuts/hotkeys.cjs');
@@ -240,12 +242,20 @@ app.whenReady().then(() => setInterval(() => session.defaultSession.flushStorage
 installQuitGuard(app, () => shared.quitting);
 dropCrashedWindows(app);
 
-app.on('before-quit', () => {
+// Electron does not wait for promises: what a chat message still has to put back on the clipboard holds the exit, once and briefly.
+const GIVE_BACK_WAIT_MS = 500;
+let heldForClipboard = false;
+app.on('before-quit', (e) => {
   shared.quitting = true;
   shared.stateStore?.flush();
   shared.configStore?.flush();
   shared.trade?.limits.flush();
   void pobIpc.shutdownPobWorker();
+  const writing = heldForClipboard ? null : chat.giveBackNow();
+  if (!writing) return;
+  heldForClipboard = true;
+  e.preventDefault();
+  void Promise.race([writing, new Promise((r) => setTimeout(r, GIVE_BACK_WAIT_MS))]).then(() => app.quit());
 });
 
 const loggedTickErrors = new Set();
@@ -288,7 +298,6 @@ function safeStep(name, fn) {
 const LEAVE_FOR_UPDATE_MS = 400;
 
 function installPendingUpdate() {
-  shared.updater = new Updater((st) => overlays.send(shared.mainWin, 'update:status', st), dlog, { mode: () => updateMode(shared.config) });
   const install = shared.updater.installOnStart();
   if (!install) return false;
   const body =
@@ -301,7 +310,7 @@ function installPendingUpdate() {
   return true;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Config, IPC and the main window are what every later step builds on: a failure there still stops the start.
   splashWindow.showSplash();
   const dataDir = app.getPath('userData');
@@ -311,7 +320,9 @@ app.whenReady().then(() => {
   shared.config = security.sanitizeStoredConfig(openConfig(shared.configStore));
   trayMenu.applyLang();
   storeProblem.ready();
-  dlog('inicio', { version: app.getVersion(), focus: foregroundInfo().available });
+  dlog('inicio', { version: app.getVersion(), focus: foregroundInfo().available, ...computerInfo(shared.config) });
+  safeStep('newUpdater', () => (shared.updater = new Updater((st) => overlays.send(shared.mainWin, 'update:status', st), dlog, { mode: () => updateMode(shared.config) })));
+  await shared.updater?.dropWithdrawn();
   let leaving = false;
   safeStep('pendingUpdate', () => (leaving = installPendingUpdate()));
   if (leaving) return;
@@ -337,6 +348,7 @@ app.whenReady().then(() => {
   safeStep('updater', () => {
     const tick = () => void shared.updater?.tick();
     setTimeout(tick, 8000);
+    setTimeout(() => void shared.updater?.cleanTemp(), 30_000);
     updateTimer = setInterval(tick, 6 * 60 * 60 * 1000);
   });
   safeStep('channel', () => {

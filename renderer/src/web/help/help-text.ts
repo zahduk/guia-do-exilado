@@ -19,21 +19,22 @@ export function helpSegments(text: string): Seg[] {
   return out;
 }
 
-export function blockText(b: HelpBlock): string {
+// One text per item or row: a search shows, and reads, the line that answers it.
+export function blockTexts(b: HelpBlock): readonly string[] {
   switch (b.t) {
     case 'p':
     case 'h':
     case 'tip':
-      return b.text;
+      return [b.text];
     case 'steps':
     case 'list':
-      return b.items.join(' ');
+      return b.items;
     case 'keys':
-      return b.rows.map((r) => r.text).join(' ');
+      return b.rows.map((r) => r.text);
     case 'demo':
-      return b.caption;
+      return [b.caption];
     default:
-      return '';
+      return [];
   }
 }
 

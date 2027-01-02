@@ -5,6 +5,7 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
 import { FilterGroup } from './lootfilter-groups';
+import { onlyDecorates } from './lootfilter-items';
 import { SHAPE_PATHS } from './lootfilter-look';
 import { LootfilterLookComponent } from './lootfilter-look.component';
 import { LootfilterMoveComponent, MoveItem } from './lootfilter-move.component';
@@ -53,6 +54,8 @@ export class LootfilterTiersComponent {
   private readonly adder = viewChild<ElementRef<HTMLInputElement>>('adder');
 
   protected readonly tierId = tierId;
+  protected readonly onlyDecorates = onlyDecorates;
+  protected readonly isOn = (t: LootfilterTier) => t.enabled && t.visibility !== 'Hide';
   protected readonly look = (t: LootfilterTier) => lookOf(t.style);
   protected readonly size = (t: LootfilterTier) => sizeClass(t.style);
   protected readonly gameColor = (name: string | undefined) => (name && GAME_COLORS[name]) || 'var(--text-2)';
@@ -159,8 +162,7 @@ export class LootfilterTiersComponent {
   }
 
   protected visibility(t: LootfilterTier, show: boolean): void {
-    const v = show ? 'Show' : 'Hide';
-    if (t.visibility !== v) void this.state.setVisibility(t, v);
+    if (this.isOn(t) !== show) void this.state.setVisibility(t, show ? 'Show' : 'Hide');
   }
 
   protected dragStart(event: DragEvent, t: LootfilterTier, base: string): void {

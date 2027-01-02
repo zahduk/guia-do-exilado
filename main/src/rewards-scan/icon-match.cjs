@@ -6,17 +6,22 @@ const N = 12;
 // Icon pixels more transparent than this show the cell behind them and are left out.
 const MIN_ALPHA = 0.55;
 const MIN_PIXELS = 30;
-// Real captures: right items score 0.87 or more. Pieces of uniques stay under 0.79, an Omen without an icon in the app under 0.81.
+// Real captures: right items score 0.87 or more. Pieces of uniques stay under 0.81.
 const MIN_SCORE = 0.83;
-const FIRST_LOOK = 0.6;
+// A cell read a few pixels off its place looks much less like its icon than it does after the nudges.
+const FIRST_LOOK = 0.4;
 // Two names this close share the same art (Orb of Transmutation and its Greater and Perfect kinds).
 const TIE = 0.03;
 // Set-aside rewards that cannot be paid for yet are drawn without colour: they are compared in grey, where look-alike icons get closer.
 // Mean colour spread (0-255) of such a cell is 12 at most; the blue behind any other item gives 21 or more.
 const GREY_SPREAD = 16;
 const GREY_TIE = 0.06;
+// Compared only so an orb or an idol is not taken for an Omen: they get no name.
+const UNNAMED = ['currency', 'idols'];
 // The title's position can be a few pixels off.
 const NUDGES = [-0.03, 0, 0.03];
+// Where the game draws an icon in its cell, in cells (real captures).
+const DRAWN = { x: -0.025, y: 0.005, size: 0.96 };
 
 // The stack number and the gold seal cover these corners.
 const covered = (x, y) => (y < 4 && x < 3) || (y > 7 && x > 6);
@@ -111,23 +116,25 @@ function matchCell(viewAt, colours, greys) {
       best = { t, score };
     } else second = Math.max(second, score);
   }
-  return best && best.score >= MIN_SCORE && best.score - second >= (grey ? GREY_TIE : TIE) ? best : null;
+  if (!best || UNNAMED.includes(best.t.cat)) return null;
+  return best.score >= MIN_SCORE && best.score - second >= (grey ? GREY_TIE : TIE) ? best : null;
 }
 
 // grid = { x, y, cell, cols, rows } in pixels of the image. Hits: { name, cat, score, x, y, size }.
 function findInGrid(bgra, imgW, imgH, grid, templates) {
   const size = Math.round(grid.cell);
+  const side = Math.round(DRAWN.size * grid.cell);
   const hits = [];
-  if (!(size >= N) || !templates.length) return hits;
+  if (!(side >= N) || !templates.length) return hits;
   const greys = templates.filter((t) => t.grey).map((t) => ({ name: t.name, cat: t.cat, ...t.grey }));
   for (let r = 0; r < grid.rows; r++)
     for (let c = 0; c < grid.cols; c++) {
       const x = Math.round(grid.x + c * grid.cell);
       const y = Math.round(grid.y + r * grid.cell);
       const viewAt = (nx, ny) => {
-        const vx = x + Math.round(nx * size);
-        const vy = y + Math.round(ny * size);
-        return vx >= 0 && vy >= 0 && vx + size <= imgW && vy + size <= imgH ? shrink(bgra, imgW, vx, vy, size, size, false) : null;
+        const vx = Math.round(grid.x + (c + DRAWN.x + nx) * grid.cell);
+        const vy = Math.round(grid.y + (r + DRAWN.y + ny) * grid.cell);
+        return vx >= 0 && vy >= 0 && vx + side <= imgW && vy + side <= imgH ? shrink(bgra, imgW, vx, vy, side, side, false) : null;
       };
       const m = matchCell(viewAt, templates, greys);
       if (m) hits.push({ name: m.t.name, cat: m.t.cat, score: Math.round(m.score * 1000) / 1000, x, y, size });

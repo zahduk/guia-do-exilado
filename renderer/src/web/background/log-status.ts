@@ -1,4 +1,8 @@
 export type LogStatus = 'waiting' | 'ok' | 'not-found' | 'error';
 
-// The game's log can be read with the game closed: the footer then says it is waiting, like the badge on Start here.
-export const shownLogStatus = (status: LogStatus, gameMissing: boolean | undefined): LogStatus => (status === 'ok' && gameMissing ? 'waiting' : status);
+// With the game closed, a log that was read says it is waiting, like the badge on Start here, and one that was not found
+// says to open the game: its folder is then known.
+export const shownLogStatus = (status: LogStatus, gameMissing: boolean | undefined): LogStatus | 'open-game' => {
+  if (!gameMissing) return status;
+  return status === 'ok' ? 'waiting' : status === 'not-found' ? 'open-game' : status;
+};

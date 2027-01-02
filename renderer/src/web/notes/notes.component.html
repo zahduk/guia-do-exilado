@@ -71,14 +71,19 @@
       <div class="rows z">
         @for (t of n.tasks ?? []; track t.id) {
           <div class="tk" [class.done]="t.done">
-            <button class="chk" role="checkbox" [attr.aria-checked]="t.done" (click)="tools.toggleTask(n.id, t.id)">
-              <i>
-                @if (t.done) {
-                  <app-icon name="check" [size]="14" [stroke]="2.8" />
-                }
-              </i>
-              <span>{{ t.text }}</span>
-            </button>
+            @if (editing() === t.id) {
+              <input #taskEl class="te" type="text" maxlength="120" [value]="t.text" [attr.aria-label]="'notes.editTask' | t" (keydown.enter)="saveTask(n, t.id, $event)" (blur)="saveTask(n, t.id, $event)" (keydown.escape)="editing.set(null); $event.stopPropagation()" />
+            } @else {
+              <button class="chk" role="checkbox" [attr.aria-checked]="t.done" (click)="tools.toggleTask(n.id, t.id)">
+                <i>
+                  @if (t.done) {
+                    <app-icon name="check" [size]="14" [stroke]="2.8" />
+                  }
+                </i>
+                <span>{{ t.text }}</span>
+              </button>
+              <button class="ib" (click)="editTask(t.id)" [title]="'notes.editTask' | t" [attr.aria-label]="'notes.editTask' | t"><app-icon name="edit" [size]="15" /></button>
+            }
             <button class="ib" (click)="tools.removeTask(n.id, t.id)" [title]="'tools.remove' | t" [attr.aria-label]="'tools.remove' | t"><app-icon name="trash" [size]="15" /></button>
           </div>
         }

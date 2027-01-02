@@ -47,7 +47,7 @@ export function verdictTone(p: ComparePresentation | null): VerdictTone {
 
 export function verdictTitle(i18n: I18n, p: ComparePresentation | null): string {
   if (!p) return '';
-  const key = 'compare.verdict.' + String(p.verdict || '').toUpperCase();
+  const key = 'compare.verdict.' + (p.trade_off ? 'TRADEOFF' : String(p.verdict || '').toUpperCase());
   const text = i18n.t(key);
   return text !== key ? text : p.verdict_label || p.verdict;
 }

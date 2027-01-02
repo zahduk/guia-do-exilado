@@ -67,7 +67,7 @@ const BASE_ICON: readonly [RegExp, string][] = [
 export const slotKind = (slot: string): string => slot.replace(/\d+$/, '').replace(/^ring$/, 'ring1');
 export const labelOf = (kind: string): string => `follow.slot.${kind.startsWith('ring') ? 'ring' : kind.replace(/\d+$/, '')}`;
 
-export function fallbackIcon(item: FollowItem, kind: string): string {
+export function fallbackIcon(item: Pick<FollowItem, 'name' | 'base'>, kind: string): string {
   if (kind === 'weapon' || kind === 'offhand') {
     const hit = BASE_ICON.find(([re]) => re.test(item.base) || re.test(item.name));
     if (hit) return hit[1];
@@ -75,8 +75,8 @@ export function fallbackIcon(item: FollowItem, kind: string): string {
   return SLOT_ICON[kind] ?? 'bag';
 }
 
-// Unnamed items are told apart by their mods.
-const itemKey = (i: FollowItem) => i.name || i.mods.join('|');
+// Unnamed items are told apart by their base and mods.
+const itemKey = (i: FollowItem) => i.name || [i.base, ...i.mods].join('|');
 
 // Slots whose item is not the one of the stage before (none when there is nothing to compare with).
 export function changedSlots(prev: FollowStage | null, cur: FollowStage): Set<string> {

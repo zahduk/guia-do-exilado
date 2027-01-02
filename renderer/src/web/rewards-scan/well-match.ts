@@ -5,7 +5,7 @@ import type { ClassMods } from '../item-check/mod-tiers-data';
 
 // Lines closer than this many line heights belong to the same option (a modifier with two effects).
 const SAME_OPTION = 1.9;
-// The button under the options and the like: an option always has a number.
+// The button under the options and the like: nearly every option has a number.
 const hasNumber = (o: WellOption): boolean => lineValues(o.text).length > 0;
 
 // Middle of the window and of its three options, in game heights (real captures, 720 to 2160 lines high).
@@ -93,7 +93,7 @@ function sharedMiddle(lines: readonly RewardsScanLine[], { imgH, left }: WellPla
   return near(best) > 1 ? best : left + MIDDLE * imgH;
 }
 
-// With place, only whole options come back: half of one can read like another modifier.
+// With place, only whole options come back, with a number or not: half of one can read like another modifier.
 export function wellOptions(lines: readonly RewardsScanLine[], place?: WellPlace): WellOption[] {
   const options = joinLines(lines);
   if (!place) return options.map((o) => o.option).filter(hasNumber);
@@ -107,7 +107,7 @@ export function wellOptions(lines: readonly RewardsScanLine[], place?: WellPlace
     const y = (own[0].y + own[0].h / 2 + last.y + last.h / 2) / 2;
     return own.every(centred) && PLACES.some((p) => Math.abs(y - p * place.imgH) < OFF_PLACE * place.imgH);
   };
-  return options.filter((o) => hasNumber(o.option) && whole(o)).map((o) => o.option);
+  return options.filter(whole).map((o) => o.option);
 }
 
 interface OptionLines {
@@ -135,15 +135,25 @@ type Row = ClassMods['rows'][number];
 const ladderOf = (r: Row): string => `${r.fam}|${r.gen}|${r.own ? 1 : 0}`;
 const rowText = (r: Row, lang: 'en' | 'pt'): string => (lang === 'pt' && r.pt ? r.pt : r.en);
 
+// "# seta adicional" and "# setas adicionais" give the same one.
+const singular = (key: string): string => key.replace(/(?:is|[ls])(?=\s|$)/g, '');
+
 // Modifiers of the class by the shape of their text, numbers left out.
 function rowsByKey(rows: readonly Row[], lang: 'en' | 'pt'): Map<string, Row[]> {
   const map = new Map<string, Row[]>();
-  for (const r of rows) {
-    const k = lineKey(rowText(r, lang));
+  const add = (k: string, r: Row): void => {
     const list = map.get(k);
     if (list) list.push(r);
     else map.set(k, [r]);
+  };
+  // Portuguese writes the tier of 1 in the singular: both texts lead to the whole ladder.
+  const texts = new Map<string, Set<string>>();
+  const ladder = (r: Row, k: string): string => `${ladderOf(r)}|${singular(k)}`;
+  for (const r of rows) {
+    const k = lineKey(rowText(r, lang));
+    texts.set(ladder(r, k), (texts.get(ladder(r, k)) ?? new Set()).add(k));
   }
+  for (const r of rows) for (const k of texts.get(ladder(r, lineKey(rowText(r, lang)))) ?? []) add(k, r);
   return map;
 }
 
@@ -179,6 +189,7 @@ function tierIn(byKey: ReadonlyMap<string, Row[]>, key: string | null, text: str
   const rows = byKey.get(key ?? '') ?? [];
   if (!rows.length || plusReadAsFour(text, rowText(rows[0], lang))) return null;
   const values = lineValues(text).map(Math.abs);
+  if (!values.length) return null;
   let best: FitTier | null = null;
   for (const fam of new Set(rows.map(ladderOf))) {
     const steps = new Map<number, Row>();
@@ -223,6 +234,14 @@ export function classFits(options: readonly WellOption[], classes: readonly Clas
   return most ? fits.filter((f) => count(f) === most) : [];
 }
 
+// Options that are modifiers without a number ("Corrupted Blood cannot be inflicted on you"): read right, but with no tier to show.
+export function plainOptions(options: readonly WellOption[], classes: readonly ClassMods[], lang: 'en' | 'pt'): number {
+  const plain = options.filter((o) => !hasNumber(o));
+  if (!plain.length) return 0;
+  const all = new Map(classes.flatMap((c) => [...rowsByKey(c.rows, lang)]));
+  return plain.filter((o) => nearestKey(all, lineKey(o.text))?.includes('#') === false).length;
+}
+
 const sameTier = (a: TierInfo | null, b: TierInfo | null): boolean => a?.tier === b?.tier && a?.tiers === b?.tiers && a?.min === b?.min && a?.max === b?.max;
 
 // True when the class still matters: the classes left give different tiers.
@@ -247,8 +266,11 @@ export function bestChoice(choices: readonly WellChoice[]): WellChoice | null {
   return rest.every((c) => beats(c.info)) ? first : null;
 }
 
-// What to ask of the player, '' for nothing. With item set the mouse was already on it: asking for that again would not help.
-export function askKey(choices: readonly WellChoice[], item: string | undefined): string {
+// The three options were read and no class has any of them: another reading would not help.
+export const nobodyHas = (options: readonly WellOption[], fits: readonly ClassFit[]): boolean => options.length === PLACES.length && !fits.length;
+
+// What to ask of the player, '' for nothing. With item set the mouse was already on it: asking for that again would not help. plain = plainOptions.
+export function askKey(choices: readonly WellChoice[], item: string | undefined, plain = 0): string {
   if (choices.some((c) => !c.info.sure)) return item === undefined ? 'rscan.hover' : 'rscan.noCopy';
-  return choices.length < PLACES.length ? 'rscan.unread' : '';
+  return choices.length + plain < PLACES.length ? 'rscan.unread' : '';
 }

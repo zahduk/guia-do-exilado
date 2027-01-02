@@ -11,6 +11,8 @@ const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 24, 12);
 const ask = (id, character, ago, o = {}) => ({ id, character, title: 'Arbiter of Ash', qty: null, kind: 'service', createdAt: NOW - ago, canVouch: false, vouched: false, ...o });
 const ids = (s, now = NOW) => r.open(s, now).map((x) => x.id);
+// The cards the page would show.
+const cards = (s, now) => dueReminders(r.open(s, now), now).map((x) => x.id);
 
 let checked = 0;
 let errors = 0;
@@ -26,7 +28,7 @@ function test(name, fn) {
 
 test('pedido novo entra uma vez só, com a categoria', () => {
   const s = r.add(r.EMPTY, ask(1, 'Brasa', 0), 'boss', NOW);
-  assert.deepEqual(r.open(s, NOW), [{ id: 1, character: 'Brasa', title: 'Arbiter of Ash', type: 'boss', askedAt: NOW, until: NOW + 14 * DAY }]);
+  assert.deepEqual(r.open(s, NOW), [{ id: 1, character: 'Brasa', title: 'Arbiter of Ash', type: 'boss', askedAt: NOW, from: 0, until: NOW + 14 * DAY }]);
   assert.equal(r.add(s, ask(1, 'Brasa', 0), 'boss', NOW), s);
   assert.equal(r.add(s, null, 'boss', NOW), s);
   assert.deepEqual(r.EMPTY.items, []);
@@ -60,6 +62,22 @@ test('comprou de novo no dia seguinte: a avaliação antiga do histórico não t
   assert.deepEqual(ids(r.sync(r.EMPTY, [...history].reverse(), NOW)), [2]);
 });
 
+test('comprou de novo menos de um dia depois de avaliar: lembra quando o servidor já aceita outra nota', () => {
+  const rated = r.finish(r.add(r.EMPTY, ask(1, 'Brasa', 2 * HOUR), 'boss', NOW), 1, '', NOW);
+  const buyAt = NOW + 20 * HOUR;
+  const purchase = { ...ask(2, 'Brasa', 0), createdAt: buyAt, ratedSeller: true };
+  const s = r.ask(rated, purchase, 'boss', buyAt);
+  // The history is opened and the app restarts before that.
+  const history = [purchase, ask(1, 'Brasa', 2 * HOUR, { vouched: true, ratedSeller: true })];
+  const later = r.load(JSON.parse(JSON.stringify(r.sync(s, history, buyAt + HOUR))), buyAt + 2 * HOUR);
+  for (const x of [s, later]) assert.deepEqual([cards(x, NOW + DAY - 1), cards(x, NOW + DAY)], [[], [2]]);
+  assert.equal(r.open(later, NOW + DAY)[0].askedAt, buyAt, 'o cartão diz há quanto tempo foi a compra');
+  assert.deepEqual(cards(r.finish(later, 2, '', NOW + DAY), NOW + DAY), []);
+  // Rated somewhere else, or as another character: nobody knows when, but it was at most now.
+  const other = r.ask(r.EMPTY, ask(3, 'Martelo', 0, { ratedSeller: true }), 'boss', NOW);
+  assert.deepEqual([cards(other, NOW + DAY - 1), cards(other, NOW + DAY)], [[], [3]]);
+});
+
 test('outro personagem de quem já foi avaliado: não lembra enquanto o servidor recusaria', () => {
   // `ratedSeller`: only the server knows that both characters are the same player's.
   const both = (o) => [ask(1, 'Brasa', HOUR, { vouched: true }), ask(2, 'Martelo', HOUR, o), ask(3, 'Noturno', HOUR)];
@@ -67,7 +85,7 @@ test('outro personagem de quem já foi avaliado: não lembra enquanto o servidor
   assert.deepEqual(ids(s), [3, 2]);
   const told = r.sync(s, both({ ratedSeller: true }), NOW);
   assert.deepEqual(ids(told), [3]);
-  assert.deepEqual(ids(r.ask(told, ask(4, 'Martelo', 0, { ratedSeller: true }), 'boss', NOW)), [3], 'comprou de novo dele');
+  assert.deepEqual(cards(r.ask(told, ask(4, 'Martelo', HOUR, { ratedSeller: true }), 'boss', NOW), NOW), [3], 'comprou de novo dele');
   assert.deepEqual(ids(r.sync(told, both({}), NOW)), [2, 3], 'no dia seguinte, volta a lembrar');
   const refused = r.dismiss(s, 2);
   for (const again of [r.sync(refused, both({ ratedSeller: true }), NOW), r.ask(refused, ask(2, 'Martelo', HOUR, { ratedSeller: true }), 'boss', NOW)]) assert.deepEqual(ids(r.sync(again, both({}), NOW)), [3], '"não aconteceu" continua valendo');
@@ -116,7 +134,7 @@ test('arquivo estragado ou editado não derruba nada', () => {
 });
 
 test('avisa uma hora depois, o mais novo primeiro', () => {
-  const list = [REMIND_AFTER_MS - 1, DAY, REMIND_AFTER_MS, 14 * DAY].map((ago, i) => ({ id: i + 1, askedAt: NOW - ago, until: NOW - ago + 14 * DAY }));
+  const list = [REMIND_AFTER_MS - 1, DAY, REMIND_AFTER_MS, 14 * DAY].map((ago, i) => ({ id: i + 1, askedAt: NOW - ago, from: 0, until: NOW - ago + 14 * DAY }));
   assert.deepEqual(dueReminders(list, NOW).map((x) => x.id), [3, 2]);
   assert.deepEqual(dueReminders(list, NOW + 1).map((x) => x.id), [1, 3, 2]);
 });

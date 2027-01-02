@@ -142,7 +142,7 @@ async function readPanel(img, copy, mark) {
   if (found.kind !== 'ritual') return rewardsPayload(base);
   await showStep('items');
   if (closed()) return rewardsPayload(base);
-  const grid = ritualGrid(found.header, imgW, imgH, experimental().ritualGrid, place.mid);
+  const grid = ritualGrid(imgW, imgH, experimental().ritualGrid, place.mid);
   const items = await ritualItems(panel, region, grid);
   mark('itens');
   return rewardsPayload({ ...base, items, grid, picture: gridPicture(img, grid) });

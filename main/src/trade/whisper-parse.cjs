@@ -15,6 +15,15 @@ const RE_ITEM_PT = /^Olá, eu gostaria de comprar seu (?<item>.+) listado por (?
 // Not seen in a real PoE 2 log yet (checked = false).
 const RE_ITEM_PT_NOPRICE = /^Olá, eu gostaria de comprar seu (?<item>.+) na (?<league>.+) \(aba do baú: "(?<tab>.*)"; posição: esquerda (?<left>\d+), topo (?<top>\d+)\)(?<note>.+)?$/;
 const RE_ITEM_PT_OLD = /^Olá, eu gostaria de comprar o seu item (?<item>.+) listado por (?<price>.+) na (?<league>.+) \(aba do baú: "(?<tab>.*)"; posição: esquerda (?<left>\d+), topo (?<top>\d+)\)(?<note>.+)?$/;
+// Texts our own Services and Market write (services-model.cjs, and the Discord bot in cloudflare/servicos/worker.js). They carry no league.
+const AMOUNT = '\\d+(?:[.,]\\d+)? [A-Z][a-z]+';
+const APP = '\\(Guia do Exilado\\)\\.(?<note>.+)?$';
+const RE_HIRE_PT = new RegExp(`^Olá, quero contratar seu serviço "(?<item>.+)"(?: por (?<price>${AMOUNT}))? ${APP}`);
+const RE_HIRE_EN = new RegExp(`^Hi, I want to hire your "(?<item>.+)" service(?: for (?<price>${AMOUNT}))? ${APP}`);
+const RE_SALE_PT = new RegExp(`^Olá, quero comprar (?<item>\\d+x .+) por (?<price>${AMOUNT}) ${APP}`);
+const RE_SALE_EN = new RegExp(`^Hi, I want to buy (?<item>\\d+x .+) for (?<price>${AMOUNT}) ${APP}`);
+const RE_BOT_PT = /^Olá! Quero o seu serviço "(?<item>.+)" \((?<price>[^)]+)\)\.(?<note>.+)?$/;
+const RE_BOT_EN = /^Hi! I would like your service "(?<item>.+)" \((?<price>[^)]+)\)\.(?<note>.+)?$/;
 
 const FORMATS = [
   { re: RE_ITEM_EN, kind: 'item', lang: 'en', checked: true },
@@ -23,6 +32,8 @@ const FORMATS = [
   { re: RE_ITEM_PT, kind: 'item', lang: 'pt', checked: true },
   { re: RE_ITEM_PT_NOPRICE, kind: 'item', lang: 'pt', checked: false },
   { re: RE_ITEM_PT_OLD, kind: 'item', lang: 'pt', checked: false },
+  ...[RE_HIRE_PT, RE_SALE_PT, RE_BOT_PT].map((re) => ({ re, kind: 'bulk', lang: 'pt', checked: true })),
+  ...[RE_HIRE_EN, RE_SALE_EN, RE_BOT_EN].map((re) => ({ re, kind: 'bulk', lang: 'en', checked: true })),
 ];
 
 const MAX_TEXT = 200;
@@ -68,6 +79,16 @@ function parseTradeMessage(text) {
   return null;
 }
 
+const TRADE_START = /^(?:Olá, eu gostaria de comprar|Hi, I(?:'d| would) like to buy) /;
+const FIXED_WORDS = new Set('olá eu gostaria de comprar seu sua seus suas por pelo pela pelos pelas meu minha meus minhas na no em listado aba baú posição esquerda topo hi i i\'d would like to buy your for my in listed stash tab position left top'.split(' '));
+
+// A trade whisper in a format not known yet, for the debug log: only the fixed words stay, never the item, a name or the chat. '' for anything else.
+function unknownShape(text) {
+  const t = clip(text, 600);
+  if (!TRADE_START.test(t) || parseTradeMessage(t)) return '';
+  return t.replace(/[\p{L}\p{M}\p{N}'_-]+/gu, (w) => (FIXED_WORDS.has(w.toLowerCase()) ? w : '_')).replace(/_(?: _)+/g, '_');
+}
+
 // One action = one chat line; null when the name or the reply is not usable.
 function buildCommand(action, player, replyText = '') {
   if (!NAME_RE.test(String(player || ''))) return null;
@@ -97,4 +118,4 @@ function fillLastWhisper(command, player) {
   return NAME_RE.test(String(player || '')) ? cmd.split('{last}').join(player) : null;
 }
 
-module.exports = { parseWhisperLine, parseTradeMessage, parsePrice, buildCommand, fillLastWhisper };
+module.exports = { parseWhisperLine, parseTradeMessage, unknownShape, parsePrice, buildCommand, fillLastWhisper };

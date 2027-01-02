@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TPipe } from '../../i18n/i18n';
 import { PriceCheckState } from '../price-check.state';
-import { estimatePrice } from '../trade/price-estimate';
+import { anyOfItsKind, estimatePrice } from '../trade/price-estimate';
 import { PriceService } from '../trade/price.service';
 
 @Component({
@@ -17,6 +17,10 @@ export class PriceEstimateComponent {
 
   private readonly isSearch = computed(() => this.state.plan()?.mode === 'search');
   protected readonly estimate = computed(() => (this.isSearch() ? estimatePrice(this.svc.listings(), this.svc.total()) : null));
+  protected readonly confidence = computed(() => {
+    const p = this.state.plan();
+    return p && anyOfItsKind(p) ? 'any' : (this.estimate()?.level ?? 'few');
+  });
   // The box shows "loading" while the search runs, so the window does not grow when the price arrives.
   protected readonly loading = computed(() => this.isSearch() && this.svc.busy() && !this.estimate());
 }

@@ -3,6 +3,7 @@ import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import type { MacroRow } from '../background/models';
 import { isVisitMacro } from './macro-icons';
 
 @Component({
@@ -21,7 +22,7 @@ import { isVisitMacro } from './macro-icons';
       </div>
       <div class="rows">
         @for (m of items(); track $index; let i = $index) {
-          <button class="row" [class.on]="sel() === i" (mouseenter)="sel.set(i)" (click)="run(i)">
+          <button class="row" [class.on]="sel() === i" [class.off]="m.who === null" [disabled]="m.who === null" (mouseenter)="sel.set(i)" (mouseleave)="sel.set(-1)" (click)="run(i)">
             <span class="num">{{ i + 1 }}</span>
             <span class="name" [class.visit]="isVisit(m.command)">
               @if (isVisit(m.command)) {
@@ -29,7 +30,7 @@ import { isVisitMacro } from './macro-icons';
               }
               {{ m.label || m.command }}
             </span>
-            <span class="right">{{ m.command }}</span>
+            <span class="right" [class.who]="m.who !== undefined">{{ m.who === null ? ('macros.nobody' | t) : m.who || m.command }}</span>
           </button>
         }
       </div>
@@ -40,8 +41,9 @@ import { isVisitMacro } from './macro-icons';
 export class MacroMenuComponent implements AfterViewInit, OnDestroy {
   private host = inject(ElementRef<HTMLElement>);
   private cfg = inject(ConfigService);
-  protected readonly items = signal<{ label: string; command: string }[]>([]);
-  protected readonly sel = signal(0);
+  protected readonly items = signal<MacroRow[]>([]);
+  // The row under the mouse; a key runs its row at once, so none starts lit.
+  protected readonly sel = signal(-1);
   protected readonly isVisit = isVisitMacro;
   protected readonly key = computed(() => this.cfg.config().hotkeys.macroMenu || '');
   private unsub: (() => void) | null = null;
@@ -51,7 +53,7 @@ export class MacroMenuComponent implements AfterViewInit, OnDestroy {
     document.body.classList.add('hud-mode');
     this.unsub = bridge.macros.onShow((items) => {
       this.items.set(items);
-      this.sel.set(0);
+      this.sel.set(-1);
     });
   }
 

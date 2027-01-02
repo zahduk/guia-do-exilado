@@ -9,7 +9,7 @@ import { classArt } from '../ui/class-art';
 import { startsDrag } from '../ui/hold-drag';
 import { IconComponent } from '../ui/icon.component';
 import { keyLabel } from '../ui/key-label';
-import { ascendancyOf, baseSpec, classOf, diffSpecs, startIndex, stepIndex } from './tree-diff';
+import { ascendancyOf, baseSpec, classOf, diffSpecs, otherVersion, startIndex, stepIndex } from './tree-diff';
 import { ascendancyInNodes, ascendancyStartOf, buildScene, type Scene } from './tree-scene';
 import { paintScene, type Viewport } from './tree-paint';
 import { TREE_OPACITY_DEFAULT, TREE_OPACITY_MIN } from './tree-settings';
@@ -147,15 +147,15 @@ export class TreeOverlayComponent implements AfterViewInit, OnDestroy {
     const diff = diffSpecs(s.nodes, this.prevSpec()?.nodes ?? null);
     const asc = this.ascView() ? this.ascendancy() : null;
     const origin = asc ? ascendancyStartOf(t, asc) : (classOf(t.classes, s.classId)?.startNode ?? null);
-    return buildScene(t, diff, asc, origin, { set1: s.set1, set2: s.set2, str: s.str, dex: s.dex, int: s.int });
+    return buildScene(t, diff, asc, origin, { set1: s.set1, set2: s.set2, set3: s.set3, str: s.str, dex: s.dex, int: s.int });
   });
 
   protected readonly counts = computed(() => {
-    const c = { added: 0, kept: 0, removed: 0, set1: 0, set2: 0, str: 0, dex: 0, int: 0 };
+    const c = { added: 0, kept: 0, removed: 0, set1: 0, set2: 0, set3: 0, str: 0, dex: 0, int: 0 };
     for (const n of this.scene()?.nodes ?? []) {
       if (n.kind === 'start') continue;
       c[n.state]++;
-      if (n.set) c[n.set === 1 ? 'set1' : 'set2']++;
+      if (n.set) c[`set${n.set}` as const]++;
       if (n.attr) c[n.attr]++;
     }
     return c;
@@ -173,6 +173,8 @@ export class TreeOverlayComponent implements AfterViewInit, OnDestroy {
     if (this.loading()) return this.i18n.t('treeov.loading');
     const sc = this.scene();
     if (this.ascView() && !sc?.nodes.some((n) => n.kind !== 'start')) return this.i18n.t('treeov.noAsc', { name: this.ascLabel() });
+    const t = this.tree();
+    if (t && otherVersion(t, this.spec()?.nodes ?? [])) return this.i18n.t('treeov.otherVersion');
     if (sc && sc.nodes.length <= 1) return this.i18n.t('treeov.empty');
     return '';
   });

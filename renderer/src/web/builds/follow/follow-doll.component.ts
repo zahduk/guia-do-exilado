@@ -4,6 +4,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ItemSocketsComponent } from '../../ui/item-sockets.component';
 import { TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
+import { placeTip } from '../../ui/tip-place';
 import { FollowArtService } from './follow-art.service';
 import { FollowItemTips, followRarity } from './follow-item-tip.service';
 import { ItemBoxComponent } from '../../price-check/trade/item-box.component';
@@ -41,7 +42,6 @@ interface TipView {
 }
 
 const TIP_GAP = 10;
-const SCREEN_MARGIN = 8;
 
 type DollSlot = { empty: false; view: SlotView } | ({ empty: true } & EmptySlot);
 
@@ -147,12 +147,7 @@ export class FollowDollComponent {
       const t = this.tip();
       const el = this.tipEl()?.nativeElement;
       if (!t || !el) return;
-      // Top layer: above every panel of the page, whatever their stacking.
-      if (!el.matches(':popover-open')) el.showPopover();
-      const { width, height } = el.getBoundingClientRect();
-      const roomRight = window.innerWidth - t.anchor.right - TIP_GAP - SCREEN_MARGIN;
-      const left = width <= roomRight ? t.anchor.right + TIP_GAP : Math.max(SCREEN_MARGIN, t.anchor.left - TIP_GAP - width);
-      const top = Math.max(SCREEN_MARGIN, Math.min(t.anchor.top, window.innerHeight - height - SCREEN_MARGIN));
+      const { left, top } = placeTip(el, t.anchor, TIP_GAP);
       if (left !== t.left || top !== t.top) this.tip.set({ ...t, left, top });
     });
   }

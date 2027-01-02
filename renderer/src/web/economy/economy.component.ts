@@ -139,8 +139,8 @@ export class EconomyComponent implements OnInit {
   protected async refresh(): Promise<void> {
     this.clicks.update((n) => n + 1);
     const history = this.usesHistory();
-    // Opened without internet: the hourly history needs the league too.
-    if (!history || !this.state.leagues().length) await this.state.refresh();
+    // Opened without internet: the hourly history needs the league too, and the prices that failed are asked again.
+    if (!history || !this.state.leagues().length || this.state.error()) await this.state.refresh();
     // The tab may have changed while the prices came.
     if (this.usesHistory() && this.state.leagues().length) await this.hist.load(history);
   }
