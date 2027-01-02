@@ -144,7 +144,12 @@ export function previousStageIndex(stages: readonly FollowStage[], idx: number, 
   const ranks = stages.map((_, i) => stageRank(stages, i, acts));
   const own = ranks[idx] ?? null;
   const isFirst = (stageStart(stages[idx], acts) ?? Infinity) <= 1;
-  const usable = (i: number) => i !== idx && !stages[i].skipped && !isOptional(stages, i, ranks);
+  // "Act 1" listed after "Level 2" and "Level 6 to 14" is how that act ends: none of them comes from it.
+  const endsAct = (i: number) => {
+    const s = stages[i];
+    return i > idx && s.act != null && s.level == null && s.userLevel == null && own != null && own < (acts.get(s.act + 1) ?? Infinity);
+  };
+  const usable = (i: number) => i !== idx && !stages[i].skipped && !isOptional(stages, i, ranks) && !endsAct(i);
   if (own != null) {
     let best = -1;
     for (let i = 0; i < stages.length; i++) {

@@ -528,6 +528,10 @@ const gemling = titles(['Do 52 ao 58', '59+', '59+ Flameblast Swap (Opcional)', 
 same(gemling.map((_, i) => base(gemling, i)), [null, 0, 1, 1, 3], 'etapa opcional não serve de base');
 same([['Leveling', 'Endgame'], ['Campaign', 'Maps'], ['Leveling', 'Early Endgame', 'Late Endgame']].map((l) => base(titles(l), l.length - 1)), [0, 0, 1], 'endgame sem nível compara com a etapa de antes');
 same(base(titles(['Level 10', 'Budget (Optional)', 'Rich']), 2), 0, 'sem posição: a de cima na lista que não é opcional');
+// Maxroll's Essence Drain and Oil Barrage guides.
+const levelsFirst = titles(['Level 2: Clearfell', 'Level 3 to 5', 'Level 6 to 14', 'Act 1', 'Level 22 (Storm Wave)', 'Act 2', 'Act 3']);
+same(levelsFirst.map((_, i) => base(levelsFirst, i)), [null, 0, 1, null, 2, 2, 4], 'ato listado depois das etapas de nível dele não é a etapa anterior delas');
+same(base(levelsFirst.map((x, i) => (i === 3 ? { ...x, userLevel: 1 } : x)), 0), 3, 'a não ser com o nível posto à mão');
 const typedEnd = gemling.map((x, i) => (i === 3 ? { ...x, userLevel: 68 } : x));
 same([66, 68].map((level) => stage.currentStageIndex(typedEnd, { level, act: 9 }, acts)), [1, 3], 'nível posto à mão no endgame não pula para a etapa seguinte');
 
