@@ -246,7 +246,7 @@ export type UltrawideMode = 'auto' | 'never';
 export interface AppConfig {
   version?: number;
   log: { file: string | null; character: string };
-  // --- slot: discord --- (off by default: what it shows is seen by other people)
+  // --- slot: discord --- (on by default; what it shows is seen by other people)
   discord: { presence: boolean };
   guide: { style: GuideStyle; autoAdvance: boolean };
   timer: {
@@ -330,7 +330,7 @@ export interface AppConfig {
   runes: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
 
   // --- slot: rewards ---
-  // Ritual / Well of Souls / Remnant reading, off by default; minExalted = rewards worth this much are highlighted.
+  // Ritual / Well of Souls / Remnant reading, on by default; minExalted = rewards worth this much are highlighted.
   rewardsScan: { enabled: boolean; minExalted: number };
 
   // --- slot: follow ---

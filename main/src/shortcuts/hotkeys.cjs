@@ -180,7 +180,7 @@ function registerHotkeys() {
   bindFn(hk.lastWhisperHideout, () => tradeRequestsIpc.lastWhisperAction('hideout'));
   bindFn(hk.lastWhisperThanks, () => tradeRequestsIpc.lastWhisperAction('thanks'));
 
-  // --- slot: rewards --- (off and without a key by default; one press = one capture)
+  // --- slot: rewards --- (on by default; one press = one capture)
   if (rewardsScan.rewardsScanOn() && hk.rewardsScan) {
     bindFn(hk.rewardsScan, () => rewardsScan.scanOnce(), { fakesRelease: true });
     rewardsScan.prepareRewardsScan();

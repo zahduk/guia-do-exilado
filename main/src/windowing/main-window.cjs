@@ -121,7 +121,6 @@ function createMainWindow() {
     maximizeIfLeftSo();
     shared.mainWin.show();
   });
-  // Ignores the ESC still held since opening (and its auto-repeat).
   // A reload or a crashed page never sends the field's blur.
   const dropKeyCapture = () => (shared.keyCapture = false);
   shared.mainWin.webContents.on('did-start-navigation', (e) => {
@@ -131,6 +130,7 @@ function createMainWindow() {
   reloadOnCrash(shared.mainWin, 'principal', () => overlays.rendererUrl('campanha'));
   shared.mainWin.webContents.on('before-input-event', (ev, input) => {
     if (input.key !== 'Escape' || input.type !== 'keyDown' || !shared.overGame) return;
+    // Ignores the ESC still held since opening (and its auto-repeat).
     if (shared.escHeld || shared.keyCapture || input.isAutoRepeat || Date.now() - overGameAt < 400) return;
     ev.preventDefault();
     hideMain();

@@ -1,6 +1,6 @@
 -- Vendored from PathOfBuildingCommunity/PathOfBuilding-PoE2
 -- src/_SimpleGraphic.def.lua at commit 97cb973f8a114d32010bc1a4195c170628771714.
--- MIT licensed; see packaging/THIRD_PARTY_NOTICES.txt.
+-- MIT licensed; see NOTICE.md.
 --- this file defines function signatures for the runtime API, and is not meant
 --  to be used directly. the function bodies here ARE NOT correct for regular
 --  PoB use. they are implemented by SimpleGraphic, and are only correct for

@@ -133,11 +133,11 @@ function rescaleOverlays(cfg: AppConfig, factor: number): AppConfig {
   return { ...cfg, hud: { ...cfg.hud, scale, sizes: sizes as AppConfig['hud']['sizes'] } };
 }
 
-// The farm stars are the player's own list: the saved one replaces the default instead of merging.
 export function defaultHotkeys(): AppConfig['hotkeys'] {
   return { ...DEFAULT_CONFIG.hotkeys };
 }
 
+// The farm stars are the player's own list: the saved one replaces the default instead of merging.
 function withDefaults(stored: unknown): AppConfig {
   const cfg = merge(structuredClone(DEFAULT_CONFIG), stored ?? {});
   const interest = isPlainObject(stored) && isPlainObject(stored['mapInfo']) ? stored['mapInfo']['interest'] : undefined;

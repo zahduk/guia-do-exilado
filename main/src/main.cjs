@@ -1,5 +1,5 @@
 'use strict';
-// Anti-cheat: reads only Client.txt and the foreground window; no memory reads, injection or screen capture.
+// Anti-cheat: no memory reads or injection. Reads Client.txt and the foreground window.
 // Keys and clipboard reads only come from ONE player action with PoE2 focused.
 const { app, protocol, globalShortcut, Menu, session } = require('electron');
 // First: every IPC channel registered after this only answers the app's own pages.

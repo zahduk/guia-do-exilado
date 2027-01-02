@@ -1,6 +1,6 @@
 -- Headless bootstrap for Path of Building Community (PoE2).
 -- Adapted from PoB's MIT-licensed src/HeadlessWrapper.lua; see
--- packaging/THIRD_PARTY_NOTICES.txt for copyright and license details.
+-- NOTICE.md for copyright and license details.
 
 assert(POE2VALUE_SIMPLEGRAPHIC_DEF, "POE2VALUE_SIMPLEGRAPHIC_DEF is required")
 assert(POE2VALUE_POB_PROGRAM, "POE2VALUE_POB_PROGRAM is required")
