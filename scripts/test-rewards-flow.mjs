@@ -56,7 +56,7 @@ stub('rewards-scan/ocr.cjs', { recognize: async ({ at }) => ({ ok: true, lines: 
 // Finds one Omen in the first cell of the grid it is given.
 stub('rewards-scan/icon-search.cjs', { findIconsOffThread: async ({ bitmap, grid }) => (bitmap ? { items: [{ name: 'omen of light', cat: 'ritual', score: 0.9, x: grid.x, y: grid.y, size: grid.cell }] } : (opened.push('ícones'), { items: [] })), stopIconWorker: () => undefined });
 stub('rewards-scan/well-copy.cjs', { copyWellItem: async () => game.item });
-stub('rewards-scan/rewards-window.cjs', { showRewards: async (p) => game.shown.push(p), closeCount: () => 0, isReady: () => true, warmRewards: async () => opened.push('janela'), whenPainted: async () => undefined });
+stub('rewards-scan/rewards-window.cjs', { showRewards: async (p) => game.shown.push(p), closeCount: () => 0, warmRewards: async () => opened.push('janela'), whenPainted: async () => undefined });
 const SCAN = ['rewards-scan/rewards-scan.cjs', 'rewards-scan/recent-use.cjs'].map((f) => path.join(main, f));
 const { scanOnce } = require(SCAN[0]);
 
@@ -133,44 +133,61 @@ same([opened, await savedUse(today + 3 * DAY)], [ALL, today + 3 * DAY], 'relógi
 Date.now = realNow;
 
 // --- The same press with the real window, while its page still loads ---
-const sent = [];
+// resolve(true) = loaded, resolve(false) = it took too long and the wait gave up.
 let pageLoaded = () => undefined;
 stub('windowing/overlays.cjs', {
   overlayUrl: () => '',
-  send: (_win, channel, p) => channel === 'rscan:show' && sent.push(p.step || p.kind),
-  whenOverlayReady: (win) => new Promise((resolve) => (pageLoaded = () => resolve((win.__ready = true)))),
+  send: (_win, channel, p) => channel === 'rscan:show' && opened.push(p.step || p.kind),
+  whenOverlayReady: (win) => new Promise((resolve) => (pageLoaded = (ok) => resolve((win.__ready = ok)))),
 });
 stub('windowing/zoom.cjs', { menuZoom: () => 1 });
 stub('windowing/game-place.cjs', { gameBounds: () => GAME });
 const WINDOW = path.join(main, 'rewards-scan/rewards-window.cjs');
 const exclusive = require(path.join(main, 'windowing/overlay-exclusive.cjs'));
-const tick = () => new Promise((r) => setTimeout(r, 20));
-const slowPress = async () => {
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Longer than the wait for the page to paint (PAINT_WAIT_MS).
+const PHOTO_MS = 400;
+let runes = false;
+exclusive.registerOverlay('runes', { isOpen: () => runes, close: () => ((runes = false), opened.push('runas fechadas')) });
+const slowPress = async (ms) => {
   for (const f of [...SCAN, WINDOW]) delete require.cache[f];
-  [opened.length, sent.length] = [0, 0];
   const scan = require(SCAN[0]);
+  const rewards = require(WINDOW);
+  scan.prepareRewardsScan();
+  opened.length = 0;
   const done = scan.scanOnce();
-  await tick();
-  return { done, rewards: require(WINDOW) };
+  await wait(ms);
+  return { done, rewards, scan };
 };
 {
-  const { done, rewards } = await slowPress();
-  same([opened.includes('foto'), sent, rewards.isRewardsOpen()], [true, [], true], 'página ainda abrindo: a foto é tirada na hora, e a leitura já conta como aberta');
-  pageLoaded();
+  runes = true;
+  const { done, rewards, scan } = await slowPress(PHOTO_MS);
+  same([opened, rewards.isRewardsOpen()], [['runas fechadas', 'foto'], true], 'página ainda abrindo: fecha o outro painel e tira a foto sem esperar, e a leitura já conta como aberta');
+  pageLoaded(true);
   await done;
-  same(sent, ['read', 'well'], 'página pronta: a pílula e depois o resultado');
-  rewards.hideRewards();
+  same(opened.slice(2), ['read', 'well'], 'página pronta: a pílula e depois o resultado');
+  opened.length = 0;
+  await scan.scanOnce();
+  same(opened, ['read', 'foto', 'well'], 'de novo, com a página pronta: a pílula tira o resultado antigo antes da foto');
+}
+{
+  const { done } = await slowPress(PHOTO_MS);
+  pageLoaded(false);
+  await wait(20);
+  pageLoaded(true);
+  await done;
+  same(opened, ['foto', 'well'], 'página lenta demais para a pílula: o resultado ainda aparece');
 }
 for (const [how, close] of [
   ['Esc', () => exclusive.closeUnpinned()],
   ['outro menu', () => exclusive.closeOthers('macros')],
 ]) {
-  const { done, rewards } = await slowPress();
+  const { done, rewards } = await slowPress(20);
   const swallowed = close();
-  pageLoaded();
+  pageLoaded(true);
   await done;
-  await tick();
-  same([swallowed || [], sent, rewards.isRewardsOpen()], [[], [], false], `${how} com a página ainda abrindo: cancela a leitura, nada aparece, e o Esc segue para o jogo`);
+  await wait(20);
+  same([swallowed || [], opened, rewards.isRewardsOpen()], [[], [], false], `${how} com a página ainda abrindo: cancela antes da foto, nada aparece, e o Esc segue para o jogo`);
 }
 fs.rmSync(userData, { recursive: true, force: true });
 

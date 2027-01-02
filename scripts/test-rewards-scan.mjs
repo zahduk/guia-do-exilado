@@ -443,9 +443,9 @@ const scanFn = src['rewards-scan.cjs'].slice(src['rewards-scan.cjs'].indexOf('as
 // After the busy check (which only updates a pill already on screen).
 const reading = scanFn.slice(scanFn.indexOf('busy = true;'));
 const capAt = reading.indexOf('await captureGame()');
-const pillAt = reading.indexOf('await pill;');
+const pillAt = reading.indexOf("showStep('read')");
 const paintAt = reading.indexOf('await rewardsWindow.whenPainted()');
-ok(/const pill = showStep\('read'\);\s*if \(pageReady\) \{\s*await pill;/.test(reading) && paintAt > pillAt && capAt > paintAt, 'pílula na tela (e resultado antigo fora) antes da foto');
+ok(pillAt > 0 && paintAt > pillAt && capAt > paintAt, 'pílula na tela (e resultado antigo fora) antes da foto');
 ok(!/toPNG\(/.test(src['rewards-scan.cjs']), 'nada de PNG no caminho da leitura');
 ok(/readText\(img, region, \{ zoom: namesZoom\(imgH\) \}\)/.test(src['rewards-scan.cjs']) && /\.resize\(\{ width, height, quality: 'best' \}\)/.test(src['rewards-scan.cjs']), 'Remnant: a segunda leitura usa a foto ampliada');
 ok(/toPicture\(l, region, zoom\)/.test(src['rewards-scan.cjs']) && /titled: first\.titled/.test(src['rewards-scan.cjs']), 'Remnant: a segunda leitura volta para o lugar certo e sabe do título');

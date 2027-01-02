@@ -167,15 +167,9 @@ async function scanOnce() {
     openReader();
     const copy = copyWellItem(shared.config?.hotkeys?.rewardsScan || '');
     // The pill replaces the last result before the picture; it sits above the part that is read (PANEL.top).
-    const pageReady = rewardsWindow.isReady();
-    const pill = showStep('read');
-    if (pageReady) {
-      await pill;
-      await rewardsWindow.whenPainted();
-    } else {
-      // The page is still loading and has no old result to take away: the picture doesn't wait for it.
-      pill.catch(() => undefined);
-    }
+    // Not awaited: a page still loading has no old result to take away, and the picture must be of the moment of the press.
+    const pill = showStep('read').catch(() => false);
+    await rewardsWindow.whenPainted();
     mark('aviso');
     if (closed()) return dlog('recompensas: fechada antes da foto');
     const img = await captureGame();
@@ -186,6 +180,8 @@ async function scanOnce() {
     }
     if (closed()) return dlog('recompensas: fechada antes de ler');
     const payload = await readPanel(img, copy, mark);
+    // A page too slow for the pill gets a second wait of its own here.
+    await pill;
     await show(payload);
     mark('total');
     dlog('recompensas: leitura', { tipo: payload.kind, linhas: payload.lines.length, itens: payload.items.length, ms, erro: payload.error || '-' });

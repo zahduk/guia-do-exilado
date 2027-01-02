@@ -44,11 +44,9 @@ function createWindow() {
   return win;
 }
 
-const isReady = () => !!state.win && !!state.win.__ready && !state.win.isDestroyed();
-
 // A key pressed while the page still loads waits for the same load.
 function readyWindow() {
-  if (isReady()) return Promise.resolve(state.win);
+  if (state.win && state.win.__ready && !state.win.isDestroyed()) return Promise.resolve(state.win);
   if (state.booting) return state.booting;
   const win = state.win && !state.win.isDestroyed() ? state.win : createWindow();
   state.booting = overlays
@@ -67,10 +65,10 @@ function area() {
 async function showRewards(payload, turn = state.turn) {
   if (turn !== state.turn) return false;
   state.wanted = true;
-  const win = await readyWindow();
-  if (turn !== state.turn) return false;
-  if (!win) return (state.wanted = false);
+  // Before the page is ready: the picture may come first, and another panel must not be in it.
   overlayExclusive.closeOthers('rewards');
+  const win = await readyWindow();
+  if (!win || turn !== state.turn) return false;
   win.setBounds(area());
   // Not in namedWindows (it must not count as a menu opening), so it gets the settings here.
   overlays.send(win, 'config:changed', shared.config);
@@ -123,4 +121,4 @@ function freeRewards() {
   if (state.win && !state.win.isDestroyed()) state.win.destroy();
 }
 
-module.exports = { showRewards, hideRewards, freeRewards, isRewardsOpen, closeCount, isReady, warmRewards, whenPainted, painted };
+module.exports = { showRewards, hideRewards, freeRewards, isRewardsOpen, closeCount, warmRewards, whenPainted, painted };
