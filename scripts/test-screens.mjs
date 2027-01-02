@@ -136,4 +136,29 @@ same(
   same(['Ranger', 'oracle', 'Witch'].map(found), ['Ice Shot', 'Grim Pillars', ''], 'builds: o nome em inglês continua servindo');
 }
 
+// ---------- The game's log in Help and in the footer (help/help-status.service.ts) ----------
+{
+  const modules = globalThis.__harnessModules;
+  // Stand-ins already made for the menu above.
+  const { LogWatcherService } = modules['../background/log-watcher.service'];
+  modules['../background/bridge'].bridge.price = { authStatus: async () => ({ ok: false }) };
+  const HelpNavService = class {};
+  modules['./help-nav.service'] = { HelpNavService };
+  provide(modules['../background/config.service'].ConfigService, { config: () => ({ hotkeys: {}, price: { enabled: false } }) });
+  provide(HelpNavService, {});
+  const { shownLogStatus } = await import('../renderer/src/web/background/log-status.ts');
+  const { HelpStatusService } = await import('../renderer/src/web/help/help-status.service.ts');
+  const campaign = (status, gameMissing) => {
+    provide(LogWatcherService, { status: () => status, shownStatus: () => shownLogStatus(status, gameMissing), env: () => ({ gameMissing }) });
+    const { tone, text, fix } = new HelpStatusService().items().find((s) => s.id === 'log');
+    return [tone, text, !!fix];
+  };
+  // Regression: with the game only closed, Help sent the player to choose a file the app finds by itself.
+  same(campaign('not-found', true), ['wait', 'log.openGame', false], 'registro não encontrado com o jogo fechado: a Ajuda pede para abrir o jogo, como o rodapé');
+  same(campaign('not-found', false), ['bad', 'help.st.noLog', true], 'registro não encontrado com o jogo aberto: a Ajuda leva à escolha do arquivo');
+  same([campaign('ok', true)[0], campaign('error', true)[0]], ['ok', 'bad'], 'os outros casos ficam como eram');
+  const footer = fs.readFileSync(path.join(web, 'shell', 'shell.component.html'), 'utf8');
+  ok(/@case \('not-found'\) \{ <a [^>]*routerLink="\/configuracoes" \[queryParams\]="\{ s: 'game' \}"/.test(footer), 'rodapé: o aviso abre a escolha do arquivo');
+}
+
 done();

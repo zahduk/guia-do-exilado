@@ -63,6 +63,8 @@ export class HelpStatusService {
     const status = this.log.status();
     if (status === 'ok') return { id: 'log', tone: 'ok', text: 'help.st.log' };
     if (status === 'waiting') return { id: 'log', tone: 'wait', text: 'help.st.logWait' };
+    // Opening the game is enough, and there is no file to choose yet: the same words as the footer.
+    if (this.log.shownStatus() === 'open-game') return { id: 'log', tone: 'wait', text: 'log.openGame' };
     return { id: 'log', tone: 'bad', text: 'help.st.noLog', fix: { route: '/configuracoes?s=game' } };
   }
 
