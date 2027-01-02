@@ -253,6 +253,12 @@ ok(!EVERY_PRESET.some(({ plan }) => plan.stages[0].trees.delirium?.nodes.include
   await store.copyCode();
   same([copied, store.toast()], [[], ''], 'store: sem as árvores não copia');
   store.dataset.set(dataset);
+  bridge.clipboard.write = async () => Promise.reject(new Error('clipboard busy'));
+  await store.copyCode();
+  same(store.toast(), 'regex.copyFail', 'store: avisa quando não deu para copiar o código');
+  bridge.clipboard.write = async (text) => (copied.push(text), true);
+  await store.copyCode();
+  same([copied.length, store.toast()], [1, 'atlas.copied'], 'store: copia o código e avisa');
   store.selectTree('delirium');
   take(55251);
   take(21420);

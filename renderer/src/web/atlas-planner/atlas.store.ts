@@ -436,9 +436,8 @@ export class AtlasStore {
 
   async copyCode(): Promise<void> {
     if (!this.dataset()) return;
-    const code = toCode(this.plan());
-    await bridge.clipboard.write(code);
-    this.showToast(this.i18n.t('atlas.copied'));
+    const ok = await bridge.clipboard.write(toCode(this.plan())).catch(() => false);
+    this.showToast(this.i18n.t(ok ? 'atlas.copied' : 'regex.copyFail'));
   }
 
   importCode(raw: string): boolean {
