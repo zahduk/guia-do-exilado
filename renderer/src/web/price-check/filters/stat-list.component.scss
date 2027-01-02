@@ -104,9 +104,10 @@
   @include mod.tier;
 }
 
+// The plain bar colour is too dark for text this small.
 .sr .lb {
   flex: none;
-  color: var(--c);
+  color: color-mix(in srgb, var(--c) 45%, #fff);
   font-family: var(--font-title);
   font-size: 11px;
   font-weight: 700;
