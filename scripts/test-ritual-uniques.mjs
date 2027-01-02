@@ -99,6 +99,25 @@ const prices = new Map();
 for (const [base, div] of [['Runemastered Stacked Sabatons', 0.28], ['Stacked Sabatons', 0.003], ['Stacked Sabatons', 0.09], ['Runeforged Stacked Sabatons', 0.001]]) logic.addPrice(prices, { name: "Obern's Bastion", base, div, image: '' });
 same([...prices.values()].map((p) => p.div), [0.003], 'preço da base comum, o mais barato');
 
+// --- the app's own pictures: none stays open after it is used, and a missing one does not stop the rest ---
+{
+  const names = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`unique ${i}`, i === 7 ? 'missing.webp' : `${i}.webp`]));
+  let open = 0;
+  let most = 0;
+  globalThis.fetch = async (url) => (url === 'data/unique-icons.json' ? { ok: true, json: async () => ({ names }) } : { blob: async () => url });
+  globalThis.createImageBitmap = async (from, size) => {
+    if (from === 'missing.webp') throw new Error('no picture');
+    most = Math.max(most, ++open);
+    return { width: size?.resizeWidth ?? 212, height: size?.resizeHeight ?? 420, close: () => open-- };
+  };
+  globalThis.OffscreenCanvas = class {
+    getContext = () => ({ drawImage: () => undefined, getImageData: (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(200) }) });
+  };
+  const loaded = await art.uniqueArts();
+  same([loaded.length, loaded[0].w, loaded[0].h], [59, 2, 4], 'desenhos dos únicos: todos menos o que falta, no tamanho certo');
+  same([open, most < 60], [0, true], 'desenhos dos únicos: nenhuma imagem fica aberta na memória');
+}
+
 // --- the item copied from the Well ---
 const tiara = fs.readFileSync(path.join(root, 'scripts/fixtures/items/tiara-unrevealed-prefix.txt'), 'utf8');
 const w = wellItem.wellItem(tiara);
