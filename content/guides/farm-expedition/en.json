@@ -1,10 +1,10 @@
 {
   "id": "farm-expedition",
-  "title": "Expedition: Grand Expeditions and chest run",
+  "title": "Expedition: Grand, City and chest run",
   "category": "farm",
   "level": "intermediario",
-  "readMin": 5,
-  "desc": "Everything you need to farm Grand Expeditions, with a high or low investment.",
+  "readMin": 7,
+  "desc": "Everything you need to farm Expedition, with a high or low investment.",
   "cover": "cover.webp",
   "creator": "zahduk",
   "about": [
@@ -22,6 +22,10 @@
         [
           "**Chest run** (low investment)",
           "Currency chests in Grand Expeditions. Works with a weak build and almost no investment"
+        ],
+        [
+          "**City Expedition**",
+          "Raw currency from Expeditions inside cities. Cheap Tablets, but tough monsters"
         ]
       ]
     },
@@ -282,13 +286,22 @@
             ],
             [
               "Very good",
-              "**Power**, **Death**, **Bond**"
+              "**Power**, **Death**"
             ],
             [
               "Good",
               "**Time**, **Oath**, **Rebirth**"
+            ],
+            [
+              "Don't take",
+              "**Bond**"
             ]
           ]
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "**Bond** changed in 0.5.2: it now makes fewer rare monsters spawn in the following Remnants."
         },
         {
           "t": "p",
@@ -527,6 +540,282 @@
               "The shells give a lot of gold"
             ]
           ]
+        }
+      ]
+    },
+    {
+      "id": "city-setup",
+      "title": "City Expedition: Tablets and Waystones",
+      "intro": "What to use and which cities to run.",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "Each Remnant you complete raises the monster rarity of the next ones. That is why the order matters a lot here."
+        },
+        {
+          "t": "h",
+          "text": "Tablets"
+        },
+        {
+          "t": "p",
+          "text": "Use four **Expedition Tablets**. The fourth one comes from **History of the Precursors**, in the Atlas tree."
+        },
+        {
+          "t": "table",
+          "head": [
+            "Mod",
+            "Note"
+          ],
+          "rows": [
+            [
+              "**Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant**",
+              "Suffix. Required. Look for 37% or more"
+            ],
+            [
+              "**#% increased Pack Size in Map**",
+              "Prefix. The best one"
+            ],
+            [
+              "**#% increased Rarity of Items found in Map**",
+              "Prefix. Cheap and easier"
+            ],
+            [
+              "**Monsters have #% increased Effectiveness**",
+              "Prefix. Instead of Rarity, if your build can handle it"
+            ]
+          ]
+        },
+        {
+          "t": "p",
+          "text": "Don't pay extra for Rare Monsters or Monster Rarity."
+        },
+        {
+          "t": "code",
+          "label": "Good Expedition Tablets",
+          "pattern": "\"(3[7-9]|40)%.*al ver\" \"pack s\" \"ms found|eness$\"",
+          "patternPt": "",
+          "note": "Highlights Expedition Tablets with 37% or more, Pack Size and either Item Rarity or Effectiveness."
+        },
+        {
+          "t": "goto",
+          "label": "Build a search in Regex → Tablets",
+          "route": "/regex?type=tablet"
+        },
+        {
+          "t": "h",
+          "text": "Waystones"
+        },
+        {
+          "t": "p",
+          "text": "Use corrupted Waystones with **8 mods** and **60% or more Monster Rarity**. After that, prefer Pack Size. If you find none, Item Rarity or Effectiveness."
+        },
+        {
+          "t": "p",
+          "text": "**Cheap version:** just an Orb of Alchemy."
+        },
+        {
+          "t": "goto",
+          "label": "Build a search in Regex → Maps",
+          "route": "/regex?type=maps"
+        },
+        {
+          "t": "h",
+          "text": "Cities"
+        },
+        {
+          "t": "table",
+          "head": [
+            "City",
+            "Priority",
+            "Avoid"
+          ],
+          "rows": [
+            [
+              "**Ezomyte**",
+              "1st",
+              "Necropolis is hit or miss"
+            ],
+            [
+              "**Vaal**",
+              "2nd",
+              "Molten Vault"
+            ],
+            [
+              "**Faridun**",
+              "3rd",
+              "Mineshaft and Channel"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "city-arvore",
+      "title": "City Expedition: tree and master",
+      "intro": "What to pick in the Atlas and Expedition trees.",
+      "blocks": [
+        {
+          "t": "h",
+          "text": "Atlas tree"
+        },
+        {
+          "t": "table",
+          "head": [
+            "Point",
+            "Choice"
+          ],
+          "rows": [
+            [
+              "**Evolving Throngs**",
+              "Magic Pack Size"
+            ],
+            [
+              "**Nemesis Rising**",
+              "Additional Rare Monster"
+            ],
+            [
+              "**The Journey Ahead**",
+              "Effectiveness, or Pack Size if it is too hard"
+            ],
+            [
+              "**History of the Precursors**",
+              "Additional Tablet"
+            ],
+            [
+              "**History of the Ezomytes**",
+              "Grass"
+            ],
+            [
+              "**History of the Vaal**",
+              "Forest"
+            ],
+            [
+              "**History of the Faridun**",
+              "Desert"
+            ],
+            [
+              "**Grass Mastery**",
+              "Perfect Currency"
+            ],
+            [
+              "**Forest Mastery**",
+              "Rare Monsters"
+            ],
+            [
+              "**Desert Mastery**",
+              "Effectiveness"
+            ]
+          ]
+        },
+        {
+          "t": "p",
+          "text": "**Optional:** The Chosen Path on **Summoning Circles** and Blood on the Stones on **Powerful**. With **Lord of the Runes**, circles in cities can summon Citadel bosses."
+        },
+        {
+          "t": "h",
+          "text": "Expedition tree"
+        },
+        {
+          "t": "p",
+          "text": "**Gaining Traction** is required. It is what raises the rarity with each Remnant."
+        },
+        {
+          "t": "table",
+          "head": [
+            "Point",
+            "Choice"
+          ],
+          "rows": [
+            [
+              "**Double or Nothing**",
+              "Double"
+            ],
+            [
+              "**Calculated Investment**",
+              "Quantity"
+            ],
+            [
+              "**Expanding Territory**",
+              "Remnants"
+            ],
+            [
+              "**Steady Development**",
+              "Remnant"
+            ]
+          ]
+        },
+        {
+          "t": "h",
+          "text": "Atlas Master"
+        },
+        {
+          "t": "table",
+          "head": [
+            "Master",
+            "Points"
+          ],
+          "rows": [
+            [
+              "**Doryani**",
+              "**Evolutionary Pressure**, **Disengaged Safeties**, **Improved Calibration** and **Careful Procurement**"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "city-como-rodar",
+      "title": "City Expedition: how to run the map",
+      "intro": "The runes and the order of the Remnants.",
+      "blocks": [
+        {
+          "t": "table",
+          "head": [
+            "Priority",
+            "Runes"
+          ],
+          "rows": [
+            [
+              "Highest",
+              "**Power**, **Opulent**"
+            ],
+            [
+              "Very good",
+              "**Oath**"
+            ],
+            [
+              "Good",
+              "**Time**, **Death**, **Rebirth**"
+            ],
+            [
+              "Avoid",
+              "**Bond**"
+            ]
+          ]
+        },
+        {
+          "t": "p",
+          "text": "Don't let **Bond** carry over. If you take it, only on the last Remnant."
+        },
+        {
+          "t": "p",
+          "text": "**1.** Do the standalone Remnants first. There are at least two."
+        },
+        {
+          "t": "p",
+          "text": "**2.** Compare the two Expeditions and leave the better one for last: the one with more Remnants in reach, ideally with 6 runes or more."
+        },
+        {
+          "t": "p",
+          "text": "**3.** Take as many Remnants as you can and finish on the one with the most runes."
+        },
+        {
+          "t": "p",
+          "text": "**4.** If you can only reach five, blow them up one at a time."
+        },
+        {
+          "t": "p",
+          "text": "**5.** Use Liquid Verisium on every 3-rune Remnant and most 4-rune ones. Keep the ones that give a Divine or carry Opulent over."
         }
       ]
     }

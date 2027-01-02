@@ -37,7 +37,7 @@ const texts = Object.fromEntries(
   ]),
 );
 // Searches such as "2[5-9]" only find some of the numbers.
-const NUMBERS = ['3', '12', '26', '55', '112'];
+const NUMBERS = ['3', '12', '26', '38', '55', '112'];
 const withNumber = (line) => NUMBERS.map((n) => line.replace(/#/g, n));
 
 // ---------- Searches ----------
