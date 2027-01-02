@@ -181,7 +181,7 @@ async function scanOnce() {
     if (closed()) return dlog('recompensas: fechada antes de ler');
     const payload = await readPanel(img, copy, mark);
     // A page too slow for the pill gets a second wait of its own here.
-    await pill;
+    if (!closed()) await pill;
     await show(payload);
     mark('total');
     dlog('recompensas: leitura', { tipo: payload.kind, linhas: payload.lines.length, itens: payload.items.length, ms, erro: payload.error || '-' });
