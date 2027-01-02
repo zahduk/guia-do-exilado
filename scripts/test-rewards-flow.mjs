@@ -52,7 +52,7 @@ stub('electron', {
 stub('app/debug-log.cjs', { dlog: () => undefined });
 stub('app/win32.cjs', { foregroundInfo: () => ({ poeFocused: true }), gameClientRect: () => GAME });
 stub('rewards-scan/experimental.cjs', { experimental: () => ({ saveCaptures: false, ritualGrid: null }), isRewardsScanOn: () => true });
-stub('rewards-scan/ocr.cjs', { recognize: async ({ at }) => ({ ok: true, lines: game.lines.map((l) => ({ ...l, x: l.x - at.x, y: l.y - at.y })) }), startOcr: () => void opened.push('texto'), stopOcr: () => undefined });
+stub('rewards-scan/ocr.cjs', { recognize: async ({ at }) => (await game.reading, { ok: true, lines: game.lines.map((l) => ({ ...l, x: l.x - at.x, y: l.y - at.y })) }), startOcr: () => void opened.push('texto'), stopOcr: () => undefined });
 // Finds one Omen in the first cell of the grid it is given.
 stub('rewards-scan/icon-search.cjs', { findIconsOffThread: async ({ bitmap, grid }) => (bitmap ? { items: [{ name: 'omen of light', cat: 'ritual', score: 0.9, x: grid.x, y: grid.y, size: grid.cell }] } : (opened.push('ícones'), { items: [] })), stopIconWorker: () => undefined });
 stub('rewards-scan/well-copy.cjs', { copyWellItem: async () => game.item });
@@ -180,7 +180,7 @@ const slowPress = async (ms) => {
 }
 for (const [how, close] of [
   ['Esc', () => exclusive.closeUnpinned()],
-  ['outro menu', () => exclusive.closeOthers('macros')],
+  ['outro painel', () => exclusive.closeOthers('gems')],
 ]) {
   const { done, rewards } = await slowPress(20);
   const swallowed = close();
@@ -188,6 +188,16 @@ for (const [how, close] of [
   await done;
   await wait(20);
   same([swallowed || [], opened, rewards.isRewardsOpen()], [[], [], false], `${how} com a página ainda abrindo: cancela antes da foto, nada aparece, e o Esc segue para o jogo`);
+}
+{
+  let textRead = () => undefined;
+  game.reading = new Promise((resolve) => (textRead = resolve));
+  const { done, rewards, scan } = await slowPress(PHOTO_MS);
+  rewards.hideRewards();
+  textRead();
+  await done;
+  await Promise.all([scan.scanOnce(), wait(PHOTO_MS).then(() => pageLoaded(true))]);
+  same(opened, ['foto', 'foto', 'read', 'well'], 'Esc com o texto sendo lido e F9 de novo, ainda sem a página: outra foto, e só o resultado dela');
 }
 fs.rmSync(userData, { recursive: true, force: true });
 
