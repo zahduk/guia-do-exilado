@@ -11,7 +11,8 @@ const overlayExclusive = require('../windowing/overlay-exclusive.cjs');
 // The page answers in a frame or two; a stuck page must not hold the reading.
 const PAINT_WAIT_MS = 250;
 
-const state = { win: null, visible: false, booting: null, onPainted: null, turn: 0 };
+// wanted = asked for and not closed since, also while the page still loads.
+const state = { win: null, visible: false, wanted: false, booting: null, onPainted: null, turn: 0 };
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -37,6 +38,7 @@ function createWindow() {
   win.on('closed', () => {
     if (state.win === win) state.win = null;
     state.visible = false;
+    state.wanted = false;
   });
   state.win = win;
   return win;
@@ -62,9 +64,11 @@ function area() {
 // turn = closeCount() when the reading started: closed since then, it stays closed.
 async function showRewards(payload, turn = state.turn) {
   if (turn !== state.turn) return false;
+  state.wanted = true;
+  // Before the page is ready: the picture may come first, and another panel must not be in it.
+  overlayExclusive.closeOthers('rewards');
   const win = await readyWindow();
   if (!win || turn !== state.turn) return false;
-  overlayExclusive.closeOthers('rewards');
   win.setBounds(area());
   // Not in namedWindows (it must not count as a menu opening), so it gets the settings here.
   overlays.send(win, 'config:changed', shared.config);
@@ -97,6 +101,7 @@ const closeCount = () => state.turn;
 
 function hideRewards() {
   state.turn += 1;
+  state.wanted = false;
   if (!state.visible) return;
   state.visible = false;
   if (!state.win || state.win.isDestroyed()) return;
@@ -105,9 +110,10 @@ function hideRewards() {
   overlays.send(state.win, 'rscan:closed', null);
 }
 
-const isRewardsOpen = () => state.visible;
+const isRewardsOpen = () => state.wanted;
 
-overlayExclusive.registerOverlay('rewards', { isOpen: isRewardsOpen, close: hideRewards });
+// Counts as open even while the page loads: Esc, another menu or leaving the game cancel the reading.
+overlayExclusive.registerOverlay('rewards', { isOpen: isRewardsOpen, close: hideRewards, isShown: () => state.visible });
 
 // The feature was turned off: frees the page (each window is a Chromium process).
 function freeRewards() {
