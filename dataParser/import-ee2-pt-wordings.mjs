@@ -80,6 +80,7 @@ for (const en of read('en')) {
   const pt = ptById.get(idOf(en));
   if (pt && Object.values(en.trade?.ids ?? {}).flat().some((id) => siteIds.has(id))) all.push(...pairs(en, pt));
 }
+if (all.length === SEEN.length) throw new Error('nenhum texto lido: stat-wordings-pt.ts mantido como estava');
 // The game data went from "# segundos" to "# s" in some lines: items copied with either one are read.
 for (const [pt, en] of [...all]) if (/# s(?= |$)/.test(pt)) all.push([pt.replace(/# s(?= |$)/g, '# segundos'), en]);
 const count = (t) => (t.match(/#/g) ?? []).length;

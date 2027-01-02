@@ -72,6 +72,8 @@ areasRaw.forEach((list, i) => {
   }
 });
 
+if (!ACT_IDS.every((act) => areas.some((a) => a.act === act))) throw new Error('ato sem nenhuma área na fonte: areas.json mantido como estava');
+
 const header = {
   _source: 'Derivado do Exile-UI (MIT, (c) 2022 Lailloken) — dados originais de Path of Building e poedb.',
 };

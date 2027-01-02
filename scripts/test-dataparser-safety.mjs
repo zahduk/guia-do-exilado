@@ -77,6 +77,39 @@ await test('craft importer never saves an empty read', () => {
   assert.throws(() => checkCraftData({ ...ok, mods: [] }), /nenhum modificador/);
   assert.throws(() => checkCraftData({ ...ok, bases: [] }), /nenhuma base/);
 });
+// The scripts save relative to where they are (or run): a copy in a temporary folder never touches the real files.
+const inCopy = (script, files, ...args) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-import-'));
+  const at = (f) => path.join(dir, f);
+  for (const [f, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(at(f)), { recursive: true });
+    fs.writeFileSync(at(f), text);
+  }
+  fs.mkdirSync(at('dataParser'));
+  fs.copyFileSync(new URL(`../dataParser/${script}`, import.meta.url), at(`dataParser/${script}`));
+  const { status, stderr } = spawnSync(process.execPath, [at(`dataParser/${script}`), ...args.map(at)], { cwd: dir, encoding: 'utf8' });
+  const saved = Object.fromEntries(Object.keys(files).map((f) => [f, fs.readFileSync(at(f), 'utf8')]));
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { status, stderr, saved };
+};
+await test('area importer never saves an act without areas', () => {
+  const list = 'source/data/english/[leveltracker] areas 2.json';
+  const out = 'renderer/public/data/areas.json';
+  const read = (acts) => inCopy('import-exileui-data.mjs', { [list]: JSON.stringify(acts), [out]: '{"areas":[]}' }, 'source');
+  const acts = [1, 2, 3, 4, 5, 6, 8].map((act) => [{ id: `G${act}_1`, name: 'the riverbank', lvl: 1 }]);
+  const ok = read(acts);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(JSON.parse(ok.saved[out]).areas.length, 7);
+  const empty = read(acts.map((areas, i) => (i === 3 ? [] : areas)));
+  assert.match(empty.stderr, /ato sem nenhuma área/);
+  assert.equal(empty.saved[out], '{"areas":[]}');
+});
+await test('EE2 stats importer never saves an empty read', () => {
+  const files = { 'renderer/src/web/price-check/trade/fixed-stats.ts': 'old 1', 'renderer/src/web/price-check/trade/stat-wordings.ts': 'old 2' };
+  const empty = inCopy('import-ee2-fixed-stats.mjs', { ...files, 'stats.ndjson': '', 'site.json': '{"stats":[]}' }, 'stats.ndjson', 'site.json');
+  assert.match(empty.stderr, /fonte incompleta \(0 textos fixos/);
+  for (const [f, text] of Object.entries(files)) assert.equal(empty.saved[f], text);
+});
 const tab = (id, name, prop, req) =>
   `<div id="${id}" class="tab-pane fade"><div class="flex-shrink-0"><a class="whiteitem" href="X"><img src="/a/Bow01.webp"></a></div><div class="flex-grow-1 ms-2"><a class="whiteitem" href="X">${name}</a><div><div class="property">${prop}</div><div class="requirements">${req}</div></div></div></div>`;
 await test('craft importer reads the bases of a page in any language', () => {
