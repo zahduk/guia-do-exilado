@@ -39,11 +39,14 @@ ok(pkg.build.asarUnpack.includes('main/src/shortcuts/key-shield-worker.cjs'), 'a
 
 // The portable unpacks itself at every launch, with nothing on screen. The usual 7z goes to one folder and is then copied to another:
 // about 13 s on a Windows test machine, against 5 s with useZip, which goes straight to the final one (and makes the file 44 MB bigger).
+// With a newer NSIS (toolsets.nsis, or electron-builder 27) a useZip portable closes without opening the app: open it on Windows before changing either.
 {
   same(pkg.build.portable.useZip, true, 'a portátil abre com a extração rápida');
-  ok(pkg.build.useZip === undefined && pkg.build.nsis.useZip === undefined, 'o instalador continua com o pacote menor');
-  const target = path.join(ROOT, 'node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js');
-  ok(!fs.existsSync(target) || fs.readFileSync(target, 'utf8').includes('if (this.isPortable && options.useZip)'), 'electron-builder mudou o useZip da portátil: medir a abertura de novo');
+  ok(pkg.build.nsis.useZip === undefined, 'o instalador continua com o pacote menor');
+  ok(pkg.build.toolsets?.nsis === undefined, 'NSIS novo: abrir a portátil no Windows antes de trocar');
+  const builder = path.join(ROOT, 'node_modules/app-builder-lib');
+  const target = path.join(builder, 'out/targets/nsis/NsisTarget.js');
+  ok(!fs.existsSync(builder) || (fs.existsSync(target) && fs.readFileSync(target, 'utf8').includes('if (this.isPortable && options.useZip)')), 'electron-builder mudou o useZip da portátil: abrir e medir de novo');
 }
 
 // The licences go in the package, and NOTICE.md names every library and font.
