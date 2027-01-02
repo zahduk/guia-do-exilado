@@ -1,5 +1,6 @@
 // Usage: npm run test:rewards-flow (one press of the reading key, from the game's picture to what the page gets)
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -20,6 +21,9 @@ const stub = (id, exports) => {
 
 const GAME = { x: 0, y: 0, width: 3840, height: 2160 };
 // The text of the screen (whole picture) and the answer of the copy, for the next press.
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-rewards-'));
+// What opened since the last look: text reader, hidden page and icons.
+const opened = [];
 const game = { lines: [], item: null, cuts: [], shown: [] };
 const picture = (at) => ({
   at,
@@ -30,7 +34,7 @@ const picture = (at) => ({
   toBitmap: () => Object.assign(Buffer.alloc(4), { at }),
 });
 stub('electron', {
-  app: { isPackaged: true, getPath: () => '' },
+  app: { isPackaged: true, getPath: () => userData },
   ipcMain: { on: () => undefined },
   screen: { screenToDipRect: (_w, r) => r, getDisplayMatching: () => ({ id: 1, scaleFactor: 1, bounds: GAME }) },
   desktopCapturer: { getSources: async () => [{ display_id: '1', thumbnail: picture(GAME) }] },
@@ -38,12 +42,13 @@ stub('electron', {
 stub('app/debug-log.cjs', { dlog: () => undefined });
 stub('app/win32.cjs', { foregroundInfo: () => ({ poeFocused: true }), gameClientRect: () => GAME });
 stub('rewards-scan/experimental.cjs', { experimental: () => ({ saveCaptures: false, ritualGrid: null }), isRewardsScanOn: () => true });
-stub('rewards-scan/ocr.cjs', { recognize: async ({ at }) => ({ ok: true, lines: game.lines.map((l) => ({ ...l, x: l.x - at.x, y: l.y - at.y })) }), startOcr: () => undefined, stopOcr: () => undefined });
+stub('rewards-scan/ocr.cjs', { recognize: async ({ at }) => ({ ok: true, lines: game.lines.map((l) => ({ ...l, x: l.x - at.x, y: l.y - at.y })) }), startOcr: () => void opened.push('texto'), stopOcr: () => undefined });
 // Finds one Omen in the first cell of the grid it is given.
-stub('rewards-scan/icon-search.cjs', { findIconsOffThread: async ({ grid }) => ({ items: [{ name: 'omen of light', cat: 'ritual', score: 0.9, x: grid.x, y: grid.y, size: grid.cell }] }), stopIconWorker: () => undefined });
+stub('rewards-scan/icon-search.cjs', { findIconsOffThread: async ({ bitmap, grid }) => (bitmap ? { items: [{ name: 'omen of light', cat: 'ritual', score: 0.9, x: grid.x, y: grid.y, size: grid.cell }] } : (opened.push('ícones'), { items: [] })), stopIconWorker: () => undefined });
 stub('rewards-scan/well-copy.cjs', { copyWellItem: async () => game.item });
-stub('rewards-scan/rewards-window.cjs', { showRewards: async (p) => game.shown.push(p), closeCount: () => 0, whenPainted: async () => undefined });
-const { scanOnce } = require(path.join(main, 'rewards-scan/rewards-scan.cjs'));
+stub('rewards-scan/rewards-window.cjs', { showRewards: async (p) => game.shown.push(p), closeCount: () => 0, warmRewards: async () => opened.push('janela'), whenPainted: async () => undefined });
+const SCAN = ['rewards-scan/rewards-scan.cjs', 'rewards-scan/recent-use.cjs'].map((f) => path.join(main, f));
+const { scanOnce } = require(SCAN[0]);
 
 const line = (t, x, y, w, h) => ({ t, x, y, w, h });
 const press = async (lines, item) => {
@@ -65,6 +70,50 @@ const ritual = await press([line('FAVOURS', 1140, 280, 220, 45)], null);
 const { x, y, cell } = ritual.grid;
 same(game.cuts, [{ x: Math.round(x), y: Math.round(y), width: Math.round(12 * cell), height: Math.round(10 * cell) }], 'Ritual: a foto dos únicos é a grade inteira, sem sair do lugar');
 same([ritual.items.map((i) => [i.name, i.x, i.y]), ritual.picture.w, ritual.picture.h], [[['omen of light', x, y]], 336, 280], 'Ritual: o Omen fica na célula dele');
+
+// --- The reader waits ready only for who used it in the last two weeks; for the others the key press opens it ---
+const DAY = 24 * 60 * 60 * 1000;
+const useFile = path.join(userData, 'rewards-use.json');
+const today = Date.now();
+const realNow = Date.now;
+const savedUse = async (at) => {
+  for (let i = 0; i < 100 && (!fs.existsSync(useFile) || JSON.parse(fs.readFileSync(useFile, 'utf8')).last !== at); i++) await new Promise((r) => setTimeout(r, 20));
+  return JSON.parse(fs.readFileSync(useFile, 'utf8')).last;
+};
+// The app opened again on another day, with the game in front.
+const openApp = (day) => {
+  Date.now = () => today + day * DAY;
+  for (const f of SCAN) delete require.cache[f];
+  opened.length = 0;
+  const scan = require(SCAN[0]);
+  scan.prepareRewardsScan();
+  return scan;
+};
+const ALL = ['texto', 'janela', 'ícones'];
+fs.rmSync(useFile, { force: true });
+openApp(0);
+same([opened, await savedUse(today)], [ALL, today], 'sem data guardada: o leitor fica pronto e as duas semanas começam agora');
+openApp(13);
+same(opened, ALL, 'treze dias sem usar: ainda fica pronto');
+const late = openApp(15);
+same(opened, [], 'quinze dias sem usar: nada abre antes da tecla');
+game.lines = [title, ...options];
+await late.scanOnce();
+same([opened, game.shown.at(-1).kind], [ALL, 'well'], 'quinze dias sem usar: a tecla abre tudo de uma vez e lê');
+same(await savedUse(today + 15 * DAY), today + 15 * DAY, 'a tecla guarda o dia do uso');
+opened.length = 0;
+await late.scanOnce();
+late.prepareRewardsScan();
+same(opened, [], 'já aberto: não abre de novo');
+late.stopRewardsScan();
+late.prepareRewardsScan();
+same(opened, ALL, 'fechado e usado há pouco: fica pronto de novo');
+openApp(28);
+same(opened, ALL, 'na próxima vez que o app abre, quem usou tem o leitor pronto');
+openApp(3);
+same([opened, await savedUse(today + 3 * DAY)], [ALL, today + 3 * DAY], 'relógio do PC voltou: as duas semanas começam de novo');
+Date.now = realNow;
+fs.rmSync(userData, { recursive: true, force: true });
 
 console.log(errors ? `${errors} erro(s)` : `uma leitura inteira da tela: ${checked} conferências OK`);
 process.exit(errors ? 1 : 0);

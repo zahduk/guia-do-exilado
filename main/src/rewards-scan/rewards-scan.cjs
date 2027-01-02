@@ -13,6 +13,7 @@ const { recognize, startOcr, stopOcr } = require('./ocr.cjs');
 const { findIconsOffThread, stopIconWorker } = require('./icon-search.cjs');
 const { panelRegion, namesRegion, namesZoom, toPicture, classifyScreen, betterList, ritualGrid, wellSlot, isUnrevealed, rewardsPayload } = require('./scan-parse.cjs');
 const { copyWellItem } = require('./well-copy.cjs');
+const recentUse = require('./recent-use.cjs');
 const { sideBand, middleShift, ultrawideMode } = require('../windowing/ultrawide.cjs');
 const rewardsWindow = require('./rewards-window.cjs');
 
@@ -162,6 +163,8 @@ async function scanOnce() {
   const ms = {};
   const mark = (name) => (ms[name] = Date.now() - t0);
   try {
+    recentUse.noteUse();
+    openReader();
     const copy = copyWellItem(shared.config?.hotkeys?.rewardsScan || '');
     // The pill replaces the last result before the picture; it sits above the part that is read (PANEL.top).
     await showStep('read');
@@ -190,13 +193,18 @@ async function scanOnce() {
 
 let prepared = false;
 
-// Opens the text reader, the icons and the hidden page ahead of the first key press. Nothing is read from the screen here.
-function prepareRewardsScan() {
+// Text reader, icons and hidden page, all at the same time. Nothing is read from the screen here.
+function openReader() {
   if (prepared) return;
   prepared = true;
   startOcr(app.getPath('temp'));
   rewardsWindow.warmRewards().catch(() => undefined);
   findIconsOffThread({ bitmap: null, rendererDir: RENDERER_DIR, log: dlog }).catch((err) => dlog('recompensas: ícones não lidos', { msg: err.message }));
+}
+
+// Ahead of the first key press, only for who used it in the last two weeks: waiting ready costs memory the whole session.
+function prepareRewardsScan() {
+  if (!prepared && recentUse.usedLately()) openReader();
 }
 
 function stopRewardsScan() {
