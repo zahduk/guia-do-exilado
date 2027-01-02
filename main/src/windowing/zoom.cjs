@@ -4,11 +4,14 @@ const shared = require('../app/shared.cjs');
 
 // Scales with screen height (1080p = 100%). 0.576 × 1.1 × 1.1: the old 110% became 100% twice (config v16 and v18 keep adjusted sizes).
 const BASE_SCALE = 0.69696;
+// In real pixels: on a shorter screen the text would be too small to read, so the overlays stop shrinking here.
+const MIN_HEIGHT = 900;
 
 function overlayZoom() {
-  const { bounds } = screen.getPrimaryDisplay();
+  const { bounds, scaleFactor } = screen.getPrimaryDisplay();
+  const height = Math.max(bounds.height, MIN_HEIGHT / scaleFactor);
   const user = Number(shared.config?.hud?.scale) || 1;
-  return Math.max(0.4, Math.min(3, (bounds.height / 1080) * BASE_SCALE * user));
+  return Math.max(0.4, Math.min(3, (height / 1080) * BASE_SCALE * user));
 }
 
 // Taller than the panel usually is: a step with three notes plus three alarms with long names needs ~500.
