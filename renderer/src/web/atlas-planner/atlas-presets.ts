@@ -84,7 +84,7 @@ export const ATLAS_PRESETS: readonly AtlasPresetSpec[] = [
       { id: 'tablets', trees: { atlas: { ...ATLAS, ...LINEAGE, 39795: 33167 }, breach: BREACH, expedition: { ...EXPEDITION, 379: 27688 }, delirium: FOG } },
     ],
   },
-  { id: 'abyss', tree: 'abyss', variants: [{ id: 'omens', trees: { atlas: ATLAS, delirium: FOG, abyss: { 35469: 1400, 25524: 40536, 965: 21135 } } }] },
+  { id: 'abyss', tree: 'abyss', variants: [{ id: 'omens', trees: { atlas: ATLAS, delirium: FOG, abyss: { 35469: 1400, 25524: 40536, 59874: 59975, 965: 21135 } } }] },
   { id: 'temple', tree: 'incursion', variants: [{ id: 'atziri', trees: { atlas: { ...CIRCLES, ...FOURTH_TABLET }, incursion: { 6151: 18647 } } }] },
   { id: 'delirium', tree: 'delirium', variants: [{ id: 'mirror', trees: { atlas: ATLAS, delirium: FOG } }] },
 ];

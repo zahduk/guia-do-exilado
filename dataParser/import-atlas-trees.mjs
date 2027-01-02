@@ -1,4 +1,4 @@
-// Usage: npm run atlas:trees (add --art to also fetch the icons and frames, or --backs=<folder> to only redo the backgrounds)
+// Usage: npm run atlas:trees (add --art to also fetch the frames and the Genesis icons, or --backs=<folder> to only redo the backgrounds)
 // Official PoE 2 1.0 Atlas trees (Main + 6 mechanics) and The Genesis Tree from PoE2DB, in EN and pt-BR.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -205,7 +205,8 @@ function extractSubtree(def, us, pt) {
     const ptLines = matchLines(stats, cleanStats(np.stats, 'pt'));
     // What the source did not translate stays in English.
     const statsPt = [...ptLines, ...stats.slice(ptLines.length)];
-    const icon = kind === 'start' ? null : iconRect(us, nu.icon);
+    // The Genesis tree has its own sheet, and the app draws it with `pic`.
+    const icon = kind === 'start' || def.group === 'genesis' ? null : iconRect(us, nu.icon);
     const pic = genesisPic(nu.icon) ?? WOMB_PIC[k];
 
     const choices = Array.isArray(nu.variantEffects) && nu.variantEffects.length
@@ -317,7 +318,8 @@ function importBacks(from, root) {
   }
 }
 
-async function fetchArt(root) {
+// The places in the data only fit the sheet of the same day: it is always saved with them.
+async function fetchArt(root, all) {
   const dir = path.join(root, 'renderer/public/art/atlas');
   fs.mkdirSync(dir, { recursive: true });
   const files = [
@@ -325,7 +327,7 @@ async function fetchArt(root) {
     ...Object.entries(GENESIS_ART).map(([from, to]) => [`https://cdn.poe2db.tw/image/Art/2DArt/SkillIcons/passives/${from}.webp`, `${to}.webp`]),
   ];
   const get = (url) => downloadImage(url, { hosts: ['poe2db.tw'], headers: { 'User-Agent': UA } });
-  for (const [url, to] of files) fs.writeFileSync(path.join(dir, to), await get(url));
+  for (const [url, to] of files) if (all || to === 'skills.webp') fs.writeFileSync(path.join(dir, to), await get(url));
 }
 
 async function main() {
@@ -333,13 +335,13 @@ async function main() {
   if (backs) return importBacks(backs, path.resolve(import.meta.dirname, '..'));
   const [atlasUs, atlasPt, genesisUs, genesisPt] = await Promise.all([
     fetchJson(`https://poe2db.tw/data/atlas-skill-tree/${VERSION}/data_us.json`),
-    fetchJson(`https://poe2db.tw/data/atlas-skill-tree/${VERSION}/data_pt.json`),
+    fetchJson(`https://poe2db.tw/data/atlas-skill-tree/${VERSION}/data_br.json`),
     fetchJson(`https://poe2db.tw/data/the-genesis-tree/${VERSION}/data_us.json`),
-    fetchJson(`https://poe2db.tw/data/the-genesis-tree/${VERSION}/data_pt.json`),
+    fetchJson(`https://poe2db.tw/data/the-genesis-tree/${VERSION}/data_br.json`),
   ]);
   const out = buildAtlasTrees(atlasUs, atlasPt, genesisUs, genesisPt);
   const root = path.resolve(import.meta.dirname, '..');
-  if (process.argv.includes('--art')) await fetchArt(root);
+  await fetchArt(root, process.argv.includes('--art'));
   const dest = path.join(root, 'renderer/public/data/atlas-trees.json');
   fs.writeFileSync(dest, JSON.stringify(out) + '\n');
   for (const t of out.trees) {

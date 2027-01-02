@@ -573,6 +573,8 @@ const SHORTER_IN_PT = new Set(['Lord of the Pit']);
       }
       if (tree.group === 'atlas' && n.kind !== 'start') ok(n.icon?.length === 4, `${tree.id}: ícone de ${n.name}`);
       if (tree.group === 'genesis' && n.kind !== 'start' && !/Womb$/.test(n.name)) ok(fs.existsSync(`renderer/public/art/atlas/${n.pic}.webp`), `${tree.id}: imagem de ${n.name}`);
+      // An icon there would come from the Atlas sheet, with another picture.
+      if (tree.group === 'genesis') ok(!n.icon, `${tree.id}: ${n.name} usa a imagem própria`);
     }
   }
 }
