@@ -99,9 +99,12 @@
     border-color: var(--copper);
     outline: none;
   }
+  // Only the frame fades, not the name on it.
   &.empty {
     cursor: default;
-    opacity: 0.4;
+    border-color: #241f1a;
+    background: rgba(8, 7, 6, 0.3);
+    box-shadow: none;
   }
   // Can't be picked here.
   &.locked {
@@ -137,7 +140,7 @@
   text-align: center;
   white-space: nowrap;
   font-size: var(--fs-xs);
-  color: #7d7264;
+  color: var(--muted);
   text-transform: lowercase;
 }
 
