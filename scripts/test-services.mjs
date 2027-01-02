@@ -569,6 +569,32 @@ await test('entrar: nada da página do Discord fica no computador', async () => 
   assert.deepEqual(page, { onDisk: false, left: [] });
 });
 
+await test('entrar: o título da janela diz em que site a senha é pedida', async () => {
+  const titles = [];
+  class BrowserWindow {
+    constructor() {
+      this.events = {};
+      this.on = (ev, fn) => (this[ev] = fn);
+      this.webContents = { setWindowOpenHandler() {}, on: (ev, fn) => (this.events[ev] ??= []).push(fn) };
+    }
+    removeMenu() {}
+    isDestroyed = () => false;
+    setTitle = (text) => titles.push(text);
+    async loadURL() {
+      for (const url of [`${BASE}/oauth/start`, 'https://discord.com/login']) for (const fn of this.events['did-navigate']) fn({}, url);
+      this['page-title-updated']({ preventDefault: () => titles.push('página barrada') }, 'Outro site');
+      this.closed();
+    }
+  }
+  const { login } = loadFresh('services/services-login.cjs', {
+    electron: { app: {}, BrowserWindow, session: { fromPartition: () => ({ setPermissionRequestHandler() {}, clearStorageData: async () => {}, cookies: { set: async () => {} } }) } },
+    real: ['services/services-model.cjs', 'windowing/site-title.cjs', 'app/lang.cjs'],
+    stubs: { 'app/shared.cjs': { mainWin: null }, 'services/services-client.cjs': { BASE_URL: BASE } },
+  });
+  assert.equal(await login().catch((err) => err.code), 'cancelled');
+  assert.deepEqual(titles, [`${new URL(BASE).hostname} · Entrar com o Discord`, 'discord.com · Entrar com o Discord', 'página barrada']);
+});
+
 await test('entrar sem internet: a janela fecha e avisa, em vez de ficar vazia', async () => {
   // Plays what the window hears; undefined = still open.
   const openAndHear = async (...events) => {

@@ -7,6 +7,7 @@ const { openExternalHttps } = require('../app/security.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
+const { showSiteInTitle } = require('../windowing/site-title.cjs');
 const client = require('./services-client.cjs');
 const { ServiceError, makeVerifier, challengeOf, doneState, cleanClaim } = require('./services-model.cjs');
 
@@ -68,17 +69,19 @@ function login() {
   const verifier = makeVerifier();
   const ses = loginSession();
   const parent = shared.mainWin && !shared.mainWin.isDestroyed() ? shared.mainWin : undefined;
+  const title = tr('Entrar com o Discord', 'Sign in with Discord');
   const win = new BrowserWindow({
     width: 560,
     height: 820,
     parent,
     backgroundColor: '#181613',
-    title: tr('Entrar com o Discord', 'Sign in with Discord'),
+    title,
     autoHideMenuBar: true,
     webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   loginWin = win;
   win.removeMenu();
+  showSiteInTitle(win, title);
   let state = '';
   let failed = false;
   // Electron shows an empty page when the address does not load: closes and says so instead.

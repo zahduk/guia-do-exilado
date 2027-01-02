@@ -3,7 +3,9 @@
 const { BrowserWindow, session, shell } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog, logUrl } = require('../app/debug-log.cjs');
+const { externalHttpsUrl } = require('../app/security.cjs');
 const { tr } = require('../app/lang.cjs');
+const { hostOf, showSiteInTitle } = require('../windowing/site-title.cjs');
 const { SITE, API, SITE_HOST_RE, LEGACY_SITE } = require('./trade-site.cjs');
 
 const PARTITION = 'persist:ggg-trade';
@@ -18,11 +20,16 @@ const LOGIN_HOSTS = [
   /^(login|account|signup)\.live\.com$/i,
   /^login\.microsoftonline\.com$/i,
   /^login\.microsoft\.com$/i,
-  /^account\.microsoft\.com$/i,
+  /(^|\.)account\.microsoft\.com$/i,
   /(^|\.)xboxlive\.com$/i,
   /^account\.xbox\.com$/i,
   /(^|\.)account\.sony\.com$/i,
   /(^|\.)sonyentertainmentnetwork\.com$/i,
+  // An Epic account may itself be opened with one of these.
+  /^accounts\.google\.com$/i,
+  /^appleid\.apple\.com$/i,
+  /^www\.facebook\.com$/i,
+  /^accounts\.nintendo\.com$/i,
 ];
 const STATUS_TTL_MS = 5 * 60 * 1000;
 const UNKNOWN_TTL_MS = 60 * 1000;
@@ -103,7 +110,8 @@ async function resealSession(ses) {
 }
 
 function openOutside(url) {
-  if (/^(https|steam):/i.test(url)) void shell.openExternal(url);
+  const href = externalHttpsUrl(url);
+  if (href) void shell.openExternal(href);
   dlog('trade login: aberto fora da janela', { url: logUrl(url) });
 }
 
@@ -207,12 +215,13 @@ function login() {
   }
   authSession();
   const parent = shared.mainWin && !shared.mainWin.isDestroyed() ? shared.mainWin : undefined;
+  const title = tr('Entrar no site de trade', 'Sign in to the trade site');
   const win = new BrowserWindow({
     width: 980,
     height: 760,
     parent,
     backgroundColor: '#181613',
-    title: tr('Entrar no site de trade', 'Sign in to the trade site'),
+    title,
     autoHideMenuBar: true,
     webPreferences: {
       partition: PARTITION,
@@ -224,6 +233,7 @@ function login() {
   });
   loginWin = win;
   win.removeMenu();
+  showSiteInTitle(win, title);
   // Login popups (Steam, Google...) stay in this window; other sites open in the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isLoginHost(url)) void win.loadURL(url);
@@ -235,16 +245,15 @@ function login() {
     ev.preventDefault();
     openOutside(url);
   });
-  // Server redirects are not blocked (a sign-in may pass through a host not listed yet), only noted, host alone.
-  win.webContents.on('will-redirect', (_ev, url) => {
-    if (isLoginHost(url)) return;
-    let host = '';
-    try {
-      host = new URL(url).hostname;
-    } catch {
-      host = '?';
-    }
-    dlog('trade login: redirecionado para site fora da lista', { host });
+  // A password typed on an unknown site would be lost to it. The host is logged, as a sign-in may start using a new one.
+  let strange = '';
+  win.webContents.on('will-redirect', (ev, url) => {
+    // Frames inside the page (captcha, cookies) come and go; they never take the place of the page.
+    if (isLoginHost(url) || ev.isMainFrame === false) return;
+    ev.preventDefault();
+    strange = hostOf(url).slice(0, 80) || '?';
+    dlog('trade login: redirecionamento para site fora da lista bloqueado', { host: strange });
+    if (!win.isDestroyed()) win.close();
   });
   // Electron shows an empty page when the address does not load: closes and says so instead.
   let failed = false;
@@ -274,7 +283,8 @@ function login() {
     win.on('closed', async () => {
       loginWin = null;
       const now = await status(true);
-      if (failed && !now.loggedIn) reject(new Error(tr('A página de login não abriu. Confira a internet e tente de novo.', 'The sign-in page did not open. Check your internet connection and try again.')));
+      if (strange && !now.loggedIn) reject(new Error(tr(`Login cancelado: a página tentou abrir ${strange}, um site que o app não conhece.`, `Sign-in cancelled: the page tried to open ${strange}, a site the app does not know.`)));
+      else if (failed && !now.loggedIn) reject(new Error(tr('A página de login não abriu. Confira a internet e tente de novo.', 'The sign-in page did not open. Check your internet connection and try again.')));
       else resolve(now);
     });
   });

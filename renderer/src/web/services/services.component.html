@@ -1,6 +1,6 @@
 <div class="svc">
   <app-page-head [class.fold]="state.leagues().length > 0" [tabs]="tabs" [active]="state.view()" (select)="selectTab($event)">
-    <p class="rule" [title]="'svc.rule' | t"><app-icon name="shield" [size]="14" /> <span>{{ 'svc.rule' | t }}</span></p>
+    <p class="rule" [title]="('svc.rule' | t) + ' ' + ('svc.rule.d' | t)"><app-icon name="shield" [size]="14" /> <span>{{ 'svc.rule' | t }}</span></p>
     @if (state.leagues().length) {
       <app-select [compact]="true" [options]="state.leagues()" [value]="state.league()" (valueChange)="state.setLeague($any($event))" [label]="'svc.league' | t" />
     }

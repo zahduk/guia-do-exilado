@@ -1,16 +1,19 @@
 # Privacidade / Privacy
 
-O Guia do Exilado não coleta nem envia dados pessoais. Não tem telemetria nem anúncios. O login no site de trade é opcional e serve apenas para o price-check e comparador do POB: o app não vê sua senha, a sessão fica só no seu computador e só é usada com o site oficial de trade. A única informação tirada do log do jogo que pode sair do seu PC é a do cartão no Discord, que vem ligado e pode ser desligado quando você quiser.
+O Guia do Exilado não tem telemetria nem anúncios e não coleta sua senha nem seu e-mail, e não grava as teclas que você aperta. Ele usa a internet para funcionar, e algumas funções enviam dados seus, como o nome da sua conta do jogo. Esta página diz o que cada uma envia.
+
+O login no site de trade é opcional: o app não vê sua senha, a sessão fica só no seu computador e só é usada com o site oficial. Com ela, o app busca itens, faz a busca ao vivo, lê suas abas públicas e a lista de filtros do autor e, quando você clica, pede a viagem ao esconderijo do vendedor. A única informação tirada do log do jogo que pode sair do seu PC é a do cartão no Discord, que vem ligado e pode ser desligado quando você quiser.
 
 ## Com quem o app conversa
 
 - **Site oficial do Path of Exile:** trade, preços, imagens dos itens e o placar público da guerra dos castelos (aba Castelos). O placar é consultado uma vez ao abrir o app (para mostrar ou esconder o botão),
   com a aba aberta e, se os avisos estiverem ligados e houver uma conta, a cada 5 minutos; nada é enviado além do nome da liga.
-- **Suas abas públicas do baú:** se você escreveu o nome da sua conta, o app consulta o site oficial de trade ao abrir o jogo, a cada 30 minutos com ele aberto e ao fechar, para calcular o ganho da sessão. Só o nome da conta é enviado,
-  e só aparece o que você deixou público. O resultado fica só no seu computador. O Stash Tracker lê as mesmas abas quando você clica em Atualizar ou termina de configurar os baús. Para desligar a leitura sozinha: Mapas e sessões → três pontinhos → Ler o baú sozinho.
-- **Site público de preços da comunidade:** preços da aba Economia e do price check.
-- **Sites de builds:** só quando você importa ou segue uma build, ou usa o Preencher ao criar uma.
-- **GitHub:** procurar e baixar atualizações (dá para desligar em Configurações → Versão); ler o histórico da guerra dos castelos, só com o Relatório da guerra aberto; e, ao abrir Guias ou Builds, baixar o que os criadores publicaram. Nada é enviado além do nome da liga.
+- **Suas abas públicas do baú:** se você escreveu o nome da sua conta, o app consulta o site oficial de trade ao abrir o jogo, a cada 30 minutos com ele aberto e ao fechar, para calcular o ganho da sessão. Ele envia o nome da conta e, se você entrou no site de trade, a sua sessão;
+  só aparece o que você deixou público. O resultado fica só no seu computador. O Stash Tracker lê as mesmas abas quando você clica em Atualizar ou termina de configurar os baús. Para desligar a leitura sozinha: Mapas e sessões → três pontinhos → Ler o baú sozinho.
+- **Site público de preços da comunidade (poe.ninja):** preços da aba Economia e do price check.
+- **Sites de builds:** quando você importa, segue ou atualiza uma build ou o seu personagem, ou usa o Preencher ao criar uma. A build que você segue é conferida de novo ao abrir o app (menos a do poe.ninja). O site recebe o link que você colou.
+- **Craft of Exile:** só quando você clica para abrir um item lá. O texto do item vai junto.
+- **GitHub:** procurar e baixar atualizações (dá para desligar em Configurações → Versão); ler o histórico da guerra dos castelos, só com o Relatório da guerra aberto; ler o histórico de preços da aba Economia; e, ao abrir Guias ou Builds, baixar o que os criadores publicaram. Nada é enviado além do nome da liga.
 - **Status da live:** a cada 5 minutos o app lê no GitHub um arquivo que diz se o canal está ao vivo. O pedido não leva nenhum dado seu.
 - **Serviços do Discord (só se você usar a aba Serviços):** veja a seção abaixo.
 - **Discord aberto no seu PC (cartão ligado de fábrica, dá para desligar):** veja a seção abaixo.
@@ -45,16 +48,19 @@ Só para criadores que enviam conteúdo pelo app. Usa o mesmo login e o mesmo se
 
 ---
 
-Guia do Exilado does not collect or send personal data. No telemetry or ads. Signing in to the trade site is optional and is only used for the price check and the PoB comparator: the app never sees your password, and the session stays on your computer and is only used with the official trade site. The only information taken from the game log that can leave your PC is what the Discord card shows, which is on by default and can be turned off at any time.
+Guia do Exilado has no telemetry or ads and does not collect your password or your e-mail, and does not record the keys you press. It uses the internet to work, and some features send data of yours, such as your game account name. This page says what each one sends.
+
+Signing in to the trade site is optional: the app never sees your password, and the session stays on your computer and is only used with the official site. With it, the app searches for items, runs the live search, reads your public tabs and the author's filter list and, when you click, asks to travel to the seller's hideout. The only information taken from the game log that can leave your PC is what the Discord card shows, which is on by default and can be turned off at any time.
 
 ## Who the app talks to
 
 - **Official Path of Exile site:** trade, prices, item images and the public castle war scoreboard (Castles tab).
-- **Your public stash tabs:** if you typed your account name, the app checks the official trade site when the game opens, every 30 minutes while it is open and when it closes, to work out the gain of the session. Only the account name is sent,
-  and only what you made public shows up. The result stays only on your computer. The Stash Tracker reads the same tabs when you click Update or finish setting up the stashes. To turn off the automatic reading: Maps and sessions → three dots → Read the stash on its own.
-- **Public community price site:** prices for the Economy tab and the price check.
-- **Build sites:** only when you import or follow a build, or use Fill in when creating one.
-- **GitHub:** checking for and downloading updates (can be turned off in Settings → Version); reading the castle war history, only while the War report is open; and, when you open Guides or Builds, downloading what creators published. Nothing is sent beyond the league name.
+- **Your public stash tabs:** if you typed your account name, the app checks the official trade site when the game opens, every 30 minutes while it is open and when it closes, to work out the gain of the session. It sends the account name and, if you signed in to the trade site, your session;
+  only what you made public shows up. The result stays only on your computer. The Stash Tracker reads the same tabs when you click Update or finish setting up the stashes. To turn off the automatic reading: Maps and sessions → three dots → Read the stash on its own.
+- **Public community price site (poe.ninja):** prices for the Economy tab and the price check.
+- **Build sites:** when you import, follow or update a build or your character, or use Fill in when creating one. The build you follow is checked again when the app opens (except from poe.ninja). The site gets the link you pasted.
+- **Craft of Exile:** only when you click to open an item there. The item text goes along.
+- **GitHub:** checking for and downloading updates (can be turned off in Settings → Version); reading the castle war history, only while the War report is open; reading the price history of the Economy tab; and, when you open Guides or Builds, downloading what creators published. Nothing is sent beyond the league name.
 - **Live status:** every 5 minutes the app reads a file on GitHub that says whether the channel is live. The request carries none of your data.
 - **Services sign-in with Discord (only if you use the Services tab):** see the section below.
 - **The Discord app open on your PC (card on by default, can be turned off):** see the section below.

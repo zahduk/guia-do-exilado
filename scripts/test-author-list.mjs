@@ -56,6 +56,9 @@ class BrowserWindow extends EventEmitter {
     windows.push(this);
   }
   removeMenu() {}
+  setTitle(text) {
+    this.title = text;
+  }
   show() {}
   focus() {
     this.focused++;
@@ -74,6 +77,7 @@ class BrowserWindow extends EventEmitter {
     }
     const { html = '<form action="/login">', to = url } = visit(url);
     Object.assign(this, { url: to, html: site.slow ? '' : html });
+    this.webContents.emit('did-navigate', {}, to);
   }
   // The page asks to go somewhere: true when the window lets it.
   goes(url, event = 'will-navigate') {
@@ -99,7 +103,7 @@ function openApp(lang = 'pt-BR') {
   const file = require.resolve('electron');
   require.cache[file] = { id: file, filename: file, loaded: true, exports: electron };
   const inLootfilter = ['author-filters', 'author-window', 'filter-paths', 'filter-store', 'filter-intents', 'filter-parser'];
-  const real = ['app/shared.cjs', 'app/lang.cjs', 'host-files/store.cjs', 'trade/trade-auth.cjs', 'trade/trade-site.cjs', ...inLootfilter.map((f) => `lootfilter/${f}.cjs`)];
+  const real = ['app/shared.cjs', 'app/lang.cjs', 'host-files/store.cjs', 'trade/trade-auth.cjs', 'trade/trade-site.cjs', 'windowing/site-title.cjs', ...inLootfilter.map((f) => `lootfilter/${f}.cjs`)];
   requireMain('lootfilter/lootfilter-ipc.cjs', { electron, real }).registerLootfilterIpc();
   require('../main/src/app/lang.cjs').setLang(lang);
 }
@@ -144,7 +148,7 @@ same(brief(await ask('list', 'force')), [[...LIST, 'Z - Uber Endgame'], null], '
   const checking = ask('check');
   await settle();
   const win = windows.at(-1);
-  same([win.url, win.title], [`${HOST}/login`, 'Filtros do Zahduk: verificação do site'], 'janela do site: abre no login dele');
+  same([win.url, win.title], [`${HOST}/login`, `${new URL(HOST).hostname} · Filtros do Zahduk: verificação do site`], 'janela do site: abre no login dele, com o endereço no título');
   same(['https://steamcommunity.com/openid/login', 'https://www.epicgames.com/id/authorize', 'https://login.live.com/oauth20_authorize.srf', 'https://ca.account.sony.com/api/authz/v3/oauth/authorize'].map((u) => win.goes(u, 'will-redirect')), [true, true, true, true], 'janela do site: dá para entrar com Steam, Epic, Xbox ou PlayStation');
   same(['https://golpe.example/', 'http://www.pathofexile.com/', 'file:///C:/Windows/', 'https://pathofexile.com.golpe.example/'].map((u) => win.goes(u)), [false, false, false, false], 'janela do site: não sai para outros endereços');
   same(win.goes('https://golpe.example/', 'will-redirect'), false, 'janela do site: também não sai quando é o site que manda para outro endereço');
@@ -246,5 +250,5 @@ const { LootfilterAuthorComponent } = await import('../renderer/src/web/lootfilt
 openApp('en');
 void ask('open', 'Filtro1');
 await settle();
-same(windows.at(-1).title, 'Click Follow to follow this filter, then close this window', 'app em inglês: a janela explica em inglês');
+same(windows.at(-1).title, `${new URL(HOST).hostname} · Click Follow to follow this filter, then close this window`, 'app em inglês: a janela explica em inglês');
 done();

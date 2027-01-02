@@ -78,6 +78,9 @@ class BrowserWindow extends EventEmitter {
     pc.windows.push(this);
   }
   removeMenu() {}
+  setTitle(text) {
+    this.title = text;
+  }
   show() {}
   focus() {
     this.focused++;
@@ -104,6 +107,13 @@ class BrowserWindow extends EventEmitter {
     this.webContents.emit('will-navigate', { preventDefault: () => (stopped = true) }, url);
     if (!stopped) this.arrive(url);
   }
+  // The server sends the page (or a frame inside it) somewhere else.
+  redirect(url, isMainFrame = true) {
+    let stopped = false;
+    this.webContents.emit('will-redirect', { isMainFrame, preventDefault: () => (stopped = true) }, url);
+    if (!stopped && isMainFrame) this.arrive(url);
+    return stopped;
+  }
 }
 
 let handlers;
@@ -122,7 +132,7 @@ function openApp(lang = 'pt-BR') {
     BrowserWindow,
   };
   const trade = ['trade-ipc', 'trade', 'trade-auth', 'trade-site', 'trade-live', 'request-item'].map((name) => `trade/${name}.cjs`);
-  const real = ['app/shared.cjs', 'app/lang.cjs', 'app/security.cjs', 'host-files/store.cjs', 'trade/rate-gate.cjs', ...trade];
+  const real = ['app/shared.cjs', 'app/lang.cjs', 'app/security.cjs', 'host-files/store.cjs', 'trade/rate-gate.cjs', 'windowing/site-title.cjs', ...trade];
   const stubs = { 'trade/trade-check-window.cjs': { siteSession: () => ({ fetch: (url) => answer(url, '') }), siteUserAgent: () => 'x' } };
   live = requireMain('trade/trade-live-ipc.cjs', { electron, real, stubs });
   require('../main/src/trade/trade-ipc.cjs').registerTradeIpc();
@@ -174,11 +184,16 @@ same([await canTravel(), site.searches], [false, 1], 'sem conta: a mesma pesquis
   win.click('https://www.epicgames.com/id/login');
   win.popup({ url: 'https://login.live.com/oauth20_authorize.srf' });
   same([win.url, pc.browser], ['https://login.live.com/oauth20_authorize.srf', []], 'entrar com Steam, Epic ou Xbox: fica na mesma janela');
-  for (const url of ['https://www.reddit.com/r/pathofexile2', 'https://pathofexile2.com.golpe.example/login', 'ms-settings:privacy']) win.click(url);
+  for (const url of ['https://www.reddit.com/r/pathofexile2', 'https://pathofexile2.com.golpe.example/login', 'ms-settings:privacy', 'steam://run/1']) win.click(url);
   same([win.url, pc.browser.length], ['https://login.live.com/oauth20_authorize.srf', 2], 'outros sites não abrem na janela do login: vão para o navegador, e só páginas');
   // -3: another page took the place of the one that was loading. The other failure is a picture or an ad inside the page.
   win.webContents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', LOGIN, true);
   win.webContents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://anuncio.example/', false);
+  same(win.title, 'login.live.com · Entrar no site de trade', 'título da janela: mostra em que site a senha está sendo pedida');
+  let kept = false;
+  win.emit('page-title-updated', { preventDefault: () => (kept = true) }, 'Steam');
+  same(kept, true, 'título da janela: a página não consegue trocar por outro nome');
+  same([win.redirect('https://privacynotice.account.microsoft.com/notice'), win.redirect('https://appleid.apple.com/auth'), win.redirect('https://login.live.com/oauth20_authorize.srf'), win.redirect('https://captcha.example/quadro', false), win.gone], [false, false, false, false, false], 'redirecionamento para site conhecido, ou de um quadro dentro da página: segue normal');
   same(win.gone, false, 'página trocada por outra ou anúncio que não carrega: a janela do login continua aberta');
   await siteSignsIn();
   win.arrive(`${SITE}/my-account`);
@@ -278,6 +293,15 @@ same(await signedIn(), false, 'depois de sair: abrir o app de novo não volta a 
   const { win, answered } = await openLogin();
   win.close();
   same((await answered).data, { loggedIn: false, account: '' }, 'fechar a janela sem entrar: continua sem conta, sem erro');
+  for (const [lang, text] of [
+    ['pt-BR', 'Login cancelado: a página tentou abrir steamcommunity.com.golpe.example, um site que o app não conhece.'],
+    ['en', 'Sign-in cancelled: the page tried to open steamcommunity.com.golpe.example, a site the app does not know.'],
+  ]) {
+    await reopenApp(lang);
+    const trap = await openLogin();
+    const stopped = trap.win.redirect('https://steamcommunity.com.golpe.example/openid/login?token=segredo');
+    same([stopped, trap.win.url, trap.win.gone, trap.win.gone && (await trap.answered).error], [true, LOGIN, true, text], `redirecionado para site desconhecido: não abre, fecha e avisa (${lang})`);
+  }
   site.online = false;
   for (const [lang, text] of [
     ['pt-BR', 'A página de login não abriu. Confira a internet e tente de novo.'],

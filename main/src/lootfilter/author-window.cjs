@@ -4,6 +4,7 @@
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
+const { showSiteInTitle } = require('../windowing/site-title.cjs');
 const tradeAuth = require('../trade/trade-auth.cjs');
 const { PROFILE_URL, MAX_HTML } = require('./author-filters.cjs');
 
@@ -67,8 +68,7 @@ function openSiteWindow(url, title) {
   });
   windows.add(win);
   win.removeMenu();
-  // The site's own title would hide the instruction.
-  win.on('page-title-updated', (ev) => ev.preventDefault());
+  showSiteInTitle(win, title);
   // Page scripts can navigate without a click too, so nothing from here reaches the system browser.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // The old site has a sign-in of its own, which goes through the page of the provider the player picks.
